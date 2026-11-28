@@ -142,6 +142,30 @@ class EnrollmentsTest < ActionDispatch::IntegrationTest
     assert_equal "incomplete", execution.status
   end
 
+  test "returning a fork to ready on the same revision requires fresh approval" do
+    enrollment = create(:enrollment, producer: @producer, app: @app, allow_forks: true)
+    enabled_consumer(enrollment, @app)
+    sign_in_as @maintainer
+    pull_request(fork: true)
+    CompatibilityRun.refresh(@library, 31)
+    run = @library.compatibility_runs.sole
+    post approve_compatibility_run_path(run)
+    previous = run.executions.sole
+
+    pull_request(fork: true, draft: true)
+    CompatibilityRun.refresh(@library, 31)
+    pull_request(fork: true)
+    assert_no_enqueued_jobs only: DispatchJob do
+      CompatibilityRun.refresh(@library, 31)
+    end
+    assert_nil run.reload.approved_at
+    assert_empty run.executions
+    assert_enqueued_jobs 1, only: DispatchJob do
+      2.times { post approve_compatibility_run_path(run) }
+    end
+    assert_not_equal previous.id, run.executions.reload.sole.id
+  end
+
   test "public app evidence, reconsent after privatization and transfer" do
     @app.update!(private: false)
     public_lookup(@app)
@@ -273,8 +297,8 @@ class EnrollmentsTest < ActionDispatch::IntegrationTest
     create(:consumer, :enabled, library: @library, repository: app, enrollment: enrollment, lockfile: enrollment.lockfile)
   end
 
-  def pull_request(fork:)
-    pr = { state: "open", draft: false, mergeable: true, merge_commit_sha: @merge,
+  def pull_request(fork:, draft: false)
+    pr = { state: "open", draft: draft, mergeable: true, merge_commit_sha: @merge,
       base: { ref: "main", sha: @base, repo: { id: @producer.github_id } },
       head: { sha: @head, repo: { id: fork ? 999 : @producer.github_id } } }
     stub_request(:get, repo_url(@producer, "pulls/31")).to_return_json(body: pr)

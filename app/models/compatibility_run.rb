@@ -45,6 +45,7 @@ class CompatibilityRun < ApplicationRecord
           merge = nil unless parents == [ pr.base.sha, pr.head.sha ]
         end
         run = current || runs.build(base_sha: pr.base.sha, head_sha: pr.head.sha)
+        run.executions.delete_all if run.status == "superseded"
         run.advisory_check_id = nil if fork && run.merge_sha != merge
         run.approved_at = Time.current if approving && merge
         run.update!(merge_sha: merge, fork: !!fork, status: merge ? "pending" : "conflict")
