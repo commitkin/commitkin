@@ -52,6 +52,10 @@ class GitHubInstallation < ApplicationRecord
     find_by(github_id: installation_payload[:id])
   end
 
+  def self.for_github_owner(id)
+    where(account: GitHubOrganization.where(github_id: id)).or(where(account: GitHubUser.where(github_id: id)))
+  end
+
   def personal?
     account_type == "GitHubUser"
   end
@@ -62,6 +66,13 @@ class GitHubInstallation < ApplicationRecord
 
   def active?
     !suspended?
+  end
+
+  def withdraw_pending_enrollments!
+    affected = Consumer.where.not(enrollment_id: nil)
+    apps = affected.where(repository: repositories)
+    producers = affected.where(library: Library.where(repository: repositories))
+    Execution.where(consumer: apps.or(producers), status: "pending").find_each { |execution| execution.finish!("incomplete", "coverage_changed") }
   end
 
   def sync_repositories

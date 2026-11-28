@@ -63,7 +63,7 @@ class UserInstallationsSynchronizer
 
     case installation_payload.account.type
     when "User"
-      "admin"
+      "admin" if github_installation.account_id == @user.github_user_id
     when "Organization"
       membership = @user.github_client.organization_membership(account_login, user: @user.github_user.login)
       membership.state == "active" ? membership.role : nil

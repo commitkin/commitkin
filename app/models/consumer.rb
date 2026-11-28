@@ -1,18 +1,21 @@
 require "shellwords"
 
 class Consumer < ApplicationRecord
+  belongs_to :enrollment, optional: true
   belongs_to :library
   belongs_to :repository
   has_many :executions, dependent: :nullify
   scope :enabled, -> { where(state: "enabled") }
   validates :command, length: { maximum: 512 }, allow_nil: true
   validates :command, presence: true, if: :configuration_key?
-  validate :same_installation
+  validate :same_installation, if: -> { new_record? || will_save_change_to_library_id? || will_save_change_to_repository_id? || will_save_change_to_enrollment_id? }
   validate :test_command, if: :command?
+  before_destroy :refresh_public_checks, if: :enrollment_id?, prepend: true
   before_destroy :withdraw_pending, prepend: true
 
   def verify!(command)
     with_lock do
+      raise ActiveRecord::RecordNotFound unless authorized?
       withdraw_pending
       update!(command: command, state: "verifying", configuration_key: SecureRandom.uuid)
       producer = library.repository
@@ -29,14 +32,25 @@ class Consumer < ApplicationRecord
     end
   end
 
+  def authorized?
+    return repository.github_installation_id == library.repository.github_installation_id unless enrollment_id
+
+    enrollment.active? && enrollment.producer_github_id == library.repository.github_id &&
+      enrollment.consumer_github_id == repository.github_id && enrollment.lockfile == lockfile
+  end
+
   private
+
+  def refresh_public_checks
+    CompatibilityRun.where(id: executions.select(:compatibility_run_id)).find_each { |run| PublishCheckJob.perform_later(run) }
+  end
 
   def withdraw_pending
     executions.where(status: "pending").each { |e| e.finish!("incomplete", "coverage_changed") }
   end
 
   def same_installation
-    errors.add(:repository, :invalid) if repository && library && repository.github_installation_id != library.repository.github_installation_id
+    errors.add(:repository, :invalid) if repository && library && !authorized?
   end
 
   def test_command
@@ -64,17 +78,20 @@ end
 #  version           :string           not null
 #  created_at        :datetime         not null
 #  updated_at        :datetime         not null
+#  enrollment_id     :uuid
 #  library_id        :uuid             not null
 #  repository_id     :uuid             not null
 #
 # Indexes
 #
+#  index_consumers_on_enrollment_id                              (enrollment_id)
 #  index_consumers_on_library_id                                 (library_id)
 #  index_consumers_on_library_id_and_repository_id_and_lockfile  (library_id,repository_id,lockfile) UNIQUE
 #  index_consumers_on_repository_id                              (repository_id)
 #
 # Foreign Keys
 #
+#  fk_rails_...  (enrollment_id => enrollments.id)
 #  fk_rails_...  (library_id => libraries.id)
 #  fk_rails_...  (repository_id => repositories.id)
 #

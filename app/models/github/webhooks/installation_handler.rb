@@ -71,7 +71,8 @@ module GitHub
       end
 
       def handle_installation_suspended(installation)
-        GitHub::InstallationLookup.new(installation[:id]).upsert(installation)
+        record = GitHub::InstallationLookup.new(installation[:id]).upsert(installation)
+        record&.withdraw_pending_enrollments!
         Rails.logger.info "Suspended installation: #{installation[:id]}"
         Rails.event.notify(
           "webhooks.github.installation.suspended",

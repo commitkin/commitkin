@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_23_000500) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_28_000001) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -24,6 +24,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_23_000500) do
     t.string "status", default: "pending", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.bigint "advisory_check_id"
+    t.boolean "fork", default: false, null: false
+    t.datetime "approved_at"
     t.index ["library_id", "number", "base_sha", "head_sha"], name: "idx_on_library_id_number_base_sha_head_sha_671e616246", unique: true
     t.index ["library_id"], name: "index_compatibility_runs_on_library_id"
   end
@@ -40,9 +43,28 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_23_000500) do
     t.datetime "verified_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.uuid "enrollment_id"
+    t.index ["enrollment_id"], name: "index_consumers_on_enrollment_id"
     t.index ["library_id", "repository_id", "lockfile"], name: "index_consumers_on_library_id_and_repository_id_and_lockfile", unique: true
     t.index ["library_id"], name: "index_consumers_on_library_id"
     t.index ["repository_id"], name: "index_consumers_on_repository_id"
+  end
+
+  create_table "enrollments", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.bigint "producer_github_id", null: false
+    t.bigint "producer_owner_id", null: false
+    t.string "producer_name", null: false
+    t.bigint "consumer_owner_id", null: false
+    t.string "consumer_owner_login", null: false
+    t.bigint "consumer_github_id"
+    t.boolean "producer_approved", default: false, null: false
+    t.boolean "consented_private"
+    t.string "lockfile"
+    t.boolean "allow_forks", default: false, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["producer_github_id", "consumer_github_id"], name: "index_enrollments_on_producer_github_id_and_consumer_github_id", unique: true
+    t.index ["producer_github_id", "consumer_owner_id"], name: "index_enrollments_on_producer_github_id_and_consumer_owner_id", unique: true, where: "(consumer_github_id IS NULL)"
   end
 
   create_table "executions", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -62,6 +84,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_23_000500) do
     t.string "locked_version"
     t.integer "runner_seconds"
     t.datetime "finished_at"
+    t.boolean "external", default: false, null: false
     t.index ["compatibility_run_id", "consumer_id"], name: "index_executions_on_compatibility_run_id_and_consumer_id", unique: true
     t.index ["compatibility_run_id"], name: "index_executions_on_compatibility_run_id"
     t.index ["consumer_id"], name: "index_executions_on_consumer_id"
@@ -187,6 +210,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_23_000500) do
   end
 
   add_foreign_key "compatibility_runs", "libraries"
+  add_foreign_key "consumers", "enrollments"
   add_foreign_key "consumers", "libraries"
   add_foreign_key "consumers", "repositories"
   add_foreign_key "executions", "compatibility_runs"
