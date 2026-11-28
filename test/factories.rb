@@ -37,6 +37,46 @@ FactoryBot.define do
     private { false }
   end
 
+  factory :library do
+    repository
+    sequence(:name) { |n| "library-#{n}" }
+    gemspec_path { "#{name}.gemspec" }
+  end
+
+  factory :consumer do
+    library
+    repository { association(:repository, github_installation: library.repository.github_installation) }
+    lockfile { "Gemfile.lock" }
+    version { "1.0" }
+    direct { true }
+
+    trait :enabled do
+      state { "enabled" }
+      configuration_key { SecureRandom.uuid }
+      command { "bundle exec rspec" }
+    end
+  end
+
+  factory :enrollment do
+    association :producer, factory: :repository
+    association :app, factory: :repository
+    producer_owner_id { producer.github_installation.account.github_id }
+    producer_name { producer.full_name }
+    consumer_owner_id { app.github_installation.account.github_id }
+    consumer_owner_login { app.owner }
+    producer_approved { true }
+    consented_private { app.private? }
+    lockfile { "Gemfile.lock" }
+  end
+
+  factory :execution do
+    association :consumer, :enabled
+    configuration_key { consumer.configuration_key }
+    command { consumer.command }
+    base_sha { generate(:git_sha) }
+    candidate_sha { generate(:git_sha) }
+  end
+
   factory :user do
     association :github_user, factory: :github_user
     github_id { github_user.github_id }
