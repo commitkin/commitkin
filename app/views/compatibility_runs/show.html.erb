@@ -1,6 +1,14 @@
 <div class="stack stack--loose">
   <%= render "page_header", title: t(".title", library: @run.library.name, number: @run.number), description: t(".revisions", base: @run.base_sha.first(10), head: @run.head_sha.first(10)), back_path: installations_path, back_label: t("navigation.dashboard") %>
-  <p><%= @run.summary %></p>
+  <% if @summary %><p><%= @summary %></p><% end %>
+  <% if @advisory %>
+    <% @advisory.each do |entry| %>
+      <p><%= entry.workflow_path ? link_to(entry.text, "https://github.com/#{entry.workflow_path}", class: "text-link") : entry.text %></p>
+    <% end %>
+    <% if @can_approve %>
+      <%= button_to t(".approve"), approve_compatibility_run_path(@run), class: "btn btn-secondary" %>
+    <% end %>
+  <% end %>
   <% if @executions.empty? %><p><%= t(".empty") %></p><% end %>
   <% @executions.each do |execution| %>
     <section class="card stack">

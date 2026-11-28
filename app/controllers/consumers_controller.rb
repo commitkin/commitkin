@@ -4,7 +4,7 @@ class ConsumersController < ApplicationController
 
   def update
     @consumer.verify!(params.expect(consumer: [ :command ]).fetch(:command))
-    redirect_to installations_path, notice: t(".started")
+    redirect_to @consumer.enrollment || installations_path, notice: t(".started")
   rescue ActiveRecord::RecordInvalid => error
     redirect_to installations_path, alert: error.record.errors.full_messages.to_sentence
   end
@@ -17,7 +17,9 @@ class ConsumersController < ApplicationController
   private
 
   def load_consumer
-    @consumer = Consumer.where(repository: visible_repositories, library: Library.where(repository: visible_repositories)).find(params[:id])
+    consumers = Consumer.where(repository: visible_repositories)
+    @consumer = consumers.where(library: Library.where(repository: visible_repositories)).or(consumers.where.not(enrollment_id: nil)).find(params[:id])
+    raise ActiveRecord::RecordNotFound unless @consumer.authorized?
     administer!(@consumer.repository)
   end
 end

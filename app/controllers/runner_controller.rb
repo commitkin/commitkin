@@ -6,7 +6,7 @@ class RunnerController < ActionController::API
     send_data body, filename: Execution::WORKFLOW, type: "text/yaml", disposition: "attachment"
   end
 
-  before_action :authenticate_execution, except: :workflow
+  around_action :with_authenticated_execution, except: :workflow
 
   def heartbeat
     head :no_content
@@ -14,6 +14,7 @@ class RunnerController < ActionController::API
 
   def inputs
     response.headers["Cache-Control"] = "no-store"
+    return head :forbidden unless @execution.repository_access?
     render json: @execution.inputs
   end
 
@@ -26,18 +27,14 @@ class RunnerController < ActionController::API
 
   private
 
-  def authenticate_execution
+  def with_authenticated_execution
     token = request.authorization.to_s.delete_prefix("Bearer ")
-    claims = GitHubActionsIdentity.verify(token)
-    # The workflow can start while its dispatch is still recording GitHub's run ID.
-    @execution = Execution.lock.find(params[:id])
-    repo = @execution.consumer&.repository
-    head :forbidden unless @execution.available? && repo && @execution.workflow_run_id &&
-      claims["repository_id"] == repo.github_id.to_s && claims["run_id"] == @execution.workflow_run_id.to_s &&
-      claims["event_name"] == "workflow_dispatch" && claims["run_attempt"] == "1" &&
-      claims["workflow_sha"] == @execution.consumer_sha &&
-      claims["workflow_ref"] == "#{repo.full_name}/.github/workflows/#{Execution::WORKFLOW}@refs/heads/#{repo.default_branch}"
-  rescue JWT::DecodeError
-    head :unauthorized
+    begin
+      claims = GitHubActionsIdentity.verify(token)
+    rescue JWT::DecodeError
+      return head :unauthorized
+    end
+    @execution = Execution.find(params[:id])
+    head :forbidden unless @execution.with_authenticated_workflow(claims) { yield }
   end
 end

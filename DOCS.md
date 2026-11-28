@@ -1,6 +1,6 @@
 # Downstream compatibility checks
 
-Commitkin runs a consumer’s existing Ruby tests twice for an internal library PR. The first run uses a gem built from the current target branch. The second uses the proposed merge. The GitHub Check belongs to the PR head. The comparison freezes the consumer source and test runtime so the result can be attributed to the gem change.
+Commitkin runs a consumer’s existing Ruby tests twice for a Ruby library PR. The first run uses a gem built from the current target branch. The second uses the proposed merge. The GitHub Check belongs to the PR head for same-repository branches. Fork advisories use GitHub’s test merge commit in the producer repository once that commit is available. The comparison freezes the consumer source and test runtime so the result can be attributed to the gem change.
 
 ## Connect a library
 
@@ -12,6 +12,14 @@ Commitkin runs a consumer’s existing Ruby tests twice for an internal library 
 6. Enter the existing command, such as `bundle exec rspec spec/billing`, `bin/rails test test/models`, or `bundle exec rake test`, and choose **Verify command**. Commitkin enables the consumer after the current packaged gem is selected by Bundler and a nonempty suite passes. Setup failures link to the consumer workflow. Reverify after editing the command. **Disable** stops enrollment.
 
 The reviewed workflow owns the build environment. `CK_BUILD_SETUP` can generate files needed by the gemspec inside the isolated producer build. The two test bundles use the same packaged-gem override, preserve the consumer’s declared version requirements, and compare all other resolved specs. Each arm verifies Bundler’s selected gem directory and cached archive digest. Unresolvable versions, missing native tools, unavailable gem caches, missing workflows, and timeouts produce incomplete evidence.
+
+## Connect independently owned repositories
+
+Either side can start in **Coverage**. An app maintainer selects their app, enters the public producer as `owner/repository`, selects a lockfile, and shares the enrollment link. A gem maintainer can invite a named public repository or a GitHub owner who chooses their own private repository. Sign in as the personal owner or an active organization admin. Install the app on the relevant repository and register the producer gem before approving. Both sides can disconnect from the enrollment page.
+
+After both approvals, review the consumer workflow and verify the command on the enrollment page. The consumer supplies the Actions allocation. Its private repository name, revision, command, failure text, and logs are visible only to its team. The producer sees the owner at enrollment. The separate **Commitkin / opted-in consumers** check lists public runs and counts private apps by verdict. If only one private app participates, the producer may infer its result. Completed advisory checks are neutral, including confirmed regressions.
+
+Fork tests are off by default. Consumers may allow them at enrollment. A producer admin must then open the check details and approve the exact base and head revision. Each new revision requires approval. A visibility change requires renewed app consent, and transfers require fresh enrollment.
 
 ## Read a PR check
 

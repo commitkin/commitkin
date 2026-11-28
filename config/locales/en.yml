@@ -30,14 +30,14 @@ en:
       description: Commitkin builds your unpublished Ruby gem and runs the same app tests against the base and your change. Check while you code, then see the result on your pull request.
       connect: Set up coverage
       download: Download the CLI
-      setup: Commitkin finds your gem in app lockfiles, and your team chooses which test commands to verify.
+      setup: Public and private apps can opt in to a public gem. Both maintainers approve, and the app chooses its test command.
       local:
         heading: Before you open a PR
         description: Run the CLI from your gem checkout. It fetches enrolled apps with your Git credentials and tests your uncommitted changes locally in Docker.
         agent_html: A coding agent can read the results as JSON with %{command}.
       ci:
         heading: On a pull request
-        description: Each enrolled app runs the same comparison on its own GitHub Actions runner. Commitkin posts a GitHub Check on the gem’s pull request.
+        description: Each app uses its own GitHub Actions. The advisory GitHub Check names public apps and counts private outcomes, such as “1 private app · New regression.” The private app’s logs stay with its team.
         regression: Commitkin reports a new regression when a test passes on the base branch and fails the same way twice on the proposed change.
       replay:
         heading: Historical replay
@@ -59,7 +59,16 @@ en:
       syncing: Syncing your GitHub installations…
       empty: Connect an organization to discover its Ruby applications.
       runs: Recent pull request checks
+      run_label: "%{gem} #%{number} · %{outcome}"
+      outcomes:
+        advisory: Advisory check
+        cancelled: Cancelled
+        neutral: Neutral
+        in_progress: In progress
+        failure: Failure
+        success: Success
     installation:
+      producer_placeholder: owner/gem
       add: Register library
       repository: Library repository
       gem: Gem name
@@ -69,6 +78,7 @@ en:
       workflow: Download consumer workflow
       instructions: Commit this workflow to .github/workflows/commitkin-compatibility.yml on the consumer’s default branch, then verify its test command.
       manage: Manage repository access
+  application:
     consumer:
       direct: Direct dependency
       transitive: Transitive dependency
@@ -88,7 +98,8 @@ en:
       title: "%{library} · PR %{number}"
       revisions: "Base %{base} · PR head %{head}"
       empty: No consumer results available to this account.
-      logs: Open private workflow logs
+      approve: Approve this fork revision
+      logs: Open workflow logs
       version: "Locked gem %{version}"
       base: Target branch
       candidate: Proposed merge
@@ -96,6 +107,10 @@ en:
     pass: Passed
     fail: Failed
   checks:
+    approval: A gem maintainer must approve this fork revision before opted-in consumers run.
+    private_apps:
+      one: "1 private app · %{outcome}"
+      other: "%{count} private apps · %{outcome}"
     conflict: The proposed merge could not be tested.
     in_progress: Running downstream compatibility tests.
     cancelled: This comparison was superseded.
