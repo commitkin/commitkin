@@ -1,0 +1,40 @@
+# Read about fixtures at https://api.rubyonrails.org/classes/ActiveRecord/FixtureSet.html
+
+# User one linked to installation one (commitkin-dev organization)
+one:
+  user: one
+  github_installation: one
+  role: admin
+  synced_at: <%= Time.current %>
+
+# User two linked to installation two (test-org organization)
+two:
+  user: two
+  github_installation: two
+  role: admin
+  synced_at: <%= Time.current %>
+
+# == Schema Information
+#
+# Table name: user_github_installations
+# Database name: primary
+#
+#  id                     :uuid             not null, primary key
+#  role                   :string
+#  synced_at              :datetime         not null
+#  created_at             :datetime         not null
+#  updated_at             :datetime         not null
+#  github_installation_id :uuid             not null
+#  user_id                :uuid             not null
+#
+# Indexes
+#
+#  index_user_github_installations_on_github_installation_id  (github_installation_id)
+#  index_user_github_installations_on_user_and_installation   (user_id,github_installation_id) UNIQUE
+#  index_user_github_installations_on_user_id                 (user_id)
+#
+# Foreign Keys
+#
+#  fk_rails_...  (github_installation_id => github_installations.id)
+#  fk_rails_...  (user_id => users.id)
+#

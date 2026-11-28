@@ -1,0 +1,11 @@
+<section class="card stack">
+  <h1><%= t(".title") %></h1>
+  <p><%= t(".instruction") %></p>
+  <p><%= t(".token_html", coverage: link_to(t("navigation.dashboard"), installations_path, class: "text-link"), variable: tag.code("COMMITKIN_TOKEN")) %></p>
+  <% @digests.each do |platform, digest| %>
+    <div class="stack">
+      <%= link_to platform, runner_binary_path(digest: digest, platform: platform), class: "text-link" %>
+      <code class="runner-checksum"><%= digest %></code>
+    </div>
+  <% end %>
+</section>

@@ -1,0 +1,34 @@
+# Read about fixtures at https://api.rubyonrails.org/classes/ActiveRecord/FixtureSet.html
+
+commitkin_dev:
+  github_id: 233905650
+  node_id: O_kgDOAA0001
+  login: commitkin-dev
+  avatar_url: https://avatars.githubusercontent.com/u/233905650?v=4
+
+test_org:
+  github_id: 233905651
+  node_id: O_kgDOAA0002
+  login: test-org
+  avatar_url: https://avatars.githubusercontent.com/u/233905651?v=4
+
+
+# == Schema Information
+#
+# Table name: github_organizations
+# Database name: primary
+#
+#  id         :uuid             not null, primary key
+#  avatar_url :string
+#  login      :string           not null
+#  created_at :datetime         not null
+#  updated_at :datetime         not null
+#  github_id  :bigint           not null
+#  node_id    :string           not null
+#
+# Indexes
+#
+#  index_github_organizations_on_github_id  (github_id) UNIQUE
+#  index_github_organizations_on_login      (login)
+#  index_github_organizations_on_node_id    (node_id) UNIQUE
+#

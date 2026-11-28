@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "ruby -rjson -e 'root = IO.popen([\"git\", \"-C\", JSON.parse($stdin.read).fetch(\"cwd\"), \"rev-parse\", \"--show-toplevel\"], &:read).chomp; script = File.join(root, \"bin/worktree\"); exec(script, \"--agent-hook\") if $?.success? && File.executable?(script)'",
+            "timeout": 900
+          }
+        ]
+      }
+    ]
+  }
+}

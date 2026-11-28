@@ -1,0 +1,68 @@
+@layer reset {
+	*,
+	*::before,
+	*::after {
+		box-sizing: border-box;
+	}
+
+	* {
+		margin: 0;
+	}
+
+	html {
+		-webkit-text-size-adjust: 100%;
+	}
+
+	img,
+	svg,
+	video,
+	canvas {
+		display: block;
+		max-width: 100%;
+	}
+
+	img,
+	video {
+		height: auto;
+	}
+
+	input,
+	button,
+	select,
+	textarea {
+		font: inherit;
+		color: inherit;
+	}
+
+	button {
+		padding: 0;
+		border: 0;
+		background: none;
+		cursor: pointer;
+	}
+
+	ul[class],
+	ol[class] {
+		padding: 0;
+		list-style: none;
+	}
+
+	table {
+		border-collapse: collapse;
+	}
+
+	p,
+	li,
+	dd {
+		overflow-wrap: break-word;
+		text-wrap: pretty;
+	}
+
+	textarea {
+		resize: vertical;
+	}
+
+	[hidden]:where(:not([hidden="until-found"])) {
+		display: none !important;
+	}
+}

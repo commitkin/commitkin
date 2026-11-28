@@ -1,0 +1,3 @@
+CREATE DATABASE commitkin_checks_production_cache;
+CREATE DATABASE commitkin_checks_production_queue;
+CREATE DATABASE commitkin_checks_production_cable;

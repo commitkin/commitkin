@@ -1,0 +1,47 @@
+<% content_for :title, t(".title") %>
+<% content_for :description, t(".meta_description") %>
+<main class="container compatibility-home">
+  <%= icon "commitkin", library: "brand", class: "compatibility-home__brand", role: "img", "aria-label": "Commitkin" %>
+
+  <div class="compatibility-home__overview">
+    <header class="stack stack--loose">
+      <h1><%= t(".heading") %></h1>
+      <p class="compatibility-home__lead"><%= t(".description") %></p>
+      <div class="compatibility-home__actions">
+        <%= link_to t(".connect"), login_path, class: "btn btn-primary" %>
+        <%= link_to t(".download"), runner_downloads_path, class: "btn btn-secondary" %>
+      </div>
+      <p class="note"><%= t(".setup") %></p>
+    </header>
+
+    <section class="card replay stack">
+      <h2 class="replay__heading"><%= t(".replay.heading") %></h2>
+      <p class="replay__change"><%= t(".replay.change") %></p>
+      <dl class="replay__results">
+        <div>
+          <dt class="replay__failure"><%= t(".replay.failed") %></dt>
+          <dd><%= t(".replay.affected") %></dd>
+        </div>
+        <div>
+          <dt class="replay__pass"><%= t("test_outcomes.pass") %></dt>
+          <dd><%= t(".replay.unaffected") %></dd>
+        </div>
+      </dl>
+      <%= link_to t(".replay.source"), "https://github.com/ruby-concurrency/concurrent-ruby/pull/1062", class: "text-link" %>
+    </section>
+  </div>
+
+  <div class="compatibility-home__workflows">
+    <section class="stack">
+      <h2><%= t(".local.heading") %></h2>
+      <p><%= t(".local.description") %></p>
+      <pre class="compatibility-home__command"><code>commitkin check</code></pre>
+      <p><%= t(".local.agent_html", command: tag.code("commitkin check --json")) %></p>
+    </section>
+    <section class="stack">
+      <h2><%= t(".ci.heading") %></h2>
+      <p><%= t(".ci.description") %></p>
+      <p><%= t(".ci.regression") %></p>
+    </section>
+  </div>
+</main>

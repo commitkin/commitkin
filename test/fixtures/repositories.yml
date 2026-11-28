@@ -1,0 +1,50 @@
+# Read about fixtures at https://api.rubyonrails.org/classes/ActiveRecord/FixtureSet.html
+
+# Public repository under commitkin-dev organization
+one:
+  github_id: 1071224242
+  node_id: R_kgDOLfSXcw
+  name: commitkin
+  private: false
+  default_branch: main
+  github_installation: one
+
+# Private repository under test-org organization
+two:
+  github_id: 1071224243
+  node_id: R_kgDOLfSXcx
+  name: private-repo
+  private: true
+  default_branch: main
+  github_installation: two
+
+
+# == Schema Information
+#
+# Table name: repositories
+# Database name: primary
+#
+#  id                     :uuid             not null, primary key
+#  archived               :boolean          default(FALSE), not null
+#  default_branch         :string
+#  discovery_libraries    :string
+#  discovery_sha          :string
+#  lockfile_digest        :string
+#  name                   :string           not null
+#  private                :boolean          default(FALSE), not null
+#  created_at             :datetime         not null
+#  updated_at             :datetime         not null
+#  github_id              :integer          not null
+#  github_installation_id :uuid             not null
+#  node_id                :string           not null
+#
+# Indexes
+#
+#  index_repositories_on_github_id               (github_id) UNIQUE
+#  index_repositories_on_github_installation_id  (github_installation_id)
+#  index_repositories_on_node_id                 (node_id) UNIQUE
+#
+# Foreign Keys
+#
+#  fk_rails_...  (github_installation_id => github_installations.id)
+#

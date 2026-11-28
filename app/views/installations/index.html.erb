@@ -1,0 +1,25 @@
+<div class="stack stack--loose">
+  <%= render "page_header", title: t(".title"), description: t(".subtitle") %>
+  <p><%= link_to t(".install"), "https://github.com/apps/#{ENV.fetch("GITHUB_APP_SLUG", "commitkin")}/installations/new", class: "btn btn-primary" %></p>
+  <% unless Current.user.installations_synced? %>
+    <%= turbo_stream_from Current.user, :installations %>
+    <p><%= t(".syncing") %></p>
+  <% end %>
+  <% if @connections.empty? %><p><%= t(".empty") %></p><% end %>
+  <% @connections.each do |connection| %>
+    <%= render "installation", connection: connection, repositories: @repositories.fetch(connection.github_installation_id, []), libraries: @libraries.fetch(connection.github_installation_id, []), matches: @consumers, setup: @setup %>
+  <% end %>
+  <% if @runs.any? %>
+    <section class="stack"><h2><%= t(".runs") %></h2>
+      <% @runs.each do |run| %><%= link_to "#{run.library.name} ##{run.number} · #{run.verdict.humanize}", compatibility_run_path(run), class: "text-link" %><% end %>
+    </section>
+  <% end %>
+  <section class="card stack">
+    <h2><%= t(".cli") %></h2>
+    <%= link_to t(".download_cli"), runner_downloads_path, class: "text-link" %>
+    <%= button_to t(Current.user.cli_token_digest? ? ".rotate_token" : ".create_token"), cli_token_path, data: { turbo: false }, class: "btn btn-secondary" %>
+    <% if Current.user.cli_token_digest? %>
+      <%= button_to t(".revoke_token"), cli_token_path, method: :delete, class: "btn btn-secondary" %>
+    <% end %>
+  </section>
+</div>

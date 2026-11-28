@@ -1,0 +1,241 @@
+package main
+
+import (
+	"archive/tar"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestSharedVerdicts(t *testing.T) {
+	var fixture struct {
+		Attempts map[string]attempt
+		Cases    []struct {
+			Name            string
+			Base, Candidate []string
+			Verdict, Reason string
+		}
+	}
+	data, err := os.ReadFile("../test/fixtures/files/runner-verdicts.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = json.Unmarshal(data, &fixture); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range fixture.Cases {
+		t.Run(c.Name, func(t *testing.T) {
+			var e evidence
+			for _, id := range c.Base {
+				e.Base = append(e.Base, fixture.Attempts[id])
+			}
+			for _, id := range c.Candidate {
+				e.Candidate = append(e.Candidate, fixture.Attempts[id])
+			}
+			v, r := e.verdict()
+			if v != c.Verdict || r != c.Reason {
+				t.Fatalf("got %s %s", v, r)
+			}
+		})
+	}
+}
+
+func TestTestOutput(t *testing.T) {
+	sum := strings.Repeat("a", 64)
+	marker := fmt.Sprintf("CK_BUNDLE {\"artifact\":%q,\"installed\":%q,\"dependencies\":%q}\nCK_TEST_START\n", sum, sum, sum)
+	for _, s := range []string{"2 examples, 0 failures", "2 runs, 2 assertions, 0 failures, 0 errors, 0 skips"} {
+		if a, err := testResult(marker+s, 0, sum); err != nil || a.Status != "pass" {
+			t.Fatal(a, err)
+		}
+	}
+	for _, s := range []string{"0 examples, 0 failures", "2 examples, 0 failures, 2 pending", "finished", "2 runs, 0 assertions, 0 failures, 0 errors, 2 skips"} {
+		if _, err := testResult(marker+s, 0, sum); err == nil {
+			t.Fatalf("accepted empty suite %q", s)
+		}
+	}
+	for _, s := range []string{"  1) billing rounds down\n     expected 2\n     # spec.rb:33\nFinished in 2s\n1 example, 1 failure", "  1) Failure:\nBillingTest#test_total [test.rb:3]\nexpected 2\n1 runs, 1 assertions, 1 failures, 0 errors, 0 skips"} {
+		a, err := testResult(marker+s, 1, sum)
+		if err != nil || a.Status != "fail" || !strings.Contains(a.Failure, "expected 2") {
+			t.Fatal(a, err)
+		}
+	}
+}
+
+func TestSnapshotPreservesWorktreeAndIndex(t *testing.T) {
+	root := t.TempDir()
+	g := func(args ...string) string {
+		t.Helper()
+		b, err := git(t.Context(), root, nil, args...)
+		if err != nil {
+			t.Fatal(args, err)
+		}
+		return string(b)
+	}
+	write := func(name, data string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(root, name), []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	g("init", "-b", "main")
+	write("edit", "base")
+	write("deleted", "old")
+	write("outside-checkout", "sparse")
+	write(".gitignore", "ignored\n")
+	g("add", ".")
+	g("commit", "-m", "base")
+	g("remote", "add", "origin", root)
+	g("switch", "-c", "topic")
+	g("update-index", "--skip-worktree", "outside-checkout")
+	if err := os.Remove(filepath.Join(root, "outside-checkout")); err != nil {
+		t.Fatal(err)
+	}
+	write("edit", "staged")
+	g("add", "edit")
+	write("edit", "unstaged")
+	write("new file", "new")
+	write("ignored", "secret")
+	write("staged file", "new")
+	g("add", "staged file")
+	os.Remove(filepath.Join(root, "deleted"))
+	status := g("status", "--porcelain")
+	index := g("ls-files", "--stage")
+	head := g("rev-parse", "HEAD")
+	s, _, _, err := producerSnapshot(t.Context(), root, t.TempDir(), "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Open(s.Candidate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	contents := map[string]string{}
+	ar := tar.NewReader(f)
+	for {
+		h, err := ar.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if h.Typeflag == tar.TypeReg {
+			b, _ := io.ReadAll(ar)
+			contents[strings.TrimPrefix(h.Name, "source/")] = string(b)
+		}
+	}
+	want := map[string]string{"edit": "unstaged", ".gitignore": "ignored\n", "new file": "new", "staged file": "new", "outside-checkout": "sparse"}
+	if !reflect.DeepEqual(contents, want) {
+		t.Fatalf("%#v", contents)
+	}
+	if g("status", "--porcelain") != status || g("ls-files", "--stage") != index || g("rev-parse", "HEAD") != head {
+		t.Fatal("producer checkout changed")
+	}
+	g("commit", "-am", "topic")
+	g("switch", "main")
+	write("edit", "different")
+	g("commit", "-am", "diverged")
+	g("switch", "topic")
+	if _, _, _, err = producerSnapshot(t.Context(), root, t.TempDir(), "main"); err == nil {
+		t.Fatal("accepted merge conflict")
+	}
+}
+
+func TestWorkflowSettings(t *testing.T) {
+	s, err := workflowSettings(Workflow)
+	if err != nil || s.Image == "" {
+		t.Fatal(s, err)
+	}
+	for _, w := range []string{strings.Replace(string(Workflow), "ruby:4.0.10-bookworm", "${{ secrets.IMAGE }}", 1), strings.Replace(string(Workflow), "    steps:", "    steps:\n      - run: custom", 1), strings.Replace(string(Workflow), "./commitkin ci", "customize && ./commitkin ci", 1)} {
+		if _, err := workflowSettings([]byte(w)); err == nil {
+			t.Fatal("unsupported workflow accepted")
+		}
+	}
+}
+
+func TestCancelledCIStopsBeforeReport(t *testing.T) {
+	resultPosted := make(chan struct{}, 1)
+	waiting := make(chan struct{})
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/token":
+			io.WriteString(w, `{"value":"oidc"}`)
+		case "/runner/id/inputs":
+			io.Copy(io.Discard, r.Body)
+			close(waiting)
+			<-r.Context().Done()
+		case "/runner/id/heartbeat":
+			<-waiting
+			http.Error(w, "revoked", 403)
+		case "/runner/id/result":
+			resultPosted <- struct{}{}
+		}
+	}))
+	defer api.Close()
+	t.Setenv("ACTIONS_ID_TOKEN_REQUEST_URL", api.URL+"/token")
+	ctx, stop := context.WithTimeout(t.Context(), 3*time.Second)
+	defer stop()
+	if err := runCI(ctx, ciSession{httpClient(), api.URL, "id"}, 10*time.Millisecond); err == nil || errors.Is(err, context.DeadlineExceeded) {
+		t.Fatal(err)
+	}
+	select {
+	case <-resultPosted:
+		t.Fatal("reported after revocation")
+	default:
+	}
+}
+
+func TestExitCodes(t *testing.T) {
+	for _, c := range []struct {
+		v    []string
+		exit int
+	}{{nil, 2}, {[]string{"ci_only", "pass"}, 2}, {[]string{"incomplete", "regression"}, 1}, {[]string{"pass", "pass"}, 0}, {[]string{"flaky"}, 2}} {
+		var r result
+		for _, v := range c.v {
+			r.Consumers = append(r.Consumers, finding{Verdict: v})
+		}
+		if r.exitCode() != c.exit {
+			t.Fatal(c)
+		}
+	}
+}
+
+func TestLocalSelectionAndMachineOutput(t *testing.T) {
+	root := t.TempDir()
+	for _, cmd := range [][]string{{"init", "-q"}, {"remote", "add", "origin", "git@github.com:acme/gem.git"}} {
+		if _, err := git(t.Context(), root, nil, cmd...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("consumer") != "acme/billing" || r.URL.Query().Get("producer") != "acme/gem" || r.Header.Get("Authorization") != "Bearer read-only" {
+			t.Error("wrong discovery scope")
+		}
+		io.WriteString(w, `{"consumers":[]}`)
+	}))
+	defer api.Close()
+	bin := filepath.Join(t.TempDir(), "commitkin")
+	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
+		t.Fatal(string(out), err)
+	}
+	cmd := exec.Command(bin, "check", "--consumer", "acme/billing", "--json")
+	cmd.Dir = root
+	cmd.Env = append(os.Environ(), "COMMITKIN_URL="+api.URL, "COMMITKIN_TOKEN=read-only")
+	out, _ := cmd.Output()
+	var r result
+	if cmd.ProcessState.ExitCode() != 2 || json.Unmarshal(out, &r) != nil || r.Error == "" {
+		t.Fatal(string(out))
+	}
+}

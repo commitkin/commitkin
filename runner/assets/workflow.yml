@@ -1,0 +1,34 @@
+name: Commitkin compatibility
+run-name: Commitkin ${{ inputs.execution }}
+on:
+  workflow_dispatch:
+    inputs:
+      execution:
+        description: Commitkin execution ID
+        required: true
+        type: string
+permissions: {}
+jobs:
+  downstream:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      id-token: write
+    env:
+      COMMITKIN_URL: COMMITKIN_ORIGIN
+      EXECUTION_ID: ${{ inputs.execution }}
+      CK_IMAGE: ruby:4.0.10-bookworm
+      CK_PREPARED: "false"
+      CK_POSTGRES: ""
+      CK_SETUP: ""
+      CK_BINARY_SHA256: BINARY_DIGEST
+    steps:
+      - name: Run downstream tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsS "$COMMITKIN_URL/runner/releases/$CK_BINARY_SHA256/commitkin-linux-amd64" -o commitkin
+          echo "$CK_BINARY_SHA256  commitkin" | sha256sum --check
+          chmod +x commitkin
+          ./commitkin ci

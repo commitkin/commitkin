@@ -1,0 +1,129 @@
+en:
+  cli_tokens:
+    create:
+      title: Your read-only CLI token
+      instruction: Copy this token now and set COMMITKIN_TOKEN in your shell. It gives access to configuration for repositories you can see.
+      back: Back to coverage
+    destroy:
+      revoked: CLI token revoked.
+  runner:
+    downloads:
+      title: Download Commitkin
+      instruction: Choose your platform, verify the SHA-256 digest, and install the executable on your PATH as commitkin. You’ll need Git and Docker.
+      token_html: Create a read-only CLI token in %{coverage} and set %{variable} in your shell before running a check.
+  navigation:
+    dashboard: Coverage
+    sign_out: Sign out
+    menu: Menu
+  sessions:
+    new:
+      button: Sign in with GitHub
+    create:
+      missing_auth: Missing authentication data from GitHub
+    failure:
+      default: Authentication failed
+  home:
+    show:
+      title: Downstream testing for Ruby gems · Commitkin
+      meta_description: Test unpublished Ruby gem changes against the apps that use them. Run existing app tests locally with the Commitkin CLI and get a GitHub Check on your pull request.
+      heading: Test your gem changes against the apps that use them.
+      description: Commitkin builds your unpublished Ruby gem and runs the same app tests against the base and your change. Check while you code, then see the result on your pull request.
+      connect: Set up coverage
+      download: Download the CLI
+      setup: Commitkin finds your gem in app lockfiles, and your team chooses which test commands to verify.
+      local:
+        heading: Before you open a PR
+        description: Run the CLI from your gem checkout. It fetches enrolled apps with your Git credentials and tests your uncommitted changes locally in Docker.
+        agent_html: A coding agent can read the results as JSON with %{command}.
+      ci:
+        heading: On a pull request
+        description: Each enrolled app runs the same comparison on its own GitHub Actions runner. Commitkin posts a GitHub Check on the gem’s pull request.
+        regression: Commitkin reports a new regression when a test passes on the base branch and fails the same way twice on the proposed change.
+      replay:
+        heading: Historical replay
+        change: "concurrent-ruby #1062"
+        failed: Failed to load
+        affected: Active Support 7.0.8.4
+        unaffected: Active Support 7.1.3.4 and i18n 1.14.5
+        source: Read the upstream change
+  installations:
+    index:
+      cli: Local checks
+      download_cli: Download the Commitkin CLI
+      create_token: Create read-only CLI token
+      rotate_token: Replace CLI token
+      revoke_token: Revoke CLI token
+      title: Downstream coverage
+      subtitle: Choose a library and verify the apps that should test its pull requests.
+      install: Connect GitHub repositories
+      syncing: Syncing your GitHub installations…
+      empty: Connect an organization to discover its Ruby applications.
+      runs: Recent pull request checks
+    installation:
+      add: Register library
+      repository: Library repository
+      gem: Gem name
+      gemspec: Gemspec path
+      suspended: This installation is suspended.
+      matches: No matching consumer lockfiles found yet.
+      workflow: Download consumer workflow
+      instructions: Commit this workflow to .github/workflows/commitkin-compatibility.yml on the consumer’s default branch, then verify its test command.
+      manage: Manage repository access
+    consumer:
+      direct: Direct dependency
+      transitive: Transitive dependency
+      verify: Verify command
+      disable: Disable
+      command: Test command
+      last: "Last verified %{date}"
+      status: "Coverage %{state}"
+  libraries:
+    create:
+      saved: Library registered. Searching the installation’s lockfiles.
+  consumers:
+    update:
+      started: Setup check queued.
+  compatibility_runs:
+    show:
+      title: "%{library} · PR %{number}"
+      revisions: "Base %{base} · PR head %{head}"
+      empty: No consumer results available to this account.
+      logs: Open private workflow logs
+      version: "Locked gem %{version}"
+      base: Target branch
+      candidate: Proposed merge
+  test_outcomes:
+    pass: Passed
+    fail: Failed
+  checks:
+    conflict: The proposed merge could not be tested.
+    in_progress: Running downstream compatibility tests.
+    cancelled: This comparison was superseded.
+    neutral: Coverage is incomplete. Open the run for the reason.
+    no_coverage: No verified consumer was enrolled when this check started.
+    failure: An existing consumer test passed on the base and repeatedly failed on the proposed merge.
+    success: Every enabled consumer passed on both revisions.
+  coverage_states:
+    discovered: Available
+    verifying: Verifying
+    enabled: Enabled
+    setup_failed: Setup failed
+    pending: Waiting
+    pass: Passed
+    regression: New regression
+    incomplete: Incomplete
+    flaky: Flaky
+    baseline_failure: Parent already failed
+  reasons:
+    setup_error: The build, dependency setup, or test command could not be verified. Inspect the workflow logs.
+    workflow_unavailable: Check that the reviewed workflow exists on the default branch and Actions is enabled.
+    coverage_changed: The consumer configuration or repository access changed.
+    timed_out: The workflow did not report before its deadline.
+    workflow_ended: The workflow ended without a verified result.
+    superseded: A newer PR revision replaced this check.
+    missing_retry: A failing test did not complete its verification attempt.
+    unstable_failure: The test result changed on retry.
+    candidate_failed: The test failed twice on the candidate.
+    parent_failed: The same check already failed on the parent.
+    changed_failure: Both revisions failed with different signatures.
+    dependencies_changed: The two runs resolved different dependencies.

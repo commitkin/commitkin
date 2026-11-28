@@ -1,0 +1,7 @@
+<h1>New user signed up</h1>
+
+<p>
+  <strong>Name:</strong> <%= @user.name.presence || "—" %><br>
+  <strong>Email:</strong> <%= @user.email.presence || "—" %><br>
+  <strong>GitHub ID:</strong> <%= @user.github_id %>
+</p>

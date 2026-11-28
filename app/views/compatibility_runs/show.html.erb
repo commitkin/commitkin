@@ -1,0 +1,21 @@
+<div class="stack stack--loose">
+  <%= render "page_header", title: t(".title", library: @run.library.name, number: @run.number), description: t(".revisions", base: @run.base_sha.first(10), head: @run.head_sha.first(10)), back_path: installations_path, back_label: t("navigation.dashboard") %>
+  <p><%= @run.summary %></p>
+  <% if @executions.empty? %><p><%= t(".empty") %></p><% end %>
+  <% @executions.each do |execution| %>
+    <section class="card stack">
+      <h2><%= execution.consumer.repository.name %></h2>
+      <p><%= t("coverage_states.#{execution.status}") %> · <%= t(".version", version: execution.locked_version) %></p>
+      <code><%= execution.command %></code>
+      <% if execution.reason %><p><%= t("reasons.#{execution.reason}") %></p><% end %>
+      <% %w[base candidate].each do |side| %>
+        <% if (attempts = execution.evidence[side]).present? %>
+          <h3><%= t(".#{side}") %></h3>
+          <p><%= attempts.map { |attempt| t("test_outcomes.#{attempt.fetch("status")}") }.join(" → ") %></p>
+          <% attempts.pluck("failure").compact.uniq.each do |failure| %><pre class="failure-output"><%= failure %></pre><% end %>
+        <% end %>
+      <% end %>
+      <% if execution.workflow_run_id %><%= link_to t(".logs"), "https://github.com/#{execution.consumer.repository.full_name}/actions/runs/#{execution.workflow_run_id}", class: "text-link" %><% end %>
+    </section>
+  <% end %>
+</div>

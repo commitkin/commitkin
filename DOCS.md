@@ -1,0 +1,65 @@
+# Downstream compatibility checks
+
+Commitkin runs a consumer’s existing Ruby tests twice for an internal library PR. The first run uses a gem built from the current target branch. The second uses the proposed merge. The GitHub Check belongs to the PR head. The comparison freezes the consumer source and test runtime so the result can be attributed to the gem change.
+
+## Connect a library
+
+1. Sign in with GitHub and install the Commitkin GitHub App on the organization’s producer and consumer repositories. An active organization admin registers the producer repository, the gem’s published name, and its gemspec path.
+2. Open **Coverage**. Commitkin reads default-branch lockfiles in installed repositories and lists the resolved version, lockfile path, and direct or transitive relationship. A committed `Gemfile.lock` and sibling `Gemfile` are required. Nested application directories are supported. An installation or default-branch push updates the inventory.
+3. Download the workflow linked beside the matches. Commit it through normal review at `.github/workflows/commitkin-compatibility.yml` on each selected consumer’s default branch. It downloads the Go executable from your Commitkin installation, checks its pinned SHA-256 digest, and runs `commitkin ci`. Review and commit a newly downloaded workflow to upgrade. Each Go release remains available at its pinned URL.
+4. Set `CK_IMAGE` to the consumer’s Linux Ruby image. The default preparation installs dependencies from the trusted consumer snapshot once, before the producer code is available. For private dependencies, supply a test image with the locked bundle installed and set `CK_PREPARED: "true"`. Use a customer-owned registry login step before the runner for private images. Credentials must stay out of image layers and test containers.
+5. For Rails tests with PostgreSQL, set `CK_POSTGRES` to the PostgreSQL image and `CK_SETUP` to the application’s test database preparation command, for example `bundle exec rails db:prepare`. Each attempt gets its own database and internal-only Docker network. With no database configured, tests run with networking disabled. Commands needing external services require local equivalents in the test image.
+6. Enter the existing command, such as `bundle exec rspec spec/billing`, `bin/rails test test/models`, or `bundle exec rake test`, and choose **Verify command**. Commitkin enables the consumer after the current packaged gem is selected by Bundler and a nonempty suite passes. Setup failures link to the consumer workflow. Reverify after editing the command. **Disable** stops enrollment.
+
+The reviewed workflow owns the build environment. `CK_BUILD_SETUP` can generate files needed by the gemspec inside the isolated producer build. The two test bundles use the same packaged-gem override, preserve the consumer’s declared version requirements, and compare all other resolved specs. Each arm verifies Bundler’s selected gem directory and cached archive digest. Unresolvable versions, missing native tools, unavailable gem caches, missing workflows, and timeouts produce incomplete evidence.
+
+## Read a PR check
+
+Commitkin automatically checks open, non-draft, same-repository PRs into the library’s default branch. The producer’s normal CI continues to run independently. Opening a PR or updating either side schedules a comparison. A conflicting or unavailable merge, a stale dispatch, or absence of verified coverage cannot produce a successful check.
+
+| Finding | GitHub Check | Meaning |
+|---|---|---|
+| All consumers pass | Success | Every selected suite ran and passed on the parent and proposed merge. |
+| New regression | Failure | The parent passed. The candidate failed twice with the same test and cause. |
+| Baseline failure or changed failure | Neutral if there is no confirmed regression | The parent also failed, so the result does not establish a new break. |
+| Flaky, incomplete, or no coverage | Neutral if there is no confirmed regression | The attempts disagreed, setup failed, inputs changed, or the command did not produce a test result. |
+| Superseded | Cancelled | A newer revision, closed PR, or change to eligibility replaced this comparison. |
+
+The public check contains a generic summary. Its details page verifies the viewer’s GitHub access and shows only visible consumer repositories, their test commands, and their evidence. Full logs live in the consumer’s Actions run. An agent can inspect the standard GitHub Check. Branch protection is an organization decision.
+
+## Check a working tree locally
+
+From **Coverage → Download the Commitkin CLI**, download the binary for your OS and CPU. Compare its SHA-256 digest with the one on the downloads page, make it executable, and put it on your PATH as `commitkin`. The machine needs Git 2.38 or later, Docker with Linux containers, and Git credentials that can fetch the repositories. Ruby and Bundler run inside Docker.
+
+Choose **Create read-only CLI token** on Coverage. Set `COMMITKIN_TOKEN` in your shell or agent's secret store. Replacing or revoking it takes effect on the next discovery request. Set `COMMITKIN_URL` to your installation's HTTPS origin if you self-host.
+
+```sh
+commitkin check
+commitkin check --consumer acme/billing-app
+commitkin check --json
+```
+
+Run these from the gem checkout. Commitkin looks up its GitHub origin, obtains enabled test commands visible to your account, and fetches each consumer once with your own Git credentials. For each command it compares the producer's remote default branch against a temporary merge of your working tree, including non-ignored new files. Both builds run against the same consumer revision. Local code and results stay on your machine.
+
+The local runner reads literal `CK_*` settings from the consumer's reviewed Commitkin workflow. A custom Actions step, an expression needed for setup, or an unavailable private image can make that consumer CI only. Docker uses its local Linux architecture by default. On an ARM machine, set `DOCKER_DEFAULT_PLATFORM=linux/amd64` to match the generated GitHub Actions workflow. A local pass covers the listed suites. The official PR check runs separately in GitHub Actions.
+
+With `--json`, stdout contains a single versioned result with the base commit, candidate tree, consumer revisions, verdicts, and failure details. Progress and test logs go to stderr. Exit status 0 means all selected checks passed, 1 means at least one confirmed regression, and 2 means coverage was empty or inconclusive.
+
+## Verify and deploy
+
+Run the Go suite, Rails suite, browser test, and historical Ruby acceptance replay. The replay exercises the packaged local command and the hosted command using frozen GitHub inputs, runs the consumer tests in Docker, and checks the reported evidence with Rails.
+
+```sh
+mise exec -- go -C runner test -race ./...
+mise exec -- bin/rails test
+mise exec -- bin/rails test:system
+mise exec -- python3 script/compatibility/acceptance.py --cache tmp/downstream-acceptance
+```
+
+For local development, `mise exec -- bin/build-runner` builds all four platforms and their checksum manifest. `mise exec -- bin/install-runner` installs them in the application's persistent storage. `bin/setup` runs both steps. Production builds the artifacts in a separate Docker build stage and adds each new digest to the installation's storage volume on startup. Preserve that volume when deploying so pinned workflows can still download their release.
+
+The expected result across three changes and three downstream consumers is one new regression in Active Support 7.0.8.4 on concurrent-ruby PR 1062. Active Support 7.1.3.4, i18n, and both control changes pass. [Pinned replay inputs](script/compatibility/manifest.json) · [Upstream change](https://github.com/ruby-concurrency/concurrent-ruby/pull/1062)
+
+For the first production deployment, set `COMMITKIN_SERVICE=commitkin-checks`, `COMMITKIN_DB_PORT=5433`, the public `COMMITKIN_HOST`, and `COMMITKIN_SERVER` (the deployment server address). Export the secrets listed in `.kamal/secrets` from your secret manager. Use a PostgreSQL URL pointing at the accessory host (`$COMMITKIN_SERVICE-db`), and configure `COMMITKIN_ADMIN_EMAIL`, `COMMITKIN_MAIL_FROM`, and `RESEND_API_KEY` for outbound mail. Generate an independent `SECRET_KEY_BASE` and the three Active Record encryption values for each deployment. Register the GitHub App with its OAuth callback at `/auth/github/callback` and its webhook at `/webhooks/github` on that host. The app can start with zero enrolled repositories. Follow **Connect a library** when you’re ready to register the first gem.
+
+If you use staging, give it a separate host, GitHub App, secrets, and databases. Set `COMMITKIN_SERVICE=commitkin-checks-staging` and `COMMITKIN_DB_PORT=5434` when staging shares the production server.

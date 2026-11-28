@@ -1,0 +1,21 @@
+name: Setup App
+description: Set up Ruby and install system packages
+
+inputs:
+  install_packages:
+    description: Whether to install system packages (libpq-dev)
+    required: false
+    default: 'false'
+
+runs:
+  using: "composite"
+  steps:
+    - name: Set up Ruby
+      uses: ruby/setup-ruby@v1
+      with:
+        bundler-cache: true
+
+    - name: Install packages
+      if: inputs.install_packages == 'true'
+      shell: bash
+      run: sudo apt-get update && sudo apt-get install --no-install-recommends -y libpq-dev build-essential pkg-config zlib1g-dev libssl-dev

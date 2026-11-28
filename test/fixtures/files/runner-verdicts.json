@@ -1,0 +1,165 @@
+{
+  "attempts": {
+    "pass": {
+      "artifact": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "installed": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "dependencies": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "status": "pass"
+    },
+    "fail": {
+      "artifact": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "installed": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "dependencies": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "status": "fail",
+      "failure": "example A"
+    },
+    "other": {
+      "artifact": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "installed": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "dependencies": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "status": "fail",
+      "failure": "example B"
+    },
+    "drift": {
+      "artifact": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "installed": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "dependencies": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "status": "pass"
+    },
+    "wrong": {
+      "artifact": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "installed": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "dependencies": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "status": "pass"
+    }
+  },
+  "cases": [
+    {
+      "name": "pass",
+      "base": [
+        "pass"
+      ],
+      "candidate": [
+        "pass"
+      ],
+      "verdict": "pass",
+      "reason": ""
+    },
+    {
+      "name": "regression",
+      "base": [
+        "pass"
+      ],
+      "candidate": [
+        "fail",
+        "fail"
+      ],
+      "verdict": "regression",
+      "reason": "candidate_failed"
+    },
+    {
+      "name": "pre-existing",
+      "base": [
+        "fail",
+        "fail"
+      ],
+      "candidate": [
+        "pass"
+      ],
+      "verdict": "baseline_failure",
+      "reason": "parent_failed"
+    },
+    {
+      "name": "identical failures",
+      "base": [
+        "fail",
+        "fail"
+      ],
+      "candidate": [
+        "fail",
+        "fail"
+      ],
+      "verdict": "baseline_failure",
+      "reason": "parent_failed"
+    },
+    {
+      "name": "unstable",
+      "base": [
+        "pass"
+      ],
+      "candidate": [
+        "fail",
+        "other"
+      ],
+      "verdict": "flaky",
+      "reason": "unstable_failure"
+    },
+    {
+      "name": "passing retry",
+      "base": [
+        "pass"
+      ],
+      "candidate": [
+        "fail",
+        "pass"
+      ],
+      "verdict": "flaky",
+      "reason": "unstable_failure"
+    },
+    {
+      "name": "changed failure",
+      "base": [
+        "fail",
+        "fail"
+      ],
+      "candidate": [
+        "other",
+        "other"
+      ],
+      "verdict": "incomplete",
+      "reason": "changed_failure"
+    },
+    {
+      "name": "no baseline",
+      "base": [],
+      "candidate": [
+        "pass"
+      ],
+      "verdict": "incomplete",
+      "reason": "setup_error"
+    },
+    {
+      "name": "missing retry",
+      "base": [
+        "pass"
+      ],
+      "candidate": [
+        "fail"
+      ],
+      "verdict": "incomplete",
+      "reason": "missing_retry"
+    },
+    {
+      "name": "different bundle",
+      "base": [
+        "pass"
+      ],
+      "candidate": [
+        "drift"
+      ],
+      "verdict": "incomplete",
+      "reason": "dependencies_changed"
+    },
+    {
+      "name": "wrong gem",
+      "base": [
+        "pass"
+      ],
+      "candidate": [
+        "wrong"
+      ],
+      "verdict": "incomplete",
+      "reason": "setup_error"
+    }
+  ]
+}

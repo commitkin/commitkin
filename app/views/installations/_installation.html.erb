@@ -1,0 +1,27 @@
+<%# locals: (connection:, repositories:, libraries:, matches:, setup:) %>
+<% installation = connection.github_installation %>
+<section class="card stack">
+  <h2><%= installation.account.login %></h2>
+  <% if installation.suspended? %><p><%= t(".suspended") %></p><% end %>
+  <% if connection.admin? && installation.html_url.present? %><%= link_to t(".manage"), installation.html_url, class: "text-link" %><% end %>
+  <% if connection.admin? && installation.active? && !installation.personal? && repositories.any? %>
+    <%= form_with scope: :library, url: libraries_path, class: "coverage-form" do |f| %>
+      <%= f.label :repository_id, t(".repository") %><%= f.collection_select :repository_id, repositories, :id, :name %>
+      <%= f.label :name, t(".gem") %><%= f.text_field :name, required: true %>
+      <%= f.label :gemspec_path, t(".gemspec") %><%= f.text_field :gemspec_path, required: true %>
+      <%= f.submit t(".add"), class: "btn btn-secondary" %>
+    <% end %>
+  <% end %>
+  <% libraries.each do |library| %>
+    <section class="stack">
+      <h3><%= library.name %></h3>
+      <% consumers = matches.fetch(library.id, []) %>
+      <% if consumers.empty? %><p><%= t(".matches") %></p><% else %>
+        <% if connection.admin? %><p><%= t(".instructions") %> <%= link_to t(".workflow"), runner_workflow_path, data: { turbo: false }, class: "text-link" %></p><% end %>
+        <% consumers.each do |consumer| %>
+          <%= render "consumer", consumer: consumer, admin: connection.admin?, verification: setup[consumer.id] %>
+        <% end %>
+      <% end %>
+    </section>
+  <% end %>
+</section>

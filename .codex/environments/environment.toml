@@ -1,0 +1,7 @@
+version = 1
+name = "commitkin"
+
+[setup]
+script = '''
+bin/worktree --skip-server
+'''

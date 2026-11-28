@@ -1,0 +1,180 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+func serviceURL(raw string) (string, error) {
+	u, err := url.Parse(raw)
+	if err != nil || u.User != nil || u.Host == "" || u.RawQuery != "" || u.Fragment != "" {
+		return "", errors.New("invalid service URL")
+	}
+	if u.Scheme != "https" && !(u.Scheme == "http" && (u.Hostname() == "127.0.0.1" || u.Hostname() == "localhost" || u.Hostname() == "::1")) {
+		return "", errors.New("service URL requires HTTPS")
+	}
+	return strings.TrimRight(raw, "/"), nil
+}
+
+func httpClient() *http.Client {
+	return &http.Client{Timeout: 90 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+}
+
+func request(ctx context.Context, client *http.Client, method, addr, token string, body any) (*http.Response, error) {
+	var reader io.Reader
+	if body != nil {
+		b, err := json.Marshal(body)
+		if err != nil {
+			return nil, err
+		}
+		reader = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, addr, reader)
+	if err != nil {
+		return nil, errors.New("invalid request URL")
+	}
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("%s request to %s failed", method, req.URL.Host)
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		resp.Body.Close()
+		return nil, fmt.Errorf("%s returned HTTP %d", req.URL.Host, resp.StatusCode)
+	}
+	return resp, nil
+}
+
+type ciSession struct {
+	client     *http.Client
+	origin, id string
+}
+
+func (s ciSession) api(ctx context.Context, action string, body, target any) error {
+	u, err := url.Parse(os.Getenv("ACTIONS_ID_TOKEN_REQUEST_URL"))
+	if err != nil || u.Scheme == "" {
+		return errors.New("missing Actions identity URL")
+	}
+	q := u.Query()
+	q.Set("audience", "commitkin-compatibility")
+	u.RawQuery = q.Encode()
+	resp, err := request(ctx, s.client, "GET", u.String(), os.Getenv("ACTIONS_ID_TOKEN_REQUEST_TOKEN"), nil)
+	if err != nil {
+		return err
+	}
+	var identity struct{ Value string }
+	err = json.NewDecoder(resp.Body).Decode(&identity)
+	resp.Body.Close()
+	if err != nil || identity.Value == "" {
+		return errors.New("missing Actions identity")
+	}
+	resp, err = request(ctx, s.client, "POST", s.origin+"/runner/"+url.PathEscape(s.id)+"/"+action, identity.Value, body)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if target != nil {
+		return json.NewDecoder(resp.Body).Decode(target)
+	}
+	return nil
+}
+
+func downloadArchive(ctx context.Context, client *http.Client, addr, path string) error {
+	u, err := url.Parse(addr)
+	if err != nil || u.Scheme != "https" || u.Host != "codeload.github.com" || u.User != nil {
+		return errors.New("expected a GitHub source archive")
+	}
+	resp, err := request(ctx, client, "GET", addr, "", nil)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	f, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(f, resp.Body)
+	return errors.Join(err, f.Close())
+}
+
+func (s ciSession) execute(ctx context.Context) (e evidence, err error) {
+	var in struct {
+		inputs
+		Base, Candidate, Consumer string
+	}
+	if err = s.api(ctx, "inputs", struct{}{}, &in); err != nil {
+		return
+	}
+	work, err := os.MkdirTemp("", "commitkin-ci-")
+	if err != nil {
+		return
+	}
+	defer os.RemoveAll(work)
+	src := sources{filepath.Join(work, "base.tar"), filepath.Join(work, "candidate.tar"), filepath.Join(work, "consumer.tar")}
+	for _, item := range [][2]string{{in.Base, src.Base}, {in.Candidate, src.Candidate}, {in.Consumer, src.Consumer}} {
+		if err = downloadArchive(ctx, s.client, item[0], item[1]); err != nil {
+			return
+		}
+	}
+	runtime, err := readSettings(os.Getenv)
+	if err != nil {
+		return
+	}
+	return compare(ctx, in.inputs, runtime, src)
+}
+
+func runCI(ctx context.Context, s ciSession, interval time.Duration) error {
+	marker := randomName()
+	fmt.Fprintln(os.Stderr, "::stop-commands::"+marker)
+	defer fmt.Fprintln(os.Stderr, "::"+marker+"::")
+	active, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	monitor, stop := context.WithCancel(active)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-monitor.Done():
+				return
+			case <-ticker.C:
+				if err := s.api(monitor, "heartbeat", struct{}{}, nil); err != nil {
+					if monitor.Err() == nil {
+						cancel(err)
+					}
+					return
+				}
+			}
+		}
+	}()
+	e, err := s.execute(active)
+	stop()
+	<-done
+	if active.Err() != nil {
+		return context.Cause(active)
+	}
+	if err != nil {
+		e.Error = "execution_error"
+	}
+	if reportErr := s.api(ctx, "result", map[string]any{"report": e}, nil); reportErr != nil {
+		return reportErr
+	}
+	return err
+}

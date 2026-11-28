@@ -1,0 +1,14 @@
+<div class="sign-in">
+  <div class="sign-in__logo">
+    <%= icon "commitkin", library: "brand", role: "img", "aria-label": "Commitkin" %>
+  </div>
+
+  <div class="card sign-in__card">
+    <%= form_tag("/auth/github", method: :post, data: { turbo: false }) do %>
+        <button type="submit" class="btn btn-primary sign-in__button">
+          <%= icon "github", library: "brand", class: "icon icon--control" %>
+          <%= t(".button") %>
+        </button>
+      <% end %>
+  </div>
+</div>

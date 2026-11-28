@@ -1,0 +1,22 @@
+#!/usr/bin/env ruby
+require "digest"
+require "fileutils"
+require "json"
+require "tempfile"
+
+root = File.expand_path("..", __dir__)
+release = File.join(root, "vendor", "runner-release")
+JSON.parse(File.read(File.join(release, "manifest.json"))).each do |platform, digest|
+  source = File.join(release, digest, "commitkin-#{platform}")
+  directory = File.join(root, "storage", "runner-releases", digest)
+  destination = File.join(directory, File.basename(source))
+  next if File.file?(destination) && Digest::SHA256.file(destination).hexdigest == digest
+
+  FileUtils.mkdir_p(directory)
+  Tempfile.create(".install-", directory) do |file|
+    File.open(source, "rb") { |input| IO.copy_stream(input, file) }
+    file.close
+    abort "Runner digest mismatch for #{platform}" unless Digest::SHA256.file(file.path).hexdigest == digest
+    File.rename(file.path, destination)
+  end
+end

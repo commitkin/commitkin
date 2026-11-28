@@ -1,0 +1,70 @@
+# Read about fixtures at https://api.rubyonrails.org/classes/ActiveRecord/FixtureSet.html
+
+octocat:
+  github_id: 7654321
+  node_id: U_kgDOBc8xMw
+  login: octocat
+  avatar_url: https://avatars.githubusercontent.com/u/1?v=4
+
+reviewer1:
+  github_id: 1
+  node_id: U_kgDOAA0001
+  login: reviewer1
+  avatar_url: https://avatars.githubusercontent.com/u/1?v=4
+
+reviewer2:
+  github_id: 2
+  node_id: U_kgDOAA0002
+  login: reviewer2
+  avatar_url: https://avatars.githubusercontent.com/u/2?v=4
+
+reviewer3:
+  github_id: 3
+  node_id: U_kgDOAA0003
+  login: reviewer3
+  avatar_url: https://avatars.githubusercontent.com/u/3?v=4
+
+justinko:
+  github_id: 14007
+  node_id: U_kgDOAA1407
+  login: justinko
+  avatar_url: https://avatars.githubusercontent.com/u/14007?v=4
+
+developer:
+  github_id: 12345
+  node_id: U_kgDOAA1234
+  login: developer
+  avatar_url: https://avatars.githubusercontent.com/u/12345?v=4
+
+fixtureuser:
+  github_id: 100001
+  node_id: U_kgDOAA1001
+  login: fixtureuser
+  avatar_url: https://avatars.githubusercontent.com/u/100001
+
+testuser2:
+  github_id: 100002
+  node_id: U_kgDOAA1002
+  login: testuser2
+  avatar_url: https://avatars.githubusercontent.com/u/100002
+
+# == Schema Information
+#
+# Table name: github_users
+# Database name: primary
+#
+#  id         :uuid             not null, primary key
+#  avatar_url :string
+#  login      :string           not null
+#  type       :string
+#  created_at :datetime         not null
+#  updated_at :datetime         not null
+#  github_id  :bigint           not null
+#  node_id    :string           not null
+#
+# Indexes
+#
+#  index_github_users_on_github_id  (github_id) UNIQUE
+#  index_github_users_on_login      (login)
+#  index_github_users_on_node_id    (node_id) UNIQUE
+#

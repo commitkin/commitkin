@@ -1,0 +1,50 @@
+# Read about fixtures at https://api.rubyonrails.org/classes/ActiveRecord/FixtureSet.html
+
+# Active GitHub App installation for commitkin-dev organization
+one:
+  github_id: 88865218
+  account: commitkin_dev (GitHubOrganization)
+  html_url: https://github.com/organizations/commitkin-dev/settings/installations/88865218
+  suspended_at:
+  default_access_tokens_url: https://api.github.com/installation/token
+  repository_selection: all
+  permissions: {}
+  github_created_at:
+  github_updated_at:
+
+# Suspended GitHub App installation for test-org organization
+two:
+  github_id: 99965219
+  account: test_org (GitHubOrganization)
+  html_url: https://github.com/organizations/test-org/settings/installations/99965219
+  suspended_at: <%= Time.parse("2025-10-04T12:00:00Z") %>
+  default_access_tokens_url: https://api.github.com/installation/token
+  repository_selection: all
+  permissions: {}
+  github_created_at:
+  github_updated_at:
+
+# == Schema Information
+#
+# Table name: github_installations
+# Database name: primary
+#
+#  id                        :uuid             not null, primary key
+#  account_type              :string           not null
+#  default_access_tokens_url :string
+#  github_created_at         :datetime
+#  github_updated_at         :datetime
+#  html_url                  :string
+#  permissions               :jsonb            not null
+#  repository_selection      :string
+#  suspended_at              :datetime
+#  created_at                :datetime         not null
+#  updated_at                :datetime         not null
+#  account_id                :uuid             not null
+#  github_id                 :integer          not null
+#
+# Indexes
+#
+#  index_github_installations_on_account_type_and_account_id  (account_type,account_id)
+#  index_github_installations_on_github_id                    (github_id) UNIQUE
+#

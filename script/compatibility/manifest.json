@@ -1,0 +1,15 @@
+{
+  "platform": "linux/arm64",
+  "producer_repository": "ruby-concurrency/concurrent-ruby",
+  "jar_source_tree": "6744af5e1ac35cd636e044b04b35c10afb1926c0",
+  "changes": [
+    {"pr": 1058, "role": "control", "base": "cadc8de0457a6f75bb7d343e6c21b92baea564c9", "candidate": "6f7c91ab5a4e99d850f69c958572a536426277e8"},
+    {"pr": 1060, "role": "control", "base": "cbee21568a80ec6fcce235b50adc69a9d6d0f63f", "candidate": "98d0f168d4e4957d6629a1872f238fc9819bb896"},
+    {"pr": 1062, "role": "incident", "base": "044020f44b36930b863b930f3ee8fa1e9f750469", "candidate": "d7ce956dacd0b772273d39b8ed31a30cff7ecf38"}
+  ],
+  "consumers": [
+    {"id": "activesupport-7.0.8.4", "version": "7.0.8.4"},
+    {"id": "activesupport-7.1.3.4", "version": "7.1.3.4"},
+    {"id": "i18n-1.14.5", "repository": "ruby-i18n/i18n", "revision": "55c7750a79aff26caa1a0b053c3a5b4432d23160"}
+  ]
+}

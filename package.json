@@ -1,0 +1,14 @@
+{
+  "name": "commitkin-dev-tools",
+  "private": true,
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "pr-media": "pr-media",
+    "test": "npm run pr-media -- --help"
+  },
+  "devDependencies": {
+    "pr-media": "github:justinko/pr-media#v0.1.0"
+  }
+}
