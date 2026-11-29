@@ -55,6 +55,16 @@ FactoryBot.define do
     consumer_approved_at { Time.current }
     consented_visibility { app.private? ? "private" : "public" }
     lockfile { "Gemfile.lock" }
+
+    # A gem maintainer's invitation to an owner who has not yet picked an app.
+    trait :invitation do
+      app { nil }
+      consumer_github_id { nil }
+      consumer_account { association(:github_account) }
+      consumer_approved_at { nil }
+      consented_visibility { nil }
+      lockfile { nil }
+    end
   end
 
   factory :comparison do
@@ -74,6 +84,16 @@ FactoryBot.define do
     locked_version { consumer.locked_version }
     base_sha { generate(:git_sha) }
     candidate_sha { base_sha }
+  end
+
+  factory :webhook_delivery do
+    delivery_id { SecureRandom.uuid }
+    event { "push" }
+    payload { {} }
+  end
+
+  factory :session do
+    user
   end
 
   factory :user do

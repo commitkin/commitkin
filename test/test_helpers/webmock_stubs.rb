@@ -46,9 +46,4 @@ module WebMockStubs
         status: 200
       )
   end
-
-  def stub_github_organization_membership_not_found(user, organization_login)
-    stub_request(:get, "https://api.github.com/orgs/#{organization_login}/memberships/#{user.login}")
-      .to_return_json(body: { message: "Not Found" }, status: 404)
-  end
 end

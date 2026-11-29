@@ -26,6 +26,19 @@ class GitHubInstallationTest < ActiveSupport::TestCase
     assert_equal "pending", unrelated.reload.status
   end
 
+  test "syncing keeps the repositories GitHub lists, removes the rest and rescans lockfiles" do
+    installation = github_installations(:one)
+    kept, removed = repositories(:one), create(:repository, github_installation: installation)
+    create(:library, repository: kept)
+    stub_github_installation_token(installation)
+    stub_request(:get, "https://api.github.com/installation/repositories").with(query: { per_page: "100" })
+      .to_return_json(body: { repositories: [ { id: kept.github_id, name: kept.name, private: kept.private, default_branch: "main" } ] })
+
+    assert_enqueued_with(job: DiscoveryJob, args: [ kept ]) { installation.sync_repositories }
+
+    assert_not Repository.exists?(removed.id)
+  end
+
   test "the settings link depends on the account kind" do
     assert_equal "https://github.com/organizations/commitkin-dev/settings/installations/88865218", github_installations(:one).settings_url
     personal = personal_installation(users(:one))

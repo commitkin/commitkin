@@ -58,6 +58,30 @@ class SharedPartialsTest < ActionView::TestCase
     assert_select "[aria-live=polite][data-clipboard-target=status]"
   end
 
+  test "page header renders only the parts it is given" do
+    render partial: "application/page_header", locals: { title: "Gems" }
+
+    assert_select "h1.page-header__title", "Gems"
+    assert_select ".page-header__back, .eyebrow, .page-header__description, .page-header__actions", count: 0
+  end
+
+  test "page header links back and shows its eyebrow, description and actions" do
+    render partial: "application/page_header", locals: { title: "billing", eyebrow: "acme/pricing", description: "Coverage",
+      back: [ "Gems", "/gems" ], actions: tag.a("Invite", href: "/invite") }
+
+    assert_select "a.page-header__back[href='/gems']", "Gems"
+    assert_select ".eyebrow", "acme/pricing"
+    assert_select ".page-header__description", "Coverage"
+    assert_select ".page-header__actions a[href='/invite']", "Invite"
+  end
+
+  test "code block offers a labelled copy button" do
+    render partial: "application/code_block", locals: { code: "commitkin check" }
+
+    assert_select "[data-controller=clipboard] code[data-clipboard-target=source]", "commitkin check"
+    assert_select "button[data-action='clipboard#copy'][aria-label=?]", I18n.t("shared.copy")
+  end
+
   test "check legend explains every published conclusion" do
     render partial: "application/check_legend", locals: { list_class: "summary-list" }
 

@@ -44,7 +44,7 @@ class DownstreamChecksTest < ActionDispatch::IntegrationTest
 
     get_api(@producer, "pulls/31", @pr)
     get_api(@producer, "commits/#{@merge}", { parents: [ { sha: @base }, { sha: @head } ] })
-    delivery = WebhookDelivery.create!(delivery_id: "open-31", event: "pull_request", action: "opened",
+    delivery = create(:webhook_delivery, event: "pull_request", action: "opened",
       payload: { action: "opened", number: 31, installation: { id: @installation.github_id }, repository: { id: @producer.github_id } })
     assert_enqueued_with(job: PullRequestCheckJob, args: [ library, 31 ]) { GitHub::WebhookJob.perform_now(delivery) }
     assert_no_enqueued_jobs { GitHub::WebhookJob.perform_now(delivery) }
@@ -80,9 +80,8 @@ class DownstreamChecksTest < ActionDispatch::IntegrationTest
   end
 
   test "superseded heads, forked PRs and revoked consumer access cannot submit a result" do
-    library = @producer.create_library!(name: "billing", gemspec_path: "billing.gemspec")
-    consumer = library.consumers.create!(repository: @app, lockfile: "Gemfile.lock", direct: true, locked_version: "1.0",
-      configuration_key: SecureRandom.uuid, command: "bundle exec rspec", state: "enabled")
+    library = create(:library, repository: @producer)
+    consumer = create(:consumer, :enabled, library:, repository: @app)
     get_api(@producer, "pulls/31", @pr)
     get_api(@producer, "commits/#{@merge}", { parents: [ { sha: @base }, { sha: @head } ] })
     PullRequestCheckJob.perform_now(library, 31)
@@ -116,8 +115,8 @@ class DownstreamChecksTest < ActionDispatch::IntegrationTest
   end
 
   test "an empty or dry run command never starts consumer verification" do
-    library = @producer.create_library!(name: "billing", gemspec_path: "billing.gemspec")
-    consumer = library.consumers.create!(repository: @app, lockfile: "Gemfile.lock", direct: true, locked_version: "1.0")
+    library = create(:library, repository: @producer)
+    consumer = create(:consumer, library:, repository: @app)
     [ "", "bundle exec rspec --dry-run" ].each do |command|
       assert_no_difference "Execution.count" do
         post consumer_verification_path(consumer), params: { consumer: { command: command } }
@@ -129,7 +128,7 @@ class DownstreamChecksTest < ActionDispatch::IntegrationTest
   end
 
   test "a conflicting PR is neutral and a closed PR cancels it" do
-    library = @producer.create_library!(name: "billing", gemspec_path: "billing.gemspec")
+    library = create(:library, repository: @producer)
     @pr[:mergeable] = false
     get_api(@producer, "pulls/31", @pr)
     PullRequestCheckJob.perform_now(library, 31)
@@ -173,9 +172,8 @@ class DownstreamChecksTest < ActionDispatch::IntegrationTest
   end
 
   test "a new push replaces the prior comparison and a fixed candidate goes green" do
-    library = @producer.create_library!(name: "billing", gemspec_path: "billing.gemspec")
-    consumer = library.consumers.create!(repository: @app, lockfile: "Gemfile.lock", direct: true, locked_version: "1.0",
-      configuration_key: SecureRandom.uuid, command: "bundle exec rspec", state: "enabled")
+    library = create(:library, repository: @producer)
+    consumer = create(:consumer, :enabled, library:, repository: @app)
     get_api(@app, "branches/main", @branch)
     get_api(@producer, "pulls/31", @pr)
     get_api(@producer, "commits/#{@merge}", { parents: [ { sha: @base }, { sha: @head } ] })
@@ -210,9 +208,8 @@ class DownstreamChecksTest < ActionDispatch::IntegrationTest
   end
 
   test "runner grants only the three frozen archives and revocation stops callbacks" do
-    library = @producer.create_library!(name: "billing", gemspec_path: "billing.gemspec")
-    consumer = library.consumers.create!(repository: @app, lockfile: "Gemfile.lock", direct: true, locked_version: "1.0",
-      configuration_key: SecureRandom.uuid, command: "bundle exec rspec", state: "enabled")
+    library = create(:library, repository: @producer)
+    consumer = create(:consumer, :enabled, library:, repository: @app)
     get_api(@app, "branches/main", @branch)
     get_api(@producer, "pulls/31", @pr)
     get_api(@producer, "commits/#{@merge}", { parents: [ { sha: @base }, { sha: @head } ] })

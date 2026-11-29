@@ -36,8 +36,8 @@ class Comparison::CheckOutput
     name = repository.full_name
     name += " (#{execution.consumer_sha.first(10)})" if execution.consumer_sha?
     outcomes = %w[base candidate].filter_map do |side|
-      attempts = execution.evidence[side]
-      next if attempts.blank?
+      attempts = execution.attempts(side)
+      next if attempts.empty?
 
       statuses = attempts.map { |attempt| I18n.t("test_outcomes.#{attempt.fetch('status')}") }.join(" → ")
       "#{I18n.t("checks.sides.#{side}")} #{statuses}"

@@ -6,7 +6,7 @@ class CLIAccessTest < ActionDispatch::IntegrationTest
     @producer = repositories(:one)
     @app = create(:repository, github_installation: @producer.github_installation, default_branch: "main")
     @hidden = create(:repository, github_installation: @producer.github_installation, default_branch: "main")
-    library = @producer.create_library!(name: "billing", gemspec_path: "billing.gemspec")
+    library = create(:library, repository: @producer)
     [ @app, @hidden ].each do |repo|
       create(:consumer, :enabled, library:, repository: repo)
     end

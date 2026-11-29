@@ -3,8 +3,34 @@ require "test_helper"
 class ExecutionTest < ActiveSupport::TestCase
   setup do
     @consumer = create(:consumer, :enabled, library: create(:library, repository: repositories(:one)),
-      repository: create(:repository, github_installation: github_installations(:one)))
+      repository: create(:repository, github_installation: github_installations(:one), default_branch: "main"))
     @execution = create(:execution, consumer: @consumer, workflow_run_id: 9)
+  end
+
+  test "dispatching starts the consumer's workflow on its default branch" do
+    execution = create(:execution, consumer: @consumer)
+    app = @consumer.repository
+    stub_github_installation_token(app.github_installation)
+    stub_request(:get, "https://api.github.com/repos/#{app.full_name}/branches/main").to_return_json(body: { commit: { sha: "c" * 40 } })
+    stub_request(:post, "https://api.github.com/repos/#{app.full_name}/actions/workflows/#{Execution::WORKFLOW}/dispatches")
+      .with(body: hash_including(ref: "main", inputs: { execution: execution.id })).to_return_json(body: { workflow_run_id: 44 })
+
+    execution.dispatch!
+
+    assert_equal [ 44, "c" * 40 ], [ execution.workflow_run_id, execution.consumer_sha ]
+    assert execution.dispatched_at?
+  end
+
+  test "a missing workflow settles the execution as unavailable" do
+    execution = create(:execution, consumer: @consumer)
+    app = @consumer.repository
+    stub_github_installation_token(app.github_installation)
+    stub_request(:get, "https://api.github.com/repos/#{app.full_name}/branches/main").to_return_json(body: { commit: { sha: "c" * 40 } })
+    stub_request(:post, "https://api.github.com/repos/#{app.full_name}/actions/workflows/#{Execution::WORKFLOW}/dispatches").to_return(status: 404)
+
+    execution.dispatch!
+
+    assert_equal [ "incomplete", "workflow_unavailable" ], [ execution.reload.status, execution.reason ]
   end
 
   test "starting records the runner version once" do

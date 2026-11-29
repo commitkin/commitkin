@@ -5,6 +5,20 @@ class RepositoryTest < ActiveSupport::TestCase
     @installation = github_installations(:one)
   end
 
+  test "refreshing open checks schedules one for each open pull request on the default branch" do
+    repository = repositories(:one)
+    library = create(:library, repository:)
+    stub_github_installation_token(@installation)
+    stub_request(:get, "https://api.github.com/repos/#{repository.full_name}/pulls")
+      .with(query: { state: "open", base: repository.default_branch, per_page: "100" })
+      .to_return_json(body: [ { number: 3 }, { number: 5 } ])
+
+    repository.refresh_open_checks
+
+    assert_enqueued_with(job: PullRequestCheckJob, args: [ library, 3 ])
+    assert_enqueued_with(job: PullRequestCheckJob, args: [ library, 5 ])
+  end
+
   test "upsert_from_payload creates repository" do
     repository_payload = {
       id: 777,
@@ -26,7 +40,8 @@ class RepositoryTest < ActiveSupport::TestCase
 
   test "active scope excludes archived repositories" do
     active_repo = repositories(:one)
-    archived_repo = create(:repository, github_installation: @installation, archived: true)
+    archived_repo = repositories(:two)
+    archived_repo.update!(archived: true)
 
     active_ids = Repository.active.pluck(:id)
     assert_includes active_ids, active_repo.id

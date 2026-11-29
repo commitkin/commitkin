@@ -5,7 +5,7 @@ class ForkApprovalTest < ApplicationSystemTestCase
     @maintainer = users(:one)
     @producer = repositories(:one)
     @library = create(:library, repository: @producer, name: "billing")
-    @owner = create(:user)
+    @owner = users(:two)
     @app = create(:repository, private: true, github_installation: personal_installation(@owner))
     enrollment = create(:enrollment, producer: @producer, app: @app, allow_forks: true)
     create(:consumer, :enabled, library: @library, repository: @app, enrollment:)

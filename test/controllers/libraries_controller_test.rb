@@ -18,7 +18,7 @@ class LibrariesControllerTest < ActionDispatch::IntegrationTest
   test "the index lists visible gems with their coverage and latest verdict" do
     stub_github_access(@user)
     library = create(:library, repository: @producer, name: "billing")
-    create(:consumer, :enabled, library:, repository: create(:repository, github_installation: @producer.github_installation))
+    create(:consumer, :enabled, library:)
     create(:comparison, library:, status: "completed", completed_at: Time.current, conclusion: "failure")
 
     get libraries_path

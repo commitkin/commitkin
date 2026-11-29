@@ -3,7 +3,7 @@ require "test_helper"
 class GitHub::Webhooks::GitHubAppAuthorizationHandlerTest < ActiveSupport::TestCase
   setup do
     @user = users(:one)
-    @user.sessions.create!
+    create(:session, user: @user)
     @user.update!(cli_token_digest: Digest::SHA256.hexdigest("ck_#{"a" * 64}"))
     @payload = { action: "revoked", sender: { id: @user.github_id } }
   end

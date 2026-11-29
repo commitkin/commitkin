@@ -27,7 +27,7 @@ class ComparisonTest < ActiveSupport::TestCase
   end
 
   test "a same-repository PR with a verified merge runs every eligible consumer" do
-    consumer = create(:consumer, :enabled, library: @library, repository: create(:repository, github_installation: @repository.github_installation))
+    consumer = create(:consumer, :enabled, library: @library)
     stub_pull_request
 
     assert_enqueued_jobs(1, only: DispatchJob) { Comparison.refresh(@library, 31) }
@@ -55,7 +55,7 @@ class ComparisonTest < ActiveSupport::TestCase
 
   test "publishing settles a finished comparison with its internal verdict" do
     comparison = create(:comparison, library: @library, check_run_id: 7)
-    create(:execution, kind: "comparison", comparison:, consumer: create(:consumer, :enabled, library: @library, repository: create(:repository, github_installation: @repository.github_installation)),
+    create(:execution, kind: "comparison", comparison:, consumer: create(:consumer, :enabled, library: @library),
       status: "regression", finished_at: Time.current, candidate_sha: comparison.merge_sha)
     stub_request(:patch, %r{/check-runs/7}).to_return_json(body: {})
 
@@ -68,7 +68,7 @@ class ComparisonTest < ActiveSupport::TestCase
 
   test "a comparison with a pending execution stays running when published" do
     comparison = create(:comparison, library: @library, check_run_id: 7)
-    create(:execution, kind: "comparison", comparison:, consumer: create(:consumer, :enabled, library: @library, repository: create(:repository, github_installation: @repository.github_installation)), candidate_sha: comparison.merge_sha)
+    create(:execution, kind: "comparison", comparison:, consumer: create(:consumer, :enabled, library: @library), candidate_sha: comparison.merge_sha)
     stub_request(:patch, %r{/check-runs/7}).to_return_json(body: {})
 
     comparison.publish!
@@ -78,7 +78,7 @@ class ComparisonTest < ActiveSupport::TestCase
 
   test "superseding cancels pending executions and clears a fork approval" do
     comparison = create(:comparison, library: @library, fork: true, fork_approved_at: Time.current, fork_approved_by: users(:one))
-    execution = create(:execution, kind: "comparison", comparison:, consumer: create(:consumer, :enabled, library: @library, repository: create(:repository, github_installation: @repository.github_installation)), candidate_sha: comparison.merge_sha)
+    execution = create(:execution, kind: "comparison", comparison:, consumer: create(:consumer, :enabled, library: @library), candidate_sha: comparison.merge_sha)
 
     comparison.supersede!
 
@@ -90,7 +90,7 @@ class ComparisonTest < ActiveSupport::TestCase
 
   test "verdicts for a list read running comparisons in one query" do
     running = create(:comparison, library: @library)
-    create(:execution, kind: "comparison", comparison: running, consumer: create(:consumer, :enabled, library: @library, repository: create(:repository, github_installation: @repository.github_installation)),
+    create(:execution, kind: "comparison", comparison: running, consumer: create(:consumer, :enabled, library: @library),
       status: "pass", finished_at: Time.current, candidate_sha: running.merge_sha)
     done = create(:comparison, library: @library, status: "completed", completed_at: Time.current, conclusion: "neutral")
 
@@ -110,8 +110,7 @@ class ComparisonTest < ActiveSupport::TestCase
 
   test "open run pages refresh when an execution or the comparison changes" do
     comparison = create(:comparison, library: @library)
-    execution = create(:execution, kind: "comparison", comparison:, consumer: create(:consumer, :enabled, library: @library,
-      repository: create(:repository, github_installation: @repository.github_installation)), candidate_sha: comparison.merge_sha)
+    execution = create(:execution, kind: "comparison", comparison:, consumer: create(:consumer, :enabled, library: @library), candidate_sha: comparison.merge_sha)
 
     assert_turbo_stream_broadcasts(comparison) do
       perform_enqueued_jobs { execution.update!(workflow_run_id: 5) }

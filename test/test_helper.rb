@@ -4,7 +4,6 @@ require "rails/test_help"
 require_relative "test_helpers/session_test_helper"
 require_relative "test_helpers/webmock_stubs"
 
-require "minitest/mock"
 require "active_support/testing/method_call_assertions"
 require "webmock/minitest"
 require "turbo/broadcastable/test_helper"

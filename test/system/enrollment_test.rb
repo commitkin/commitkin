@@ -5,7 +5,7 @@ class EnrollmentTest < ApplicationSystemTestCase
     @maintainer = users(:one)
     @producer = repositories(:one)
     @library = create(:library, repository: @producer, name: "billing")
-    @owner = create(:user)
+    @owner = users(:two)
     @app = create(:repository, private: true, github_installation: personal_installation(@owner))
     stub_github_access(@maintainer, repositories: [ @producer ])
     stub_github_access(@owner, repositories: [ @app ])

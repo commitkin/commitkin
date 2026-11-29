@@ -4,7 +4,7 @@ class ConsumersControllerTest < ActionDispatch::IntegrationTest
   setup do
     @user = users(:one)
     @producer = repositories(:one)
-    @app = create(:repository, github_installation: @producer.github_installation, default_branch: "main")
+    @app = create(:repository, github_installation: @producer.github_installation)
     @consumer = create(:consumer, library: create(:library, repository: @producer), repository: @app)
     sign_in_as @user
     stub_github_access(@user, repositories: [ @producer, @app ])

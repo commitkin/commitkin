@@ -5,7 +5,7 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
     get login_path
 
     assert_response :success
-    assert_select "svg[aria-label='Commitkin'] #commitkin-mark"
+    assert_select "svg[aria-label=?] #commitkin-mark", I18n.t("layouts.app_name")
   end
 
   test "new redirects authenticated user to their gems" do

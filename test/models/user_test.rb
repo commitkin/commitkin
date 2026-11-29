@@ -32,7 +32,8 @@ class UserTest < ActiveSupport::TestCase
   end
 
   test "from_omniauth updates an existing user's login and token" do
-    user = create(:user, github_id: 88_888, login: "old", name: "Old")
+    user = users(:one)
+    @auth_hash[:uid] = user.github_id.to_s
 
     assert_no_difference "User.count" do
       updated = User.from_omniauth!(@auth_hash)
@@ -52,7 +53,8 @@ class UserTest < ActiveSupport::TestCase
   end
 
   test "github_client refreshes expired access token" do
-    user = create(:user, github_access_token: "gho_expired", github_refresh_token: "ghr_test", github_token_expires_at: 1.hour.ago)
+    user = users(:one)
+    user.update!(github_access_token: "gho_expired", github_refresh_token: "ghr_test", github_token_expires_at: 1.hour.ago)
     stub_github_token_refresh(refresh_token: "ghr_test", access_token: "gho_refreshed", new_refresh_token: "ghr_new")
 
     client = user.github_client
@@ -65,7 +67,8 @@ class UserTest < ActiveSupport::TestCase
   end
 
   test "github_token_usable? clears tokens and returns false when refresh fails" do
-    user = create(:user, github_access_token: "gho_expired", github_refresh_token: "ghr_bad", github_token_expires_at: 1.hour.ago)
+    user = users(:one)
+    user.update!(github_access_token: "gho_expired", github_refresh_token: "ghr_bad", github_token_expires_at: 1.hour.ago)
     stub_github_token_refresh_failure
 
     assert_not user.github_token_usable?
@@ -77,7 +80,8 @@ class UserTest < ActiveSupport::TestCase
   end
 
   test "github_client does not refresh when token has no expiry" do
-    user = create(:user, github_access_token: "gho_legacy", github_refresh_token: nil, github_token_expires_at: nil)
+    user = users(:one)
+    user.update!(github_access_token: "gho_legacy")
 
     assert_not_requested :post, "https://github.com/login/oauth/access_token" do
       client = user.github_client

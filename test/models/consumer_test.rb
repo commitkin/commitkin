@@ -7,7 +7,7 @@ class ConsumerTest < ActiveSupport::TestCase
   end
 
   test "an internal consumer is authorized only within its library's installation" do
-    internal = create(:consumer, library: @library, repository: create(:repository, github_installation: @producer.github_installation))
+    internal = create(:consumer, library: @library)
 
     assert internal.authorized?
     assert_includes Consumer.authorized, internal
@@ -25,7 +25,7 @@ class ConsumerTest < ActiveSupport::TestCase
   end
 
   test "a test command must start with a supported runner and cannot be a dry run" do
-    consumer = build(:consumer, library: @library, repository: create(:repository, github_installation: @producer.github_installation), configuration_key: SecureRandom.uuid, state: "verifying")
+    consumer = build(:consumer, library: @library)
 
     [ "bundle exec rspec spec/billing", "bin/rails test test/models", "bundle exec rake test", "bundle exec rails test" ].each do |command|
       consumer.command = command

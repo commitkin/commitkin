@@ -46,7 +46,7 @@ class GitHub::Webhooks::InstallationHandlerTest < ActiveSupport::TestCase
   end
 
   test "uninstalling a personal installation keeps the user account" do
-    user = create(:user)
+    user = users(:two)
     installation = personal_installation(user)
 
     assert_difference "GitHubInstallation.count", -1 do

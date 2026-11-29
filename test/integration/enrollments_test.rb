@@ -7,7 +7,7 @@ class EnrollmentsTest < ActionDispatch::IntegrationTest
     @producer = repositories(:one)
     @library = create(:library, repository: @producer, name: "billing")
     @maintainer = users(:one)
-    @owner = create(:user)
+    @owner = users(:two)
     installation = personal_installation(@owner)
     @app = create(:repository, private: true, name: "secret-ledger", default_branch: "main", github_installation: installation)
     stub_github_access(@owner, repositories: [ @app ])
@@ -82,7 +82,7 @@ class EnrollmentsTest < ActionDispatch::IntegrationTest
     sign_in_as @maintainer
     get comparison_path(run)
     assert_response :success
-    assert_includes response.body, "1 private app · New regression"
+    assert_includes response.body, private_regression
     [ @app.name, @app.owner, "secret assertion", @revision, "spec/secret", "actions/runs/733" ].each { |secret| assert_not_includes response.body, secret }
     get "/api/cli/consumers", params: { producer: @producer.full_name }, headers: { "Authorization" => "Bearer #{@maintainer.rotate_cli_token!}" }
     assert_empty response.parsed_body.fetch("consumers")
@@ -91,7 +91,7 @@ class EnrollmentsTest < ActionDispatch::IntegrationTest
     stub_request(:patch, repo_url(@producer, "check-runs/92")).with(body: hash_including(conclusion: "neutral")).to_return_json(body: {})
     advisory = stub_request(:patch, repo_url(@producer, "check-runs/91")).with do |req|
       check = JSON.parse(req.body)
-      check["conclusion"] == "neutral" && check.dig("output", "summary") == "1 private app · New regression"
+      check["conclusion"] == "neutral" && check.dig("output", "summary") == private_regression
     end.to_return_json(body: {})
     run.publish!
     assert_requested advisory
@@ -229,9 +229,9 @@ class EnrollmentsTest < ActionDispatch::IntegrationTest
     get library_path(@library)
     assert_select "li:has(a[href=?]) .badge--pass", comparison_path(run), text: I18n.t("checks.conclusions.success")
     summary = Comparison::CheckOutput.new(run, fresh: true).advisory_summary
-    assert_includes summary, "1 private app · New regression"
+    assert_includes summary, private_regression
     assert_includes summary, public_app.full_name
-    assert_includes summary, "Proposed merge Passed"
+    assert_includes summary, "#{I18n.t("checks.sides.candidate")} #{I18n.t("test_outcomes.pass")}"
     [ @app.name, @app.owner, "internal text", internal.full_name ].each { |hidden| assert_not_includes summary, hidden }
     get "/api/cli/consumers", params: { producer: @producer.full_name }, headers: { "Authorization" => "Bearer #{@maintainer.rotate_cli_token!}" }
     assert_equal [ public_app.full_name ], response.parsed_body.fetch("consumers").pluck("repository")
@@ -256,6 +256,10 @@ class EnrollmentsTest < ActionDispatch::IntegrationTest
   end
 
   private
+
+  def private_regression
+    I18n.t("checks.private_apps", count: 1, outcome: I18n.t("coverage_states.regression"))
+  end
 
   def request_testing
     sign_in_as @owner

@@ -28,11 +28,7 @@ class PrMediaSessionCookieTest < ActionDispatch::IntegrationTest
   end
 
   private
-    def in_development
-      environment = Rails.env
-      Rails.env = "development"
-      yield
-    ensure
-      Rails.env = environment
+    def in_development(&)
+      Rails.stub(:env, ActiveSupport::EnvironmentInquirer.new("development"), &)
     end
 end
