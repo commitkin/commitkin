@@ -13,16 +13,14 @@
   <% if @gem_enrollments.any? %>
     <section class="stack" aria-labelledby="gem-enrollments">
       <h2 id="gem-enrollments"><%= t(".gems") %></h2>
-      <%= render "enrollments/list", enrollments: @gem_enrollments,
-        name: ->(e) { t("enrollments.index.gem_entry", gem: e.producer_full_name, app: enrollment_app_label(e)) } %>
+      <%= render "enrollments/list", enrollments: @gem_enrollments, statuses: @statuses, side: :gem %>
     </section>
   <% end %>
 
   <% if @app_enrollments.any? %>
     <section class="stack" aria-labelledby="app-enrollments">
       <h2 id="app-enrollments"><%= t(".apps") %></h2>
-      <%= render "enrollments/list", enrollments: @app_enrollments,
-        name: ->(e) { t("enrollments.index.app_entry", app: e.app&.full_name || e.consumer_account.login, gem: e.producer_full_name) } %>
+      <%= render "enrollments/list", enrollments: @app_enrollments, statuses: @statuses, side: :app %>
     </section>
   <% end %>
 </div>

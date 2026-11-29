@@ -18,6 +18,8 @@ class Enrollment < ApplicationRecord
 
   enum :consented_visibility, { public: "public", private: "private" }, prefix: :consented, scopes: false, validate: { allow_nil: true }
 
+  normalizes :lockfile, with: -> { it.strip }
+
   validates :lockfile, format: { with: %r{\A(?:[\w.-]+/)*Gemfile\.lock\z} }, allow_nil: true
   validate do
     errors.add(:lockfile, :invalid) if lockfile.to_s.split("/").intersect?(%w[. ..])
@@ -43,6 +45,7 @@ class Enrollment < ApplicationRecord
   # The gem maintainer invites a named public app, or an owner who later picks their own app.
   # Targets are resolved with the maintainer's own GitHub token.
   def self.invite!(library, target, by:)
+    target = target.strip
     repo = library.repository
     raise ActiveRecord::RecordNotFound if repo.private?
 
@@ -68,7 +71,7 @@ class Enrollment < ApplicationRecord
 
   # The app maintainer asks to test their app against a public gem.
   def self.request!(app, target, by:, **options)
-    remote = public_repository(by.github_client, target)
+    remote = public_repository(by.github_client, target.strip)
     producer_account = GitHubAccount.upsert_from_payload!(remote.owner.to_h)
     app.with_current_installation do
       enrollment = app.app_enrollments.lock.find_or_create_by!(producer_github_id: remote.id) do |record|
@@ -136,10 +139,16 @@ class Enrollment < ApplicationRecord
     persisted? && self.class.active.exists?(id)
   end
 
-  def status
+  # Statuses for a list with one query for which enrollments are active.
+  def self.statuses(enrollments)
+    active_ids = active.where(id: enrollments).ids.to_set
+    enrollments.index_with { it.status(active: active_ids.include?(it.id)) }
+  end
+
+  def status(active: active?)
     if !producer_approved? then "awaiting_producer"
     elsif !consumer_approved? then "awaiting_consumer"
-    elsif active? then "active"
+    elsif active then "active"
     else "inactive"
     end
   end
@@ -166,7 +175,9 @@ class Enrollment < ApplicationRecord
     update!(consented_visibility: nil, consumer_approved_at: nil, consumer_approved_by: nil, allow_forks: false)
   end
 
-  protected
+  def producer_repository?(repo)
+    repo.github_id == producer_github_id && !repo.private? && repo.github_installation.account_id == producer_account_id
+  end
 
   def consumer_repository?(repo)
     repo.github_installation.account_id == consumer_account_id && (consumer_github_id.nil? || consumer_github_id == repo.github_id)
@@ -192,10 +203,6 @@ class Enrollment < ApplicationRecord
   end
 
   private
-
-  def producer_repository?(repo)
-    repo.github_id == producer_github_id && !repo.private? && repo.github_installation.account_id == producer_account_id
-  end
 
   def schedule_discovery
     DiscoveryJob.perform_later(app) if active?

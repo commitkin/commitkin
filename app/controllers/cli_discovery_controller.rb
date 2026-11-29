@@ -4,14 +4,12 @@ class CLIDiscoveryController < ActionController::API
   rescue_from(User::Access::Expired) { head :unauthorized }
 
   def show
-    response.headers["Cache-Control"] = "no-store"
+    no_store
     user = authenticate_with_http_token { |token, _options| User.for_cli_token(token) }
     return head :unauthorized unless user
 
-    visible = user.access.repositories.includes(github_installation: :account)
-    producer = visible.where("LOWER(repositories.name) = ?", params[:producer].to_s.split("/").last.to_s.downcase)
-      .detect { |repo| repo.full_name.casecmp?(params[:producer].to_s) }
-    return head :not_found unless producer
+    visible = user.access.repositories
+    producer = visible.find_by_full_name(params.expect(:producer)) or return head :not_found
 
     library = producer.library or return head :not_found
     entries = library.verified_consumers_visible_to(visible).filter_map do |consumer|

@@ -6,6 +6,13 @@ class Library < ApplicationRecord
   validates :name, format: { with: /\A[a-zA-Z0-9][a-zA-Z0-9_.-]*\z/ }
   validates :gemspec_path, format: { with: %r{\A(?:[\w-]+/)*[\w.-]+\.gemspec\z} }
 
+  # Whether each setup step is done: the App reaches another repository, a lockfile there uses
+  # the gem, and a consumer's test command has been verified.
+  def setup_checklist
+    { install: repository.github_installation.repositories.active.where.not(id: repository_id).exists?,
+      discover: consumers.exists?, verify: consumers.enabled.exists? }
+  end
+
   def discover
     repository.github_installation.repositories.active.find_each { |repo| DiscoveryJob.perform_later(repo) }
   end

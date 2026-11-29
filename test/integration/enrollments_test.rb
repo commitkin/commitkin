@@ -106,7 +106,7 @@ class EnrollmentsTest < ActionDispatch::IntegrationTest
     post enrollments_path, params: { side: "producer", repository_id: @producer.id, target: @app.owner }
     enrollment = Enrollment.sole
     assert_nil enrollment.consumer_github_id
-    patch enrollment_consent_path(enrollment), params: { repository_id: @producer.id, lockfile: "Gemfile.lock" }
+    patch enrollment_consent_path(enrollment), params: { repository_id: @producer.id, lockfile: "Gemfile.lock", allow_forks: "0" }
     assert_response :not_found
     sign_in_as @owner
     patch enrollment_consent_path(enrollment), params: { repository_id: @app.id, lockfile: "Gemfile.lock", allow_forks: "1" }
@@ -174,7 +174,7 @@ class EnrollmentsTest < ActionDispatch::IntegrationTest
     post enrollments_path, params: { side: "producer", repository_id: @producer.id, target: @app.full_name }
     enrollment = Enrollment.sole
     sign_in_as @owner
-    patch enrollment_consent_path(enrollment), params: { repository_id: @app.id, lockfile: "Gemfile.lock" }
+    patch enrollment_consent_path(enrollment), params: { repository_id: @app.id, lockfile: "Gemfile.lock", allow_forks: "0" }
     assert enrollment.reload.active?
     consumer = enabled_consumer(enrollment, @app)
     pull_request(fork: true)
@@ -197,7 +197,7 @@ class EnrollmentsTest < ActionDispatch::IntegrationTest
     assert_nil enrollment.reload.consented_visibility
     assert_not Consumer.exists?(consumer.id)
     assert_not_includes Comparison::CheckOutput.new(run, fresh: true).advisory_summary, @app.name
-    patch enrollment_consent_path(enrollment), params: { repository_id: @app.id, lockfile: "Gemfile.lock" }
+    patch enrollment_consent_path(enrollment), params: { repository_id: @app.id, lockfile: "Gemfile.lock", allow_forks: "0" }
     assert enrollment.reload.consented_private?
     Repository.upsert_from_payload!(payload, create(:github_installation))
     assert_not Enrollment.exists?(enrollment.id)
@@ -242,7 +242,7 @@ class EnrollmentsTest < ActionDispatch::IntegrationTest
     request_testing
     stub_request(:get, "https://api.github.com/users/#{@app.owner}").to_return_json(body: { id: @owner.github_id, login: @app.owner, type: "User" })
     invitation = Enrollment.invite!(@library, @app.owner, by: @maintainer)
-    patch enrollment_consent_path(invitation), params: { repository_id: @app.id, lockfile: "apps/Gemfile.lock" }
+    patch enrollment_consent_path(invitation), params: { repository_id: @app.id, lockfile: "apps/Gemfile.lock", allow_forks: "0" }
     assert_redirected_to enrollment_path(@enrollment)
     assert_equal @enrollment, Enrollment.sole
     assert @enrollment.reload.active?
@@ -259,7 +259,7 @@ class EnrollmentsTest < ActionDispatch::IntegrationTest
 
   def request_testing
     sign_in_as @owner
-    post enrollments_path, params: { repository_id: @app.id, target: @producer.full_name, lockfile: "apps/Gemfile.lock" }
+    post enrollments_path, params: { repository_id: @app.id, target: @producer.full_name, lockfile: "apps/Gemfile.lock", allow_forks: "0" }
     @enrollment = Enrollment.sole
     assert_redirected_to enrollment_path(@enrollment)
   end

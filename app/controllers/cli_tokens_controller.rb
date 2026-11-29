@@ -1,7 +1,7 @@
 class CLITokensController < ApplicationController
   # The token appears once in this response and is never stored in plain text.
   def create
-    response.headers["Cache-Control"] = "no-store"
+    no_store
     token = Current.user.rotate_cli_token!
     respond_to do |format|
       format.turbo_stream { render turbo_stream: turbo_stream.replace("cli_token", partial: "cli/token", locals: { user: Current.user, token: }) }

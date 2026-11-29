@@ -12,10 +12,6 @@ module GitHubAccess
     Current.user.access
   end
 
-  def visible_repositories
-    access.repositories
-  end
-
   # A visible record the user may not change. Invisible records are scoped out and return 404.
   def deny_access
     redirect_back_or_to libraries_path, alert: t("access.denied"), status: :see_other

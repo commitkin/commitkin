@@ -1,6 +1,6 @@
 class SessionsController < ApplicationController
   allow_unauthenticated_access only: %i[ new create failure ]
-  rate_limit to: 10, within: 3.minutes, only: :create, with: -> { redirect_to login_path, alert: t("sessions.create.rate_limited") }
+  rate_limit to: 10, within: 3.minutes, only: :create, with: -> { redirect_to login_path, alert: t(".rate_limited") }
 
   def new
     redirect_to libraries_path if authenticated?

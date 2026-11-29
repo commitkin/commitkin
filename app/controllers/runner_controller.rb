@@ -20,7 +20,7 @@ class RunnerController < ActionController::API
   end
 
   def inputs
-    response.headers["Cache-Control"] = "no-store"
+    no_store
     return head :forbidden unless @execution.repository_access?
 
     @execution.start!(request.user_agent.to_s[%r{\Acommitkin/(\S+)}, 1])

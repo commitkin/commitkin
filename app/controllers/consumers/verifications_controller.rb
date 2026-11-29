@@ -7,7 +7,9 @@ class Consumers::VerificationsController < ApplicationController
   def create
     @consumer.verify!(params.expect(consumer: [ :command ]).fetch(:command))
     redirect_to @consumer, notice: t(".started")
-  rescue ActiveRecord::RecordInvalid
+  rescue ActiveRecord::RecordInvalid => error
+    raise unless error.record == @consumer
+
     load_consumer_page
     render "consumers/show", status: :unprocessable_content
   end

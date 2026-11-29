@@ -14,6 +14,8 @@ class Comparison < ApplicationRecord
   enum :status, %w[awaiting_merge awaiting_approval running completed conflict superseded].index_by(&:itself), validate: true
   enum :conclusion, %w[success failure neutral cancelled].index_by(&:itself), prefix: true, validate: { allow_nil: true }
 
+  scope :latest_per_library, -> { select("DISTINCT ON (comparisons.library_id) comparisons.*").order(:library_id, created_at: :desc) }
+
   def self.visible_to(repositories)
     consumer_comparisons = Execution.where(advisory: true, consumer: Consumer.where(repository: repositories)).select(:comparison_id)
     where(library: Library.where(repository: repositories)).or(where(id: consumer_comparisons))

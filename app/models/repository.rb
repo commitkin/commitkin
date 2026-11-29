@@ -45,6 +45,11 @@ class Repository < ApplicationRecord
     GitHubInstallation.active.find_from_webhook(payload)&.repositories.active.find_by(github_id: payload.dig(:repository, :id))
   end
 
+  def self.find_by_full_name(full_name)
+    owner, name = full_name.split("/", 2)
+    joins(github_installation: :account).where("LOWER(github_accounts.login) = LOWER(?)", owner).find_by("LOWER(repositories.name) = LOWER(?)", name)
+  end
+
   def with_current_installation
     installation_id = github_installation_id
     with_lock do

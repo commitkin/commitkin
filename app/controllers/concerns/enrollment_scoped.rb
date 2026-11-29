@@ -7,11 +7,10 @@ module EnrollmentScoped
   private
 
   def set_enrollment(id)
-    @enrollment = Enrollment.includes(:producer_account, :consumer_account).find(id)
-    @producer = visible_repositories.find_by(github_id: @enrollment.producer_github_id, private: false)
-    @producer = nil if @producer && (@producer.github_installation.account_id != @enrollment.producer_account_id ||
-      !access.administrator?(@producer.github_installation))
-    @apps = visible_repositories.where(github_installation: GitHubInstallation.where(account_id: @enrollment.consumer_account_id))
+    @enrollment = Enrollment.includes(:producer_account, consumer_account: :installation).find(id)
+    @producer = access.repositories.find_by(github_id: @enrollment.producer_github_id)
+    @producer = nil unless @producer && @enrollment.producer_repository?(@producer) && access.administrator?(@producer.github_installation)
+    @apps = access.repositories.where(github_installation: @enrollment.consumer_account.installation)
     @apps = @apps.where(github_id: @enrollment.consumer_github_id) if @enrollment.consumer_github_id
     @apps = @apps.preload(github_installation: :account).order(:name, :id).to_a
     @apps = [] if @apps.any? && !access.administrator?(@apps.first.github_installation)
@@ -23,10 +22,11 @@ module EnrollmentScoped
     @public_app_name = @enrollment.public_app_name if @producer
     @can_approve = @producer && !@enrollment.producer_approved? && @producer.library.present?
     @active = @enrollment.active?
-    @matches = @enrollment.consumers.where(repository: @apps).includes(:repository).to_a
+    @matches = @enrollment.consumers.where(repository: @apps).includes(repository: { github_installation: :account }).to_a
   end
 
   def consent_options
-    { lockfile: params.expect(:lockfile).strip, allow_forks: params[:allow_forks] == "1" }
+    lockfile, allow_forks = params.expect(:lockfile, :allow_forks)
+    { lockfile:, allow_forks: }
   end
 end

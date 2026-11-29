@@ -63,7 +63,7 @@
         <% @enrollments.each do |enrollment| %>
           <li class="cluster">
             <%= link_to enrollment_app_label(enrollment), enrollment, class: "text-link" %>
-            <%= enrollment_badge(enrollment.status) %>
+            <%= enrollment_badge(@enrollment_statuses.fetch(enrollment)) %>
           </li>
         <% end %>
       </ul>
