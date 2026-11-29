@@ -33,11 +33,6 @@
 		color: var(--text-secondary);
 	}
 
-	.compatibility-home__note {
-		font-size: var(--font-size-small);
-		color: var(--text-muted);
-	}
-
 	.compatibility-home__section {
 		padding-block-start: var(--space-xl);
 		border-block-start: 1px solid var(--border);

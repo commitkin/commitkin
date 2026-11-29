@@ -32,18 +32,6 @@ class GitHubInstallationTest < ActiveSupport::TestCase
     assert_equal "https://github.com/settings/installations/#{personal.github_id}", personal.settings_url
   end
 
-  test "active scope returns installations without suspended_at" do
-    active = GitHubInstallation.active
-    assert_includes active, github_installations(:one)
-    assert_not_includes active, github_installations(:two)
-  end
-
-  test "suspended scope returns installations with suspended_at" do
-    suspended = GitHubInstallation.suspended
-    assert_includes suspended, github_installations(:two)
-    assert_not_includes suspended, github_installations(:one)
-  end
-
   test "with_rest_client raises SuspendedError when suspended" do
     installation = github_installations(:two)
     assert installation.suspended?

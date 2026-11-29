@@ -40,11 +40,6 @@ class Enrollment < ApplicationRecord
     SQL
   }
 
-  def self.for_repositories(repositories, owner_account_ids:)
-    ids = repositories.select(:github_id)
-    where(producer_github_id: ids).or(where(consumer_github_id: ids)).or(where(consumer_github_id: nil, consumer_account_id: owner_account_ids))
-  end
-
   # The gem maintainer invites a named public app, or an owner who later picks their own app.
   # Targets are resolved with the maintainer's own GitHub token.
   def self.invite!(library, target, by:)

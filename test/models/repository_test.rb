@@ -33,15 +33,6 @@ class RepositoryTest < ActiveSupport::TestCase
     assert_not_includes active_ids, archived_repo.id
   end
 
-  test "archived scope includes only archived repositories" do
-    active_repo = repositories(:one)
-    archived_repo = create(:repository, github_installation: @installation, archived: true)
-
-    archived_ids = Repository.archived.pluck(:id)
-    assert_not_includes archived_ids, active_repo.id
-    assert_includes archived_ids, archived_repo.id
-  end
-
   test "upsert_from_webhook updates existing repository" do
     repository = create(
       :repository,

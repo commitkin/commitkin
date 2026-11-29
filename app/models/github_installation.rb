@@ -12,7 +12,6 @@ class GitHubInstallation < ApplicationRecord
   validates :github_id, presence: true, uniqueness: true
 
   scope :active, -> { where(suspended_at: nil) }
-  scope :suspended, -> { where.not(suspended_at: nil) }
 
   # An app is installed at most once per account. If a deletion webhook was missed, the stale
   # installation is replaced by the one GitHub now reports.

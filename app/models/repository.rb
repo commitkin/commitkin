@@ -12,7 +12,6 @@ class Repository < ApplicationRecord
   validates :private, inclusion: { in: [ true, false ] }
 
   scope :active, -> { where(archived: false) }
-  scope :archived, -> { where(archived: true) }
 
   def self.upsert_from_webhook!(repository_payload, installation)
     transaction do

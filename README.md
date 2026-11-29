@@ -18,7 +18,7 @@ mise exec -- bin/rails test
 mise exec -- bin/dev
 ```
 
-Setup builds the CLI for Linux and macOS, installs the binaries for download, and prepares the local databases. The Rails server prints its local URL. The tests use disposable GitHub credentials and synthetic repositories. Configure a GitHub App when you want to sign in or enroll real repositories.
+Setup builds the CLI for Linux and macOS, installs the binaries for download, and prepares the local databases. `bin/rails db:seed` adds a fictional demo organization with gems, consumers in every state, enrollments and runs, so every page has something to show. The Rails server prints its local URL. The tests use disposable GitHub credentials and synthetic repositories. Configure a GitHub App when you want to sign in or enroll real repositories.
 
 ## Example
 
