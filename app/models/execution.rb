@@ -1,5 +1,8 @@
 class Execution < ApplicationRecord
   WORKFLOW = "commitkin-compatibility.yml"
+  # Causes the runner reports with a failed run. Anything else is recorded as runner_error.
+  RUNNER_ERRORS = %w[image_unavailable prepare_failed build_failed setup_failed bundle_unverified unrecognized_output
+    output_limit test_timeout archive_unavailable invalid_settings invalid_inputs database_unavailable timed_out runner_error]
   belongs_to :consumer, optional: true
   belongs_to :comparison, optional: true
 
@@ -8,6 +11,14 @@ class Execution < ApplicationRecord
 
   scope :internal, -> { where(advisory: false) }
   scope :advisory, -> { where(advisory: true) }
+
+  # Settles executions whose runner cannot report anymore.
+  def self.expire_overdue
+    pending.where(dispatched_at: nil, created_at: ...15.minutes.ago).find_each { it.finish!("incomplete", "workflow_unavailable") }
+    pending.where(started_at: nil, dispatched_at: ...30.minutes.ago).find_each { it.finish!("incomplete", "workflow_not_started") }
+    pending.where(heartbeat_at: ...5.minutes.ago).find_each { it.finish!("incomplete", "runner_lost") }
+    pending.where(started_at: ...100.minutes.ago).find_each { it.finish!("incomplete", "timed_out") }
+  end
 
   def available?
     pending? && consumer && configuration_key == consumer.configuration_key &&
@@ -78,11 +89,27 @@ class Execution < ApplicationRecord
     end
   end
 
+  def start!(runner_version)
+    return if started_at?
+
+    now = Time.current
+    update!(started_at: now, heartbeat_at: now, runner_version: runner_version&.first(64))
+  end
+
+  def heartbeat!
+    update_columns(heartbeat_at: Time.current) if heartbeat_at.nil? || heartbeat_at < 1.minute.ago
+  end
+
   def report!(payload)
-    result, reason = CompatibilityEvidence.new(payload).verdict
-    evidence = reason == "setup_error" ? {} : payload.slice("base", "candidate")
+    if (code = payload["error"]).present?
+      result, reason = "incomplete", RUNNER_ERRORS.include?(code) ? code : "runner_error"
+      evidence = { "detail" => payload["detail"].to_s.first(1024).presence }.compact
+    else
+      result, reason = CompatibilityEvidence.new(payload).verdict
+      evidence = reason == "setup_error" ? {} : payload.slice("base", "candidate")
+    end
     seconds = payload["seconds"]
-    evidence["seconds"] = seconds if seconds.is_a?(Integer) && seconds.between?(0, 3600)
+    evidence["seconds"] = seconds if seconds.is_a?(Integer) && seconds.between?(0, 7200)
     finish!(result, reason, evidence: evidence, require_access: true)
   end
   private

@@ -1,34 +1,42 @@
 class RunnerController < ActionController::API
-  def workflow
-    path = Rails.root.join("runner/assets/workflow.yml")
-    body = path.read.gsub("COMMITKIN_ORIGIN", Rails.configuration.x.compatibility_origin)
-    body = body.gsub("BINARY_DIGEST", RunnerRelease.digests.fetch("linux-amd64"))
-    send_data body, filename: Execution::WORKFLOW, type: "text/yaml", disposition: "attachment"
-  end
+  include ActionController::HttpAuthentication::Token::ControllerMethods
 
   around_action :with_authenticated_execution, except: :workflow
 
+  def workflow
+    digest = RunnerRelease.digests["linux-amd64"] or return head :service_unavailable
+    body = Rails.root.join("runner/assets/workflow.yml").read
+      .gsub("COMMITKIN_ORIGIN", Rails.configuration.x.compatibility_origin)
+      .gsub("BINARY_DIGEST", digest)
+    send_data body, filename: Execution::WORKFLOW, type: "text/yaml", disposition: "attachment"
+  end
+
   def heartbeat
+    @execution.heartbeat!
     head :no_content
   end
 
   def inputs
     response.headers["Cache-Control"] = "no-store"
     return head :forbidden unless @execution.repository_access?
+
+    @execution.start!(request.user_agent.to_s[%r{\Acommitkin/(\S+)}, 1])
     render json: @execution.inputs
   end
 
   def result
     return head :payload_too_large if request.raw_post.bytesize > 32.kilobytes
-    report = params.expect(report: {}).to_h.slice("base", "candidate", "seconds")
-    @execution.report!(report)
+
+    @execution.report!(params.expect(report: {}).to_h.slice("base", "candidate", "seconds", "error", "detail"))
     head :no_content
   end
 
   private
 
   def with_authenticated_execution
-    token = request.authorization.to_s.delete_prefix("Bearer ")
+    token = authenticate_with_http_token { |value, _options| value }
+    return head :unauthorized unless token
+
     begin
       claims = GitHubActionsIdentity.verify(token)
     rescue JWT::DecodeError

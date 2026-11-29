@@ -58,15 +58,18 @@ var errImageUnavailable = errors.New("container image unavailable")
 
 func resolveImage(ctx context.Context, ref string) (string, error) {
 	if ref == "" || strings.HasPrefix(ref, "-") || strings.ContainsAny(ref, " \r\n\t") {
-		return "", errors.New("invalid container image")
+		return "", fail("invalid_settings", errors.New("invalid container image"))
 	}
 	if !strings.HasPrefix(ref, "sha256:") {
 		if err := docker(ctx, "pull", ref); err != nil {
-			return "", fmt.Errorf("%w: %s: %v", errImageUnavailable, ref, err)
+			return "", fail("image_unavailable", fmt.Errorf("%w: %s: %v", errImageUnavailable, ref, err))
 		}
 	}
 	id, err := exec.CommandContext(ctx, "docker", "image", "inspect", "--format", "{{.Id}}", ref).Output()
-	return strings.TrimSpace(string(id)), err
+	if err != nil {
+		return "", fail("image_unavailable", fmt.Errorf("%w: %s: %v", errImageUnavailable, ref, err))
+	}
+	return strings.TrimSpace(string(id)), nil
 }
 
 type runtime struct {
@@ -80,11 +83,11 @@ func compare(ctx context.Context, c inputs, s settings, src sources) (e evidence
 	defer func() { e.Seconds = int(time.Since(start).Round(time.Second).Seconds()) }()
 	for _, p := range []string{c.Gemspec, c.Lockfile} {
 		if !filepath.IsLocal(p) {
-			return e, errors.New("invalid package or lockfile path")
+			return e, fail("invalid_inputs", errors.New("invalid package or lockfile path"))
 		}
 	}
 	if c.Gem == "" || len(c.Command) == 0 {
-		return e, errors.New("missing verified test command or gem")
+		return e, fail("invalid_inputs", errors.New("missing verified test command or gem"))
 	}
 	work, err := os.MkdirTemp("", "commitkin-run-")
 	if err != nil {
@@ -123,6 +126,8 @@ func compare(ctx context.Context, c inputs, s settings, src sources) (e evidence
 }
 
 func (r runtime) prepare(ctx context.Context, consumer, tag string) error {
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Minute)
+	defer cancel()
 	name := r.label + "-prepare"
 	defer cleanupDocker("rm", "-fv", name)
 	// The reviewed consumer can install its dependencies before either producer is mounted.
@@ -132,9 +137,9 @@ func (r runtime) prepare(ctx context.Context, consumer, tag string) error {
 		"-v", r.suite + ":/suite.rb:ro", "-v", consumer + ":/inputs/source.tar:ro",
 		"--entrypoint", "sh", r.image, "-ec", `ruby /suite.rb prepare "$1" && rm -rf /work`, "prepare", r.config.Lockfile}
 	if err := docker(ctx, args...); err != nil {
-		return err
+		return fail("prepare_failed", err)
 	}
-	return docker(ctx, "commit", name, tag)
+	return fail("prepare_failed", docker(ctx, "commit", name, tag))
 }
 
 func (r runtime) sandbox(name, network, memory string) []string {
@@ -149,13 +154,16 @@ func (r runtime) side(ctx context.Context, side, archive, consumer string) ([]at
 	name := r.label + "-build-" + side
 	defer cleanupDocker("rm", "-fv", name)
 	args := append(r.sandbox(name, "none", "3g"), "-v", archive+":/inputs/source.tar:ro", "-v", dst+":/output", "-e", "CK_BUILD_SETUP="+r.settings.BuildSetup, "--entrypoint", "ruby", r.image, "/suite.rb", "build", r.config.Gemspec)
-	if err := docker(ctx, args...); err != nil {
-		return nil, fmt.Errorf("gem build: %w", err)
+	build, cancel := context.WithTimeout(ctx, 10*time.Minute)
+	err := docker(build, args...)
+	cancel()
+	if err != nil {
+		return nil, fail("build_failed", fmt.Errorf("gem build: %w", err))
 	}
 	path := filepath.Join(dst, "change.gem")
 	info, err := os.Lstat(path)
 	if err != nil || !info.Mode().IsRegular() {
-		return nil, errors.New("build did not produce a regular gem")
+		return nil, fail("build_failed", errors.New("build did not produce a regular gem"))
 	}
 	f, err := os.Open(path)
 	if err != nil {
@@ -202,29 +210,33 @@ func (r runtime) test(ctx context.Context, artifact, digest, consumer string) (a
 	defer cancel()
 	name := randomName()
 	net := "none"
+	password := randomName()
 	if r.dbImage != "" {
 		net = name + "-net"
 		db := name + "-db"
 		defer cleanupDocker("network", "rm", net)
 		if err := docker(ctx, "network", "create", "--internal", net); err != nil {
-			return attempt{}, err
+			return attempt{}, fail("database_unavailable", err)
 		}
 		defer cleanupDocker("rm", "-fv", db)
-		if err := docker(ctx, "run", "-d", "--name", db, "--label", "commitkin.execution="+r.label, "--network", net, "--network-alias", "db", "-e", "POSTGRES_PASSWORD=local", "-e", "POSTGRES_DB=consumer_test", r.dbImage); err != nil {
-			return attempt{}, err
+		if err := docker(ctx, postgresArgs(db, r.label, net, password, r.dbImage)...); err != nil {
+			return attempt{}, fail("database_unavailable", err)
 		}
 		ready, stop := context.WithTimeout(ctx, time.Minute)
 		err := docker(ready, "exec", db, "sh", "-ec", "until pg_isready -U postgres; do sleep 1; done")
 		stop()
 		if err != nil {
-			return attempt{}, err
+			return attempt{}, fail("database_unavailable", err)
 		}
 	}
 	args := r.sandbox(name, net, "4g")
 	if net != "none" {
-		args = append(args, "-e", "DATABASE_URL=postgres://postgres:local@db/consumer_test")
+		args = append(args, "-e", "DATABASE_URL=postgres://postgres:"+password+"@db/consumer_test")
 	}
-	command, _ := json.Marshal(r.config.Command)
+	command, err := json.Marshal(r.config.Command)
+	if err != nil {
+		return attempt{}, fail("invalid_inputs", err)
+	}
 	args = append(args, "-v", consumer+":/inputs/source.tar:ro", "-v", artifact+":/inputs/change.gem:ro", "-e", "RAILS_ENV=test", "-e", "CK_COMMAND="+string(command), "-e", "CK_SETUP="+r.settings.Setup, "--entrypoint", "ruby", r.image, "/suite.rb", "test", r.config.Lockfile, r.config.Gem)
 	defer cleanupDocker("rm", "-fv", name)
 	var log limitedLog
@@ -232,9 +244,9 @@ func (r runtime) test(ctx context.Context, artifact, digest, consumer string) (a
 	out := io.MultiWriter(os.Stderr, &log)
 	cmd.Stdout = out
 	cmd.Stderr = out
-	err := cmd.Run()
+	err = cmd.Run()
 	if ctx.Err() != nil {
-		return attempt{}, ctx.Err()
+		return attempt{}, fail("test_timeout", ctx.Err())
 	}
 	code := 0
 	if err != nil {
@@ -245,9 +257,18 @@ func (r runtime) test(ctx context.Context, artifact, digest, consumer string) (a
 		code = exit.ExitCode()
 	}
 	if log.overflow {
-		return attempt{}, errors.New("test output exceeded 16 MiB")
+		return attempt{}, fail("output_limit", errors.New("test output exceeded 16 MiB"))
 	}
 	return testResult(log.String(), code, digest)
+}
+
+// postgresArgs runs the per-attempt database with only the privileges its entrypoint needs,
+// a random password, and data kept in memory.
+func postgresArgs(name, label, network, password, image string) []string {
+	return []string{"run", "-d", "--name", name, "--label", "commitkin.execution=" + label, "--network", network, "--network-alias", "db",
+		"--cap-drop=ALL", "--cap-add=CHOWN", "--cap-add=SETUID", "--cap-add=SETGID", "--cap-add=FOWNER", "--cap-add=DAC_OVERRIDE",
+		"--security-opt=no-new-privileges", "--pids-limit=256", "--memory=1g", "--tmpfs", "/var/lib/postgresql",
+		"-e", "POSTGRES_PASSWORD=" + password, "-e", "POSTGRES_DB=consumer_test", image}
 }
 
 func readSettings(env func(string) string) (settings, error) {

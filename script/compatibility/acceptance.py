@@ -23,7 +23,8 @@ def verify(work, producer, consumers, changes, image):
               "GIT_COMMITTER_NAME": "Replay", "GIT_COMMITTER_EMAIL": "replay@localhost"}
     entries = []
     workflow = (ROOT / "runner/assets/workflow.yml").read_text().replace("ruby:4.0.10-bookworm", image)
-    workflow = workflow.replace('CK_PREPARED: "false"', 'CK_PREPARED: "true"\n      CK_BUILD_SETUP: ' + json.dumps(os.environ["CK_BUILD_SETUP"]))
+    workflow = workflow.replace('CK_PREPARED: "false"', 'CK_PREPARED: "true"')
+    workflow = workflow.replace('CK_BUILD_SETUP: ""', "CK_BUILD_SETUP: " + json.dumps(os.environ["CK_BUILD_SETUP"]))
     for name, source in consumers:
         repo = remotes / (name + ".git")
         subprocess.run(["git", "init", "-q", "-b", "main", repo], check=True)

@@ -24,6 +24,7 @@ type evidence struct {
 	Candidate []attempt `json:"candidate"`
 	Seconds   int       `json:"seconds"`
 	Error     string    `json:"error,omitempty"`
+	Detail    string    `json:"detail,omitempty"`
 }
 
 var (
@@ -43,7 +44,7 @@ func testResult(log string, code int, digest string) (attempt, error) {
 	var result attempt
 	setup, tests, ok := strings.Cut(ansi.ReplaceAllString(log, ""), "CK_TEST_START\n")
 	if !ok {
-		return result, errors.New("bundle or test setup failed")
+		return result, fail("setup_failed", errors.New("bundle or test setup failed"))
 	}
 	var markers []string
 	for _, line := range strings.Split(setup, "\n") {
@@ -52,7 +53,7 @@ func testResult(log string, code int, digest string) (attempt, error) {
 		}
 	}
 	if len(markers) != 1 || json.Unmarshal([]byte(markers[0]), &result) != nil || result.Installed != digest || result.Artifact != digest || !digestPattern.MatchString(result.Dependencies) {
-		return attempt{}, errors.New("installed bundle or artifact could not be verified")
+		return attempt{}, fail("bundle_unverified", errors.New("installed bundle or artifact could not be verified"))
 	}
 	passed, failed := false, false
 	for _, m := range rspecSummary.FindAllStringSubmatch(tests, -1) {
@@ -68,7 +69,7 @@ func testResult(log string, code int, digest string) (attempt, error) {
 		return result, nil
 	}
 	if code != 1 || !failed {
-		return attempt{}, errors.New("test command did not produce a recognized nonempty result")
+		return attempt{}, fail("unrecognized_output", errors.New("test command did not produce a recognized nonempty result"))
 	}
 	var failures []string
 	var block []string
@@ -95,7 +96,7 @@ func testResult(log string, code int, digest string) (attempt, error) {
 	}
 	flush()
 	if len(failures) == 0 {
-		return attempt{}, errors.New("test failure could not be identified")
+		return attempt{}, fail("unrecognized_output", errors.New("test failure could not be identified"))
 	}
 	sort.Strings(failures)
 	signature := strings.Join(failures, " | ")

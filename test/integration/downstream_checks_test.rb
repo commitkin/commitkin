@@ -1,6 +1,8 @@
 require "test_helper"
 
 class DownstreamChecksTest < ActionDispatch::IntegrationTest
+  RUNNER_AUTH = { "Authorization" => "Bearer oidc" }
+
   setup do
     @user = users(:one)
     @producer = repositories(:one)
@@ -164,7 +166,7 @@ class DownstreamChecksTest < ActionDispatch::IntegrationTest
     assert_equal consumer, replacement.consumer
     assert_not_equal previous.id, replacement.id
     GitHubActionsIdentity.stub(:verify, identity(previous)) do
-      post "/runner/#{previous.id}/result", params: { report: { base: [ attempt ], candidate: [ attempt ] } }, as: :json
+      post "/runner/#{previous.id}/result", params: { report: { base: [ attempt ], candidate: [ attempt ] } }, headers: RUNNER_AUTH, as: :json
       assert_response :not_found
     end
     assert_equal "pending", replacement.reload.status
@@ -223,14 +225,14 @@ class DownstreamChecksTest < ActionDispatch::IntegrationTest
       location
     end
     GitHubActionsIdentity.stub(:verify, identity(execution)) do
-      post "/runner/#{execution.id}/inputs", as: :json
+      post "/runner/#{execution.id}/inputs", headers: RUNNER_AUTH, as: :json
       assert_response :success
       assert_equal urls, response.parsed_body.slice(*urls.keys)
       assert_equal "no-store", response.headers["Cache-Control"]
       @app.update!(archived: true)
-      post "/runner/#{execution.id}/heartbeat", as: :json
+      post "/runner/#{execution.id}/heartbeat", headers: RUNNER_AUTH, as: :json
       assert_response :forbidden
-      post "/runner/#{execution.id}/inputs", as: :json
+      post "/runner/#{execution.id}/inputs", headers: RUNNER_AUTH, as: :json
       assert_response :forbidden
     end
     execution.report!({ "base" => [ attempt.stringify_keys ], "candidate" => [ attempt.stringify_keys ] })
@@ -267,11 +269,11 @@ class DownstreamChecksTest < ActionDispatch::IntegrationTest
   def report(execution, payload)
     claims = identity(execution)
     GitHubActionsIdentity.stub(:verify, claims.merge("workflow_sha" => @base)) do
-      post "/runner/#{execution.id}/result", params: { report: payload }, as: :json
+      post "/runner/#{execution.id}/result", params: { report: payload }, headers: RUNNER_AUTH, as: :json
       assert_response :forbidden
     end
     GitHubActionsIdentity.stub(:verify, claims) do
-      post "/runner/#{execution.id}/result", params: { report: payload }, as: :json
+      post "/runner/#{execution.id}/result", params: { report: payload }, headers: RUNNER_AUTH, as: :json
       assert_response :no_content
     end
   end

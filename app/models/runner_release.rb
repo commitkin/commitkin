@@ -1,6 +1,11 @@
 class RunnerRelease
+  MANIFEST = Rails.root.join("vendor/runner-release/manifest.json")
+
+  # Digests by platform for the binaries built into this deployment. Local environments reread
+  # the manifest so a rebuild shows up without a restart.
   def self.digests
-    JSON.parse(Rails.root.join("vendor/runner-release/manifest.json").read)
+    @digests = nil if Rails.env.local?
+    @digests ||= MANIFEST.exist? ? JSON.parse(MANIFEST.read).freeze : {}
   end
 
   def self.serve(env)

@@ -1,10 +1,11 @@
 class CliDiscoveryController < ActionController::API
+  include ActionController::HttpAuthentication::Token::ControllerMethods
+
   rescue_from(User::Access::Expired) { head :unauthorized }
 
   def show
     response.headers["Cache-Control"] = "no-store"
-    scheme, token = request.authorization.to_s.split(" ", 2)
-    user = User.for_cli_token(token) if scheme&.casecmp?("Bearer")
+    user = authenticate_with_http_token { |token, _options| User.for_cli_token(token) }
     return head :unauthorized unless user
 
     visible = user.access.repositories.includes(github_installation: :account)

@@ -11,7 +11,7 @@ permissions: {}
 jobs:
   downstream:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     permissions:
       id-token: write
     env:
@@ -21,6 +21,7 @@ jobs:
       CK_PREPARED: "false"
       CK_POSTGRES: ""
       CK_SETUP: ""
+      CK_BUILD_SETUP: ""
       CK_BINARY_SHA256: BINARY_DIGEST
     steps:
       - name: Run downstream tests

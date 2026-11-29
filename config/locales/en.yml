@@ -57,6 +57,21 @@ en:
     workflow_unavailable: Check that the reviewed workflow exists on the default branch and Actions is enabled.
     coverage_changed: The consumer configuration or repository access changed.
     timed_out: The workflow did not report before its deadline.
+    workflow_not_started: The workflow was dispatched but never started. Check the repository's Actions runners and limits.
+    runner_lost: The runner stopped reporting progress. The job may have been cancelled or lost its connection.
+    image_unavailable: The test image in CK_IMAGE or CK_POSTGRES could not be pulled.
+    prepare_failed: Installing the app's dependencies failed before the gem was tested.
+    build_failed: The gem could not be built from its gemspec.
+    setup_failed: Bundling the app or preparing its tests failed.
+    bundle_unverified: Bundler did not select the packaged gem being tested.
+    unrecognized_output: The test command finished without a result Commitkin recognizes.
+    output_limit: The test output exceeded 16 MiB.
+    test_timeout: A test attempt ran longer than 15 minutes.
+    archive_unavailable: The source archives could not be downloaded.
+    invalid_settings: The workflow's CK_ settings are invalid.
+    invalid_inputs: The gemspec path, lockfile, or test command is invalid.
+    database_unavailable: The test database did not start.
+    runner_error: The runner failed unexpectedly. Inspect the workflow logs.
     workflow_ended: The workflow ended without a verified result.
     superseded: A newer PR revision replaced this check.
     missing_retry: A failing test did not complete its verification attempt.

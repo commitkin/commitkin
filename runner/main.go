@@ -175,6 +175,9 @@ func check(ctx context.Context, client *http.Client, r *result, selection string
 
 const usage = "Usage: commitkin check [--consumer owner/repo] [--json] | commitkin ci | commitkin version"
 
+// version is set at build time from runner/VERSION.
+var version = "dev"
+
 func run(ctx context.Context, args []string, client *http.Client) int {
 	if len(args) == 0 {
 		fmt.Fprintln(os.Stderr, usage)
@@ -182,7 +185,7 @@ func run(ctx context.Context, args []string, client *http.Client) int {
 	}
 	switch args[0] {
 	case "version", "--version":
-		fmt.Println("commitkin 2.0.0")
+		fmt.Println("commitkin " + version)
 		return 0
 	case "-h", "--help", "help":
 		fmt.Println(usage)

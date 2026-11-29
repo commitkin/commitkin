@@ -16,6 +16,7 @@
       <p><%= t("coverage_states.#{execution.status}") %> · <%= t(".version", version: execution.locked_version) %></p>
       <code><%= execution.command %></code>
       <% if execution.reason %><p><%= t("reasons.#{execution.reason}") %></p><% end %>
+      <% if execution.evidence["detail"] %><%= render "code_block", code: execution.evidence["detail"] %><% end %>
       <% %w[base candidate].each do |side| %>
         <% if (attempts = execution.evidence[side]).present? %>
           <h3><%= t(".#{side}") %></h3>

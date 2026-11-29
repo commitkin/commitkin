@@ -1,6 +1,8 @@
 require "test_helper"
 
 class EnrollmentsTest < ActionDispatch::IntegrationTest
+  RUNNER_AUTH = { "Authorization" => "Bearer oidc" }
+
   setup do
     @producer = repositories(:one)
     @library = create(:library, repository: @producer, name: "billing")
@@ -64,14 +66,14 @@ class EnrollmentsTest < ActionDispatch::IntegrationTest
         .to_return(status: 302, headers: { "Location" => "https://codeload.github.com/#{repo.full_name}/#{sha}" })
     end
     GitHubActionsIdentity.stub(:verify, claims.merge("repository_id" => @producer.github_id.to_s)) do
-      post "/runner/#{execution.id}/inputs"
+      post "/runner/#{execution.id}/inputs", headers: RUNNER_AUTH
       assert_response :forbidden
     end
     GitHubActionsIdentity.stub(:verify, claims) do
-      post "/runner/#{execution.id}/inputs"
+      post "/runner/#{execution.id}/inputs", headers: RUNNER_AUTH
       assert_response :success
       assert_includes response.parsed_body.fetch("consumer"), @app.full_name
-      post "/runner/#{execution.id}/result", params: { report: { base: [ attempt ], candidate: [ attempt("secret assertion") ] * 2 } }, as: :json
+      post "/runner/#{execution.id}/result", params: { report: { base: [ attempt ], candidate: [ attempt("secret assertion") ] * 2 } }, headers: RUNNER_AUTH, as: :json
       assert_response :no_content
     end
     get comparison_path(run)

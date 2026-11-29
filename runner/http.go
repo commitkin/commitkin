@@ -43,6 +43,7 @@ func request(ctx context.Context, client *http.Client, method, addr, token strin
 	if err != nil {
 		return nil, errors.New("invalid request URL")
 	}
+	req.Header.Set("User-Agent", "commitkin/"+version)
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
@@ -51,7 +52,7 @@ func request(ctx context.Context, client *http.Client, method, addr, token strin
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("%s request to %s failed", method, req.URL.Host)
+		return nil, fmt.Errorf("%s request to %s failed: %w", method, req.URL.Host, err)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		resp.Body.Close()
@@ -97,11 +98,11 @@ func (s ciSession) api(ctx context.Context, action string, body, target any) err
 func downloadArchive(ctx context.Context, client *http.Client, addr, path string) error {
 	u, err := url.Parse(addr)
 	if err != nil || u.Scheme != "https" || u.Host != "codeload.github.com" || u.User != nil {
-		return errors.New("expected a GitHub source archive")
+		return fail("archive_unavailable", errors.New("expected a GitHub source archive"))
 	}
 	resp, err := request(ctx, client, "GET", addr, "", nil)
 	if err != nil {
-		return err
+		return fail("archive_unavailable", err)
 	}
 	defer resp.Body.Close()
 	f, err := os.Create(path)
@@ -133,10 +134,14 @@ func (s ciSession) execute(ctx context.Context) (e evidence, err error) {
 	}
 	runtime, err := readSettings(os.Getenv)
 	if err != nil {
+		err = fail("invalid_settings", err)
 		return
 	}
 	return compare(ctx, in.inputs, runtime, src)
 }
+
+// executionBudget stays inside the workflow's 90 minute job timeout so a slow run still reports.
+const executionBudget = 85 * time.Minute
 
 func runCI(ctx context.Context, s ciSession, interval time.Duration) error {
 	marker := randomName()
@@ -164,14 +169,16 @@ func runCI(ctx context.Context, s ciSession, interval time.Duration) error {
 			}
 		}
 	}()
-	e, err := s.execute(active)
+	budget, expire := context.WithTimeout(active, executionBudget)
+	e, err := s.execute(budget)
+	expire()
 	stop()
 	<-done
 	if active.Err() != nil {
 		return context.Cause(active)
 	}
 	if err != nil {
-		e.Error = "execution_error"
+		e.Error, e.Detail = errorCode(err), errorDetail(err)
 	}
 	if reportErr := s.api(ctx, "result", map[string]any{"report": e}, nil); reportErr != nil {
 		return reportErr
