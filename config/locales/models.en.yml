@@ -1,0 +1,26 @@
+en:
+  activerecord:
+    models:
+      library: Gem
+      consumer: Consumer
+      enrollment: Enrollment
+    attributes:
+      library:
+        repository: Repository
+        name: Gem name
+        gemspec_path: Gemspec path
+      consumer:
+        command: Test command
+      enrollment:
+        app: App
+        lockfile: Lockfile path
+        allow_forks: Fork pull requests
+    errors:
+      models:
+        enrollment:
+          attributes:
+            base:
+              target_unavailable: The public GitHub target could not be found. Check the owner or repository name.
+            app:
+              invalid: must belong to a different owner than the gem.
+              taken: is already enrolled with this gem.

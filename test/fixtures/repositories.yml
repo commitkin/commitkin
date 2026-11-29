@@ -20,9 +20,6 @@ two:
 #  id                     :uuid             not null, primary key
 #  archived               :boolean          default(FALSE), not null
 #  default_branch         :string
-#  discovery_libraries    :string
-#  discovery_sha          :string
-#  lockfile_digest        :string
 #  name                   :string           not null
 #  private                :boolean          default(FALSE), not null
 #  created_at             :datetime         not null

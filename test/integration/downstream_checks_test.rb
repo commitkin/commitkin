@@ -21,7 +21,7 @@ class DownstreamChecksTest < ActionDispatch::IntegrationTest
   test "two consumers discover, verify, compare and publish a regression on the correct head" do
     post libraries_path, params: { library: { repository_id: @producer.id, name: "billing", gemspec_path: "billing.gemspec" } }
     assert_redirected_to installations_path
-    library = @producer.libraries.sole
+    library = @producer.library
     [ @app, @second ].each_with_index do |repo, index|
       get_api(repo, "branches/main", @branch)
       lock = "GEM\n  remote: https://rubygems.org/\n  specs:\n    billing (1.0)\n\nPLATFORMS\n  ruby\n\nDEPENDENCIES\n" + (index.zero? ? "  billing\n" : "")
@@ -78,7 +78,7 @@ class DownstreamChecksTest < ActionDispatch::IntegrationTest
   end
 
   test "superseded heads, forked PRs and revoked consumer access cannot submit a result" do
-    library = @producer.libraries.create!(name: "billing", gemspec_path: "billing.gemspec")
+    library = @producer.create_library!(name: "billing", gemspec_path: "billing.gemspec")
     consumer = library.consumers.create!(repository: @app, lockfile: "Gemfile.lock", direct: true, locked_version: "1.0",
       configuration_key: SecureRandom.uuid, command: "bundle exec rspec", state: "enabled")
     get_api(@producer, "pulls/31", @pr)
@@ -114,7 +114,7 @@ class DownstreamChecksTest < ActionDispatch::IntegrationTest
   end
 
   test "an empty or dry run command never starts consumer verification" do
-    library = @producer.libraries.create!(name: "billing", gemspec_path: "billing.gemspec")
+    library = @producer.create_library!(name: "billing", gemspec_path: "billing.gemspec")
     consumer = library.consumers.create!(repository: @app, lockfile: "Gemfile.lock", direct: true, locked_version: "1.0")
     [ "", "bundle exec rspec --dry-run" ].each do |command|
       assert_no_difference "Execution.count" do
@@ -127,7 +127,7 @@ class DownstreamChecksTest < ActionDispatch::IntegrationTest
   end
 
   test "a conflicting PR is neutral and a closed PR cancels it" do
-    library = @producer.libraries.create!(name: "billing", gemspec_path: "billing.gemspec")
+    library = @producer.create_library!(name: "billing", gemspec_path: "billing.gemspec")
     @pr[:mergeable] = false
     get_api(@producer, "pulls/31", @pr)
     PullRequestCheckJob.perform_now(library, 31)
@@ -171,7 +171,7 @@ class DownstreamChecksTest < ActionDispatch::IntegrationTest
   end
 
   test "a new push replaces the prior comparison and a fixed candidate goes green" do
-    library = @producer.libraries.create!(name: "billing", gemspec_path: "billing.gemspec")
+    library = @producer.create_library!(name: "billing", gemspec_path: "billing.gemspec")
     consumer = library.consumers.create!(repository: @app, lockfile: "Gemfile.lock", direct: true, locked_version: "1.0",
       configuration_key: SecureRandom.uuid, command: "bundle exec rspec", state: "enabled")
     get_api(@app, "branches/main", @branch)
@@ -208,7 +208,7 @@ class DownstreamChecksTest < ActionDispatch::IntegrationTest
   end
 
   test "runner grants only the three frozen archives and revocation stops callbacks" do
-    library = @producer.libraries.create!(name: "billing", gemspec_path: "billing.gemspec")
+    library = @producer.create_library!(name: "billing", gemspec_path: "billing.gemspec")
     consumer = library.consumers.create!(repository: @app, lockfile: "Gemfile.lock", direct: true, locked_version: "1.0",
       configuration_key: SecureRandom.uuid, command: "bundle exec rspec", state: "enabled")
     get_api(@app, "branches/main", @branch)

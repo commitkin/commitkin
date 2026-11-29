@@ -10,9 +10,8 @@ module GitHub
       end
 
       def handle
-        Repository.find_from_webhook(@payload)&.libraries&.each do |library|
-          PullRequestCheckJob.perform_later(library, @payload.fetch(:number))
-        end
+        library = Repository.find_from_webhook(@payload)&.library
+        PullRequestCheckJob.perform_later(library, @payload.fetch(:number)) if library
       end
     end
   end

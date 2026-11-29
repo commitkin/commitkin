@@ -6,6 +6,19 @@ class Consumer < ApplicationRecord
   belongs_to :repository
   has_many :executions, dependent: :nullify
   enum :state, %w[discovered verifying enabled setup_failed].index_by(&:itself), validate: true
+
+  # The query form of authorized?: an internal consumer shares its library's installation, and an
+  # enrolled one belongs to an active enrollment between exactly these two repositories.
+  scope :authorized, -> {
+    joins(<<~SQL).where(<<~SQL, Enrollment.active.where("enrollments.producer_github_id = consumer_producers.github_id AND enrollments.consumer_github_id = consumer_apps.github_id").select(:id))
+      JOIN repositories consumer_apps ON consumer_apps.id = consumers.repository_id
+      JOIN libraries consumer_libraries ON consumer_libraries.id = consumers.library_id
+      JOIN repositories consumer_producers ON consumer_producers.id = consumer_libraries.repository_id
+    SQL
+      (consumers.enrollment_id IS NULL AND consumer_apps.github_installation_id = consumer_producers.github_installation_id)
+      OR consumers.enrollment_id IN (?)
+    SQL
+  }
   validates :command, length: { maximum: 512 }, allow_nil: true
   validates :command, presence: true, if: :configuration_key?
   validate :same_installation, if: -> { new_record? || will_save_change_to_library_id? || will_save_change_to_repository_id? || will_save_change_to_enrollment_id? }
@@ -90,7 +103,7 @@ end
 #
 # Foreign Keys
 #
-#  fk_rails_...  (enrollment_id => enrollments.id)
+#  fk_rails_...  ([enrollment_id, lockfile] => enrollments[id, lockfile])
 #  fk_rails_...  (library_id => libraries.id)
 #  fk_rails_...  (repository_id => repositories.id)
 #

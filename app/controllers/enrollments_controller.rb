@@ -10,13 +10,11 @@ class EnrollmentsController < ApplicationController
     access.require_admin!(repo.github_installation)
     target = params.expect(:target).strip
     enrollment = if params[:side] == "producer"
-      Enrollment.invite!(repo.libraries.first!, target)
+      Enrollment.invite!(repo.library || raise(ActiveRecord::RecordNotFound), target, by: Current.user)
     else
-      Enrollment.request!(repo, target, **consumer_options)
+      Enrollment.request!(repo, target, by: Current.user, **consumer_options)
     end
     redirect_to enrollment
-  rescue Octokit::NotFound
-    redirect_to installations_path, alert: t("enrollments.unavailable")
   end
 
   def show
@@ -24,7 +22,7 @@ class EnrollmentsController < ApplicationController
     @disconnect_app = @apps.first
     return unless @producer || @disconnect_app
     @public_app_name = @enrollment.public_app_name if @producer
-    @can_approve = @producer && !@enrollment.producer_approved? && @producer.libraries.exists?
+    @can_approve = @producer && !@enrollment.producer_approved? && @producer.library.present?
     @active = @enrollment.active?
     @matches = @enrollment.consumers.where(repository: @apps).includes(:repository).load
     @setup = Execution.verification.where(consumer: @matches).order(created_at: :desc).group_by(&:consumer_id).transform_values(&:first)
@@ -33,9 +31,9 @@ class EnrollmentsController < ApplicationController
   def update
     enrollment = if params[:side] == "producer"
       raise ActiveRecord::RecordNotFound unless @producer
-      @enrollment.approve_producer!(@producer)
+      @enrollment.approve_producer!(@producer, by: Current.user)
     else
-      @enrollment.approve_consumer!(@apps.find(params.expect(:repository_id)), **consumer_options)
+      @enrollment.approve_consumer!(@apps.find(params.expect(:repository_id)), by: Current.user, **consumer_options)
     end
     redirect_to enrollment
   end
@@ -54,8 +52,8 @@ class EnrollmentsController < ApplicationController
   def load_enrollment
     @enrollment = Enrollment.find(params[:id])
     @producer = visible_repositories.find_by(github_id: @enrollment.producer_github_id, private: false)
-    @producer = nil if @producer && @producer.github_installation.account.github_id != @enrollment.producer_owner_id
-    @apps = visible_repositories.where(github_installation: GitHubInstallation.owned_by(@enrollment.consumer_owner_id))
+    @producer = nil if @producer && @producer.github_installation.account_id != @enrollment.producer_account_id
+    @apps = visible_repositories.where(github_installation: GitHubInstallation.where(account_id: @enrollment.consumer_account_id))
     @apps = @apps.where(github_id: @enrollment.consumer_github_id) if @enrollment.consumer_github_id
     @producer = nil if @producer && !access.administrator?(@producer.github_installation)
     first_app = @apps.first

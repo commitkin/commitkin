@@ -48,12 +48,12 @@ FactoryBot.define do
   factory :enrollment do
     association :producer, factory: :repository
     association :app, factory: :repository
-    producer_owner_id { producer.github_installation.account.github_id }
-    producer_name { producer.full_name }
-    consumer_owner_id { app.github_installation.account.github_id }
-    consumer_owner_login { app.owner }
-    producer_approved { true }
-    consented_private { app.private? }
+    producer_account { producer.github_installation.account }
+    producer_name { producer.name }
+    consumer_account { app.github_installation.account }
+    producer_approved_at { Time.current }
+    consumer_approved_at { Time.current }
+    consented_visibility { app.private? ? "private" : "public" }
     lockfile { "Gemfile.lock" }
   end
 

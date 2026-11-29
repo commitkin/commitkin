@@ -12,7 +12,7 @@ class CliDiscoveryController < ActionController::API
       .detect { |repo| repo.full_name.casecmp?(params[:producer].to_s) }
     return head :not_found unless producer
 
-    library = producer.libraries.first!
+    library = producer.library or return head :not_found
     entries = library.verified_consumers_visible_to(visible).filter_map do |consumer|
       repo = consumer.repository
       next if params[:consumer].present? && !repo.full_name.casecmp?(params[:consumer].to_s)

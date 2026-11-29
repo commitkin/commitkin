@@ -12,17 +12,16 @@ class Library < ApplicationRecord
 
   # Enabled consumers whose authorization still holds; a fork PR runs only where the app allows forks.
   def eligible_consumers(fork:)
-    authorized = consumers.enabled.includes(:repository, :enrollment).select(&:authorized?)
+    authorized = consumers.enabled.authorized.includes(:repository, :enrollment).to_a
     fork ? authorized.select { it.enrollment&.allow_forks? } : authorized
   end
 
   def verified_consumers_visible_to(repositories)
-    verified = consumers.enabled
+    verified = consumers.enabled.authorized
     public_apps = verified.where.not(enrollment_id: nil).where(repository: Repository.active.where(private: false))
     verified.where(repository: repositories.select(:id)).or(public_apps)
-      .includes(:enrollment, repository: { github_installation: :account }).order(:repository_id, :lockfile).select do |consumer|
-        consumer.authorized? && (!consumer.enrollment_id? || consumer.repository.github_visibility_matches?)
-      end
+      .includes(:enrollment, repository: { github_installation: :account }).order(:repository_id, :lockfile)
+      .select { |consumer| !consumer.enrollment_id? || consumer.repository.github_visibility_matches? }
   end
 end
 

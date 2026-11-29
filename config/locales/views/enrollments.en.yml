@@ -9,7 +9,6 @@ en:
     lockfile: Consumer lockfile path
     forks: Allow fork PRs after a gem maintainer approves each revision
     disclosure: Your app pays for its GitHub Actions usage. For a public app, the PR shows its name, tested revision, verdict and workflow link, and the producer’s CLI can discover its verified test command. For a private app, the gem maintainer sees your GitHub owner and the PR shows only counts by outcome. Your repository name, revision, command, failure text and logs stay with your team. A maintainer might infer an app’s result if yours is the only private app.
-    unavailable: The public GitHub target could not be found. Check the owner or repository name.
     show:
       share: Share this enrollment link with the other maintainer.
       owner: Consumer owner · %{owner}

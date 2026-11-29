@@ -16,7 +16,7 @@
       <h3><%= t("enrollments.request") %></h3>
       <%= render "field", form: f, attribute: :repository_id, label: t("enrollments.app"), choices: repositories.map { [ it.name, it.id ] } %>
       <%= render "field", form: f, attribute: :target, label: t("enrollments.producer"), placeholder: t(".producer_placeholder"), required: true %>
-      <%= render "enrollment_options", form: f, lockfile: "Gemfile.lock", forks: false %>
+      <%= render "enrollment_options", form: f, lockfile: Enrollment::DEFAULT_LOCKFILE, forks: false %>
       <div class="form__actions"><%= f.submit t("enrollments.request"), class: "btn btn--secondary" %></div>
     <% end %>
   <% end %>

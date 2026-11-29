@@ -29,7 +29,7 @@ class CoverageTest < ApplicationSystemTestCase
     click_button "Register library"
     assert_selector "h3", text: "billing"
     assert_text "No matching consumer lockfiles found yet."
-    stub_request(:get, "https://api.github.com/users/downstream-team").to_return_json(body: { id: 12345, login: "downstream-team" })
+    stub_request(:get, "https://api.github.com/users/downstream-team").to_return_json(body: { id: 12345, login: "downstream-team", type: "User" })
     fill_in "GitHub owner or public owner/repository", with: "downstream-team"
     click_button "Invite a consumer"
     assert_text "Consumer owner · downstream-team"
@@ -54,8 +54,8 @@ class CoverageTest < ApplicationSystemTestCase
     stub_github_access(maintainer, repositories: [ producer ])
     stub_github_access(owner, repositories: [ app ])
     stub_github_organization_membership(maintainer, producer.owner, role: "admin")
-    stub_request(:get, "https://api.github.com/users/#{app.owner}").to_return_json(body: { id: owner.github_id, login: app.owner })
-    invitation = Enrollment.invite!(library, app.owner)
+    stub_request(:get, "https://api.github.com/users/#{app.owner}").to_return_json(body: { id: owner.github_id, login: app.owner, type: "User" })
+    invitation = Enrollment.invite!(library, app.owner, by: maintainer)
 
     mock_github_login(owner)
     visit enrollment_path(invitation)

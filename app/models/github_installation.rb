@@ -13,7 +13,6 @@ class GitHubInstallation < ApplicationRecord
 
   scope :active, -> { where(suspended_at: nil) }
   scope :suspended, -> { where.not(suspended_at: nil) }
-  scope :owned_by, ->(github_id) { joins(:account).where(github_accounts: { github_id: }) }
 
   # An app is installed at most once per account. If a deletion webhook was missed, the stale
   # installation is replaced by the one GitHub now reports.

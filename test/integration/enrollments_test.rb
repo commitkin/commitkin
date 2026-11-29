@@ -100,7 +100,7 @@ class EnrollmentsTest < ActionDispatch::IntegrationTest
 
   test "owner invitation binds to the recipient and fork approval binds to the exact PR revision" do
     sign_in_as @maintainer
-    stub_request(:get, "https://api.github.com/users/#{@app.owner}").to_return_json(body: { id: @owner.github_id, login: @app.owner })
+    stub_request(:get, "https://api.github.com/users/#{@app.owner}").to_return_json(body: { id: @owner.github_id, login: @app.owner, type: "User" })
     post enrollments_path, params: { side: "producer", repository_id: @producer.id, target: @app.owner }
     enrollment = Enrollment.sole
     assert_nil enrollment.consumer_github_id
@@ -192,7 +192,7 @@ class EnrollmentsTest < ActionDispatch::IntegrationTest
     clear_enqueued_jobs
     Repository.upsert_from_webhook!(payload, @app.github_installation)
     assert_enqueued_with(job: PublishCheckJob, args: [ run ])
-    assert_nil enrollment.reload.consented_private
+    assert_nil enrollment.reload.consented_visibility
     assert_not Consumer.exists?(consumer.id)
     assert_not_includes Comparison::CheckOutput.new(run, fresh: true).advisory_summary, @app.name
     patch enrollment_path(enrollment), params: { repository_id: @app.id, lockfile: "Gemfile.lock" }
@@ -203,13 +203,13 @@ class EnrollmentsTest < ActionDispatch::IntegrationTest
 
   test "a mixed check publishes public evidence and counts private results without changing the internal verdict" do
     request_testing
-    @enrollment.approve_producer!(@producer)
+    @enrollment.approve_producer!(@producer, by: @maintainer)
     enabled_consumer(@enrollment, @app)
     public_app = create(:repository, default_branch: "main")
     stub_github_installation_token(public_app.github_installation)
     public_lookup(public_app)
-    public_enrollment = Enrollment.request!(public_app, @producer.full_name, lockfile: "Gemfile.lock", allow_forks: false)
-    public_enrollment.approve_producer!(@producer)
+    public_enrollment = Enrollment.request!(public_app, @producer.full_name, by: @owner, lockfile: "Gemfile.lock", allow_forks: false)
+    public_enrollment.approve_producer!(@producer, by: @maintainer)
     enabled_consumer(public_enrollment, public_app)
     internal = create(:repository, github_installation: @producer.github_installation)
     create(:consumer, :enabled, library: @library, repository: internal)
@@ -238,8 +238,8 @@ class EnrollmentsTest < ActionDispatch::IntegrationTest
   test "a duplicate request and an owner invitation resolve to one enrollment, and a missing dependency cannot enable it" do
     request_testing
     request_testing
-    stub_request(:get, "https://api.github.com/users/#{@app.owner}").to_return_json(body: { id: @owner.github_id, login: @app.owner })
-    invitation = Enrollment.invite!(@library, @app.owner)
+    stub_request(:get, "https://api.github.com/users/#{@app.owner}").to_return_json(body: { id: @owner.github_id, login: @app.owner, type: "User" })
+    invitation = Enrollment.invite!(@library, @app.owner, by: @maintainer)
     patch enrollment_path(invitation), params: { repository_id: @app.id, lockfile: "apps/Gemfile.lock" }
     assert_redirected_to enrollment_path(@enrollment)
     assert_equal @enrollment, Enrollment.sole
@@ -267,8 +267,9 @@ class EnrollmentsTest < ActionDispatch::IntegrationTest
   end
 
   def repository_lookup(repo, visibility)
-    stub_request(:get, repo_url(repo)).to_return_json(body: { id: repo.github_id, archived: false, visibility: visibility, full_name: repo.full_name,
-      owner: { id: repo.github_installation.account.github_id, login: repo.owner } })
+    account = repo.github_installation.account
+    stub_request(:get, repo_url(repo)).to_return_json(body: { id: repo.github_id, archived: false, visibility: visibility, name: repo.name, full_name: repo.full_name,
+      owner: { id: account.github_id, login: account.login, type: account.kind.capitalize } })
   end
 
   def repo_url(repo, suffix = nil)

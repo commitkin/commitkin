@@ -22,6 +22,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_000000) do
   create_enum "execution_kind", ["verification", "comparison"]
   create_enum "execution_status", ["pending", "pass", "regression", "baseline_failure", "flaky", "incomplete"]
   create_enum "github_account_kind", ["user", "organization"]
+  create_enum "repository_visibility", ["public", "private"]
   create_enum "webhook_event", ["installation", "installation_repositories", "installation_target", "repository", "push", "pull_request", "workflow_run", "github_app_authorization"]
 
   create_table "comparisons", id: :uuid, default: -> { "uuidv7()" }, force: :cascade do |t|
@@ -68,19 +69,28 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_000000) do
 
   create_table "enrollments", id: :uuid, default: -> { "uuidv7()" }, force: :cascade do |t|
     t.bigint "producer_github_id", null: false
-    t.bigint "producer_owner_id", null: false
+    t.uuid "producer_account_id", null: false
     t.string "producer_name", null: false
-    t.bigint "consumer_owner_id", null: false
-    t.string "consumer_owner_login", null: false
     t.bigint "consumer_github_id"
-    t.boolean "producer_approved", default: false, null: false
-    t.boolean "consented_private"
+    t.uuid "consumer_account_id", null: false
     t.string "lockfile"
     t.boolean "allow_forks", default: false, null: false
+    t.datetime "producer_approved_at"
+    t.uuid "producer_approved_by_id"
+    t.datetime "consumer_approved_at"
+    t.uuid "consumer_approved_by_id"
+    t.enum "consented_visibility", enum_type: "repository_visibility"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
-    t.index ["producer_github_id", "consumer_github_id"], name: "index_enrollments_on_producer_github_id_and_consumer_github_id", unique: true
-    t.index ["producer_github_id", "consumer_owner_id"], name: "index_enrollments_on_producer_github_id_and_consumer_owner_id", unique: true, where: "(consumer_github_id IS NULL)"
+    t.index ["consumer_account_id"], name: "index_enrollments_on_consumer_account_id"
+    t.index ["consumer_github_id"], name: "index_enrollments_on_consumer_github_id"
+    t.index ["id", "lockfile"], name: "index_enrollments_on_id_and_lockfile", unique: true
+    t.index ["producer_account_id"], name: "index_enrollments_on_producer_account_id"
+    t.index ["producer_github_id", "consumer_account_id"], name: "index_enrollments_on_owner_invitation", unique: true, where: "(consumer_github_id IS NULL)"
+    t.index ["producer_github_id", "consumer_github_id"], name: "index_enrollments_on_producer_github_id_and_consumer_github_id", unique: true, where: "(consumer_github_id IS NOT NULL)"
+    t.check_constraint "(consumer_approved_at IS NULL) = (consented_visibility IS NULL)", name: "enrollments_consent_records_visibility"
+    t.check_constraint "consumer_approved_at IS NULL OR consumer_github_id IS NOT NULL AND lockfile IS NOT NULL", name: "enrollments_consent_names_app_and_lockfile"
+    t.check_constraint "producer_account_id <> consumer_account_id", name: "enrollments_between_different_owners"
   end
 
   create_table "executions", id: :uuid, default: -> { "uuidv7()" }, force: :cascade do |t|
@@ -144,6 +154,16 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_000000) do
     t.index ["repository_id"], name: "index_libraries_on_repository_id", unique: true
   end
 
+  create_table "lockfile_scans", id: :uuid, default: -> { "uuidv7()" }, force: :cascade do |t|
+    t.uuid "repository_id", null: false
+    t.string "revision", null: false
+    t.string "scope_digest", null: false
+    t.string "lockfiles_digest", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["repository_id"], name: "index_lockfile_scans_on_repository_id", unique: true
+  end
+
   create_table "repositories", id: :uuid, default: -> { "uuidv7()" }, force: :cascade do |t|
     t.uuid "github_installation_id", null: false
     t.bigint "github_id", null: false
@@ -151,9 +171,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_000000) do
     t.string "default_branch"
     t.boolean "private", default: false, null: false
     t.boolean "archived", default: false, null: false
-    t.string "discovery_sha"
-    t.string "discovery_libraries"
-    t.string "lockfile_digest"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["github_id"], name: "index_repositories_on_github_id", unique: true
@@ -198,13 +215,18 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_000000) do
 
   add_foreign_key "comparisons", "libraries"
   add_foreign_key "comparisons", "users", column: "fork_approved_by_id", on_delete: :nullify
-  add_foreign_key "consumers", "enrollments"
+  add_foreign_key "consumers", "enrollments", column: ["enrollment_id", "lockfile"], primary_key: ["id", "lockfile"]
   add_foreign_key "consumers", "libraries"
   add_foreign_key "consumers", "repositories"
+  add_foreign_key "enrollments", "github_accounts", column: "consumer_account_id"
+  add_foreign_key "enrollments", "github_accounts", column: "producer_account_id"
+  add_foreign_key "enrollments", "users", column: "consumer_approved_by_id", on_delete: :nullify
+  add_foreign_key "enrollments", "users", column: "producer_approved_by_id", on_delete: :nullify
   add_foreign_key "executions", "comparisons", on_delete: :cascade
   add_foreign_key "executions", "consumers", on_delete: :nullify
   add_foreign_key "github_installations", "github_accounts", column: "account_id"
   add_foreign_key "libraries", "repositories"
+  add_foreign_key "lockfile_scans", "repositories", on_delete: :cascade
   add_foreign_key "repositories", "github_installations"
   add_foreign_key "sessions", "users", on_delete: :cascade
 end

@@ -7,7 +7,7 @@ class InstallationsController < ApplicationController
     libraries = Library.where(repository: repos).includes(:repository).order(:name).to_a
     @libraries = libraries.group_by { |library| library.repository.github_installation_id }
     @consumers = Consumer.where(enrollment_id: nil, repository: repos, library: libraries).includes(:repository).order(:lockfile).group_by(&:library_id)
-    @enrollments = Enrollment.for_repositories(repos, owner_ids: @administered.map { it.account.github_id }).order(:created_at).load
+    @enrollments = Enrollment.for_repositories(repos, owner_account_ids: @administered.map(&:account_id)).preload(:producer_account, producer: { github_installation: :account }).order(:created_at).load
     comparisons = Comparison.visible_to(repos).includes(:library).order(created_at: :desc).limit(20).to_a
     verdicts = Comparison.verdicts(comparisons.select { libraries.include?(it.library) && !it.fork? })
     @comparison_outcomes = comparisons.index_with { verdicts.fetch(it, "advisory") }

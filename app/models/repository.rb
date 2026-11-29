@@ -1,6 +1,7 @@
 class Repository < ApplicationRecord
   belongs_to :github_installation
-  has_many :libraries, dependent: :destroy
+  has_one :library, dependent: :destroy
+  has_one :lockfile_scan, dependent: :delete
   has_many :consumers, dependent: :destroy
 
   has_many :producer_enrollments, class_name: "Enrollment", primary_key: :github_id, foreign_key: :producer_github_id, dependent: :destroy
@@ -21,7 +22,7 @@ class Repository < ApplicationRecord
         prior.app_enrollments.destroy_all
         prior.producer_enrollments.destroy_all
         prior.consumers.destroy_all
-        prior.libraries.destroy_all
+        prior.library&.destroy
       elsif prior && prior.private? != private_repo
         prior.app_enrollments.each(&:pause!)
         prior.producer_enrollments.destroy_all if private_repo
@@ -69,13 +70,17 @@ class Repository < ApplicationRecord
   end
 
   def refresh_open_checks
-    libraries.each do |library|
-      github_installation.with_rest_client do |client|
-        client.pull_requests(full_name, state: "open", base: default_branch).each do |pr|
-          PullRequestCheckJob.perform_later(library, pr.number)
-        end
+    return unless library
+
+    github_installation.with_rest_client do |client|
+      client.pull_requests(full_name, state: "open", base: default_branch).each do |pr|
+        PullRequestCheckJob.perform_later(library, pr.number)
       end
     end
+  end
+
+  def scan_lockfiles
+    (lockfile_scan || build_lockfile_scan).refresh
   end
 
   def owner
@@ -95,9 +100,6 @@ end
 #  id                     :uuid             not null, primary key
 #  archived               :boolean          default(FALSE), not null
 #  default_branch         :string
-#  discovery_libraries    :string
-#  discovery_sha          :string
-#  lockfile_digest        :string
 #  name                   :string           not null
 #  private                :boolean          default(FALSE), not null
 #  created_at             :datetime         not null

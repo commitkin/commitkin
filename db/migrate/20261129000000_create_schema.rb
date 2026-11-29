@@ -26,11 +26,16 @@ class CreateSchema < ActiveRecord::Migration[8.1]
       t.string "default_branch"
       t.boolean "private", default: false, null: false
       t.boolean "archived", default: false, null: false
-      t.string "discovery_sha"
-      t.string "discovery_libraries"
-      t.string "lockfile_digest"
       t.timestamps
       t.index [ "github_id" ], unique: true
+    end
+
+    create_table "lockfile_scans", id: :uuid, default: -> { "uuidv7()" } do |t|
+      t.references "repository", type: :uuid, null: false, foreign_key: { on_delete: :cascade }, index: { unique: true }
+      t.string "revision", null: false
+      t.string "scope_digest", null: false
+      t.string "lockfiles_digest", null: false
+      t.timestamps
     end
 
     create_table "users", id: :uuid, default: -> { "uuidv7()" } do |t|
@@ -61,21 +66,29 @@ class CreateSchema < ActiveRecord::Migration[8.1]
       t.timestamps
     end
 
+    create_enum "repository_visibility", %w[public private]
+
     create_table "enrollments", id: :uuid, default: -> { "uuidv7()" } do |t|
       t.bigint "producer_github_id", null: false
-      t.bigint "producer_owner_id", null: false
+      t.references "producer_account", type: :uuid, null: false, foreign_key: { to_table: "github_accounts" }
       t.string "producer_name", null: false
-      t.bigint "consumer_owner_id", null: false
-      t.string "consumer_owner_login", null: false
       t.bigint "consumer_github_id"
-      t.boolean "producer_approved", default: false, null: false
-      t.boolean "consented_private"
+      t.references "consumer_account", type: :uuid, null: false, foreign_key: { to_table: "github_accounts" }
       t.string "lockfile"
       t.boolean "allow_forks", default: false, null: false
-      t.datetime "created_at", null: false
-      t.datetime "updated_at", null: false
-      t.index [ "producer_github_id", "consumer_github_id" ], name: "index_enrollments_on_producer_github_id_and_consumer_github_id", unique: true
-      t.index [ "producer_github_id", "consumer_owner_id" ], name: "index_enrollments_on_producer_github_id_and_consumer_owner_id", unique: true, where: "(consumer_github_id IS NULL)"
+      t.datetime "producer_approved_at"
+      t.references "producer_approved_by", type: :uuid, foreign_key: { to_table: "users", on_delete: :nullify }, index: false
+      t.datetime "consumer_approved_at"
+      t.references "consumer_approved_by", type: :uuid, foreign_key: { to_table: "users", on_delete: :nullify }, index: false
+      t.enum "consented_visibility", enum_type: "repository_visibility"
+      t.timestamps
+      t.index [ "producer_github_id", "consumer_github_id" ], unique: true, where: "(consumer_github_id IS NOT NULL)"
+      t.index [ "producer_github_id", "consumer_account_id" ], unique: true, where: "(consumer_github_id IS NULL)", name: "index_enrollments_on_owner_invitation"
+      t.index [ "consumer_github_id" ]
+      t.index [ "id", "lockfile" ], unique: true
+      t.check_constraint "producer_account_id <> consumer_account_id", name: "enrollments_between_different_owners"
+      t.check_constraint "(consumer_approved_at IS NULL) = (consented_visibility IS NULL)", name: "enrollments_consent_records_visibility"
+      t.check_constraint "consumer_approved_at IS NULL OR (consumer_github_id IS NOT NULL AND lockfile IS NOT NULL)", name: "enrollments_consent_names_app_and_lockfile"
     end
 
     create_enum "consumer_state", %w[discovered verifying enabled setup_failed]
@@ -83,7 +96,7 @@ class CreateSchema < ActiveRecord::Migration[8.1]
     create_table "consumers", id: :uuid, default: -> { "uuidv7()" } do |t|
       t.references "library", type: :uuid, null: false, foreign_key: true, index: false
       t.references "repository", type: :uuid, null: false, foreign_key: true
-      t.references "enrollment", type: :uuid, foreign_key: true
+      t.references "enrollment", type: :uuid
       t.string "lockfile", null: false
       t.string "locked_version", null: false
       t.boolean "direct", null: false
@@ -167,5 +180,8 @@ class CreateSchema < ActiveRecord::Migration[8.1]
       t.index [ "delivery_id" ], unique: true
       t.index [ "processed_at", "created_at" ]
     end
+
+    # A consumer found through an enrollment must use the lockfile its app consented to.
+    add_foreign_key "consumers", "enrollments", column: [ "enrollment_id", "lockfile" ], primary_key: [ "id", "lockfile" ]
   end
 end

@@ -2,10 +2,10 @@
   <%= render "page_header", title: t("enrollments.title"), back: [ t("navigation.coverage"), installations_path ] %>
   <% if @producer || @apps.any? %>
     <section class="card stack">
-      <h2><%= @enrollment.producer_name %></h2>
+      <h2><%= @enrollment.producer_full_name %></h2>
       <p><%= t(".share") %> <%= link_to enrollment_url(@enrollment), enrollment_path(@enrollment), class: "text-link" %></p>
       <% if @producer %>
-        <p><%= t(".owner", owner: @enrollment.consumer_owner_login) %></p>
+        <p><%= t(".owner", owner: @enrollment.consumer_account.login) %></p>
         <% if @public_app_name %>
           <p><%= @public_app_name %></p>
         <% end %>
@@ -15,12 +15,12 @@
         <%= button_to t(".disconnect"), enrollment_path(@enrollment), method: :delete, params: { side: "producer" }, class: "btn btn--secondary" %>
       <% end %>
       <p><%= t(@enrollment.producer_approved? ? ".producer_ready" : ".producer_waiting") %></p>
-      <p><%= t(@enrollment.consented_private.nil? ? ".app_waiting" : ".app_ready") %></p>
+      <p><%= t(@enrollment.consumer_approved? ? ".app_ready" : ".app_waiting") %></p>
     </section>
     <% if @apps.any? %>
       <%= form_with url: enrollment_path(@enrollment), method: :patch, class: "card form" do |f| %>
         <%= render "field", form: f, attribute: :repository_id, label: t("enrollments.app"), choices: @apps.map { [ it.full_name, it.id ] } %>
-        <%= render "enrollment_options", form: f, lockfile: @enrollment.lockfile || "Gemfile.lock", forks: @enrollment.allow_forks? %>
+        <%= render "enrollment_options", form: f, lockfile: @enrollment.lockfile || Enrollment::DEFAULT_LOCKFILE, forks: @enrollment.allow_forks? %>
         <div class="form__actions"><%= f.submit t(".accept"), class: "btn btn--primary" %></div>
       <% end %>
       <%= button_to t(".disconnect"), enrollment_path(@enrollment), method: :delete, params: { repository_id: @disconnect_app.id }, class: "btn btn--secondary" %>

@@ -8,7 +8,7 @@
   <% if @enrollments.any? %>
     <section class="card stack"><h2><%= t("enrollments.title") %></h2>
       <% @enrollments.each do |enrollment| %>
-        <%= link_to enrollment.producer_name, enrollment_path(enrollment), class: "text-link" %>
+        <%= link_to enrollment.producer_full_name, enrollment_path(enrollment), class: "text-link" %>
       <% end %>
     </section>
   <% end %>
