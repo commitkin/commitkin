@@ -1,0 +1,13 @@
+en:
+  cli_tokens:
+    create:
+      title: Your read-only CLI token
+      instruction: Copy this token now and set COMMITKIN_TOKEN in your shell. It gives access to configuration for repositories you can see.
+      back: Back to coverage
+    destroy:
+      revoked: CLI token revoked.
+  runner:
+    downloads:
+      title: Download Commitkin
+      instruction: Choose your platform, verify the SHA-256 digest, and install the executable on your PATH as commitkin. You’ll need Git and Docker.
+      token_html: Create a read-only CLI token in %{coverage} and set %{variable} in your shell before running a check.

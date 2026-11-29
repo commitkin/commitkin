@@ -1,115 +1,33 @@
 en:
-  cli_tokens:
-    create:
-      title: Your read-only CLI token
-      instruction: Copy this token now and set COMMITKIN_TOKEN in your shell. It gives access to configuration for repositories you can see.
-      back: Back to coverage
-    destroy:
-      revoked: CLI token revoked.
-  runner:
-    downloads:
-      title: Download Commitkin
-      instruction: Choose your platform, verify the SHA-256 digest, and install the executable on your PATH as commitkin. You’ll need Git and Docker.
-      token_html: Create a read-only CLI token in %{coverage} and set %{variable} in your shell before running a check.
+  layouts:
+    app_name: Commitkin
+    home: Commitkin home
+    skip: Skip to content
+    footer:
+      label: Footer
+      docs: Documentation
+      cli: CLI
+      self_host: Self-hosting
+      source: Source code
   navigation:
-    dashboard: Coverage
-    sign_out: Sign out
+    label: Main
+    coverage: Coverage
+    cli: CLI
+    docs: Docs
     menu: Menu
-  sessions:
-    new:
-      button: Sign in with GitHub
-    create:
-      missing_auth: Missing authentication data from GitHub
-    failure:
-      default: Authentication failed
-  home:
-    show:
-      title: Downstream testing for Ruby gems · Commitkin
-      meta_description: Test unpublished Ruby gem changes against the apps that use them. Run existing app tests locally with the Commitkin CLI and get a GitHub Check on your pull request.
-      heading: Test your gem changes against the apps that use them.
-      description: Commitkin builds your unpublished Ruby gem and runs the same app tests against the base and your change. Check while you code, then see the result on your pull request.
-      connect: Set up coverage
-      download: Download the CLI
-      setup: Public and private apps can opt in to a public gem. Both maintainers approve, and the app chooses its test command.
-      local:
-        heading: Before you open a PR
-        description: Run the CLI from your gem checkout. It fetches enrolled apps with your Git credentials and tests your uncommitted changes locally in Docker.
-        agent_html: A coding agent can read the results as JSON with %{command}.
-      ci:
-        heading: On a pull request
-        description: Each app uses its own GitHub Actions. The advisory GitHub Check names public apps and counts private outcomes, such as “1 private app · New regression.” The private app’s logs stay with its team.
-        regression: Commitkin reports a new regression when a test passes on the base branch and fails the same way twice on the proposed change.
-      replay:
-        heading: Historical replay
-        change: "concurrent-ruby #1062"
-        failed: Failed to load
-        affected: Active Support 7.0.8.4
-        unaffected: Active Support 7.1.3.4 and i18n 1.14.5
-        source: Read the upstream change
-  installations:
-    index:
-      cli: Local checks
-      download_cli: Download the Commitkin CLI
-      create_token: Create read-only CLI token
-      rotate_token: Replace CLI token
-      revoke_token: Revoke CLI token
-      title: Downstream coverage
-      subtitle: Choose a library and verify the apps that should test its pull requests.
-      install: Connect GitHub repositories
-      syncing: Syncing your GitHub installations…
-      empty: Connect an organization to discover its Ruby applications.
-      runs: Recent pull request checks
-      run_label: "%{gem} #%{number} · %{outcome}"
-      outcomes:
-        advisory: Advisory check
-        cancelled: Cancelled
-        neutral: Neutral
-        in_progress: In progress
-        failure: Failure
-        success: Success
-    installation:
-      producer_placeholder: owner/gem
-      add: Register library
-      repository: Library repository
-      gem: Gem name
-      gemspec: Gemspec path
-      suspended: This installation is suspended.
-      matches: No matching consumer lockfiles found yet.
-      workflow: Download consumer workflow
-      instructions: Commit this workflow to .github/workflows/commitkin-compatibility.yml on the consumer’s default branch, then verify its test command.
-      manage: Manage repository access
-  application:
-    consumer:
-      direct: Direct dependency
-      transitive: Transitive dependency
-      verify: Verify command
-      disable: Disable
-      command: Test command
-      last: "Last verified %{date}"
-      status: "Coverage %{state}"
-  libraries:
-    create:
-      saved: Library registered. Searching the installation’s lockfiles.
-  consumers:
-    update:
-      started: Setup check queued.
-  compatibility_runs:
-    show:
-      title: "%{library} · PR %{number}"
-      revisions: "Base %{base} · PR head %{head}"
-      empty: No consumer results available to this account.
-      approve: Approve this fork revision
-      logs: Open workflow logs
-      version: "Locked gem %{version}"
-      base: Target branch
-      candidate: Proposed merge
+    account: Your account
+    sign_in: Sign in
+    sign_out: Sign out
+  shared:
+    copy: Copy
+    copied: Copied
   test_outcomes:
     pass: Passed
     fail: Failed
   checks:
     approval: A gem maintainer must approve this fork revision before opted-in consumers run.
     private_apps:
-      one: "1 private app · %{outcome}"
+      one: 1 private app · %{outcome}
       other: "%{count} private apps · %{outcome}"
     conflict: The proposed merge could not be tested.
     in_progress: Running downstream compatibility tests.

@@ -5,7 +5,7 @@ class HomeControllerTest < ActionDispatch::IntegrationTest
     get root_path
 
     assert_response :success
-    assert_select "title", I18n.t("home.show.title")
+    assert_select "title", "#{I18n.t("home.show.title")} · Commitkin"
     assert_select "meta[name=description][content=?]", I18n.t("home.show.meta_description")
     assert_select "main a[href=?]", login_path, text: "Set up coverage"
     assert_select "main a[href=?]", runner_downloads_path, text: "Download the CLI"

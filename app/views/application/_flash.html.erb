@@ -1,7 +1,8 @@
-<% if flash[:notice] %>
-  <div class="flash flash--notice"><%= flash[:notice] %></div>
-<% end %>
-
-<% if flash[:alert] %>
-  <div class="flash flash--alert"><%= flash[:alert] %></div>
-<% end %>
+<div id="flash" class="flash-region">
+  <% if notice %>
+    <p class="flash flash--notice" role="status"><%= notice %></p>
+  <% end %>
+  <% if alert %>
+    <p class="flash flash--alert" role="alert"><%= alert %></p>
+  <% end %>
+</div>

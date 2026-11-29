@@ -1,0 +1,9 @@
+en:
+  sessions:
+    new:
+      title: Sign in
+      button: Sign in with GitHub
+    create:
+      missing_auth: Missing authentication data from GitHub
+    failure:
+      default: Authentication failed

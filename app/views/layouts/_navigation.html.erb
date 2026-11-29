@@ -1,0 +1,8 @@
+<%# locals: (panel: false) %>
+<nav class="<%= class_names("site-nav", "site-nav--panel": panel) %>" aria-label="<%= t("navigation.label") %>">
+  <% if authenticated? %>
+    <%= nav_link_to t("navigation.coverage"), installations_path, sections: %w[installations enrollments compatibility_runs] %>
+  <% end %>
+  <%= nav_link_to t("navigation.cli"), runner_downloads_path, sections: %w[runner_downloads cli_tokens] %>
+  <%= link_to t("navigation.docs"), docs_url, class: "site-nav__link" %>
+</nav>

@@ -1,0 +1,16 @@
+<meta charset="utf-8">
+<title><%= page_title %></title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="application-name" content="<%= t("layouts.app_name") %>">
+<% if content_for?(:description) %>
+  <meta name="description" content="<%= content_for(:description) %>">
+<% end %>
+<%= csrf_meta_tags %>
+<%= csp_meta_tag %>
+<%= yield :head %>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="apple-touch-icon" href="/icon.png">
+<%= stylesheet_link_tag :app, "data-turbo-track": "reload" %>
+<%= javascript_importmap_tags %>

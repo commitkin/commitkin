@@ -1,30 +1,16 @@
 <!DOCTYPE html>
-<html>
+<html lang="<%= I18n.locale %>">
   <head>
-    <title><%= content_for(:title) || "Commitkin" %></title>
-    <meta name="viewport" content="width=device-width,initial-scale=1">
-    <meta name="color-scheme" content="light dark">
-    <meta name="application-name" content="Commitkin">
-    <%= csrf_meta_tags %>
-    <%= csp_meta_tag %>
-
-    <%= yield :head %>
-
-    <link rel="icon" href="/icon.svg" type="image/svg+xml">
-    <link rel="icon" href="/favicon.ico">
-    <link rel="icon" href="/icon.png" type="image/png">
-    <link rel="apple-touch-icon" href="/icon.png">
-
-    <%# Includes all stylesheet files in app/assets/stylesheets %>
-    <%= stylesheet_link_tag :app, "data-turbo-track": "reload" %>
-    <%= javascript_importmap_tags %>
+    <%= render "layouts/head" %>
   </head>
 
   <body>
-    <%= render "layouts/navbar" if authenticated? %>
-    <main class="container page">
+    <%= link_to t("layouts.skip"), "#main", class: "skip-link", data: { turbo: false } %>
+    <%= render "layouts/header" %>
+    <main id="main" class="container page" tabindex="-1">
       <%= render "flash" %>
       <%= yield %>
     </main>
+    <%= render "layouts/footer" %>
   </body>
 </html>

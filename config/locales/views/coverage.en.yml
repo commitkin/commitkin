@@ -1,0 +1,7 @@
+en:
+  libraries:
+    create:
+      saved: Library registered. Searching the installation’s lockfiles.
+  consumers:
+    update:
+      started: Setup check queued.

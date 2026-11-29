@@ -1,6 +1,15 @@
 module ApplicationHelper
-  def nav_link_classes(active:, mobile: false)
-    class_names("nav-link", "nav-link--mobile": mobile, "nav-link--active": active)
+  def page_title
+    [ content_for(:title), t("layouts.app_name") ].compact_blank.join(" · ")
+  end
+
+  def nav_link_to(label, path, sections:)
+    current = sections.include?(controller_path)
+    link_to label, path, class: "site-nav__link", "aria-current": ("page" if current)
+  end
+
+  def docs_url(anchor = nil)
+    [ Rails.configuration.x.docs_url, anchor ].compact.join("#")
   end
 
   def github_app_install_url

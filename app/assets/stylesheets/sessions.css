@@ -1,36 +1,22 @@
 @layer pages {
 	.sign-in {
-		width: 100%;
 		max-width: 24rem;
 		margin-inline: auto;
+		text-align: center;
 	}
 
-	.sign-in__logo {
-		display: flex;
-		justify-content: center;
-		margin-bottom: var(--space-xl);
+	.sign-in__logo .icon {
+		height: 2.5rem;
+		width: auto;
+		color: var(--text-strong);
 
-		& .icon {
-			height: 2.5rem;
-			width: auto;
-			color: var(--text-strong);
-
-			@media (width >= 40rem) {
-				height: 3rem;
-			}
+		@media (width >= 40rem) {
+			height: 3rem;
 		}
-	}
-
-	.sign-in__card {
-		padding: var(--space-xl) var(--space-xl);
-		border-radius: var(--radius);
 	}
 
 	.sign-in__button {
 		width: 100%;
-		justify-content: center;
 		padding-block: var(--space-s);
-		border-radius: var(--radius);
-		cursor: pointer;
 	}
 }

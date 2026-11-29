@@ -1,0 +1,11 @@
+en:
+  compatibility_runs:
+    show:
+      title: "%{library} · PR %{number}"
+      revisions: Base %{base} · PR head %{head}
+      empty: No consumer results available to this account.
+      approve: Approve this fork revision
+      logs: Open workflow logs
+      version: Locked gem %{version}
+      base: Target branch
+      candidate: Proposed merge

@@ -1,17 +1,15 @@
 <% content_for :title, t(".title") %>
 <% content_for :description, t(".meta_description") %>
-<main class="container compatibility-home">
-  <%= icon "commitkin", library: "brand", class: "compatibility-home__brand", role: "img", "aria-label": "Commitkin" %>
-
+<div class="container compatibility-home">
   <div class="compatibility-home__overview">
     <header class="stack stack--loose">
       <h1><%= t(".heading") %></h1>
       <p class="compatibility-home__lead"><%= t(".description") %></p>
       <div class="compatibility-home__actions">
-        <%= link_to t(".connect"), login_path, class: "btn btn-primary" %>
-        <%= link_to t(".download"), runner_downloads_path, class: "btn btn-secondary" %>
+        <%= link_to t(".connect"), login_path, class: "btn btn--primary" %>
+        <%= link_to t(".download"), runner_downloads_path, class: "btn btn--secondary" %>
       </div>
-      <p class="note"><%= t(".setup") %></p>
+      <p class="compatibility-home__note"><%= t(".setup") %></p>
     </header>
 
     <section class="card replay stack">
@@ -35,7 +33,7 @@
     <section class="stack">
       <h2><%= t(".local.heading") %></h2>
       <p><%= t(".local.description") %></p>
-      <pre class="compatibility-home__command"><code>commitkin check</code></pre>
+      <div class="code-block"><pre><code>commitkin check</code></pre></div>
       <p><%= t(".local.agent_html", command: tag.code("commitkin check --json")) %></p>
     </section>
     <section class="stack">
@@ -44,4 +42,4 @@
       <p><%= t(".ci.regression") %></p>
     </section>
   </div>
-</main>
+</div>

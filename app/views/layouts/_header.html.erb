@@ -1,0 +1,30 @@
+<header class="site-header" data-controller="menu" data-action="keydown.esc@window->menu#close">
+  <div class="container">
+    <div class="site-header__bar">
+      <%= link_to authenticated? ? installations_path : root_path, class: "site-header__logo", "aria-label": t("layouts.home") do %>
+        <%= icon "commitkin", library: "brand", "aria-hidden": true %>
+      <% end %>
+
+      <div class="site-header__desktop">
+        <%= render "layouts/navigation" %>
+      </div>
+
+      <div class="site-header__actions">
+        <div class="site-header__desktop">
+          <%= render "layouts/account" %>
+        </div>
+        <button type="button" class="site-header__toggle"
+          aria-expanded="false" aria-controls="site-menu" aria-label="<%= t("navigation.menu") %>"
+          data-menu-target="button" data-action="menu#toggle">
+          <%= icon "menu", class: "icon icon--control", data: { menu_target: "openIcon" } %>
+          <%= icon "x", class: "icon icon--control", hidden: true, data: { menu_target: "closeIcon" } %>
+        </button>
+      </div>
+    </div>
+
+    <div id="site-menu" class="site-header__panel" hidden data-menu-target="panel">
+      <%= render "layouts/navigation", panel: true %>
+      <%= render "layouts/account" %>
+    </div>
+  </div>
+</header>

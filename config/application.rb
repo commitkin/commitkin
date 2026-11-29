@@ -47,6 +47,11 @@ module Commitkin
     config.x.github_app.client_id = ENV["GITHUB_APP_CLIENT_ID"]
     config.x.github_app.slug = ENV.fetch("GITHUB_APP_SLUG", "commitkin")
     config.x.compatibility_origin = ENV.fetch("COMMITKIN_ORIGIN", "https://app.commitkin.com")
+    config.x.source_url = "https://github.com/commitkin/commitkin"
+    config.x.docs_url = "#{config.x.source_url}/blob/master/DOCS.md"
+
+    # Shared field partials render their own error state.
+    config.action_view.field_error_proc = ->(html, _instance) { html }
     config.x.authentication_cookie_name = RailsWorktree.suffixed(:commitkin_checks_session)
   end
 end

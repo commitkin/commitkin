@@ -1,5 +1,6 @@
 @layer base {
 	html {
+		color-scheme: light dark;
 		scroll-behavior: smooth;
 	}
 
@@ -16,10 +17,10 @@
 	h1,
 	h2,
 	h3 {
-		font-size: inherit;
 		font-weight: 600;
 		line-height: var(--leading-tight);
 		color: var(--text-strong);
+		text-wrap: balance;
 	}
 
 	h1,
@@ -27,9 +28,27 @@
 		font-family: var(--font-display);
 	}
 
+	h1 {
+		font-size: var(--font-size-title);
+		letter-spacing: -0.02em;
+	}
+
+	h2 {
+		font-size: var(--font-size-subtitle);
+	}
+
+	h3 {
+		font-size: var(--font-size-heading);
+	}
+
 	a {
 		color: inherit;
 		text-decoration: none;
+	}
+
+	:focus-visible {
+		outline: 2px solid var(--focus-ring);
+		outline-offset: 2px;
 	}
 
 	code,
@@ -37,7 +56,34 @@
 	samp,
 	pre {
 		font-family: var(--font-code);
-		font-size: 1em;
+		font-size: 0.9em;
+	}
+
+	:where(input:not([type]), input[type="text"], input[type="search"], input[type="url"], input[type="email"], input[type="number"], select, textarea) {
+		width: 100%;
+		padding: var(--space-xs) var(--space-s);
+		border: 1px solid var(--border-input);
+		border-radius: var(--radius);
+		background-color: var(--surface-raised);
+		color: var(--text-strong);
+
+		&[aria-invalid="true"] {
+			border-color: var(--danger-fg);
+		}
+	}
+
+	input[type="checkbox"] {
+		accent-color: var(--accent);
+	}
+
+	table {
+		width: 100%;
+		border-collapse: collapse;
+	}
+
+	th {
+		font-weight: 600;
+		text-align: start;
 	}
 
 	@media (prefers-reduced-motion: reduce) {

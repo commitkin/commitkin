@@ -1,0 +1,12 @@
+<%# locals: (value:, label:, id:) %>
+<div class="field" data-controller="clipboard" data-clipboard-copied-label-value="<%= t("shared.copied") %>">
+  <label class="field__label" for="<%= id %>"><%= label %></label>
+  <div class="copy-field">
+    <input type="text" id="<%= id %>" value="<%= value %>" readonly data-clipboard-target="source">
+    <button type="button" class="btn btn--secondary" data-action="clipboard#copy">
+      <%= icon "copy", "aria-hidden": true %>
+      <span><%= t("shared.copy") %></span>
+    </button>
+  </div>
+  <span class="visually-hidden" aria-live="polite" data-clipboard-target="status"></span>
+</div>

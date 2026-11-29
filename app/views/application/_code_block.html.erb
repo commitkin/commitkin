@@ -1,0 +1,8 @@
+<%# locals: (code:) %>
+<div class="code-block" data-controller="clipboard" data-clipboard-copied-label-value="<%= t("shared.copied") %>">
+  <pre><code data-clipboard-target="source"><%= code %></code></pre>
+  <button type="button" class="btn btn--secondary code-block__copy" data-action="clipboard#copy" aria-label="<%= t("shared.copy") %>">
+    <%= icon "copy", "aria-hidden": true %>
+  </button>
+  <span class="visually-hidden" aria-live="polite" data-clipboard-target="status"></span>
+</div>

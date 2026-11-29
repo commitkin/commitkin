@@ -5,33 +5,30 @@
   <% if installation.suspended? %><p><%= t(".suspended") %></p><% end %>
   <% if connection.admin? && installation.html_url.present? %><%= link_to t(".manage"), installation.html_url, class: "text-link" %><% end %>
   <% if connection.admin? && installation.active? && repositories.any? %>
-    <%= form_with scope: :library, url: libraries_path, class: "coverage-form" do |f| %>
-      <%= f.label :repository_id, t(".repository") %><%= f.collection_select :repository_id, repositories, :id, :name %>
-      <%= f.label :name, t(".gem") %><%= f.text_field :name, required: true %>
-      <%= f.label :gemspec_path, t(".gemspec") %><%= f.text_field :gemspec_path, required: true %>
-      <%= f.submit t(".add"), class: "btn btn-secondary" %>
+    <%= form_with scope: :library, url: libraries_path, namespace: dom_id(installation, :library), class: "form" do |f| %>
+      <%= render "field", form: f, attribute: :repository_id, label: t(".repository"), choices: repositories.map { [ it.name, it.id ] } %>
+      <%= render "field", form: f, attribute: :name, label: t(".gem"), required: true %>
+      <%= render "field", form: f, attribute: :gemspec_path, label: t(".gemspec"), required: true %>
+      <div class="form__actions"><%= f.submit t(".add"), class: "btn btn--secondary" %></div>
     <% end %>
   <% end %>
   <% if connection.admin? && installation.active? && repositories.any? %>
-    <%= form_with url: enrollments_path, class: "coverage-form" do |f| %>
+    <%= form_with url: enrollments_path, namespace: dom_id(installation, :request), class: "form" do |f| %>
       <h3><%= t("enrollments.request") %></h3>
-      <%= f.label :repository_id, t("enrollments.app"), for: dom_id(installation, :app) %>
-      <%= f.collection_select :repository_id, repositories, :id, :name, {}, id: dom_id(installation, :app) %>
-      <%= f.label :target, t("enrollments.producer"), for: dom_id(installation, :producer) %>
-      <%= f.text_field :target, id: dom_id(installation, :producer), placeholder: t(".producer_placeholder"), required: true %>
-      <%= render "enrollment_options", form: f, record: installation, lockfile: "Gemfile.lock", forks: false %>
-      <%= f.submit t("enrollments.request"), class: "btn btn-secondary" %>
+      <%= render "field", form: f, attribute: :repository_id, label: t("enrollments.app"), choices: repositories.map { [ it.name, it.id ] } %>
+      <%= render "field", form: f, attribute: :target, label: t("enrollments.producer"), placeholder: t(".producer_placeholder"), required: true %>
+      <%= render "enrollment_options", form: f, lockfile: "Gemfile.lock", forks: false %>
+      <div class="form__actions"><%= f.submit t("enrollments.request"), class: "btn btn--secondary" %></div>
     <% end %>
   <% end %>
   <% libraries.each do |library| %>
     <section class="stack">
       <h3><%= library.name %></h3>
       <% if connection.admin? && installation.active? && !library.repository.private? %>
-        <%= form_with url: enrollments_path, class: "coverage-form" do |f| %>
+        <%= form_with url: enrollments_path, namespace: dom_id(library, :invite), class: "form" do |f| %>
           <%= f.hidden_field :side, value: "producer" %><%= f.hidden_field :repository_id, value: library.repository_id %>
-          <%= f.label :target, t("enrollments.target"), for: dom_id(library, :target) %>
-          <%= f.text_field :target, id: dom_id(library, :target), required: true %>
-          <%= f.submit t("enrollments.invite"), class: "btn btn-secondary" %>
+          <%= render "field", form: f, attribute: :target, label: t("enrollments.target"), required: true %>
+          <div class="form__actions"><%= f.submit t("enrollments.invite"), class: "btn btn--secondary" %></div>
         <% end %>
       <% end %>
       <% consumers = matches.fetch(library.id, []) %>

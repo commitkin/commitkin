@@ -1,0 +1,8 @@
+<%# locals: (record:) %>
+<% if record.errors[:base].any? %>
+  <div class="form__errors" role="alert">
+    <% record.errors.full_messages_for(:base).each do |message| %>
+      <p><%= message %></p>
+    <% end %>
+  </div>
+<% end %>
