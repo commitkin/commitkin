@@ -1,0 +1,5 @@
+@layer pages {
+	.execution__header {
+		justify-content: space-between;
+	}
+}

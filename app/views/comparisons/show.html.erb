@@ -1,30 +1,87 @@
+<% content_for :title, t(".title", gem: @comparison.library.name, number: @comparison.number) %>
+<% content_for :head, turbo_refreshes_with(method: :morph, scroll: :preserve) %>
+<%= turbo_stream_from @comparison %>
+<% repository = @comparison.repository %>
 <div class="stack stack--loose">
-  <%= render "page_header", title: t(".title", library: @comparison.library.name, number: @comparison.number), description: t(".revisions", base: @comparison.base_sha.first(10), head: @comparison.head_sha.first(10)), back: [ @comparison.library.name, library_path(@comparison.library) ] %>
-  <% if @summary %><p><%= @summary %></p><% end %>
-  <% if @advisory_entries %>
-    <% @advisory_entries.each do |entry| %>
-      <p><%= entry.url ? link_to(entry.text, entry.url, class: "text-link") : entry.text %></p>
+  <%= render "page_header", title: t(".title", gem: @comparison.library.name, number: @comparison.number), eyebrow: repository.full_name,
+    back: [ t("navigation.runs"), comparisons_path ], actions: (check_badge(@verdict) if @verdict) %>
+
+  <dl class="summary-list">
+    <div>
+      <dt><%= t(".pull_request") %></dt>
+      <dd><%= link_to t(".pull_request_link", number: @comparison.number), github_pull_request_url(repository, @comparison.number), class: "text-link" %></dd>
+    </div>
+    <% { base: @comparison.base_sha, head: @comparison.head_sha, merge: @comparison.merge_sha }.compact.each do |label, sha| %>
+      <div>
+        <dt><%= t(".revisions.#{label}") %></dt>
+        <dd><%= link_to sha.first(10), github_commit_url(repository, sha), class: "text-link sha" %></dd>
+      </div>
     <% end %>
-    <% if @can_approve %>
-      <%= button_to t(".approve"), approve_comparison_path(@comparison), class: "btn btn--secondary" %>
-    <% end %>
-  <% end %>
-  <% if @executions.empty? %><p><%= t(".empty") %></p><% end %>
-  <% @executions.each do |execution| %>
-    <section class="card stack">
-      <h2><%= execution.consumer.repository.name %></h2>
-      <p><%= t("coverage_states.#{execution.status}") %> · <%= t(".version", version: execution.locked_version) %></p>
-      <code><%= execution.command %></code>
-      <% if execution.reason %><p><%= t("reasons.#{execution.reason}") %></p><% end %>
-      <% if execution.evidence["detail"] %><%= render "code_block", code: execution.evidence["detail"] %><% end %>
-      <% %w[base candidate].each do |side| %>
-        <% if (attempts = execution.evidence[side]).present? %>
-          <h3><%= t(".#{side}") %></h3>
-          <p><%= attempts.map { |attempt| t("test_outcomes.#{attempt.fetch("status")}") }.join(" → ") %></p>
-          <% attempts.pluck("failure").compact.uniq.each do |failure| %><%= render "code_block", code: failure %><% end %>
-        <% end %>
-      <% end %>
-      <% if execution.workflow_run_id %><%= link_to t(".logs"), "https://github.com/#{execution.consumer.repository.full_name}/actions/runs/#{execution.workflow_run_id}", class: "text-link" %><% end %>
+  </dl>
+
+  <% if @summary %>
+    <section class="stack">
+      <p><%= @summary %></p>
+      <details class="disclosure">
+        <summary><%= t(".legend.summary") %></summary>
+        <dl class="summary-list">
+          <% %w[failure success neutral cancelled].each do |conclusion| %>
+            <div><dt><%= check_badge(conclusion) %></dt><dd><%= t("home.show.outcomes.#{conclusion}") %></dd></div>
+          <% end %>
+        </dl>
+      </details>
     </section>
   <% end %>
+
+  <% if @can_approve %>
+    <section class="card stack" aria-labelledby="approval">
+      <h2 id="approval"><%= t(".approval.heading") %></h2>
+      <p><%= t(".approval.body", base: @comparison.base_sha.first(10), head: @comparison.head_sha.first(10)) %></p>
+      <div><%= button_to t(".approval.submit"), comparison_approval_path(@comparison), class: "btn btn--primary" %></div>
+    </section>
+  <% end %>
+
+  <% if @advisory_entries %>
+    <section class="stack" aria-labelledby="advisory">
+      <h2 id="advisory"><%= t(".advisory") %></h2>
+      <ul class="stack">
+        <% @advisory_entries.each do |entry| %>
+          <li><%= entry.url ? link_to(entry.text, entry.url, class: "text-link") : entry.text %></li>
+        <% end %>
+      </ul>
+    </section>
+  <% end %>
+
+  <section class="stack" aria-labelledby="results">
+    <h2 id="results"><%= t(".results") %></h2>
+    <% if @executions.empty? %><p><%= t(".empty") %></p><% end %>
+    <% @executions.each do |execution| %>
+      <% app = execution.consumer.repository %>
+      <article class="card stack">
+        <div class="cluster execution__header">
+          <h3><%= app.full_name %></h3>
+          <%= execution_badge(execution.status) %>
+        </div>
+        <p class="field__hint"><%= t(".version", version: execution.locked_version) %> · <code><%= execution.command %></code></p>
+        <% if execution.reason %><p><%= t("reasons.#{execution.reason}") %></p><% end %>
+        <% if execution.evidence["detail"] %><%= render "code_block", code: execution.evidence["detail"] %><% end %>
+        <% %w[base candidate].each do |side| %>
+          <% if (attempts = execution.evidence[side]).present? %>
+            <div class="stack">
+              <h4><%= t("checks.sides.#{side}") %></h4>
+              <ol class="cluster attempts">
+                <% attempts.each do |attempt| %>
+                  <li><%= render "badge", tone: attempt.fetch("status") == "pass" ? "pass" : "fail", label: t("test_outcomes.#{attempt.fetch("status")}") %></li>
+                <% end %>
+              </ol>
+              <% attempts.pluck("failure").compact.uniq.each do |failure| %><%= render "code_block", code: failure %><% end %>
+            </div>
+          <% end %>
+        <% end %>
+        <% if execution.workflow_run_id %>
+          <p><%= link_to t(".logs"), github_workflow_run_url(app, execution.workflow_run_id), class: "text-link" %></p>
+        <% end %>
+      </article>
+    <% end %>
+  </section>
 </div>

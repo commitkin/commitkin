@@ -67,14 +67,14 @@ class DownstreamChecksTest < ActionDispatch::IntegrationTest
     get comparison_path(run)
     assert_response :success
     assert_select "pre", /broken test/
-    assert_select "h3", "Target branch"
-    assert_select "p", "Failed → Failed"
-    assert_select "h2", count: 2
+    assert_select "h4", I18n.t("checks.sides.base")
+    assert_select "h4:contains('#{I18n.t("checks.sides.candidate")}') + ol .badge--fail", count: 2
+    assert_select "#results ~ article", count: 2
     hidden = run.executions.find_by!(status: "regression").consumer.repository
     stub_github_access(@user, repositories: [ @producer, *[ @app, @second ].excluding(hidden) ])
     get comparison_path(run)
     assert_response :success
-    assert_select "h2", count: 1
+    assert_select "#results ~ article", count: 1
     assert_select "pre", count: 0
     assert_no_match hidden.name, response.body
   end

@@ -122,20 +122,20 @@ class EnrollmentsTest < ActionDispatch::IntegrationTest
       name: Comparison::ADVISORY_NAME, head_sha: @merge, conclusion: "neutral")).to_return_json(body: { id: 91 })
     run.publish!
     assert_requested published
-    post approve_comparison_path(run)
+    post comparison_approval_path(run)
     assert_response :not_found
     sign_in_as @maintainer
-    2.times { post approve_comparison_path(run) }
+    2.times { post comparison_approval_path(run) }
     assert_equal consumer, run.executions.sole.consumer
     assert run.reload.fork_approved_at?
     @head = "e" * 40
     pull_request(fork: true)
-    post approve_comparison_path(run)
+    post comparison_approval_path(run)
     assert_equal "superseded", run.reload.status
     next_run = @library.comparisons.find_by!(head_sha: @head)
     assert_empty next_run.executions
     assert_nil next_run.fork_approved_at
-    post approve_comparison_path(next_run)
+    post comparison_approval_path(next_run)
     execution = next_run.executions.sole
     delete enrollment_path(enrollment), params: { side: "producer" }
     assert_redirected_to enrollments_path
@@ -150,7 +150,7 @@ class EnrollmentsTest < ActionDispatch::IntegrationTest
     pull_request(fork: true)
     Comparison.refresh(@library, 31)
     run = @library.comparisons.sole
-    post approve_comparison_path(run)
+    post comparison_approval_path(run)
     previous = run.executions.sole
 
     pull_request(fork: true, draft: true)
@@ -162,7 +162,7 @@ class EnrollmentsTest < ActionDispatch::IntegrationTest
     assert_nil run.reload.fork_approved_at
     assert_empty run.executions
     assert_enqueued_jobs 1, only: DispatchJob do
-      2.times { post approve_comparison_path(run) }
+      2.times { post comparison_approval_path(run) }
     end
     assert_not_equal previous.id, run.executions.reload.sole.id
   end

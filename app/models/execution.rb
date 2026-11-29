@@ -9,6 +9,8 @@ class Execution < ApplicationRecord
   enum :kind, %w[verification comparison].index_by(&:itself), validate: true
   enum :status, %w[pending pass regression baseline_failure flaky incomplete].index_by(&:itself), validate: true
 
+  after_update_commit -> { comparison.broadcast_refresh_later }, if: :comparison
+
   scope :internal, -> { where(advisory: false) }
   scope :advisory, -> { where(advisory: true) }
 

@@ -8,6 +8,9 @@ class Comparison < ApplicationRecord
   has_many :executions, dependent: :destroy
   delegate :repository, to: :library
 
+  # Open run pages refetch through their viewer's own access as the comparison advances.
+  broadcasts_refreshes
+
   enum :status, %w[awaiting_merge awaiting_approval running completed conflict superseded].index_by(&:itself), validate: true
   enum :conclusion, %w[success failure neutral cancelled].index_by(&:itself), prefix: true, validate: { allow_nil: true }
 

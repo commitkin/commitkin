@@ -1,0 +1,46 @@
+<% content_for :title, t(".title") %>
+<div class="stack stack--loose">
+  <%= render "page_header", title: t(".title"), description: t(".description") %>
+
+  <% if @libraries.many? %>
+    <nav class="cluster" aria-label="<%= t(".filter") %>">
+      <%= link_to t(".all"), comparisons_path, class: "site-nav__link", "aria-current": ("page" unless @library) %>
+      <% @libraries.each do |library| %>
+        <%= link_to library.name, comparisons_path(library_id: library.id), class: "site-nav__link", "aria-current": ("page" if library == @library) %>
+      <% end %>
+    </nav>
+  <% end %>
+
+  <% if @comparisons.empty? %>
+    <%= render "empty_state", title: t(".empty.title"), body: t(".empty.body"),
+      actions: link_to(t("navigation.gems"), libraries_path, class: "btn btn--secondary") %>
+  <% else %>
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th scope="col"><%= t(".columns.run") %></th>
+          <th scope="col"><%= t(".columns.revision") %></th>
+          <th scope="col"><%= t(".columns.result") %></th>
+          <th scope="col"><%= t(".columns.consumers") %></th>
+          <th scope="col"><%= t(".columns.started") %></th>
+        </tr>
+      </thead>
+      <tbody>
+        <% @comparisons.each do |comparison| %>
+          <tr>
+            <td data-label="<%= t(".columns.run") %>"><%= link_to t(".label", gem: comparison.library.name, number: comparison.number), comparison, class: "text-link" %></td>
+            <td data-label="<%= t(".columns.revision") %>"><code class="sha"><%= comparison.head_sha.first(7) %></code></td>
+            <td data-label="<%= t(".columns.result") %>">
+              <% if (verdict = @verdicts[comparison]) %><%= check_badge(verdict) %><% else %><%= render "badge", tone: "muted", label: t(".advisory") %><% end %>
+            </td>
+            <td data-label="<%= t(".columns.consumers") %>"><%= @consumer_counts.fetch(comparison.id, 0) %></td>
+            <td data-label="<%= t(".columns.started") %>"><%= t(".ago", time: time_ago_in_words(comparison.created_at)) %></td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+    <% if @older %>
+      <p><%= link_to t(".older"), comparisons_path(library_id: @library&.id, before: @older.id), class: "text-link" %></p>
+    <% end %>
+  <% end %>
+</div>

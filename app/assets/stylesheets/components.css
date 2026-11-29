@@ -285,6 +285,7 @@
 			& td {
 				display: grid;
 				grid-template-columns: 7rem 1fr;
+				justify-items: start;
 				gap: var(--space-s);
 				padding: 0;
 				border: 0;
@@ -353,12 +354,15 @@
 
 	.summary-list {
 		display: grid;
-		gap: var(--space-xs);
+		grid-template-columns: minmax(6rem, max-content) 1fr;
+		column-gap: var(--space-m);
 
+		/* Rows share the list's columns so every value lines up. */
 		& > div {
 			display: grid;
-			grid-template-columns: minmax(6rem, max-content) 1fr;
-			gap: var(--space-m);
+			grid-column: 1 / -1;
+			grid-template-columns: subgrid;
+			align-items: baseline;
 			padding-block: var(--space-xs);
 			border-block-start: 1px solid var(--border);
 		}
@@ -370,6 +374,10 @@
 		& dd {
 			color: var(--text-secondary);
 		}
+	}
+
+	.attempts {
+		gap: var(--space-xs);
 	}
 
 	.disclosure {

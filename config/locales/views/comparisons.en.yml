@@ -1,11 +1,42 @@
 en:
   comparisons:
+    index:
+      title: Runs
+      description: Pull request comparisons for gems you can see and for your apps that test public gems.
+      filter: Filter by gem
+      all: All gems
+      label: "%{gem} · PR #%{number}"
+      advisory: Advisory
+      older: Older runs
+      ago: "%{time} ago"
+      columns:
+        run: Run
+        revision: Head
+        result: Result
+        consumers: Apps
+        started: Started
+      empty:
+        title: No runs yet
+        body: A run starts when a ready pull request targets a gem's default branch and at least one app has a verified test command.
     show:
-      title: "%{library} · PR %{number}"
-      revisions: Base %{base} · PR head %{head}
-      empty: No consumer results available to this account.
-      approve: Approve this fork revision
-      logs: Open workflow logs
+      title: "%{gem} · PR #%{number}"
+      pull_request: Pull request
+      pull_request_link: "#%{number} on GitHub"
+      revisions:
+        base: Target branch
+        head: PR head
+        merge: Proposed merge
+      legend:
+        summary: What this result means
+      approval:
+        heading: Approve this fork revision
+        body: Opted-in apps that allow forks run only after a gem maintainer approves. This approves base %{base} and head %{head}; every new push needs approval again.
+        submit: Approve this revision
+      advisory: Opted-in apps
+      results: Results
+      empty: No app results are visible to your account.
       version: Locked gem %{version}
-      base: Target branch
-      candidate: Proposed merge
+      logs: Open the workflow logs
+    approvals:
+      create:
+        approved: Revision approved. Opted-in apps that allow forks are running.

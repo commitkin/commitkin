@@ -15,8 +15,8 @@ Rails.application.routes.draw do
     resource :producer_approval, only: :create, module: :enrollments
     resource :consent, only: :update, module: :enrollments
   end
-  resources :comparisons, only: :show, path: "runs" do
-    post :approve, on: :member
+  resources :comparisons, only: %i[index show], path: "runs" do
+    resource :approval, only: :create, module: :comparisons
   end
 
   get "/cli", to: "cli#show", as: :cli

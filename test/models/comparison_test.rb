@@ -107,4 +107,14 @@ class ComparisonTest < ActiveSupport::TestCase
     stub_request(:get, "https://api.github.com/repos/#{@repository.full_name}/commits/#{"m" * 40}")
       .to_return_json(body: { parents: [ { sha: payload[:base][:sha] }, { sha: payload[:head][:sha] } ] })
   end
+
+  test "open run pages refresh when an execution or the comparison changes" do
+    comparison = create(:comparison, library: @library)
+    execution = create(:execution, kind: "comparison", comparison:, consumer: create(:consumer, :enabled, library: @library,
+      repository: create(:repository, github_installation: @repository.github_installation)), candidate_sha: comparison.merge_sha)
+
+    assert_turbo_stream_broadcasts(comparison) do
+      perform_enqueued_jobs { execution.update!(workflow_run_id: 5) }
+    end
+  end
 end
