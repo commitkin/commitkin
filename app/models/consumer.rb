@@ -5,7 +5,7 @@ class Consumer < ApplicationRecord
   belongs_to :library
   belongs_to :repository
   has_many :executions, dependent: :nullify
-  scope :enabled, -> { where(state: "enabled") }
+  enum :state, %w[discovered verifying enabled setup_failed].index_by(&:itself), validate: true
   validates :command, length: { maximum: 512 }, allow_nil: true
   validates :command, presence: true, if: :configuration_key?
   validate :same_installation, if: -> { new_record? || will_save_change_to_library_id? || will_save_change_to_repository_id? || will_save_change_to_enrollment_id? }
@@ -17,10 +17,10 @@ class Consumer < ApplicationRecord
     with_lock do
       raise ActiveRecord::RecordNotFound unless authorized?
       withdraw_pending
-      update!(command: command, state: "verifying", configuration_key: SecureRandom.uuid)
+      update!(command: command, state: :verifying, configuration_key: SecureRandom.uuid)
       producer = library.repository
       sha = producer.github_installation.with_rest_client { |api| api.branch(producer.full_name, producer.default_branch).commit.sha }
-      execution = executions.create!(configuration_key: configuration_key, base_sha: sha, candidate_sha: sha, locked_version: version, command: self.command)
+      execution = executions.create!(kind: :verification, configuration_key:, base_sha: sha, candidate_sha: sha, locked_version:, command: self.command)
       DispatchJob.perform_later(execution)
     end
   end
@@ -28,7 +28,7 @@ class Consumer < ApplicationRecord
   def disable!
     with_lock do
       withdraw_pending
-      update!(state: "discovered", configuration_key: nil, command: nil)
+      update!(state: :discovered, configuration_key: nil, command: nil)
     end
   end
 
@@ -42,11 +42,11 @@ class Consumer < ApplicationRecord
   private
 
   def refresh_public_checks
-    CompatibilityRun.where(id: executions.select(:compatibility_run_id)).find_each { |run| PublishCheckJob.perform_later(run) }
+    Comparison.where(id: executions.select(:comparison_id)).find_each { PublishCheckJob.perform_later(it) }
   end
 
   def withdraw_pending
-    executions.where(status: "pending").each { |e| e.finish!("incomplete", "coverage_changed") }
+    executions.pending.each { it.finish!("incomplete", "coverage_changed") }
   end
 
   def same_installation
@@ -69,13 +69,13 @@ end
 # Database name: primary
 #
 #  id                :uuid             not null, primary key
-#  command           :string
-#  configuration_key :string
+#  command           :string(512)
+#  configuration_key :uuid
 #  direct            :boolean          not null
+#  locked_version    :string           not null
 #  lockfile          :string           not null
-#  state             :string           default("discovered"), not null
+#  state             :enum             default("discovered"), not null
 #  verified_at       :datetime
-#  version           :string           not null
 #  created_at        :datetime         not null
 #  updated_at        :datetime         not null
 #  enrollment_id     :uuid
@@ -85,7 +85,6 @@ end
 # Indexes
 #
 #  index_consumers_on_enrollment_id                              (enrollment_id)
-#  index_consumers_on_library_id                                 (library_id)
 #  index_consumers_on_library_id_and_repository_id_and_lockfile  (library_id,repository_id,lockfile) UNIQUE
 #  index_consumers_on_repository_id                              (repository_id)
 #

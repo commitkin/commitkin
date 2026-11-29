@@ -8,9 +8,9 @@ class CliAccessTest < ActionDispatch::IntegrationTest
     @hidden = create(:repository, github_installation: @producer.github_installation, default_branch: "main")
     library = @producer.libraries.create!(name: "billing", gemspec_path: "billing.gemspec")
     [ @app, @hidden ].each do |repo|
-      library.consumers.create!(repository: repo, lockfile: "Gemfile.lock", direct: true, version: "1.0", state: "enabled", command: "bundle exec rspec")
+      create(:consumer, :enabled, library:, repository: repo)
     end
-    library.consumers.create!(repository: @app, lockfile: "other/Gemfile.lock", direct: true, version: "1.0")
+    create(:consumer, library:, repository: @app, lockfile: "other/Gemfile.lock")
     @token = @user.rotate_cli_token!
     stub_github_access(@user, repositories: [ @producer, @app ])
   end

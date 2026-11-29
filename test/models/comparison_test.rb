@@ -1,0 +1,110 @@
+require "test_helper"
+
+class ComparisonTest < ActiveSupport::TestCase
+  setup do
+    @library = create(:library, repository: repositories(:one))
+    @repository = @library.repository
+    stub_github_installation_token(@repository.github_installation)
+  end
+
+  test "a PR without a verified merge waits for GitHub, then reports a conflict" do
+    stub_pull_request(mergeable: nil, merge_commit_sha: nil)
+
+    comparison = Comparison.refresh(@library, 31)
+    assert comparison.awaiting_merge?
+    assert_equal "in_progress", comparison.verdict
+
+    travel Comparison::MERGE_WAIT + 1.minute do
+      assert Comparison.refresh(@library, 31).conflict?
+      assert_equal "neutral", comparison.reload.verdict
+    end
+  end
+
+  test "a PR GitHub reports as unmergeable conflicts at once" do
+    stub_pull_request(mergeable: false, merge_commit_sha: nil)
+
+    assert Comparison.refresh(@library, 31).conflict?
+  end
+
+  test "a same-repository PR with a verified merge runs every eligible consumer" do
+    consumer = create(:consumer, :enabled, library: @library, repository: create(:repository, github_installation: @repository.github_installation))
+    stub_pull_request
+
+    assert_enqueued_jobs(1, only: DispatchJob) { Comparison.refresh(@library, 31) }
+    comparison = @library.comparisons.sole
+    assert comparison.running?
+    execution = comparison.executions.sole
+    assert_equal [ consumer, "comparison", "m" * 40, consumer.locked_version ], [ execution.consumer, execution.kind, execution.candidate_sha, execution.locked_version ]
+  end
+
+  test "a fork PR waits for approval and approval records who approved the exact revision" do
+    enrollment = create(:enrollment, producer: @repository, allow_forks: true)
+    create(:consumer, :enabled, library: @library, repository: enrollment.app, enrollment:)
+    stub_pull_request(head: { sha: "b" * 40, repo: { id: 999 } })
+
+    comparison = Comparison.refresh(@library, 31)
+    assert comparison.awaiting_approval?
+    assert_empty comparison.executions
+
+    comparison.approve_fork!(users(:one))
+    comparison.reload
+    assert comparison.running?
+    assert_equal users(:one), comparison.fork_approved_by
+    assert_equal 1, comparison.executions.count
+  end
+
+  test "publishing settles a finished comparison with its internal verdict" do
+    comparison = create(:comparison, library: @library, check_run_id: 7)
+    create(:execution, kind: "comparison", comparison:, consumer: create(:consumer, :enabled, library: @library, repository: create(:repository, github_installation: @repository.github_installation)),
+      status: "regression", finished_at: Time.current, candidate_sha: comparison.merge_sha)
+    stub_request(:patch, %r{/check-runs/7}).to_return_json(body: {})
+
+    comparison.publish!
+
+    assert comparison.reload.completed?
+    assert comparison.conclusion_failure?
+    assert_equal "failure", comparison.verdict
+  end
+
+  test "a comparison with a pending execution stays running when published" do
+    comparison = create(:comparison, library: @library, check_run_id: 7)
+    create(:execution, kind: "comparison", comparison:, consumer: create(:consumer, :enabled, library: @library, repository: create(:repository, github_installation: @repository.github_installation)), candidate_sha: comparison.merge_sha)
+    stub_request(:patch, %r{/check-runs/7}).to_return_json(body: {})
+
+    comparison.publish!
+
+    assert comparison.reload.running?
+  end
+
+  test "superseding cancels pending executions and clears a fork approval" do
+    comparison = create(:comparison, library: @library, fork: true, fork_approved_at: Time.current, fork_approved_by: users(:one))
+    execution = create(:execution, kind: "comparison", comparison:, consumer: create(:consumer, :enabled, library: @library, repository: create(:repository, github_installation: @repository.github_installation)), candidate_sha: comparison.merge_sha)
+
+    comparison.supersede!
+
+    assert comparison.reload.superseded?
+    assert_nil comparison.fork_approved_at
+    assert_equal [ "incomplete", "superseded" ], [ execution.reload.status, execution.reason ]
+    assert_equal "cancelled", comparison.verdict
+  end
+
+  test "verdicts for a list read running comparisons in one query" do
+    running = create(:comparison, library: @library)
+    create(:execution, kind: "comparison", comparison: running, consumer: create(:consumer, :enabled, library: @library, repository: create(:repository, github_installation: @repository.github_installation)),
+      status: "pass", finished_at: Time.current, candidate_sha: running.merge_sha)
+    done = create(:comparison, library: @library, status: "completed", completed_at: Time.current, conclusion: "neutral")
+
+    assert_equal({ running => "success", done => "neutral" }, Comparison.verdicts([ running, done ]))
+  end
+
+  private
+
+  def stub_pull_request(**overrides)
+    payload = { state: "open", draft: false, mergeable: true, merge_commit_sha: "m" * 40,
+      base: { ref: "main", sha: "a" * 40, repo: { id: @repository.github_id } },
+      head: { sha: "b" * 40, repo: { id: @repository.github_id } } }.merge(overrides)
+    stub_request(:get, "https://api.github.com/repos/#{@repository.full_name}/pulls/31").to_return_json(body: payload)
+    stub_request(:get, "https://api.github.com/repos/#{@repository.full_name}/commits/#{"m" * 40}")
+      .to_return_json(body: { parents: [ { sha: payload[:base][:sha] }, { sha: payload[:head][:sha] } ] })
+  end
+end

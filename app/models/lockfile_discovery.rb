@@ -37,7 +37,7 @@ class LockfileDiscovery
             spec = lock.specs.find { |item| item.name == library.name }
             next unless spec
             match = @repository.consumers.find_or_initialize_by(library: library, lockfile: path)
-            match.update!(enrollment: enrollment, version: spec.version.to_s, direct: lock.dependencies.key?(library.name))
+            match.update!(enrollment: enrollment, locked_version: spec.version.to_s, direct: lock.dependencies.key?(library.name))
             seen << match.id
           end
         end

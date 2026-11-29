@@ -15,7 +15,7 @@ module GitHub
 
         repository = Repository.find_from_webhook(@payload)
         execution = Execution.joins(:consumer).where(consumers: { repository: }).find_by(workflow_run_id: @payload.dig(:workflow_run, :id)) if repository
-        execution.finish!("incomplete", "workflow_ended") if execution&.status == "pending"
+        execution.finish!("incomplete", "workflow_ended") if execution&.pending?
       end
     end
   end

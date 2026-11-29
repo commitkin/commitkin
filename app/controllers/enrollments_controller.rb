@@ -27,7 +27,7 @@ class EnrollmentsController < ApplicationController
     @can_approve = @producer && !@enrollment.producer_approved? && @producer.libraries.exists?
     @active = @enrollment.active?
     @matches = @enrollment.consumers.where(repository: @apps).includes(:repository).load
-    @setup = Execution.where(compatibility_run: nil, consumer: @matches).order(created_at: :desc).group_by(&:consumer_id).transform_values(&:first)
+    @setup = Execution.verification.where(consumer: @matches).order(created_at: :desc).group_by(&:consumer_id).transform_values(&:first)
   end
 
   def update

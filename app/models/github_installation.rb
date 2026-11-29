@@ -47,7 +47,7 @@ class GitHubInstallation < ApplicationRecord
     affected = Consumer.where.not(enrollment_id: nil)
     apps = affected.where(repository: repositories)
     producers = affected.where(library: Library.where(repository: repositories))
-    Execution.where(consumer: apps.or(producers), status: "pending").find_each { |execution| execution.finish!("incomplete", "coverage_changed") }
+    Execution.pending.where(consumer: apps.or(producers)).find_each { |execution| execution.finish!("incomplete", "coverage_changed") }
   end
 
   def sync_repositories

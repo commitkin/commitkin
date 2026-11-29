@@ -12,7 +12,7 @@ class GitHubInstallationTest < ActiveSupport::TestCase
       consumer = create(:consumer, :enabled, library: library, repository: enrollment.app, enrollment: enrollment)
       create(:execution, consumer: consumer)
     end
-    completed = create(:execution, consumer: pending.first.consumer, status: "pass")
+    completed = create(:execution, consumer: pending.first.consumer, status: "pass", finished_at: Time.current)
     unrelated = create(:execution)
     installation = repo.github_installation
     installation.update!(suspended_at: Time.current)

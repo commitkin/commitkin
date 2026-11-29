@@ -1,12 +1,12 @@
 <%# locals: (consumer:, admin:, verification:) %>
 <div class="card stack">
   <strong><%= consumer.repository.name %></strong>
-  <code><%= consumer.lockfile %> · <%= consumer.version %></code>
+  <code><%= consumer.lockfile %> · <%= consumer.locked_version %></code>
   <p><%= t(consumer.direct? ? ".direct" : ".transitive") %> · <%= t("coverage_states.#{consumer.state}") %></p>
   <% if consumer.verified_at %><p><%= t(".last", date: l(consumer.verified_at, format: :short)) %></p><% end %>
-  <% if verification&.reason && consumer.state == "setup_failed" %>
+  <% if verification&.reason && consumer.setup_failed? %>
     <p><%= t("reasons.#{verification.reason}") %></p>
-    <% if verification.workflow_run_id %><%= link_to t("compatibility_runs.show.logs"), "https://github.com/#{consumer.repository.full_name}/actions/runs/#{verification.workflow_run_id}", class: "text-link" %><% end %>
+    <% if verification.workflow_run_id %><%= link_to t("comparisons.show.logs"), "https://github.com/#{consumer.repository.full_name}/actions/runs/#{verification.workflow_run_id}", class: "text-link" %><% end %>
   <% end %>
   <% if admin %>
     <%= form_with scope: :consumer, url: consumer_path(consumer), method: :patch, namespace: dom_id(consumer), class: "form" do |f| %>

@@ -77,8 +77,8 @@ class CoverageTest < ApplicationSystemTestCase
     api = "https://api.github.com/repos/#{producer.full_name}"
     stub_request(:get, "#{api}/pulls/31").to_return_json(body: pr)
     stub_request(:get, "#{api}/commits/#{merge}").to_return_json(body: { parents: [ { sha: base }, { sha: head } ] })
-    CompatibilityRun.refresh(library, 31)
-    run = library.compatibility_runs.sole
+    Comparison.refresh(library, 31)
+    run = library.comparisons.sole
     assert_empty run.executions
 
     using_session(:producer) do
@@ -87,7 +87,7 @@ class CoverageTest < ApplicationSystemTestCase
       click_button "Sign in with GitHub"
       assert_text "Consumer owner · #{app.owner}"
       assert_no_text app.name
-      visit compatibility_run_path(run)
+      visit comparison_path(run)
       assert_text "Base #{base.first(10)} · PR head #{head.first(10)}"
       click_button "Approve this fork revision"
       assert_text "1 private app · Waiting"
@@ -95,7 +95,7 @@ class CoverageTest < ApplicationSystemTestCase
       assert_no_text app.name
     end
 
-    visit compatibility_run_path(run)
+    visit comparison_path(run)
     assert_selector "h2", text: app.name
     assert_no_button "Approve this fork revision"
     assert_equal merge, run.executions.sole.candidate_sha

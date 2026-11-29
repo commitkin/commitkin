@@ -1,5 +1,5 @@
 en:
-  compatibility_runs:
+  comparisons:
     show:
       title: "%{library} · PR %{number}"
       revisions: Base %{base} · PR head %{head}

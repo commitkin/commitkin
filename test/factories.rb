@@ -35,7 +35,7 @@ FactoryBot.define do
     library
     repository { association(:repository, github_installation: library.repository.github_installation) }
     lockfile { "Gemfile.lock" }
-    version { "1.0" }
+    locked_version { "1.0" }
     direct { true }
 
     trait :enabled do
@@ -57,12 +57,23 @@ FactoryBot.define do
     lockfile { "Gemfile.lock" }
   end
 
+  factory :comparison do
+    library
+    sequence(:number)
+    base_sha { generate(:git_sha) }
+    head_sha { generate(:git_sha) }
+    merge_sha { generate(:git_sha) }
+    status { "running" }
+  end
+
   factory :execution do
     association :consumer, :enabled
+    kind { "verification" }
     configuration_key { consumer.configuration_key }
     command { consumer.command }
+    locked_version { consumer.locked_version }
     base_sha { generate(:git_sha) }
-    candidate_sha { generate(:git_sha) }
+    candidate_sha { base_sha }
   end
 
   factory :user do

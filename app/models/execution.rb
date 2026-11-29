@@ -1,13 +1,19 @@
 class Execution < ApplicationRecord
   WORKFLOW = "commitkin-compatibility.yml"
   belongs_to :consumer, optional: true
-  belongs_to :compatibility_run, optional: true
+  belongs_to :comparison, optional: true
+
+  enum :kind, %w[verification comparison].index_by(&:itself), validate: true
+  enum :status, %w[pending pass regression baseline_failure flaky incomplete].index_by(&:itself), validate: true
+
+  scope :internal, -> { where(advisory: false) }
+  scope :advisory, -> { where(advisory: true) }
 
   def available?
-    status == "pending" && consumer && configuration_key == consumer.configuration_key &&
-      consumer.authorized? && (!compatibility_run&.fork? || (compatibility_run.approved_at? && consumer.enrollment&.allow_forks?)) &&
+    pending? && consumer && configuration_key == consumer.configuration_key &&
+      consumer.authorized? && (!comparison&.fork? || (comparison.fork_approved_at? && consumer.enrollment&.allow_forks?)) &&
       consumer.repository.github_installation.active? && !consumer.repository.archived? &&
-      !consumer.library.repository.archived? && !%w[superseded conflict].include?(compatibility_run&.status)
+      !consumer.library.repository.archived? && !(comparison&.superseded? || comparison&.conflict?)
   end
 
   def with_authenticated_workflow(claims)
@@ -29,7 +35,7 @@ class Execution < ApplicationRecord
 
   def dispatch!
     with_consumer_lock do
-      return unless status == "pending" && !workflow_run_id
+      return unless pending? && !workflow_run_id
       return finish!("incomplete", "coverage_changed") unless available? && repository_access?
       repo = consumer.repository
       repo.github_installation.with_rest_client do |api|
@@ -37,7 +43,7 @@ class Execution < ApplicationRecord
         response = api.post("repos/#{repo.full_name}/actions/workflows/#{WORKFLOW}/dispatches",
           ref: repo.default_branch, inputs: { execution: id },
           headers: { "X-GitHub-Api-Version" => "2026-03-10" })
-        update!(workflow_run_id: Integer(response.workflow_run_id), consumer_sha: revision)
+        update!(workflow_run_id: Integer(response.workflow_run_id), consumer_sha: revision, dispatched_at: Time.current)
       end
     end
   rescue Octokit::NotFound, Octokit::Forbidden, Octokit::UnprocessableEntity => error
@@ -53,18 +59,18 @@ class Execution < ApplicationRecord
     end
     archive = repo.github_installation.with_rest_client { |api| api.archive_link(repo.full_name, ref: consumer_sha) }
     { base: base, candidate: candidate, consumer: archive, gem: library.name, gemspec: library.gemspec_path,
-      lockfile: consumer.lockfile, command: Shellwords.split(command), setup: compatibility_run_id.nil? }
+      lockfile: consumer.lockfile, command: Shellwords.split(command), setup: verification? }
   end
 
   def finish!(result, cause = nil, evidence: {}, require_access: false)
     with_consumer_lock do |owner|
-      return unless status == "pending"
+      return unless pending?
       if require_access && !(available? && repository_access?)
         result, cause, evidence = "incomplete", "coverage_changed", {}
       end
       update!(status: result, reason: cause, evidence: evidence, finished_at: Time.current, runner_seconds: evidence["seconds"])
-      if compatibility_run
-        PublishCheckJob.perform_later(compatibility_run)
+      if comparison
+        PublishCheckJob.perform_later(comparison)
       elsif owner && configuration_key == owner.configuration_key
         owner.update!(state: result == "pass" ? "enabled" : "setup_failed")
         owner.touch(:verified_at) if result == "pass"
@@ -96,33 +102,39 @@ end
 # Table name: executions
 # Database name: primary
 #
-#  id                   :uuid             not null, primary key
-#  base_sha             :string           not null
-#  candidate_sha        :string           not null
-#  command              :string           not null
-#  configuration_key    :string           not null
-#  consumer_sha         :string
-#  evidence             :jsonb            not null
-#  external             :boolean          default(FALSE), not null
-#  finished_at          :datetime
-#  locked_version       :string
-#  reason               :string
-#  runner_seconds       :integer
-#  status               :string           default("pending"), not null
-#  created_at           :datetime         not null
-#  updated_at           :datetime         not null
-#  compatibility_run_id :uuid
-#  consumer_id          :uuid
-#  workflow_run_id      :bigint
+#  id                :uuid             not null, primary key
+#  advisory          :boolean          default(FALSE), not null
+#  base_sha          :string           not null
+#  candidate_sha     :string           not null
+#  command           :string           not null
+#  configuration_key :uuid             not null
+#  consumer_sha      :string
+#  dispatched_at     :datetime
+#  evidence          :jsonb            not null
+#  finished_at       :datetime
+#  heartbeat_at      :datetime
+#  kind              :enum             not null
+#  locked_version    :string           not null
+#  reason            :string
+#  runner_seconds    :integer
+#  runner_version    :string
+#  started_at        :datetime
+#  status            :enum             default("pending"), not null
+#  created_at        :datetime         not null
+#  updated_at        :datetime         not null
+#  comparison_id     :uuid
+#  consumer_id       :uuid
+#  workflow_run_id   :bigint
 #
 # Indexes
 #
-#  index_executions_on_compatibility_run_id                  (compatibility_run_id)
-#  index_executions_on_compatibility_run_id_and_consumer_id  (compatibility_run_id,consumer_id) UNIQUE
-#  index_executions_on_consumer_id                           (consumer_id)
+#  index_executions_on_comparison_id_and_consumer_id  (comparison_id,consumer_id) UNIQUE WHERE (comparison_id IS NOT NULL)
+#  index_executions_on_consumer_id_and_created_at     (consumer_id,created_at)
+#  index_executions_on_workflow_run_id                (workflow_run_id) UNIQUE WHERE (workflow_run_id IS NOT NULL)
+#  index_executions_pending_on_created_at             (created_at) WHERE (status = 'pending'::execution_status)
 #
 # Foreign Keys
 #
-#  fk_rails_...  (compatibility_run_id => compatibility_runs.id)
+#  fk_rails_...  (comparison_id => comparisons.id) ON DELETE => cascade
 #  fk_rails_...  (consumer_id => consumers.id) ON DELETE => nullify
 #

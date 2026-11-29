@@ -49,8 +49,8 @@ class EnrollmentsTest < ActionDispatch::IntegrationTest
     assert_equal "enabled", consumer.reload.state
 
     pull_request(fork: false)
-    CompatibilityRun.refresh(@library, 31)
-    run = @library.compatibility_runs.sole
+    Comparison.refresh(@library, 31)
+    run = @library.comparisons.sole
     execution = run.executions.sole
     branch(@app, @revision)
     stub_request(:post, repo_url(@app, "actions/workflows/#{Execution::WORKFLOW}/dispatches"))
@@ -74,18 +74,18 @@ class EnrollmentsTest < ActionDispatch::IntegrationTest
       post "/runner/#{execution.id}/result", params: { report: { base: [ attempt ], candidate: [ attempt("secret assertion") ] * 2 } }, as: :json
       assert_response :no_content
     end
-    get compatibility_run_path(run)
+    get comparison_path(run)
     assert_select "pre", "secret assertion"
 
     sign_in_as @maintainer
-    get compatibility_run_path(run)
+    get comparison_path(run)
     assert_response :success
     assert_includes response.body, "1 private app · New regression"
     [ @app.name, @app.owner, "secret assertion", @revision, "spec/secret", "actions/runs/733" ].each { |secret| assert_not_includes response.body, secret }
     get "/api/cli/consumers", params: { producer: @producer.full_name }, headers: { "Authorization" => "Bearer #{@maintainer.rotate_cli_token!}" }
     assert_empty response.parsed_body.fetch("consumers")
 
-    run.update!(advisory_check_id: 91, check_id: 92)
+    run.update!(advisory_check_run_id: 91, check_run_id: 92)
     stub_request(:patch, repo_url(@producer, "check-runs/92")).with(body: hash_including(conclusion: "neutral")).to_return_json(body: {})
     advisory = stub_request(:patch, repo_url(@producer, "check-runs/91")).with do |req|
       check = JSON.parse(req.body)
@@ -94,7 +94,7 @@ class EnrollmentsTest < ActionDispatch::IntegrationTest
     run.publish!
     assert_requested advisory
     sign_out
-    get compatibility_run_path(run)
+    get comparison_path(run)
     assert_redirected_to login_path
   end
 
@@ -112,28 +112,28 @@ class EnrollmentsTest < ActionDispatch::IntegrationTest
     assert enrollment.reload.active?
     consumer = enabled_consumer(enrollment, @app)
     pull_request(fork: true)
-    CompatibilityRun.refresh(@library, 31)
-    run = @library.compatibility_runs.sole
+    Comparison.refresh(@library, 31)
+    run = @library.comparisons.sole
     assert_empty run.executions
     stub_request(:get, %r{/commits/#{@merge}/check-runs}).to_return_json(body: { check_runs: [] })
     published = stub_request(:post, repo_url(@producer, "check-runs")).with(body: hash_including(
-      name: CompatibilityRun::ADVISORY_NAME, head_sha: @merge, conclusion: "neutral")).to_return_json(body: { id: 91 })
+      name: Comparison::ADVISORY_NAME, head_sha: @merge, conclusion: "neutral")).to_return_json(body: { id: 91 })
     run.publish!
     assert_requested published
-    post approve_compatibility_run_path(run)
+    post approve_comparison_path(run)
     assert_response :not_found
     sign_in_as @maintainer
-    2.times { post approve_compatibility_run_path(run) }
+    2.times { post approve_comparison_path(run) }
     assert_equal consumer, run.executions.sole.consumer
-    assert run.reload.approved_at?
+    assert run.reload.fork_approved_at?
     @head = "e" * 40
     pull_request(fork: true)
-    post approve_compatibility_run_path(run)
+    post approve_comparison_path(run)
     assert_equal "superseded", run.reload.status
-    next_run = @library.compatibility_runs.find_by!(head_sha: @head)
+    next_run = @library.comparisons.find_by!(head_sha: @head)
     assert_empty next_run.executions
-    assert_nil next_run.approved_at
-    post approve_compatibility_run_path(next_run)
+    assert_nil next_run.fork_approved_at
+    post approve_comparison_path(next_run)
     execution = next_run.executions.sole
     delete enrollment_path(enrollment), params: { side: "producer" }
     assert_redirected_to installations_path
@@ -146,21 +146,21 @@ class EnrollmentsTest < ActionDispatch::IntegrationTest
     enabled_consumer(enrollment, @app)
     sign_in_as @maintainer
     pull_request(fork: true)
-    CompatibilityRun.refresh(@library, 31)
-    run = @library.compatibility_runs.sole
-    post approve_compatibility_run_path(run)
+    Comparison.refresh(@library, 31)
+    run = @library.comparisons.sole
+    post approve_comparison_path(run)
     previous = run.executions.sole
 
     pull_request(fork: true, draft: true)
-    CompatibilityRun.refresh(@library, 31)
+    Comparison.refresh(@library, 31)
     pull_request(fork: true)
     assert_no_enqueued_jobs only: DispatchJob do
-      CompatibilityRun.refresh(@library, 31)
+      Comparison.refresh(@library, 31)
     end
-    assert_nil run.reload.approved_at
+    assert_nil run.reload.fork_approved_at
     assert_empty run.executions
     assert_enqueued_jobs 1, only: DispatchJob do
-      2.times { post approve_compatibility_run_path(run) }
+      2.times { post approve_comparison_path(run) }
     end
     assert_not_equal previous.id, run.executions.reload.sole.id
   end
@@ -176,25 +176,25 @@ class EnrollmentsTest < ActionDispatch::IntegrationTest
     assert enrollment.reload.active?
     consumer = enabled_consumer(enrollment, @app)
     pull_request(fork: true)
-    CompatibilityRun.refresh(@library, 31)
-    assert_empty @library.compatibility_runs
+    Comparison.refresh(@library, 31)
+    assert_empty @library.comparisons
     pull_request(fork: false)
-    CompatibilityRun.refresh(@library, 31)
-    run = @library.compatibility_runs.sole
+    Comparison.refresh(@library, 31)
+    run = @library.comparisons.sole
     execution = run.executions.sole
     execution.update!(consumer_sha: @revision, workflow_run_id: 123)
     execution.report!({ "base" => [ attempt ], "candidate" => [ attempt ] })
-    assert_includes run.advisory_summary, "#{@app.full_name}/actions/runs/123"
-    assert_includes run.advisory_summary, @revision.first(10)
+    assert_includes Comparison::CheckOutput.new(run, fresh: true).advisory_summary, "#{@app.full_name}/actions/runs/123"
+    assert_includes Comparison::CheckOutput.new(run, fresh: true).advisory_summary, @revision.first(10)
     payload = { id: @app.github_id, name: @app.name, private: true, default_branch: "main" }
     repository_lookup(@app, "private")
-    assert_not_includes run.advisory_summary, @app.name, "hide the app even before its visibility webhook arrives"
+    assert_not_includes Comparison::CheckOutput.new(run, fresh: true).advisory_summary, @app.name, "hide the app even before its visibility webhook arrives"
     clear_enqueued_jobs
     Repository.upsert_from_webhook!(payload, @app.github_installation)
     assert_enqueued_with(job: PublishCheckJob, args: [ run ])
     assert_nil enrollment.reload.consented_private
     assert_not Consumer.exists?(consumer.id)
-    assert_not_includes run.advisory_summary, @app.name
+    assert_not_includes Comparison::CheckOutput.new(run, fresh: true).advisory_summary, @app.name
     patch enrollment_path(enrollment), params: { repository_id: @app.id, lockfile: "Gemfile.lock" }
     assert enrollment.reload.consented_private?
     Repository.upsert_from_webhook!(payload, create(:github_installation))
@@ -214,19 +214,19 @@ class EnrollmentsTest < ActionDispatch::IntegrationTest
     internal = create(:repository, github_installation: @producer.github_installation)
     create(:consumer, :enabled, library: @library, repository: internal)
     pull_request(fork: false)
-    CompatibilityRun.refresh(@library, 31)
-    run = @library.compatibility_runs.sole
+    Comparison.refresh(@library, 31)
+    run = @library.comparisons.sole
     run.executions.each do |execution|
       right = execution.consumer.repository == @app ? [ attempt("internal text") ] * 2 : [ attempt ]
       execution.report!({ "base" => [ attempt ], "candidate" => right })
     end
     assert_equal "success", run.verdict
     get installations_path
-    assert_select "a[href=?]", compatibility_run_path(run), text: "billing #31 · Advisory check"
+    assert_select "a[href=?]", comparison_path(run), text: "billing #31 · Advisory check"
     sign_in_as @maintainer
     get installations_path
-    assert_select "a[href=?]", compatibility_run_path(run), text: "billing #31 · Success"
-    summary = run.advisory_summary
+    assert_select "a[href=?]", comparison_path(run), text: "billing #31 · Success"
+    summary = Comparison::CheckOutput.new(run, fresh: true).advisory_summary
     assert_includes summary, "1 private app · New regression"
     assert_includes summary, public_app.full_name
     assert_includes summary, "Proposed merge Passed"

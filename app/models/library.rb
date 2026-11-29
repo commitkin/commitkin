@@ -1,13 +1,19 @@
 class Library < ApplicationRecord
   belongs_to :repository
   has_many :consumers, dependent: :destroy
-  has_many :compatibility_runs, dependent: :destroy
+  has_many :comparisons, dependent: :destroy
   validates :repository_id, uniqueness: true
   validates :name, format: { with: /\A[a-zA-Z0-9][a-zA-Z0-9_.-]*\z/ }
   validates :gemspec_path, format: { with: %r{\A(?:[\w-]+/)*[\w.-]+\.gemspec\z} }
 
   def discover
     repository.github_installation.repositories.active.find_each { |repo| DiscoveryJob.perform_later(repo) }
+  end
+
+  # Enabled consumers whose authorization still holds; a fork PR runs only where the app allows forks.
+  def eligible_consumers(fork:)
+    authorized = consumers.enabled.includes(:repository, :enrollment).select(&:authorized?)
+    fork ? authorized.select { it.enrollment&.allow_forks? } : authorized
   end
 
   def verified_consumers_visible_to(repositories)

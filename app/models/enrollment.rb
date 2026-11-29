@@ -123,7 +123,7 @@ class Enrollment < ApplicationRecord
     if persisted? && (will_save_change_to_lockfile? || will_save_change_to_consented_private?)
       consumers.destroy_all
     elsif will_save_change_to_allow_forks? && !allow_forks?
-      Execution.where(consumer: consumers, compatibility_run: CompatibilityRun.where(fork: true), status: "pending").find_each do |execution|
+      Execution.pending.where(consumer: consumers, comparison: Comparison.where(fork: true)).find_each do |execution|
         execution.finish!("incomplete", "coverage_changed")
       end
     end

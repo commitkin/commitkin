@@ -12,10 +12,10 @@
       <% end %>
     </section>
   <% end %>
-  <% if @run_outcomes.any? %>
+  <% if @comparison_outcomes.any? %>
     <section class="stack"><h2><%= t(".runs") %></h2>
-      <% @run_outcomes.each do |run, outcome| %>
-        <%= link_to t(".run_label", gem: run.library.name, number: run.number, outcome: t(".outcomes.#{outcome}")), compatibility_run_path(run), class: "text-link" %>
+      <% @comparison_outcomes.each do |comparison, outcome| %>
+        <%= link_to t(".run_label", gem: comparison.library.name, number: comparison.number, outcome: t(".outcomes.#{outcome}")), comparison_path(comparison), class: "text-link" %>
       <% end %>
     </section>
   <% end %>

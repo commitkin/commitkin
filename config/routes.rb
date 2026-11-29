@@ -14,7 +14,7 @@ Rails.application.routes.draw do
   resources :enrollments, only: [ :create, :show, :update, :destroy ]
   resources :libraries, only: :create
   resources :consumers, only: [ :update, :destroy ]
-  resources :compatibility_runs, only: :show, path: "runs" do
+  resources :comparisons, only: :show, path: "runs" do
     post :approve, on: :member
   end
   get "/runner/workflow", to: "runner#workflow"

@@ -27,6 +27,9 @@ en:
     pass: Passed
     fail: Failed
   checks:
+    sides:
+      base: Target branch
+      candidate: Proposed merge
     approval: A gem maintainer must approve this fork revision before opted-in consumers run.
     private_apps:
       one: 1 private app · %{outcome}

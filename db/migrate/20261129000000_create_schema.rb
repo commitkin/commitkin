@@ -78,63 +78,81 @@ class CreateSchema < ActiveRecord::Migration[8.1]
       t.index [ "producer_github_id", "consumer_owner_id" ], name: "index_enrollments_on_producer_github_id_and_consumer_owner_id", unique: true, where: "(consumer_github_id IS NULL)"
     end
 
+    create_enum "consumer_state", %w[discovered verifying enabled setup_failed]
+
     create_table "consumers", id: :uuid, default: -> { "uuidv7()" } do |t|
-      t.uuid "library_id", null: false
-      t.uuid "repository_id", null: false
+      t.references "library", type: :uuid, null: false, foreign_key: true, index: false
+      t.references "repository", type: :uuid, null: false, foreign_key: true
+      t.references "enrollment", type: :uuid, foreign_key: true
       t.string "lockfile", null: false
-      t.string "version", null: false
+      t.string "locked_version", null: false
       t.boolean "direct", null: false
-      t.string "command"
-      t.string "configuration_key"
-      t.string "state", default: "discovered", null: false
+      t.enum "state", enum_type: "consumer_state", default: "discovered", null: false
+      t.string "command", limit: 512
+      t.uuid "configuration_key"
       t.datetime "verified_at"
-      t.datetime "created_at", null: false
-      t.datetime "updated_at", null: false
-      t.uuid "enrollment_id"
-      t.index [ "enrollment_id" ], name: "index_consumers_on_enrollment_id"
-      t.index [ "library_id", "repository_id", "lockfile" ], name: "index_consumers_on_library_id_and_repository_id_and_lockfile", unique: true
-      t.index [ "library_id" ], name: "index_consumers_on_library_id"
-      t.index [ "repository_id" ], name: "index_consumers_on_repository_id"
+      t.timestamps
+      t.index [ "library_id", "repository_id", "lockfile" ], unique: true
+      t.check_constraint "(state = 'discovered') = (configuration_key IS NULL)", name: "consumers_configured_unless_discovered"
+      t.check_constraint "(configuration_key IS NULL) = (command IS NULL)", name: "consumers_command_matches_configuration"
     end
 
-    create_table "compatibility_runs", id: :uuid, default: -> { "uuidv7()" } do |t|
-      t.uuid "library_id", null: false
+    create_enum "comparison_status", %w[awaiting_merge awaiting_approval running completed conflict superseded]
+    create_enum "check_conclusion", %w[success failure neutral cancelled]
+
+    create_table "comparisons", id: :uuid, default: -> { "uuidv7()" } do |t|
+      t.references "library", type: :uuid, null: false, foreign_key: true, index: false
       t.integer "number", null: false
       t.string "base_sha", null: false
       t.string "head_sha", null: false
       t.string "merge_sha"
-      t.bigint "check_id"
-      t.string "status", default: "pending", null: false
-      t.datetime "created_at", null: false
-      t.datetime "updated_at", null: false
-      t.bigint "advisory_check_id"
       t.boolean "fork", default: false, null: false
-      t.datetime "approved_at"
-      t.index [ "library_id", "number", "base_sha", "head_sha" ], name: "idx_on_library_id_number_base_sha_head_sha_671e616246", unique: true
-      t.index [ "library_id" ], name: "index_compatibility_runs_on_library_id"
+      t.enum "status", enum_type: "comparison_status", default: "awaiting_merge", null: false
+      t.enum "conclusion", enum_type: "check_conclusion"
+      t.bigint "check_run_id"
+      t.bigint "advisory_check_run_id"
+      t.datetime "fork_approved_at"
+      t.references "fork_approved_by", type: :uuid, foreign_key: { to_table: "users", on_delete: :nullify }, index: false
+      t.datetime "completed_at"
+      t.timestamps
+      t.index [ "library_id", "number", "base_sha", "head_sha" ], unique: true, name: "index_comparisons_on_revision"
+      t.index [ "library_id", "created_at" ]
+      t.check_constraint "fork OR fork_approved_at IS NULL", name: "comparisons_approval_requires_fork"
+      t.check_constraint "(status = 'completed') = (completed_at IS NOT NULL)", name: "comparisons_completed_at_matches_status"
     end
 
+    create_enum "execution_kind", %w[verification comparison]
+    create_enum "execution_status", %w[pending pass regression baseline_failure flaky incomplete]
+
     create_table "executions", id: :uuid, default: -> { "uuidv7()" } do |t|
-      t.uuid "consumer_id"
-      t.uuid "compatibility_run_id"
-      t.string "configuration_key", null: false
+      t.enum "kind", enum_type: "execution_kind", null: false
+      t.references "consumer", type: :uuid, foreign_key: { on_delete: :nullify }, index: false
+      t.references "comparison", type: :uuid, foreign_key: { on_delete: :cascade }, index: false
+      t.boolean "advisory", default: false, null: false
+      t.uuid "configuration_key", null: false
+      t.string "command", null: false
+      t.string "locked_version", null: false
       t.string "base_sha", null: false
       t.string "candidate_sha", null: false
       t.string "consumer_sha"
-      t.string "command", null: false
       t.bigint "workflow_run_id"
-      t.string "status", default: "pending", null: false
+      t.string "runner_version"
+      t.enum "status", enum_type: "execution_status", default: "pending", null: false
       t.string "reason"
       t.jsonb "evidence", default: {}, null: false
-      t.datetime "created_at", null: false
-      t.datetime "updated_at", null: false
-      t.string "locked_version"
       t.integer "runner_seconds"
+      t.datetime "dispatched_at"
+      t.datetime "started_at"
+      t.datetime "heartbeat_at"
       t.datetime "finished_at"
-      t.boolean "external", default: false, null: false
-      t.index [ "compatibility_run_id", "consumer_id" ], name: "index_executions_on_compatibility_run_id_and_consumer_id", unique: true
-      t.index [ "compatibility_run_id" ], name: "index_executions_on_compatibility_run_id"
-      t.index [ "consumer_id" ], name: "index_executions_on_consumer_id"
+      t.timestamps
+      t.index [ "comparison_id", "consumer_id" ], unique: true, where: "(comparison_id IS NOT NULL)"
+      t.index [ "consumer_id", "created_at" ]
+      t.index [ "workflow_run_id" ], unique: true, where: "(workflow_run_id IS NOT NULL)"
+      t.index [ "created_at" ], where: "(status = 'pending')", name: "index_executions_pending_on_created_at"
+      t.check_constraint "(kind = 'comparison') = (comparison_id IS NOT NULL)", name: "executions_comparison_matches_kind"
+      t.check_constraint "(status = 'pending') = (finished_at IS NULL)", name: "executions_finished_unless_pending"
+      t.check_constraint "kind = 'comparison' OR base_sha = candidate_sha", name: "executions_verification_tests_one_revision"
     end
 
     create_enum "webhook_event", %w[installation installation_repositories installation_target repository push pull_request workflow_run github_app_authorization]
@@ -149,12 +167,5 @@ class CreateSchema < ActiveRecord::Migration[8.1]
       t.index [ "delivery_id" ], unique: true
       t.index [ "processed_at", "created_at" ]
     end
-
-    add_foreign_key "compatibility_runs", "libraries"
-    add_foreign_key "consumers", "enrollments"
-    add_foreign_key "consumers", "libraries"
-    add_foreign_key "consumers", "repositories"
-    add_foreign_key "executions", "compatibility_runs"
-    add_foreign_key "executions", "consumers", on_delete: :nullify
   end
 end

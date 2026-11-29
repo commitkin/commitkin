@@ -16,43 +16,54 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_000000) do
 
   # Custom types defined in this database.
   # Note that some types may not work with other database engines. Be careful if changing database.
+  create_enum "check_conclusion", ["success", "failure", "neutral", "cancelled"]
+  create_enum "comparison_status", ["awaiting_merge", "awaiting_approval", "running", "completed", "conflict", "superseded"]
+  create_enum "consumer_state", ["discovered", "verifying", "enabled", "setup_failed"]
+  create_enum "execution_kind", ["verification", "comparison"]
+  create_enum "execution_status", ["pending", "pass", "regression", "baseline_failure", "flaky", "incomplete"]
   create_enum "github_account_kind", ["user", "organization"]
   create_enum "webhook_event", ["installation", "installation_repositories", "installation_target", "repository", "push", "pull_request", "workflow_run", "github_app_authorization"]
 
-  create_table "compatibility_runs", id: :uuid, default: -> { "uuidv7()" }, force: :cascade do |t|
+  create_table "comparisons", id: :uuid, default: -> { "uuidv7()" }, force: :cascade do |t|
     t.uuid "library_id", null: false
     t.integer "number", null: false
     t.string "base_sha", null: false
     t.string "head_sha", null: false
     t.string "merge_sha"
-    t.bigint "check_id"
-    t.string "status", default: "pending", null: false
+    t.boolean "fork", default: false, null: false
+    t.enum "status", default: "awaiting_merge", null: false, enum_type: "comparison_status"
+    t.enum "conclusion", enum_type: "check_conclusion"
+    t.bigint "check_run_id"
+    t.bigint "advisory_check_run_id"
+    t.datetime "fork_approved_at"
+    t.uuid "fork_approved_by_id"
+    t.datetime "completed_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
-    t.bigint "advisory_check_id"
-    t.boolean "fork", default: false, null: false
-    t.datetime "approved_at"
-    t.index ["library_id", "number", "base_sha", "head_sha"], name: "idx_on_library_id_number_base_sha_head_sha_671e616246", unique: true
-    t.index ["library_id"], name: "index_compatibility_runs_on_library_id"
+    t.index ["library_id", "created_at"], name: "index_comparisons_on_library_id_and_created_at"
+    t.index ["library_id", "number", "base_sha", "head_sha"], name: "index_comparisons_on_revision", unique: true
+    t.check_constraint "(status = 'completed'::comparison_status) = (completed_at IS NOT NULL)", name: "comparisons_completed_at_matches_status"
+    t.check_constraint "fork OR fork_approved_at IS NULL", name: "comparisons_approval_requires_fork"
   end
 
   create_table "consumers", id: :uuid, default: -> { "uuidv7()" }, force: :cascade do |t|
     t.uuid "library_id", null: false
     t.uuid "repository_id", null: false
+    t.uuid "enrollment_id"
     t.string "lockfile", null: false
-    t.string "version", null: false
+    t.string "locked_version", null: false
     t.boolean "direct", null: false
-    t.string "command"
-    t.string "configuration_key"
-    t.string "state", default: "discovered", null: false
+    t.enum "state", default: "discovered", null: false, enum_type: "consumer_state"
+    t.string "command", limit: 512
+    t.uuid "configuration_key"
     t.datetime "verified_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
-    t.uuid "enrollment_id"
     t.index ["enrollment_id"], name: "index_consumers_on_enrollment_id"
     t.index ["library_id", "repository_id", "lockfile"], name: "index_consumers_on_library_id_and_repository_id_and_lockfile", unique: true
-    t.index ["library_id"], name: "index_consumers_on_library_id"
     t.index ["repository_id"], name: "index_consumers_on_repository_id"
+    t.check_constraint "(configuration_key IS NULL) = (command IS NULL)", name: "consumers_command_matches_configuration"
+    t.check_constraint "(state = 'discovered'::consumer_state) = (configuration_key IS NULL)", name: "consumers_configured_unless_discovered"
   end
 
   create_table "enrollments", id: :uuid, default: -> { "uuidv7()" }, force: :cascade do |t|
@@ -73,26 +84,35 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_000000) do
   end
 
   create_table "executions", id: :uuid, default: -> { "uuidv7()" }, force: :cascade do |t|
+    t.enum "kind", null: false, enum_type: "execution_kind"
     t.uuid "consumer_id"
-    t.uuid "compatibility_run_id"
-    t.string "configuration_key", null: false
+    t.uuid "comparison_id"
+    t.boolean "advisory", default: false, null: false
+    t.uuid "configuration_key", null: false
+    t.string "command", null: false
+    t.string "locked_version", null: false
     t.string "base_sha", null: false
     t.string "candidate_sha", null: false
     t.string "consumer_sha"
-    t.string "command", null: false
     t.bigint "workflow_run_id"
-    t.string "status", default: "pending", null: false
+    t.string "runner_version"
+    t.enum "status", default: "pending", null: false, enum_type: "execution_status"
     t.string "reason"
     t.jsonb "evidence", default: {}, null: false
+    t.integer "runner_seconds"
+    t.datetime "dispatched_at"
+    t.datetime "started_at"
+    t.datetime "heartbeat_at"
+    t.datetime "finished_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
-    t.string "locked_version"
-    t.integer "runner_seconds"
-    t.datetime "finished_at"
-    t.boolean "external", default: false, null: false
-    t.index ["compatibility_run_id", "consumer_id"], name: "index_executions_on_compatibility_run_id_and_consumer_id", unique: true
-    t.index ["compatibility_run_id"], name: "index_executions_on_compatibility_run_id"
-    t.index ["consumer_id"], name: "index_executions_on_consumer_id"
+    t.index ["comparison_id", "consumer_id"], name: "index_executions_on_comparison_id_and_consumer_id", unique: true, where: "(comparison_id IS NOT NULL)"
+    t.index ["consumer_id", "created_at"], name: "index_executions_on_consumer_id_and_created_at"
+    t.index ["created_at"], name: "index_executions_pending_on_created_at", where: "(status = 'pending'::execution_status)"
+    t.index ["workflow_run_id"], name: "index_executions_on_workflow_run_id", unique: true, where: "(workflow_run_id IS NOT NULL)"
+    t.check_constraint "(kind = 'comparison'::execution_kind) = (comparison_id IS NOT NULL)", name: "executions_comparison_matches_kind"
+    t.check_constraint "(status = 'pending'::execution_status) = (finished_at IS NULL)", name: "executions_finished_unless_pending"
+    t.check_constraint "kind = 'comparison'::execution_kind OR base_sha::text = candidate_sha::text", name: "executions_verification_tests_one_revision"
   end
 
   create_table "github_accounts", id: :uuid, default: -> { "uuidv7()" }, force: :cascade do |t|
@@ -176,11 +196,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_000000) do
     t.index ["processed_at", "created_at"], name: "index_webhook_deliveries_on_processed_at_and_created_at"
   end
 
-  add_foreign_key "compatibility_runs", "libraries"
+  add_foreign_key "comparisons", "libraries"
+  add_foreign_key "comparisons", "users", column: "fork_approved_by_id", on_delete: :nullify
   add_foreign_key "consumers", "enrollments"
   add_foreign_key "consumers", "libraries"
   add_foreign_key "consumers", "repositories"
-  add_foreign_key "executions", "compatibility_runs"
+  add_foreign_key "executions", "comparisons", on_delete: :cascade
   add_foreign_key "executions", "consumers", on_delete: :nullify
   add_foreign_key "github_installations", "github_accounts", column: "account_id"
   add_foreign_key "libraries", "repositories"

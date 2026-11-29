@@ -47,7 +47,7 @@ class DownstreamChecksTest < ActionDispatch::IntegrationTest
     assert_enqueued_with(job: PullRequestCheckJob, args: [ library, 31 ]) { GitHub::WebhookJob.perform_now(delivery) }
     assert_no_enqueued_jobs { GitHub::WebhookJob.perform_now(delivery) }
     2.times { PullRequestCheckJob.perform_now(library, 31) }
-    run = library.compatibility_runs.sole
+    run = library.comparisons.sole
     assert_equal 2, run.executions.size
     reads = stub_request(:get, %r{/commits/#{@head}/check-runs}).to_return_json(body: { check_runs: [] })
     create = stub_request(:post, api(@producer, "check-runs")).with(body: hash_including(head_sha: @head, status: "in_progress", external_id: run.id)).to_return_json(body: { id: 77 })
@@ -62,7 +62,7 @@ class DownstreamChecksTest < ActionDispatch::IntegrationTest
     published = stub_request(:patch, api(@producer, "check-runs/77")).with(body: hash_including(conclusion: "failure")).to_return_json(body: { id: 77 })
     PublishCheckJob.perform_now(run)
     assert_requested published
-    get compatibility_run_path(run)
+    get comparison_path(run)
     assert_response :success
     assert_select "pre", /broken test/
     assert_select "h3", "Target branch"
@@ -70,7 +70,7 @@ class DownstreamChecksTest < ActionDispatch::IntegrationTest
     assert_select "h2", count: 2
     hidden = run.executions.find_by!(status: "regression").consumer.repository
     stub_github_access(@user, repositories: [ @producer, *[ @app, @second ].excluding(hidden) ])
-    get compatibility_run_path(run)
+    get comparison_path(run)
     assert_response :success
     assert_select "h2", count: 1
     assert_select "pre", count: 0
@@ -79,19 +79,19 @@ class DownstreamChecksTest < ActionDispatch::IntegrationTest
 
   test "superseded heads, forked PRs and revoked consumer access cannot submit a result" do
     library = @producer.libraries.create!(name: "billing", gemspec_path: "billing.gemspec")
-    consumer = library.consumers.create!(repository: @app, lockfile: "Gemfile.lock", direct: true, version: "1.0",
-      configuration_key: "key", command: "bundle exec rspec", state: "enabled")
+    consumer = library.consumers.create!(repository: @app, lockfile: "Gemfile.lock", direct: true, locked_version: "1.0",
+      configuration_key: SecureRandom.uuid, command: "bundle exec rspec", state: "enabled")
     get_api(@producer, "pulls/31", @pr)
     get_api(@producer, "commits/#{@merge}", { parents: [ { sha: @base }, { sha: @head } ] })
     PullRequestCheckJob.perform_now(library, 31)
-    run = library.compatibility_runs.sole
+    run = library.comparisons.sole
     execution = run.executions.sole
     @pr[:head][:repo][:id] = 999
     get_api(@producer, "pulls/31", @pr)
     PullRequestCheckJob.perform_now(library, 31)
     assert_equal "cancelled", run.reload.verdict
     assert_not execution.reload.available?
-    assert_no_difference "CompatibilityRun.count" do
+    assert_no_difference "Comparison.count" do
       PullRequestCheckJob.perform_now(library, 31)
     end
     @app.destroy!
@@ -115,7 +115,7 @@ class DownstreamChecksTest < ActionDispatch::IntegrationTest
 
   test "an empty or dry run command never starts consumer verification" do
     library = @producer.libraries.create!(name: "billing", gemspec_path: "billing.gemspec")
-    consumer = library.consumers.create!(repository: @app, lockfile: "Gemfile.lock", direct: true, version: "1.0")
+    consumer = library.consumers.create!(repository: @app, lockfile: "Gemfile.lock", direct: true, locked_version: "1.0")
     [ "", "bundle exec rspec --dry-run" ].each do |command|
       assert_no_difference "Execution.count" do
         patch consumer_path(consumer), params: { consumer: { command: command } }
@@ -131,7 +131,7 @@ class DownstreamChecksTest < ActionDispatch::IntegrationTest
     @pr[:mergeable] = false
     get_api(@producer, "pulls/31", @pr)
     PullRequestCheckJob.perform_now(library, 31)
-    run = library.compatibility_runs.sole
+    run = library.comparisons.sole
     assert_equal "neutral", run.verdict
     assert_empty run.executions
     @pr[:state] = "closed"
@@ -148,7 +148,7 @@ class DownstreamChecksTest < ActionDispatch::IntegrationTest
     get_api(@producer, "commits/#{@merge}", { parents: [ { sha: @base }, { sha: @head } ] })
     get_api(@app, "branches/main", @branch)
     PullRequestCheckJob.perform_now(library, 31)
-    run = library.compatibility_runs.sole
+    run = library.comparisons.sole
     previous = run.executions.find_by!(consumer: consumer)
     dispatch(previous, 501)
 
@@ -172,13 +172,13 @@ class DownstreamChecksTest < ActionDispatch::IntegrationTest
 
   test "a new push replaces the prior comparison and a fixed candidate goes green" do
     library = @producer.libraries.create!(name: "billing", gemspec_path: "billing.gemspec")
-    consumer = library.consumers.create!(repository: @app, lockfile: "Gemfile.lock", direct: true, version: "1.0",
-      configuration_key: "key", command: "bundle exec rspec", state: "enabled")
+    consumer = library.consumers.create!(repository: @app, lockfile: "Gemfile.lock", direct: true, locked_version: "1.0",
+      configuration_key: SecureRandom.uuid, command: "bundle exec rspec", state: "enabled")
     get_api(@app, "branches/main", @branch)
     get_api(@producer, "pulls/31", @pr)
     get_api(@producer, "commits/#{@merge}", { parents: [ { sha: @base }, { sha: @head } ] })
     PullRequestCheckJob.perform_now(library, 31)
-    previous = library.compatibility_runs.sole
+    previous = library.comparisons.sole
     dispatch(previous.executions.sole, 543)
     @pr[:head][:sha] = "e" * 40
     @pr[:merge_commit_sha] = "f" * 40
@@ -187,7 +187,7 @@ class DownstreamChecksTest < ActionDispatch::IntegrationTest
     PullRequestCheckJob.perform_now(library, 31)
     assert_equal "cancelled", previous.reload.verdict
     assert_not previous.executions.sole.available?
-    newer = library.compatibility_runs.find_by!(head_sha: @pr[:head][:sha])
+    newer = library.comparisons.find_by!(head_sha: @pr[:head][:sha])
     execution = newer.executions.sole
     dispatch(execution, 544)
     report(execution, "base" => [ attempt ], "candidate" => [ attempt ])
@@ -209,8 +209,8 @@ class DownstreamChecksTest < ActionDispatch::IntegrationTest
 
   test "runner grants only the three frozen archives and revocation stops callbacks" do
     library = @producer.libraries.create!(name: "billing", gemspec_path: "billing.gemspec")
-    consumer = library.consumers.create!(repository: @app, lockfile: "Gemfile.lock", direct: true, version: "1.0",
-      configuration_key: "key", command: "bundle exec rspec", state: "enabled")
+    consumer = library.consumers.create!(repository: @app, lockfile: "Gemfile.lock", direct: true, locked_version: "1.0",
+      configuration_key: SecureRandom.uuid, command: "bundle exec rspec", state: "enabled")
     get_api(@app, "branches/main", @branch)
     get_api(@producer, "pulls/31", @pr)
     get_api(@producer, "commits/#{@merge}", { parents: [ { sha: @base }, { sha: @head } ] })
