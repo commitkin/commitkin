@@ -1,5 +1,5 @@
 # Worktree isolation settings used by bin/worktree, bin/dev, and the rails_worktree Railtie.
-name: commitkin_checks
+name: commitkin
 # Non-primary development databases, listed in bin/worktree output.
 databases: [queue, cable]
 link_files: []

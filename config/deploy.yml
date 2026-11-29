@@ -1,8 +1,8 @@
 # Name of your application. Used to uniquely configure containers.
-service: <%= ENV.fetch("COMMITKIN_SERVICE") %>
+service: commitkin
 
 # Name of the container image (use your-user/app-name on external registries).
-image: <%= ENV.fetch("COMMITKIN_SERVICE") %>
+image: commitkin
 
 # Deploy to these servers.
 servers:
@@ -66,7 +66,7 @@ env:
     # WEB_CONCURRENCY: 2
 
     # Match this to any external database server to configure Active Record correctly
-    # Use $COMMITKIN_SERVICE-db for the database on the Kamal network.
+    # Use commitkin-db for the database on the Kamal network.
     # DB_HOST: 192.168.0.2
 
     # Log everything from Rails
@@ -82,7 +82,7 @@ aliases:
 
 # Persist installed runner releases so committed workflows can keep downloading their pinned digest.
 volumes:
-  - /mnt/<%= ENV.fetch("COMMITKIN_SERVICE") %>/rails_storage:/rails/storage
+  - /mnt/commitkin/rails_storage:/rails/storage
 
 # Bridge fingerprinted assets, like JS and CSS, between versions to avoid
 # hitting 404 on in-flight requests. Combines all files from new and old
@@ -106,13 +106,13 @@ accessories:
   db:
     image: postgres:18
     host: *server_ip
-    port: "127.0.0.1:<%= ENV.fetch("COMMITKIN_DB_PORT", "5433") %>:5432"
+    port: "127.0.0.1:5433:5432"
     env:
       clear:
-        POSTGRES_DB: commitkin_checks_production
+        POSTGRES_DB: commitkin_production
       secret:
         - POSTGRES_PASSWORD
     files:
       - db/production.sql:/docker-entrypoint-initdb.d/setup.sql
     directories:
-      - /mnt/<%= ENV.fetch("COMMITKIN_SERVICE") %>/postgres:/var/lib/postgresql
+      - /mnt/commitkin/postgres:/var/lib/postgresql

@@ -97,16 +97,16 @@ production:
   primary: &primary_production
     <<: *default
     url: <%= ENV["DATABASE_URL"] %>
-    database: commitkin_checks_production
+    database: commitkin_production
   cache:
     <<: *primary_production
-    database: commitkin_checks_production_cache
+    database: commitkin_production_cache
     migrations_paths: db/cache_migrate
   queue:
     <<: *primary_production
-    database: commitkin_checks_production_queue
+    database: commitkin_production_queue
     migrations_paths: db/queue_migrate
   cable:
     <<: *primary_production
-    database: commitkin_checks_production_cable
+    database: commitkin_production_cable
     migrations_paths: db/cable_migrate
