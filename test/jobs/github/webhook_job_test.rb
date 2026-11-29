@@ -20,7 +20,6 @@ class GitHub::WebhookJobTest < ActiveJob::TestCase
         id: 123,
         account: {
           id: 200_000_123,
-          node_id: "O_kgDOAA0123",
           login: "test-org",
           type: "Organization",
           avatar_url: "https://avatars.githubusercontent.com/u/200000123?v=4"
@@ -52,7 +51,6 @@ class GitHub::WebhookJobTest < ActiveJob::TestCase
         id: 123,
         account: {
           id: 200_000_123,
-          node_id: "O_kgDOAA0123",
           login: "test-org",
           type: "Organization",
           avatar_url: "https://avatars.githubusercontent.com/u/200000123?v=4"
@@ -89,7 +87,6 @@ class GitHub::WebhookJobTest < ActiveJob::TestCase
         id: 1_234,
         account: {
           id: 200_000_234,
-          node_id: "O_kgDOAA0234",
           login: "org",
           type: "Organization",
           avatar_url: "https://avatars.githubusercontent.com/u/200000234?v=4"

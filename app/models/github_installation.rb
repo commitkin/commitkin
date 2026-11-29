@@ -6,57 +6,25 @@ class GitHubInstallation < ApplicationRecord
   # database cache so they are never written to disk in plain text.
   TOKENS = ActiveSupport::Cache::MemoryStore.new(expires_in: 50.minutes)
 
-  belongs_to :account, polymorphic: true
-
-  has_many :repositories,
-    foreign_key: :github_installation_id,
-    dependent: :destroy
+  belongs_to :account, class_name: "GitHubAccount"
+  has_many :repositories, dependent: :destroy
 
   validates :github_id, presence: true, uniqueness: true
 
-  scope :personal, -> { where(account_type: "GitHubUser") }
   scope :active, -> { where(suspended_at: nil) }
   scope :suspended, -> { where.not(suspended_at: nil) }
+  scope :owned_by, ->(github_id) { joins(:account).where(github_accounts: { github_id: }) }
 
-  def self.upsert_from_webhook!(installation_payload)
-    account_payload = installation_payload[:account]
-    return unless account_payload
-
-    account_type = account_payload[:type]
-    account = case account_type
-    when "Organization"
-      GitHubOrganization.upsert_from_payload(account_payload)
-      GitHubOrganization.find_by(github_id: GitHub::Identity.id(account_payload))
-    when "User"
-      GitHubUser.upsert_from_payload(account_payload)
-      GitHubUser.find_by(github_id: GitHub::Identity.id(account_payload))
+  # An app is installed at most once per account. If a deletion webhook was missed, the stale
+  # installation is replaced by the one GitHub now reports.
+  def self.upsert_from_webhook!(payload)
+    account = GitHubAccount.upsert_from_payload!(payload.fetch(:account))
+    transaction do
+      where(account:).where.not(github_id: payload.fetch(:id)).destroy_all
+      installation = find_or_initialize_by(github_id: payload.fetch(:id))
+      installation.update!(account:, suspended_at: payload[:suspended_at])
+      installation
     end
-
-    upsert(
-      {
-        github_id: installation_payload[:id],
-        account_id: account.id,
-        account_type: account.class.name,
-        html_url: installation_payload[:html_url],
-        suspended_at: installation_payload[:suspended_at],
-        default_access_tokens_url: installation_payload[:access_tokens_url],
-        repository_selection: installation_payload[:repository_selection],
-        permissions: installation_payload[:permissions] || {},
-        github_created_at: installation_payload[:created_at],
-        github_updated_at: installation_payload[:updated_at]
-      },
-      unique_by: :github_id
-    )
-
-    find_by(github_id: installation_payload[:id])
-  end
-
-  def self.for_github_owner(id)
-    where(account: GitHubOrganization.where(github_id: id)).or(where(account: GitHubUser.where(github_id: id)))
-  end
-
-  def personal?
-    account_type == "GitHubUser"
   end
 
   def suspended?
@@ -67,7 +35,15 @@ class GitHubInstallation < ApplicationRecord
     !suspended?
   end
 
-  def withdraw_pending_enrollments!
+  def settings_url
+    if account.organization?
+      "https://github.com/organizations/#{account.login}/settings/installations/#{github_id}"
+    else
+      "https://github.com/settings/installations/#{github_id}"
+    end
+  end
+
+  def withdraw_pending_executions!
     affected = Consumer.where.not(enrollment_id: nil)
     apps = affected.where(repository: repositories)
     producers = affected.where(library: Library.where(repository: repositories))
@@ -112,22 +88,19 @@ end
 # Table name: github_installations
 # Database name: primary
 #
-#  id                        :uuid             not null, primary key
-#  account_type              :string           not null
-#  default_access_tokens_url :string
-#  github_created_at         :datetime
-#  github_updated_at         :datetime
-#  html_url                  :string
-#  permissions               :jsonb            not null
-#  repository_selection      :string
-#  suspended_at              :datetime
-#  created_at                :datetime         not null
-#  updated_at                :datetime         not null
-#  account_id                :uuid             not null
-#  github_id                 :integer          not null
+#  id           :uuid             not null, primary key
+#  suspended_at :datetime
+#  created_at   :datetime         not null
+#  updated_at   :datetime         not null
+#  account_id   :uuid             not null
+#  github_id    :bigint           not null
 #
 # Indexes
 #
-#  index_github_installations_on_account_type_and_account_id  (account_type,account_id)
-#  index_github_installations_on_github_id                    (github_id) UNIQUE
+#  index_github_installations_on_account_id  (account_id) UNIQUE
+#  index_github_installations_on_github_id   (github_id) UNIQUE
+#
+# Foreign Keys
+#
+#  fk_rails_...  (account_id => github_accounts.id)
 #

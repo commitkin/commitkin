@@ -2,7 +2,7 @@
 <section class="card stack">
   <h2><%= installation.account.login %></h2>
   <% if installation.suspended? %><p><%= t(".suspended") %></p><% end %>
-  <% if admin && installation.html_url.present? %><%= link_to t(".manage"), installation.html_url, class: "text-link" %><% end %>
+  <% if admin %><%= link_to t(".manage"), installation.settings_url, class: "text-link" %><% end %>
   <% if admin && installation.active? && repositories.any? %>
     <%= form_with scope: :library, url: libraries_path, namespace: dom_id(installation, :library), class: "form" do |f| %>
       <%= render "field", form: f, attribute: :repository_id, label: t(".repository"), choices: repositories.map { [ it.name, it.id ] } %>

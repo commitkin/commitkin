@@ -34,8 +34,7 @@ end
 #
 # Indexes
 #
-#  index_libraries_on_repository_id  (repository_id)
-#  one_library_per_repository        (repository_id) UNIQUE
+#  index_libraries_on_repository_id  (repository_id) UNIQUE
 #
 # Foreign Keys
 #

@@ -14,41 +14,25 @@ class User < ApplicationRecord
     token
   end
 
-  belongs_to :github_user
-
   has_many :sessions, dependent: :destroy
 
-  validates :github_user_id, presence: true, uniqueness: true
   validates :github_id, presence: true, uniqueness: true
+  validates :login, presence: true
 
   def self.from_omniauth!(auth_hash)
     auth = auth_hash.with_indifferent_access
     info = auth[:info] || {}
     credentials = auth[:credentials] || {}
 
-    github_id = auth[:uid].to_i
-    user = find_or_initialize_by(github_id:)
-    user.name = info[:name]
-    user.email = info[:email]
-    user.avatar_url = info[:image]
-    user.github_access_token = credentials[:token]
-    user.github_refresh_token = credentials[:refresh_token]
-    user.github_token_expires_at = credentials[:expires_at] ? Time.at(credentials[:expires_at]) : nil
-
-    client = Octokit::Client.new(access_token: user.github_access_token)
-    github_user_data = client.user
-    user_payload = {
-      id: github_id,
-      node_id: github_user_data.node_id,
+    user = find_or_initialize_by(github_id: auth[:uid].to_i)
+    user.update!(
       login: info[:nickname],
+      name: info[:name],
       avatar_url: info[:image],
-      type: "User"
-    }
-
-    github_user_uuid = GitHubUser.upsert_from_payload(user_payload)
-    user.github_user_id = github_user_uuid
-    user.github_id = github_id
-    user.save!
+      github_access_token: credentials[:token],
+      github_refresh_token: credentials[:refresh_token],
+      github_token_expires_at: credentials[:expires_at] ? Time.at(credentials[:expires_at]) : nil
+    )
     user
   end
 
@@ -117,23 +101,17 @@ end
 #  id                      :uuid             not null, primary key
 #  avatar_url              :string
 #  cli_token_digest        :string
-#  email                   :string
 #  github_access_token     :text
 #  github_refresh_token    :text
 #  github_token_expires_at :datetime
+#  login                   :string           not null
 #  name                    :string
 #  created_at              :datetime         not null
 #  updated_at              :datetime         not null
 #  github_id               :bigint           not null
-#  github_user_id          :uuid             not null
 #
 # Indexes
 #
 #  index_users_on_cli_token_digest  (cli_token_digest) UNIQUE WHERE (cli_token_digest IS NOT NULL)
 #  index_users_on_github_id         (github_id) UNIQUE
-#  index_users_on_github_user_id    (github_user_id) UNIQUE
-#
-# Foreign Keys
-#
-#  fk_rails_...  (github_user_id => github_users.id)
 #

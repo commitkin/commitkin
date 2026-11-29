@@ -49,7 +49,7 @@ class CoverageTest < ApplicationSystemTestCase
     producer = repositories(:one)
     library = create(:library, repository: producer, name: "billing")
     owner = create(:user)
-    installation = create(:github_installation, account: owner.github_user)
+    installation = personal_installation(owner)
     app = create(:repository, private: true, github_installation: installation)
     stub_github_access(maintainer, repositories: [ producer ])
     stub_github_access(owner, repositories: [ app ])
@@ -105,8 +105,7 @@ class CoverageTest < ApplicationSystemTestCase
 
   def mock_github_login(user)
     OmniAuth.config.add_mock(:github, uid: user.github_id.to_s,
-      info: { nickname: user.github_user.login, name: user.name, email: user.email, image: user.avatar_url },
+      info: { nickname: user.login, name: user.name, image: user.avatar_url },
       credentials: { token: user.github_access_token })
-    stub_github_user(user)
   end
 end

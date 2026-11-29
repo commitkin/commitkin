@@ -12,7 +12,6 @@ class GitHub::Webhooks::InstallationRepositoriesHandlerTest < ActiveSupport::Tes
       repositories_added: [
         {
           id: 1062332673,
-          node_id: "R_kgDOTest001",
           name: "commitkin-test",
           full_name: "commitkin-dev/commitkin-test",
           private: true
@@ -45,7 +44,6 @@ class GitHub::Webhooks::InstallationRepositoriesHandlerTest < ActiveSupport::Tes
       repositories_removed: [
         {
           id: repository.github_id,
-          node_id: repository.node_id,
           name: repository.name,
           full_name: repository.full_name,
           private: repository.private
@@ -69,7 +67,6 @@ class GitHub::Webhooks::InstallationRepositoriesHandlerTest < ActiveSupport::Tes
       repositories_added: [
         {
           id: 1062332675,
-          node_id: "R_kgDOTest002",
           name: "commitkin-missing",
           full_name: "commitkin-dev/commitkin-missing",
           private: true
@@ -91,7 +88,6 @@ class GitHub::Webhooks::InstallationRepositoriesHandlerTest < ActiveSupport::Tes
       repositories_added: [
         {
           id: 1062332676,
-          node_id: "R_kgDOTest003",
           name: "commitkin-suspended",
           full_name: "commitkin-dev/commitkin-suspended",
           private: true

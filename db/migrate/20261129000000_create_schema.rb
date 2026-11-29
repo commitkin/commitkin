@@ -1,23 +1,84 @@
 class CreateSchema < ActiveRecord::Migration[8.1]
   def change
-    create_table "compatibility_runs", id: :uuid, default: -> { "gen_random_uuid()" } do |t|
-      t.uuid "library_id", null: false
-      t.integer "number", null: false
-      t.string "base_sha", null: false
-      t.string "head_sha", null: false
-      t.string "merge_sha"
-      t.bigint "check_id"
-      t.string "status", default: "pending", null: false
-      t.datetime "created_at", null: false
-      t.datetime "updated_at", null: false
-      t.bigint "advisory_check_id"
-      t.boolean "fork", default: false, null: false
-      t.datetime "approved_at"
-      t.index [ "library_id", "number", "base_sha", "head_sha" ], name: "idx_on_library_id_number_base_sha_head_sha_671e616246", unique: true
-      t.index [ "library_id" ], name: "index_compatibility_runs_on_library_id"
+    create_enum "github_account_kind", %w[user organization]
+
+    create_table "github_accounts", id: :uuid, default: -> { "uuidv7()" } do |t|
+      t.bigint "github_id", null: false
+      t.string "login", null: false
+      t.enum "kind", enum_type: "github_account_kind", null: false
+      t.timestamps
+      t.index [ "github_id" ], unique: true
+      t.index "lower((login)::text)", name: "index_github_accounts_on_lower_login"
     end
 
-    create_table "consumers", id: :uuid, default: -> { "gen_random_uuid()" } do |t|
+    create_table "github_installations", id: :uuid, default: -> { "uuidv7()" } do |t|
+      t.bigint "github_id", null: false
+      t.references "account", type: :uuid, null: false, foreign_key: { to_table: "github_accounts" }, index: { unique: true }
+      t.datetime "suspended_at"
+      t.timestamps
+      t.index [ "github_id" ], unique: true
+    end
+
+    create_table "repositories", id: :uuid, default: -> { "uuidv7()" } do |t|
+      t.references "github_installation", type: :uuid, null: false, foreign_key: true
+      t.bigint "github_id", null: false
+      t.string "name", null: false
+      t.string "default_branch"
+      t.boolean "private", default: false, null: false
+      t.boolean "archived", default: false, null: false
+      t.string "discovery_sha"
+      t.string "discovery_libraries"
+      t.string "lockfile_digest"
+      t.timestamps
+      t.index [ "github_id" ], unique: true
+    end
+
+    create_table "users", id: :uuid, default: -> { "uuidv7()" } do |t|
+      t.bigint "github_id", null: false
+      t.string "login", null: false
+      t.string "name"
+      t.string "avatar_url"
+      t.text "github_access_token"
+      t.text "github_refresh_token"
+      t.datetime "github_token_expires_at"
+      t.string "cli_token_digest"
+      t.timestamps
+      t.index [ "github_id" ], unique: true
+      t.index [ "cli_token_digest" ], unique: true, where: "(cli_token_digest IS NOT NULL)"
+    end
+
+    create_table "sessions", id: :uuid, default: -> { "uuidv7()" } do |t|
+      t.references "user", type: :uuid, null: false, foreign_key: { on_delete: :cascade }
+      t.string "ip_address"
+      t.string "user_agent"
+      t.timestamps
+    end
+
+    create_table "libraries", id: :uuid, default: -> { "uuidv7()" } do |t|
+      t.references "repository", type: :uuid, null: false, foreign_key: true, index: { unique: true }
+      t.string "name", null: false
+      t.string "gemspec_path", null: false
+      t.timestamps
+    end
+
+    create_table "enrollments", id: :uuid, default: -> { "uuidv7()" } do |t|
+      t.bigint "producer_github_id", null: false
+      t.bigint "producer_owner_id", null: false
+      t.string "producer_name", null: false
+      t.bigint "consumer_owner_id", null: false
+      t.string "consumer_owner_login", null: false
+      t.bigint "consumer_github_id"
+      t.boolean "producer_approved", default: false, null: false
+      t.boolean "consented_private"
+      t.string "lockfile"
+      t.boolean "allow_forks", default: false, null: false
+      t.datetime "created_at", null: false
+      t.datetime "updated_at", null: false
+      t.index [ "producer_github_id", "consumer_github_id" ], name: "index_enrollments_on_producer_github_id_and_consumer_github_id", unique: true
+      t.index [ "producer_github_id", "consumer_owner_id" ], name: "index_enrollments_on_producer_github_id_and_consumer_owner_id", unique: true, where: "(consumer_github_id IS NULL)"
+    end
+
+    create_table "consumers", id: :uuid, default: -> { "uuidv7()" } do |t|
       t.uuid "library_id", null: false
       t.uuid "repository_id", null: false
       t.string "lockfile", null: false
@@ -36,24 +97,24 @@ class CreateSchema < ActiveRecord::Migration[8.1]
       t.index [ "repository_id" ], name: "index_consumers_on_repository_id"
     end
 
-    create_table "enrollments", id: :uuid, default: -> { "gen_random_uuid()" } do |t|
-      t.bigint "producer_github_id", null: false
-      t.bigint "producer_owner_id", null: false
-      t.string "producer_name", null: false
-      t.bigint "consumer_owner_id", null: false
-      t.string "consumer_owner_login", null: false
-      t.bigint "consumer_github_id"
-      t.boolean "producer_approved", default: false, null: false
-      t.boolean "consented_private"
-      t.string "lockfile"
-      t.boolean "allow_forks", default: false, null: false
+    create_table "compatibility_runs", id: :uuid, default: -> { "uuidv7()" } do |t|
+      t.uuid "library_id", null: false
+      t.integer "number", null: false
+      t.string "base_sha", null: false
+      t.string "head_sha", null: false
+      t.string "merge_sha"
+      t.bigint "check_id"
+      t.string "status", default: "pending", null: false
       t.datetime "created_at", null: false
       t.datetime "updated_at", null: false
-      t.index [ "producer_github_id", "consumer_github_id" ], name: "index_enrollments_on_producer_github_id_and_consumer_github_id", unique: true
-      t.index [ "producer_github_id", "consumer_owner_id" ], name: "index_enrollments_on_producer_github_id_and_consumer_owner_id", unique: true, where: "(consumer_github_id IS NULL)"
+      t.bigint "advisory_check_id"
+      t.boolean "fork", default: false, null: false
+      t.datetime "approved_at"
+      t.index [ "library_id", "number", "base_sha", "head_sha" ], name: "idx_on_library_id_number_base_sha_head_sha_671e616246", unique: true
+      t.index [ "library_id" ], name: "index_compatibility_runs_on_library_id"
     end
 
-    create_table "executions", id: :uuid, default: -> { "gen_random_uuid()" } do |t|
+    create_table "executions", id: :uuid, default: -> { "uuidv7()" } do |t|
       t.uuid "consumer_id"
       t.uuid "compatibility_run_id"
       t.string "configuration_key", null: false
@@ -76,102 +137,6 @@ class CreateSchema < ActiveRecord::Migration[8.1]
       t.index [ "consumer_id" ], name: "index_executions_on_consumer_id"
     end
 
-    create_table "github_installations", id: :uuid, default: -> { "uuidv7()" } do |t|
-      t.uuid "account_id", null: false
-      t.string "account_type", null: false
-      t.datetime "created_at", null: false
-      t.string "default_access_tokens_url"
-      t.datetime "github_created_at"
-      t.integer "github_id", null: false
-      t.datetime "github_updated_at"
-      t.string "html_url"
-      t.jsonb "permissions", default: {}, null: false
-      t.string "repository_selection"
-      t.datetime "suspended_at"
-      t.datetime "updated_at", null: false
-      t.index [ "account_type", "account_id" ], name: "index_github_installations_on_account_type_and_account_id"
-      t.index [ "github_id" ], name: "index_github_installations_on_github_id", unique: true
-    end
-
-    create_table "github_organizations", id: :uuid, default: -> { "uuidv7()" } do |t|
-      t.string "avatar_url"
-      t.datetime "created_at", null: false
-      t.bigint "github_id", null: false
-      t.string "login", null: false
-      t.string "node_id", null: false
-      t.datetime "updated_at", null: false
-      t.index [ "github_id" ], name: "index_github_organizations_on_github_id", unique: true
-      t.index [ "login" ], name: "index_github_organizations_on_login"
-      t.index [ "node_id" ], name: "index_github_organizations_on_node_id", unique: true
-    end
-
-    create_table "github_users", id: :uuid, default: -> { "uuidv7()" } do |t|
-      t.string "avatar_url"
-      t.datetime "created_at", null: false
-      t.bigint "github_id", null: false
-      t.string "login", null: false
-      t.string "node_id", null: false
-      t.string "type"
-      t.datetime "updated_at", null: false
-      t.index [ "github_id" ], name: "index_github_users_on_github_id", unique: true
-      t.index [ "login" ], name: "index_github_users_on_login"
-      t.index [ "node_id" ], name: "index_github_users_on_node_id", unique: true
-    end
-
-    create_table "libraries", id: :uuid, default: -> { "gen_random_uuid()" } do |t|
-      t.uuid "repository_id", null: false
-      t.string "name", null: false
-      t.string "gemspec_path", null: false
-      t.datetime "created_at", null: false
-      t.datetime "updated_at", null: false
-      t.index [ "repository_id" ], name: "index_libraries_on_repository_id"
-      t.index [ "repository_id" ], name: "one_library_per_repository", unique: true
-    end
-
-    create_table "repositories", id: :uuid, default: -> { "uuidv7()" } do |t|
-      t.boolean "archived", default: false, null: false
-      t.datetime "created_at", null: false
-      t.string "default_branch"
-      t.integer "github_id", null: false
-      t.uuid "github_installation_id", null: false
-      t.string "name", null: false
-      t.string "node_id", null: false
-      t.boolean "private", default: false, null: false
-      t.datetime "updated_at", null: false
-      t.string "discovery_sha"
-      t.string "discovery_libraries"
-      t.string "lockfile_digest"
-      t.index [ "github_id" ], name: "index_repositories_on_github_id", unique: true
-      t.index [ "github_installation_id" ], name: "index_repositories_on_github_installation_id"
-      t.index [ "node_id" ], name: "index_repositories_on_node_id", unique: true
-    end
-
-    create_table "sessions", id: :uuid, default: -> { "uuidv7()" } do |t|
-      t.datetime "created_at", null: false
-      t.string "ip_address"
-      t.datetime "updated_at", null: false
-      t.string "user_agent"
-      t.uuid "user_id", null: false
-      t.index [ "user_id" ], name: "index_sessions_on_user_id"
-    end
-
-    create_table "users", id: :uuid, default: -> { "uuidv7()" } do |t|
-      t.string "avatar_url"
-      t.datetime "created_at", null: false
-      t.string "email"
-      t.text "github_access_token"
-      t.bigint "github_id", null: false
-      t.text "github_refresh_token"
-      t.datetime "github_token_expires_at"
-      t.uuid "github_user_id", null: false
-      t.string "name"
-      t.datetime "updated_at", null: false
-      t.string "cli_token_digest"
-      t.index [ "cli_token_digest" ], name: "index_users_on_cli_token_digest", unique: true, where: "(cli_token_digest IS NOT NULL)"
-      t.index [ "github_id" ], name: "index_users_on_github_id", unique: true
-      t.index [ "github_user_id" ], name: "index_users_on_github_user_id", unique: true
-    end
-
     create_table "webhook_deliveries", id: :uuid, default: -> { "uuidv7()" } do |t|
       t.datetime "created_at", null: false
       t.string "delivery_id", null: false
@@ -188,9 +153,5 @@ class CreateSchema < ActiveRecord::Migration[8.1]
     add_foreign_key "consumers", "repositories"
     add_foreign_key "executions", "compatibility_runs"
     add_foreign_key "executions", "consumers", on_delete: :nullify
-    add_foreign_key "libraries", "repositories"
-    add_foreign_key "repositories", "github_installations"
-    add_foreign_key "sessions", "users"
-    add_foreign_key "users", "github_users"
   end
 end

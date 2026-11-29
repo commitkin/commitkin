@@ -31,10 +31,10 @@ class User::Access
 
   def administrator?(installation, fresh: false)
     return false if installation.suspended? || installations.exclude?(installation)
-    return installation.account_id == @user.github_user_id if installation.personal?
+    return installation.account.github_id == @user.github_id if installation.account.user?
 
     cached(:admin, installation.id, fresh:) do
-      membership = GitHub::API.unless_denied { client.organization_membership(installation.account.login, user: @user.github_user.login) }
+      membership = GitHub::API.unless_denied { client.organization_membership(installation.account.login, user: @user.login) }
       membership&.state == "active" && membership.role == "admin"
     end
   end

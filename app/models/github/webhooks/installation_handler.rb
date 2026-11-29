@@ -42,25 +42,20 @@ module GitHub
       end
 
       def handle_installation_created_or_updated(installation)
-        GitHub::InstallationLookup.new(installation[:id]).upsert(installation)
+        record = GitHubInstallation.upsert_from_webhook!(installation)
         Rails.logger.info "Created/updated installation: #{installation[:id]}"
-        RepositorySyncJob.perform_later(GitHubInstallation.find_by!(github_id: installation[:id]))
+        RepositorySyncJob.perform_later(record)
       end
 
       def handle_installation_suspended(installation)
-        record = GitHub::InstallationLookup.new(installation[:id]).upsert(installation)
-        record&.withdraw_pending_enrollments!
+        record = GitHubInstallation.upsert_from_webhook!(installation)
+        record.withdraw_pending_executions!
         Rails.logger.info "Suspended installation: #{installation[:id]}"
       end
 
       def handle_installation_unsuspended(installation)
-        installation_record = GitHubInstallation.find_by!(github_id: installation[:id])
-
-        GitHub::InstallationLookup.new(installation[:id]).upsert(installation)
-        installation_record.reload
-
-        RepositorySyncJob.perform_later(installation_record)
-
+        record = GitHubInstallation.upsert_from_webhook!(installation)
+        RepositorySyncJob.perform_later(record)
         Rails.logger.info "Unsuspended installation: #{installation[:id]}"
       end
     end

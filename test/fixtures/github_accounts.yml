@@ -1,0 +1,27 @@
+commitkin_dev:
+  github_id: 233905650
+  login: commitkin-dev
+  kind: organization
+
+test_org:
+  github_id: 233905651
+  login: test-org
+  kind: organization
+
+# == Schema Information
+#
+# Table name: github_accounts
+# Database name: primary
+#
+#  id         :uuid             not null, primary key
+#  kind       :enum             not null
+#  login      :string           not null
+#  created_at :datetime         not null
+#  updated_at :datetime         not null
+#  github_id  :bigint           not null
+#
+# Indexes
+#
+#  index_github_accounts_on_github_id    (github_id) UNIQUE
+#  index_github_accounts_on_lower_login  (lower((login)::text))
+#

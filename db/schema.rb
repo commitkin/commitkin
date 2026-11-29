@@ -14,7 +14,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_000000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
-  create_table "compatibility_runs", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+  # Custom types defined in this database.
+  # Note that some types may not work with other database engines. Be careful if changing database.
+  create_enum "github_account_kind", ["user", "organization"]
+
+  create_table "compatibility_runs", id: :uuid, default: -> { "uuidv7()" }, force: :cascade do |t|
     t.uuid "library_id", null: false
     t.integer "number", null: false
     t.string "base_sha", null: false
@@ -31,7 +35,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_000000) do
     t.index ["library_id"], name: "index_compatibility_runs_on_library_id"
   end
 
-  create_table "consumers", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+  create_table "consumers", id: :uuid, default: -> { "uuidv7()" }, force: :cascade do |t|
     t.uuid "library_id", null: false
     t.uuid "repository_id", null: false
     t.string "lockfile", null: false
@@ -50,7 +54,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_000000) do
     t.index ["repository_id"], name: "index_consumers_on_repository_id"
   end
 
-  create_table "enrollments", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+  create_table "enrollments", id: :uuid, default: -> { "uuidv7()" }, force: :cascade do |t|
     t.bigint "producer_github_id", null: false
     t.bigint "producer_owner_id", null: false
     t.string "producer_name", null: false
@@ -67,7 +71,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_000000) do
     t.index ["producer_github_id", "consumer_owner_id"], name: "index_enrollments_on_producer_github_id_and_consumer_owner_id", unique: true, where: "(consumer_github_id IS NULL)"
   end
 
-  create_table "executions", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+  create_table "executions", id: :uuid, default: -> { "uuidv7()" }, force: :cascade do |t|
     t.uuid "consumer_id"
     t.uuid "compatibility_run_id"
     t.string "configuration_key", null: false
@@ -90,100 +94,73 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_000000) do
     t.index ["consumer_id"], name: "index_executions_on_consumer_id"
   end
 
-  create_table "github_installations", id: :uuid, default: -> { "uuidv7()" }, force: :cascade do |t|
-    t.uuid "account_id", null: false
-    t.string "account_type", null: false
+  create_table "github_accounts", id: :uuid, default: -> { "uuidv7()" }, force: :cascade do |t|
+    t.bigint "github_id", null: false
+    t.string "login", null: false
+    t.enum "kind", null: false, enum_type: "github_account_kind"
     t.datetime "created_at", null: false
-    t.string "default_access_tokens_url"
-    t.datetime "github_created_at"
-    t.integer "github_id", null: false
-    t.datetime "github_updated_at"
-    t.string "html_url"
-    t.jsonb "permissions", default: {}, null: false
-    t.string "repository_selection"
-    t.datetime "suspended_at"
     t.datetime "updated_at", null: false
-    t.index ["account_type", "account_id"], name: "index_github_installations_on_account_type_and_account_id"
+    t.index "lower((login)::text)", name: "index_github_accounts_on_lower_login"
+    t.index ["github_id"], name: "index_github_accounts_on_github_id", unique: true
+  end
+
+  create_table "github_installations", id: :uuid, default: -> { "uuidv7()" }, force: :cascade do |t|
+    t.bigint "github_id", null: false
+    t.uuid "account_id", null: false
+    t.datetime "suspended_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_id"], name: "index_github_installations_on_account_id", unique: true
     t.index ["github_id"], name: "index_github_installations_on_github_id", unique: true
   end
 
-  create_table "github_organizations", id: :uuid, default: -> { "uuidv7()" }, force: :cascade do |t|
-    t.string "avatar_url"
-    t.datetime "created_at", null: false
-    t.bigint "github_id", null: false
-    t.string "login", null: false
-    t.string "node_id", null: false
-    t.datetime "updated_at", null: false
-    t.index ["github_id"], name: "index_github_organizations_on_github_id", unique: true
-    t.index ["login"], name: "index_github_organizations_on_login"
-    t.index ["node_id"], name: "index_github_organizations_on_node_id", unique: true
-  end
-
-  create_table "github_users", id: :uuid, default: -> { "uuidv7()" }, force: :cascade do |t|
-    t.string "avatar_url"
-    t.datetime "created_at", null: false
-    t.bigint "github_id", null: false
-    t.string "login", null: false
-    t.string "node_id", null: false
-    t.string "type"
-    t.datetime "updated_at", null: false
-    t.index ["github_id"], name: "index_github_users_on_github_id", unique: true
-    t.index ["login"], name: "index_github_users_on_login"
-    t.index ["node_id"], name: "index_github_users_on_node_id", unique: true
-  end
-
-  create_table "libraries", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+  create_table "libraries", id: :uuid, default: -> { "uuidv7()" }, force: :cascade do |t|
     t.uuid "repository_id", null: false
     t.string "name", null: false
     t.string "gemspec_path", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
-    t.index ["repository_id"], name: "index_libraries_on_repository_id"
-    t.index ["repository_id"], name: "one_library_per_repository", unique: true
+    t.index ["repository_id"], name: "index_libraries_on_repository_id", unique: true
   end
 
   create_table "repositories", id: :uuid, default: -> { "uuidv7()" }, force: :cascade do |t|
-    t.boolean "archived", default: false, null: false
-    t.datetime "created_at", null: false
-    t.string "default_branch"
-    t.integer "github_id", null: false
     t.uuid "github_installation_id", null: false
+    t.bigint "github_id", null: false
     t.string "name", null: false
-    t.string "node_id", null: false
+    t.string "default_branch"
     t.boolean "private", default: false, null: false
-    t.datetime "updated_at", null: false
+    t.boolean "archived", default: false, null: false
     t.string "discovery_sha"
     t.string "discovery_libraries"
     t.string "lockfile_digest"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
     t.index ["github_id"], name: "index_repositories_on_github_id", unique: true
     t.index ["github_installation_id"], name: "index_repositories_on_github_installation_id"
-    t.index ["node_id"], name: "index_repositories_on_node_id", unique: true
   end
 
   create_table "sessions", id: :uuid, default: -> { "uuidv7()" }, force: :cascade do |t|
-    t.datetime "created_at", null: false
-    t.string "ip_address"
-    t.datetime "updated_at", null: false
-    t.string "user_agent"
     t.uuid "user_id", null: false
+    t.string "ip_address"
+    t.string "user_agent"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
     t.index ["user_id"], name: "index_sessions_on_user_id"
   end
 
   create_table "users", id: :uuid, default: -> { "uuidv7()" }, force: :cascade do |t|
-    t.string "avatar_url"
-    t.datetime "created_at", null: false
-    t.string "email"
-    t.text "github_access_token"
     t.bigint "github_id", null: false
+    t.string "login", null: false
+    t.string "name"
+    t.string "avatar_url"
+    t.text "github_access_token"
     t.text "github_refresh_token"
     t.datetime "github_token_expires_at"
-    t.uuid "github_user_id", null: false
-    t.string "name"
-    t.datetime "updated_at", null: false
     t.string "cli_token_digest"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
     t.index ["cli_token_digest"], name: "index_users_on_cli_token_digest", unique: true, where: "(cli_token_digest IS NOT NULL)"
     t.index ["github_id"], name: "index_users_on_github_id", unique: true
-    t.index ["github_user_id"], name: "index_users_on_github_user_id", unique: true
   end
 
   create_table "webhook_deliveries", id: :uuid, default: -> { "uuidv7()" }, force: :cascade do |t|
@@ -202,8 +179,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_000000) do
   add_foreign_key "consumers", "repositories"
   add_foreign_key "executions", "compatibility_runs"
   add_foreign_key "executions", "consumers", on_delete: :nullify
+  add_foreign_key "github_installations", "github_accounts", column: "account_id"
   add_foreign_key "libraries", "repositories"
   add_foreign_key "repositories", "github_installations"
-  add_foreign_key "sessions", "users"
-  add_foreign_key "users", "github_users"
+  add_foreign_key "sessions", "users", on_delete: :cascade
 end

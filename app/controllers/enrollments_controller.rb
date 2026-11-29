@@ -55,7 +55,7 @@ class EnrollmentsController < ApplicationController
     @enrollment = Enrollment.find(params[:id])
     @producer = visible_repositories.find_by(github_id: @enrollment.producer_github_id, private: false)
     @producer = nil if @producer && @producer.github_installation.account.github_id != @enrollment.producer_owner_id
-    @apps = visible_repositories.where(github_installation: GitHubInstallation.for_github_owner(@enrollment.consumer_owner_id))
+    @apps = visible_repositories.where(github_installation: GitHubInstallation.owned_by(@enrollment.consumer_owner_id))
     @apps = @apps.where(github_id: @enrollment.consumer_github_id) if @enrollment.consumer_github_id
     @producer = nil if @producer && !access.administrator?(@producer.github_installation)
     first_app = @apps.first

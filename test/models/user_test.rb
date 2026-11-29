@@ -19,34 +19,27 @@ class UserTest < ActiveSupport::TestCase
   end
 
   test "from_omniauth creates user" do
-    github_user = create(:github_user, github_id: 88_888, login: "testuser")
-    user_data = build(:user, github_user: github_user, name: "Test User", email: "test@example.com", github_access_token: "gho_test_88888")
-    stub_github_user(user_data, token: "gho_test_88888")
-
     assert_difference "User.count", 1 do
       User.from_omniauth!(@auth_hash)
     end
 
     user = User.find_by(github_id: 88888)
     assert_not_nil user
-    assert_equal "testuser", user.github_user.login
+    assert_equal "testuser", user.login
     assert_equal "Test User", user.name
     assert_equal "ghr_test_88888", user.github_refresh_token
     assert_equal Time.at(@auth_hash[:credentials][:expires_at]), user.github_token_expires_at
   end
 
-  test "from_omniauth updates existing user" do
-    github_user = create(:github_user, github_id: 88_888, login: "old")
-    user = create(:user, github_user: github_user, name: "Old")
-    github_user.update!(login: "testuser")
-    user_data = build(:user, github_user: github_user, name: "Test User", email: "test@example.com", github_access_token: "gho_test_88888")
-    stub_github_user(user_data, token: "gho_test_88888")
+  test "from_omniauth updates an existing user's login and token" do
+    user = create(:user, github_id: 88_888, login: "old", name: "Old")
 
     assert_no_difference "User.count" do
       updated = User.from_omniauth!(@auth_hash)
       assert_equal user.id, updated.id
-      assert_equal "testuser", updated.github_user.login
+      assert_equal "testuser", updated.login
       assert_equal "Test User", updated.name
+      assert_equal "gho_test_88888", updated.github_access_token
     end
   end
 

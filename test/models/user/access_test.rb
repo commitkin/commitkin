@@ -67,8 +67,8 @@ class User::AccessTest < ActiveSupport::TestCase
   end
 
   test "a personal installation is administered only by its owner" do
-    personal = create(:github_installation, account: @user.github_user)
-    other = create(:github_installation, account: create(:github_user))
+    personal = personal_installation(@user)
+    other = create(:github_installation, account: create(:github_account, :user))
     stub_github_access(@user, repositories: [], installations: [ personal, other ])
 
     assert @user.access.administrator?(personal)

@@ -10,41 +10,14 @@ module GitHub
       end
 
       def handle
-        case @payload[:action]
-        when "renamed"
-          handle_renamed
-        else
-          Rails.logger.info "Unhandled installation_target action: #{@payload[:action]}"
-        end
-      end
+        return unless @payload[:action] == "renamed"
 
-      private
+        account = GitHubAccount.find_by(github_id: @payload.dig(:account, :id))
+        return unless account
 
-      def handle_renamed
-        github_id = account[:id]
-        new_login = account[:login]
-
-        account_type = account[:type]
-        case account_type
-        when "User"
-          GitHubUser.upsert_from_payload(account)
-        when "Organization"
-          GitHubOrganization.upsert_from_payload(account)
-        end
-
-        installation = GitHubInstallation.find_by(github_id: installation_github_id)
-        return unless installation.account_type == account_type
-
-        old_login = installation.account.login
-        Rails.logger.info "Updated installation #{installation.github_id} account login from #{old_login} to #{new_login}"
-      end
-
-      def installation_github_id
-        @payload.dig(:installation, :id)
-      end
-
-      def account
-        @payload[:account]
+        account.update!(login: @payload.dig(:account, :login))
+        User::Access.expire_all
+        Rails.logger.info "Renamed GitHub account #{account.github_id} to #{account.login}"
       end
     end
   end

@@ -12,7 +12,6 @@ class GitHub::Webhooks::RepositoryHandlerTest < ActiveSupport::TestCase
       installation: { id: @installation.github_id },
       repository: {
         id: @repository.github_id,
-        node_id: @repository.node_id,
         name: "commitkin-renamed",
         full_name: "commitkin-dev/commitkin-renamed",
         private: @repository.private,
@@ -35,7 +34,6 @@ class GitHub::Webhooks::RepositoryHandlerTest < ActiveSupport::TestCase
       installation: { id: @installation.github_id },
       repository: {
         id: @repository.github_id,
-        node_id: @repository.node_id,
         name: @repository.name,
         full_name: @repository.full_name,
         private: true,
@@ -58,7 +56,6 @@ class GitHub::Webhooks::RepositoryHandlerTest < ActiveSupport::TestCase
       installation: { id: @installation.github_id },
       repository: {
         id: @repository.github_id,
-        node_id: @repository.node_id,
         name: @repository.name,
         full_name: @repository.full_name,
         private: true,
@@ -82,7 +79,6 @@ class GitHub::Webhooks::RepositoryHandlerTest < ActiveSupport::TestCase
       installation: { id: @installation.github_id },
       repository: {
         id: @repository.github_id,
-        node_id: @repository.node_id,
         name: @repository.name,
         full_name: @repository.full_name,
         private: false,
@@ -106,7 +102,6 @@ class GitHub::Webhooks::RepositoryHandlerTest < ActiveSupport::TestCase
       installation: { id: new_installation.github_id },
       repository: {
         id: @repository.github_id,
-        node_id: @repository.node_id,
         name: @repository.name,
         full_name: "test-org/commitkin",
         private: @repository.private,
@@ -129,7 +124,6 @@ class GitHub::Webhooks::RepositoryHandlerTest < ActiveSupport::TestCase
       installation: { id: @installation.github_id },
       repository: {
         id: @repository.github_id,
-        node_id: @repository.node_id,
         name: @repository.name,
         full_name: @repository.full_name
       }
@@ -186,7 +180,6 @@ class GitHub::Webhooks::RepositoryHandlerTest < ActiveSupport::TestCase
       installation: { id: 99999999 },
       repository: {
         id: @repository.github_id,
-        node_id: @repository.node_id,
         name: "commitkin-renamed",
         full_name: "commitkin-dev/commitkin-renamed",
         private: @repository.private,

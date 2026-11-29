@@ -6,7 +6,7 @@ class EnrollmentsTest < ActionDispatch::IntegrationTest
     @library = create(:library, repository: @producer, name: "billing")
     @maintainer = users(:one)
     @owner = create(:user)
-    installation = create(:github_installation, account: @owner.github_user)
+    installation = personal_installation(@owner)
     @app = create(:repository, private: true, name: "secret-ledger", default_branch: "main", github_installation: installation)
     stub_github_access(@owner, repositories: [ @app ])
     stub_github_access(@maintainer, repositories: [ @producer ])
@@ -186,7 +186,7 @@ class EnrollmentsTest < ActionDispatch::IntegrationTest
     execution.report!({ "base" => [ attempt ], "candidate" => [ attempt ] })
     assert_includes run.advisory_summary, "#{@app.full_name}/actions/runs/123"
     assert_includes run.advisory_summary, @revision.first(10)
-    payload = { id: @app.github_id, node_id: @app.node_id, name: @app.name, private: true, default_branch: "main" }
+    payload = { id: @app.github_id, name: @app.name, private: true, default_branch: "main" }
     repository_lookup(@app, "private")
     assert_not_includes run.advisory_summary, @app.name, "hide the app even before its visibility webhook arrives"
     clear_enqueued_jobs

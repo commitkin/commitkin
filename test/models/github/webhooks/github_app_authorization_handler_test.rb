@@ -20,7 +20,7 @@ class GitHub::Webhooks::GitHubAppAuthorizationHandlerTest < ActiveSupport::TestC
   end
 
   test "revocation keeps the user's personal installation and repositories" do
-    installation = create(:github_installation, account: @user.github_user)
+    installation = personal_installation(@user)
     create(:repository, github_installation: installation)
 
     assert_no_difference [ "GitHubInstallation.count", "Repository.count" ] do

@@ -13,11 +13,10 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
 
     OmniAuth.config.add_mock(:github,
       provider: "github",
-      uid: user.github_user.github_id.to_s,
+      uid: user.github_id.to_s,
       info: {
-        nickname: user.github_user.login,
+        nickname: user.login,
         name: user.name,
-        email: user.email,
         image: user.avatar_url
       },
       credentials: {
@@ -26,7 +25,6 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
       }
     )
 
-    stub_github_user(user)
 
     get "/auth/github/callback"
     get login_path
@@ -39,11 +37,10 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
 
     OmniAuth.config.add_mock(:github,
       provider: "github",
-      uid: user.github_user.github_id.to_s,
+      uid: user.github_id.to_s,
       info: {
-        nickname: user.github_user.login,
+        nickname: user.login,
         name: user.name,
-        email: user.email,
         image: user.avatar_url
       },
       credentials: {
@@ -52,7 +49,6 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
       }
     )
 
-    stub_github_user(user)
 
     assert_difference -> { user.sessions.count }, 1 do
       get "/auth/github/callback"
@@ -68,11 +64,10 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
 
     OmniAuth.config.add_mock(:github,
       provider: "github",
-      uid: user.github_user.github_id.to_s,
+      uid: user.github_id.to_s,
       info: {
-        nickname: user.github_user.login,
+        nickname: user.login,
         name: user.name,
-        email: user.email,
         image: user.avatar_url
       },
       credentials: {
@@ -81,7 +76,6 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
       }
     )
 
-    stub_github_user(user)
 
     get "/auth/github/callback"
 

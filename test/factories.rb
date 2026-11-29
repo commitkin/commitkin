@@ -3,36 +3,24 @@ FactoryBot.define do
     SecureRandom.hex(20)
   end
 
-  factory :github_user, class: "GitHubUser" do
-    sequence(:github_id) { |n| 1_000_000 + n }
-    sequence(:node_id) { |n| "U_kgDO#{SecureRandom.hex(8)}#{n.to_s.rjust(4, '0')}" }
-    sequence(:login) { |n| "user#{n}" }
-    avatar_url { "https://avatars.githubusercontent.com/u/#{github_id}" }
-    type { "User" }
-  end
-
-  factory :github_organization, class: "GitHubOrganization" do
+  factory :github_account, class: "GitHubAccount" do
     sequence(:github_id) { |n| 200_000_000 + n }
-    sequence(:node_id) { |n| "O_kgDO#{SecureRandom.hex(8)}#{n.to_s.rjust(4, '0')}" }
-    sequence(:login) { |n| "org-#{n}" }
-    avatar_url { "https://avatars.githubusercontent.com/u/#{github_id}?v=4" }
+    sequence(:login) { |n| "account-#{n}" }
+    kind { "organization" }
+
+    trait :user do
+      kind { "user" }
+    end
   end
 
   factory :github_installation, class: "GitHubInstallation" do
     sequence(:github_id) { |n| 1_000_000 + n }
-    association :account, factory: :github_organization
-    html_url { "https://github.com/installation/#{github_id}" }
-    default_access_tokens_url { "https://api.github.com/app/installations/#{github_id}/access_tokens" }
-    repository_selection { "all" }
-    permissions { {} }
-    github_created_at { nil }
-    github_updated_at { nil }
+    association :account, factory: :github_account
   end
 
   factory :repository do
     github_installation
     sequence(:github_id) { |n| 2_000_000 + n }
-    sequence(:node_id) { |n| "R_kgDO#{SecureRandom.hex(8)}#{n.to_s.rjust(4, '0')}" }
     sequence(:name) { |n| "repo-#{n}" }
     private { false }
   end
@@ -78,11 +66,10 @@ FactoryBot.define do
   end
 
   factory :user do
-    association :github_user, factory: :github_user
-    github_id { github_user.github_id }
+    sequence(:github_id) { |n| 3_000_000 + n }
+    sequence(:login) { |n| "user-#{n}" }
     name { "Test User" }
-    email { "#{github_user.login}@example.com" }
-    avatar_url { "https://avatars.githubusercontent.com/u/#{github_user.github_id}" }
-    github_access_token { "gho_test_token_#{github_user.github_id}" }
+    avatar_url { "https://avatars.githubusercontent.com/u/#{github_id}" }
+    github_access_token { "gho_test_token_#{github_id}" }
   end
 end

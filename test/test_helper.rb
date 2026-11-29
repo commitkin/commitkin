@@ -33,6 +33,10 @@ module ActiveSupport
 
     setup { GitHubInstallation::TOKENS.clear }
 
+    def personal_installation(user)
+      create(:github_installation, account: create(:github_account, :user, github_id: user.github_id, login: user.login))
+    end
+
     def with_memory_cache
       Rails.stub(:cache, ActiveSupport::Cache::MemoryStore.new) { yield }
     end

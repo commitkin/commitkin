@@ -8,7 +8,6 @@ class RepositoryTest < ActiveSupport::TestCase
   test "upsert_from_webhook creates repository" do
     repository_payload = {
       id: 777,
-      node_id: "R_kgDOTest777",
       name: "test-repo-777",
       private: false
     }
@@ -54,7 +53,6 @@ class RepositoryTest < ActiveSupport::TestCase
 
     repository_payload = {
       id: 666,
-      node_id: repository.node_id,
       name: "new-name",
       private: false
     }

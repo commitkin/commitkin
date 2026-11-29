@@ -1,18 +1,14 @@
-# Read about fixtures at https://api.rubyonrails.org/classes/ActiveRecord/FixtureSet.html
-
 one:
-  github_user: fixtureuser
   github_id: 100001
+  login: fixtureuser
   name: Test User
-  email: fixtureuser@example.com
   avatar_url: https://avatars.githubusercontent.com/u/100001
   github_access_token: gho_test_token_100001
 
 two:
-  github_user: testuser2
   github_id: 100002
+  login: testuser2
   name: Test User Two
-  email: testuser2@example.com
   avatar_url: https://avatars.githubusercontent.com/u/100002
   github_access_token: gho_test_token_100002
 
@@ -24,23 +20,17 @@ two:
 #  id                      :uuid             not null, primary key
 #  avatar_url              :string
 #  cli_token_digest        :string
-#  email                   :string
 #  github_access_token     :text
 #  github_refresh_token    :text
 #  github_token_expires_at :datetime
+#  login                   :string           not null
 #  name                    :string
 #  created_at              :datetime         not null
 #  updated_at              :datetime         not null
 #  github_id               :bigint           not null
-#  github_user_id          :uuid             not null
 #
 # Indexes
 #
 #  index_users_on_cli_token_digest  (cli_token_digest) UNIQUE WHERE (cli_token_digest IS NOT NULL)
 #  index_users_on_github_id         (github_id) UNIQUE
-#  index_users_on_github_user_id    (github_user_id) UNIQUE
-#
-# Foreign Keys
-#
-#  fk_rails_...  (github_user_id => github_users.id)
 #

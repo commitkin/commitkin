@@ -7,7 +7,6 @@ class Repository < ApplicationRecord
   has_many :app_enrollments, class_name: "Enrollment", primary_key: :github_id, foreign_key: :consumer_github_id, dependent: :destroy
 
   validates :github_id, presence: true, uniqueness: true
-  validates :node_id, presence: true, uniqueness: true
   validates :name, presence: true
   validates :private, inclusion: { in: [ true, false ] }
 
@@ -30,7 +29,6 @@ class Repository < ApplicationRecord
       upsert(
         {
           github_id: repository_payload[:id],
-          node_id: repository_payload[:node_id],
           name: repository_payload[:name],
           private: private_repo,
           github_installation_id: installation.id,
@@ -99,15 +97,13 @@ end
 #  private                :boolean          default(FALSE), not null
 #  created_at             :datetime         not null
 #  updated_at             :datetime         not null
-#  github_id              :integer          not null
+#  github_id              :bigint           not null
 #  github_installation_id :uuid             not null
-#  node_id                :string           not null
 #
 # Indexes
 #
 #  index_repositories_on_github_id               (github_id) UNIQUE
 #  index_repositories_on_github_installation_id  (github_installation_id)
-#  index_repositories_on_node_id                 (node_id) UNIQUE
 #
 # Foreign Keys
 #
