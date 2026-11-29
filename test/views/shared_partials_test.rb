@@ -1,6 +1,9 @@
 require "test_helper"
 
 class SharedPartialsTest < ActionView::TestCase
+  # Controllers inherit the application prefix, so shared partials render one another by name.
+  setup { view.lookup_context.prefixes << "application" }
+
   test "field links its label, hint, and inline error to the control" do
     library = Library.new
     library.errors.add(:name, :blank)
@@ -53,6 +56,31 @@ class SharedPartialsTest < ActionView::TestCase
     assert_select "input#share[readonly][value='https://example.com/enrollments/1'][data-clipboard-target=source]"
     assert_select "[data-controller=clipboard][data-clipboard-copied-label-value=?]", I18n.t("shared.copied")
     assert_select "[aria-live=polite][data-clipboard-target=status]"
+  end
+
+  test "check legend explains every published conclusion" do
+    render partial: "application/check_legend", locals: { list_class: "summary-list" }
+
+    assert_select "dl.summary-list > div", count: 4
+    assert_select "dt .badge--fail", I18n.t("checks.conclusions.failure")
+    assert_select "dd", I18n.t("checks.outcomes.cancelled")
+  end
+
+  test "execution outcome shows the reason, runner detail and workflow logs" do
+    execution = build(:execution, reason: "build_failed", evidence: { "detail" => "gemspec not found" }, workflow_run_id: 42)
+    repository = repositories(:one)
+
+    render partial: "application/execution_outcome", locals: { execution:, repository: }
+
+    assert_select "p", I18n.t("reasons.build_failed")
+    assert_select ".code-block", /gemspec not found/
+    assert_select "a[href=?]", "https://github.com/#{repository.full_name}/actions/runs/42", I18n.t("application.execution_outcome.logs")
+  end
+
+  test "execution outcome is empty while nothing has been reported" do
+    render partial: "application/execution_outcome", locals: { execution: build(:execution), repository: repositories(:one) }
+
+    assert_select "p", count: 0
   end
 
   private

@@ -2,7 +2,7 @@ class LibrariesController < ApplicationController
   def index
     @libraries = Library.where(repository: access.repositories).includes(repository: { github_installation: :account }).order(:name).to_a
     @installed = access.installations.any?
-    @coverage = Consumer.where(library: @libraries).group(:library_id, :state).count
+    @coverage = Library.coverage(@libraries)
     @latest_verdicts = Comparison.verdicts(Comparison.where(library: @libraries).latest_per_library.to_a).transform_keys(&:library_id)
   end
 

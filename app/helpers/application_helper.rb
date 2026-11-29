@@ -5,7 +5,11 @@ module ApplicationHelper
 
   def nav_link_to(label, path, sections:)
     current = sections.include?(controller_path)
-    link_to label, path, class: "site-nav__link", "aria-current": ("page" if current)
+    link_to label, path, class: "nav-link", "aria-current": ("page" if current)
+  end
+
+  def time_ago(time)
+    t("time_ago", time: time_ago_in_words(time))
   end
 
   def docs_url(anchor = nil)

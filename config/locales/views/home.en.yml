@@ -21,10 +21,6 @@ en:
       outcomes:
         heading: What a check tells you
         description: A check fails only when Commitkin can attribute a break to your change.
-        failure: A test passed on the target branch and failed the same way twice on your change.
-        success: Every verified app passed on both revisions.
-        neutral: The target branch already failed, a test was flaky, or setup did not finish.
-        cancelled: A newer revision or a closed PR replaced the comparison.
       local:
         heading: Before you open a PR
         description: Run the CLI from your gem checkout. It fetches verified apps with your Git credentials and tests your uncommitted changes locally in Docker.

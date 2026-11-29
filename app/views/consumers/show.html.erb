@@ -39,7 +39,7 @@
       <p><%= t(".verify.description") %></p>
       <%= form_with model: @consumer, url: consumer_verification_path(@consumer), method: :post, class: "form" do |form| %>
         <%= render "field", form:, attribute: :command, hint: t(".verify.hint"), required: true,
-          placeholder: "bundle exec rspec spec/billing", autocomplete: "off", spellcheck: false %>
+          placeholder: t(".verify.placeholder"), autocomplete: "off", spellcheck: false %>
         <div class="form__actions">
           <%= form.submit t(".verify.submit"), class: "btn btn--primary" %>
         </div>
@@ -57,13 +57,9 @@
       <div class="cluster">
         <%= execution_badge(@verification.status) %>
         <code><%= @verification.command %></code>
-        <span class="field__hint"><%= t(".attempt.ago", time: time_ago_in_words(@verification.created_at)) %></span>
+        <span class="meta"><%= time_ago(@verification.created_at) %></span>
       </div>
-      <% if @verification.reason %><p><%= t("reasons.#{@verification.reason}") %></p><% end %>
-      <% if @verification.evidence["detail"] %><%= render "code_block", code: @verification.evidence["detail"] %><% end %>
-      <% if @verification.workflow_run_id %>
-        <p><%= link_to t(".attempt.logs"), github_workflow_run_url(repository, @verification.workflow_run_id), class: "text-link" %></p>
-      <% end %>
+      <%= render "execution_outcome", execution: @verification, repository: %>
     </section>
   <% end %>
 </div>

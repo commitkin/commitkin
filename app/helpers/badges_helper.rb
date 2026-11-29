@@ -3,6 +3,7 @@ module BadgesHelper
   CONSUMER_TONES = { "discovered" => "muted", "verifying" => "pending", "enabled" => "pass", "setup_failed" => "fail" }.freeze
   EXECUTION_TONES = { "pending" => "pending", "pass" => "pass", "regression" => "fail", "baseline_failure" => "caution",
     "flaky" => "caution", "incomplete" => "caution" }.freeze
+  TEST_TONES = { "pass" => "pass", "fail" => "fail" }.freeze
   ENROLLMENT_TONES = { "awaiting_producer" => "pending", "awaiting_consumer" => "pending", "active" => "pass", "inactive" => "caution" }.freeze
 
   # Each badge pairs a tone with a text label, so color is never the only cue.
@@ -16,6 +17,10 @@ module BadgesHelper
 
   def execution_badge(status)
     render "badge", tone: EXECUTION_TONES.fetch(status), label: t("coverage_states.#{status}")
+  end
+
+  def test_outcome_badge(status)
+    render "badge", tone: TEST_TONES.fetch(status), label: t("test_outcomes.#{status}")
   end
 
   def enrollment_badge(status)

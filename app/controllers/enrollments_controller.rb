@@ -50,14 +50,18 @@ class EnrollmentsController < ApplicationController
 
   private
 
-  # The gem side invites from a registered public gem; the app side requests a public gem.
+  # The gem side invites from a registered public gem; the app side requests a public gem. A
+  # re-rendered form keeps what was submitted.
   def load_form
+    @target = params[:target]
     if (@side = params[:side] || (params[:library_id] ? "producer" : "app")) == "producer"
       @libraries = Library.where(repository: access.repositories.where(private: false, github_installation: access.administered_installations))
         .includes(:repository).order(:name).to_a
       @selected = @libraries.find { it.id == params[:library_id] } || @libraries.first
     else
       @apps = access.repositories.where(github_installation: access.administered_installations).includes(github_installation: :account).order(:name).to_a
+      @selected = @apps.find { it.id == params[:repository_id] }
+      @enrollment.assign_attributes(params.permit(:lockfile, :allow_forks))
     end
   end
 end

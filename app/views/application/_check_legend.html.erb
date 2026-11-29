@@ -1,0 +1,9 @@
+<%# locals: (list_class:) -%>
+<dl class="<%= list_class %>">
+  <% %w[failure success neutral cancelled].each do |conclusion| %>
+    <div>
+      <dt><%= check_badge(conclusion) %></dt>
+      <dd><%= t("checks.outcomes.#{conclusion}") %></dd>
+    </div>
+  <% end %>
+</dl>

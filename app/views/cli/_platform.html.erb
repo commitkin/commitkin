@@ -8,7 +8,7 @@
       <span><%= t(".download") %></span>
     <% end %>
   </div>
-  <p class="field__hint"><%= t(".digest") %> <code class="sha"><%= digest %></code></p>
+  <p class="meta"><%= t(".digest") %> <code class="sha"><%= digest %></code></p>
   <details class="disclosure">
     <summary><%= t(".install") %></summary>
     <%= render "code_block", code: <<~SH.chomp %>

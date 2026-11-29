@@ -25,6 +25,13 @@ en:
   shared:
     copy: Copy
     copied: Copied
+  time_ago: "%{time} ago"
+  github:
+    manage_access: Manage GitHub access
+    install: Install the GitHub App
+  application:
+    execution_outcome:
+      logs: Open the workflow logs
   enrollment_statuses:
     awaiting_producer: Waiting for gem maintainer
     awaiting_consumer: Waiting for app maintainer
@@ -40,6 +47,11 @@ en:
       neutral: Neutral
       cancelled: Cancelled
       in_progress: In progress
+    outcomes:
+      failure: A test passed on the target branch and failed the same way twice on your change.
+      success: Every verified app passed on both revisions.
+      neutral: The target branch already failed, a test was flaky, or setup did not finish.
+      cancelled: A newer revision or a closed PR replaced the comparison.
     sides:
       base: Target branch
       candidate: Proposed merge

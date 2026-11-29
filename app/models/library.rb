@@ -6,6 +6,13 @@ class Library < ApplicationRecord
   validates :name, format: { with: /\A[a-zA-Z0-9][a-zA-Z0-9_.-]*\z/ }
   validates :gemspec_path, format: { with: %r{\A(?:[\w-]+/)*[\w.-]+\.gemspec\z} }
 
+  # Verified and discovered consumer counts for each library, in one query.
+  def self.coverage(libraries)
+    Consumer.where(library: libraries).group(:library_id)
+      .pluck(:library_id, Arel.sql("COUNT(*) FILTER (WHERE consumers.state = 'enabled')"), Arel.sql("COUNT(*)"))
+      .to_h { |id, verified, found| [ id, { verified:, found: } ] }
+  end
+
   # Whether each setup step is done: the App reaches another repository, a lockfile there uses
   # the gem, and a consumer's test command has been verified.
   def setup_checklist

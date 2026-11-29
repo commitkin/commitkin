@@ -4,7 +4,7 @@
 
   <% if @repositories.empty? %>
     <%= render "empty_state", title: t(".unavailable.title"), body: t(".unavailable.body"),
-      actions: link_to(t("libraries.index.manage_access"), github_app_install_url, class: "btn btn--primary") %>
+      actions: link_to(t("github.manage_access"), github_app_install_url, class: "btn btn--primary") %>
   <% else %>
     <%= form_with model: @library, url: libraries_path, class: "form card" do |form| %>
       <%= render "form_errors", record: @library %>

@@ -136,27 +136,6 @@
 		align-items: stretch;
 	}
 
-	.site-nav__link {
-		padding: var(--space-xs) var(--space-s);
-		border-radius: var(--radius);
-		font-size: var(--font-size-small);
-		font-weight: 500;
-		color: var(--text-secondary);
-		transition: color var(--duration-fast) var(--ease-out);
-
-		&:hover {
-			color: var(--text-strong);
-		}
-
-		&[aria-current="page"] {
-			color: var(--text-strong);
-			text-decoration: underline;
-			text-decoration-color: var(--brand);
-			text-decoration-thickness: 1px;
-			text-underline-offset: 6px;
-		}
-	}
-
 	.site-footer {
 		padding-block: var(--space-xl);
 		border-top: 1px solid var(--border);

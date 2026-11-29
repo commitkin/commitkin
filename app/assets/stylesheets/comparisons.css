@@ -2,4 +2,8 @@
 	.execution__header {
 		justify-content: space-between;
 	}
+
+	.attempts {
+		gap: var(--space-xs);
+	}
 }

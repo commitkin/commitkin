@@ -2,13 +2,13 @@
 <div class="stack stack--loose">
   <% header_actions = capture do %>
     <% if @installed %><%= link_to t(".register"), new_library_path, class: "btn btn--primary" %><% end %>
-    <%= link_to t(".manage_access"), github_app_install_url, class: "btn btn--secondary" %>
+    <%= link_to t("github.manage_access"), github_app_install_url, class: "btn btn--secondary" %>
   <% end %>
   <%= render "page_header", title: t(".title"), description: t(".description"), actions: header_actions %>
 
   <% if !@installed %>
     <%= render "empty_state", title: t(".install.title"), body: t(".install.body"),
-      actions: link_to(t(".install.action"), github_app_install_url, class: "btn btn--primary") %>
+      actions: link_to(t("github.install"), github_app_install_url, class: "btn btn--primary") %>
   <% elsif @libraries.empty? %>
     <% empty_actions = capture do %>
       <%= link_to t(".register"), new_library_path, class: "btn btn--primary" %>
@@ -31,8 +31,7 @@
             <td data-label="<%= t(".columns.gem") %>"><%= link_to library.name, library, class: "text-link" %></td>
             <td data-label="<%= t(".columns.repository") %>"><%= library.repository.full_name %></td>
             <td data-label="<%= t(".columns.coverage") %>">
-              <%= t(".coverage", verified: @coverage.fetch([ library.id, "enabled" ], 0),
-                found: Consumer.states.keys.sum { @coverage.fetch([ library.id, it ], 0) }) %>
+              <%= t(".coverage", **@coverage.fetch(library.id, { verified: 0, found: 0 })) %>
             </td>
             <td data-label="<%= t(".columns.latest") %>">
               <% if (verdict = @latest_verdicts[library.id]) %><%= check_badge(verdict) %><% else %><%= t(".no_runs") %><% end %>

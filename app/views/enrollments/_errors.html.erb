@@ -1,5 +1,5 @@
 <%# locals: (enrollment:) %>
-<% if enrollment&.errors&.any? %>
+<% if enrollment.errors.any? %>
   <div class="form__errors" role="alert">
     <% enrollment.errors.full_messages.each do |message| %><p><%= message %></p><% end %>
   </div>

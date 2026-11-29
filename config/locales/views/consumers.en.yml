@@ -22,13 +22,12 @@ en:
         heading: 3. Verify the test command
         description: Commitkin runs the command once with the current gem. When a nonempty suite passes, this app tests every pull request.
         hint: Start with bundle exec rspec, bin/rails test, bundle exec rails test, or bundle exec rake test.
+        placeholder: bundle exec rspec spec/billing
         submit: Verify command
         disable: Stop testing this app
         disable_confirm: Stop testing this app? Running checks for it are cancelled.
       attempt:
         heading: Latest verification
-        ago: "%{time} ago"
-        logs: Open the workflow logs
     verifications:
       create:
         started: Verification started. This page updates when the workflow reports.

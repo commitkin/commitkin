@@ -1,0 +1,6 @@
+<%# locals: (execution:, repository:) -%>
+<% if execution.reason %><p><%= t("reasons.#{execution.reason}") %></p><% end %>
+<% if execution.evidence["detail"] %><%= render "code_block", code: execution.evidence["detail"] %><% end %>
+<% if execution.workflow_run_id %>
+  <p><%= link_to t(".logs"), github_workflow_run_url(repository, execution.workflow_run_id), class: "text-link" %></p>
+<% end %>

@@ -43,21 +43,14 @@
   <section class="compatibility-home__section stack" aria-labelledby="outcomes">
     <h2 id="outcomes"><%= t(".outcomes.heading") %></h2>
     <p><%= t(".outcomes.description") %></p>
-    <dl class="compatibility-home__outcomes">
-      <% %w[failure success neutral cancelled].each do |conclusion| %>
-        <div>
-          <dt><%= check_badge(conclusion) %></dt>
-          <dd><%= t(".outcomes.#{conclusion}") %></dd>
-        </div>
-      <% end %>
-    </dl>
+    <%= render "check_legend", list_class: "compatibility-home__outcomes" %>
   </section>
 
   <div class="compatibility-home__workflows">
     <section class="stack">
       <h2><%= t(".local.heading") %></h2>
       <p><%= t(".local.description") %></p>
-      <div class="code-block"><pre><code>commitkin check</code></pre></div>
+      <%= render "code_block", code: "commitkin check" %>
       <p><%= t(".local.agent_html", command: tag.code("commitkin check --json")) %></p>
     </section>
     <section class="stack">

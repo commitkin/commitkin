@@ -5,7 +5,6 @@ en:
       invited: "Invitation to %{owner}"
       entry: "%{app} tests %{gem}"
     form:
-      lockfile: Lockfile path
       lockfile_hint: The Gemfile.lock in your app that uses the gem, such as Gemfile.lock or apps/web/Gemfile.lock.
       forks: Allow fork pull requests
       forks_hint: A gem maintainer must approve each fork revision before your app runs it.
@@ -28,6 +27,7 @@ en:
         app: Your app
         target: Public gem repository
         target_hint: The gem's GitHub repository as owner/repository.
+        target_placeholder: owner/gem
         submit: Send request
         unavailable:
           title: No app available

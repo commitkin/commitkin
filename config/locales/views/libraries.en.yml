@@ -4,7 +4,6 @@ en:
       title: Gems
       description: Gems you can see, with the apps that test their pull requests.
       register: Register a gem
-      manage_access: Manage GitHub access
       coverage: "%{verified} verified of %{found} found"
       no_runs: No runs yet
       columns:
@@ -15,7 +14,6 @@ en:
       install:
         title: Install Commitkin on GitHub
         body: Install the Commitkin GitHub App on your gem's repository and the app repositories that use it. Choose only the repositories you want covered.
-        action: Install the GitHub App
       empty:
         title: Register your first gem
         body: Pick the repository that contains your gem. Commitkin then reads the lockfiles in the same installation to find the apps that use it.
@@ -57,6 +55,7 @@ en:
         lockfile: Lockfile
         version: Version
         state: Status
+        locked: "%{version} · %{kind}"
         direct: direct
         transitive: transitive
       enrollments:
@@ -65,4 +64,3 @@ en:
         heading: Recent runs
         empty: Runs appear when a pull request into %{branch} opens and a consumer is verified.
         label: "PR #%{number}"
-        ago: "%{time} ago"

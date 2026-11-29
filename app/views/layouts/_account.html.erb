@@ -1,3 +1,4 @@
+<%# locals: () -%>
 <div class="cluster">
   <% if authenticated? %>
     <%= image_tag Current.user.avatar_url, alt: Current.user.name.presence || t("navigation.account"), class: "avatar" if Current.user.avatar_url %>

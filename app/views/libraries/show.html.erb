@@ -46,7 +46,7 @@
               <td data-label="<%= t(".consumers.app") %>"><%= link_to consumer.repository.name, consumer, class: "text-link" %></td>
               <td data-label="<%= t(".consumers.lockfile") %>"><code><%= consumer.lockfile %></code></td>
               <td data-label="<%= t(".consumers.version") %>">
-                <%= consumer.locked_version %> · <%= t(consumer.direct? ? ".consumers.direct" : ".consumers.transitive") %>
+                <%= t(".consumers.locked", version: consumer.locked_version, kind: t(consumer.direct? ? ".consumers.direct" : ".consumers.transitive")) %>
               </td>
               <td data-label="<%= t(".consumers.state") %>"><%= consumer_state_badge(consumer.state) %></td>
             </tr>
@@ -81,7 +81,7 @@
             <%= link_to t(".runs.label", number: comparison.number), comparison, class: "text-link" %>
             <code class="sha"><%= comparison.head_sha.first(7) %></code>
             <%= check_badge(@verdicts.fetch(comparison)) %>
-            <span class="field__hint"><%= t(".runs.ago", time: time_ago_in_words(comparison.created_at)) %></span>
+            <span class="meta"><%= time_ago(comparison.created_at) %></span>
           </li>
         <% end %>
       </ul>

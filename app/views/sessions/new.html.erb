@@ -8,7 +8,7 @@
     <h1><%= t(".heading") %></h1>
     <p><%= t(".explanation") %></p>
     <% if session[:return_to_after_authenticating] %>
-      <p class="field__hint"><%= t(".return") %></p>
+      <p class="meta"><%= t(".return") %></p>
     <% end %>
     <%= form_tag("/auth/github", method: :post, data: { turbo: false }) do %>
       <button type="submit" class="btn btn--primary sign-in__button">

@@ -42,7 +42,7 @@
           <%= render "enrollments/errors", enrollment: @enrollment %>
           <%= render "field", form:, attribute: :repository_id, label: t(".app.app"),
             choices: options_for_select(@apps.map { [ it.full_name, it.id ] }, @enrollment.app&.id) %>
-          <%= render "enrollments/consent_fields", form:, lockfile: @enrollment.lockfile || Enrollment::DEFAULT_LOCKFILE, forks: @enrollment.allow_forks? %>
+          <%= render "enrollments/consent_fields", form:, enrollment: @enrollment %>
           <div class="form__actions"><%= form.submit t(".app.accept"), class: "btn btn--primary" %></div>
         <% end %>
         <%= button_to t(".disconnect"), enrollment_path(@enrollment), method: :delete, params: { repository_id: @apps.first.id }, class: "btn btn--danger",
@@ -69,6 +69,6 @@
     <% end %>
   <% else %>
     <%= render "empty_state", title: t(".install.title"), body: t(".install.body"),
-      actions: link_to(t("libraries.index.install.action"), github_app_install_url, class: "btn btn--primary") %>
+      actions: link_to(t("github.install"), github_app_install_url, class: "btn btn--primary") %>
   <% end %>
 </div>

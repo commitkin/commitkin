@@ -24,11 +24,7 @@
       <p><%= @summary %></p>
       <details class="disclosure">
         <summary><%= t(".legend.summary") %></summary>
-        <dl class="summary-list">
-          <% %w[failure success neutral cancelled].each do |conclusion| %>
-            <div><dt><%= check_badge(conclusion) %></dt><dd><%= t("home.show.outcomes.#{conclusion}") %></dd></div>
-          <% end %>
-        </dl>
+        <%= render "check_legend", list_class: "summary-list" %>
       </details>
     </section>
   <% end %>
@@ -62,25 +58,21 @@
           <h3><%= app.full_name %></h3>
           <%= execution_badge(execution.status) %>
         </div>
-        <p class="field__hint"><%= t(".version", version: execution.locked_version) %> · <code><%= execution.command %></code></p>
-        <% if execution.reason %><p><%= t("reasons.#{execution.reason}") %></p><% end %>
-        <% if execution.evidence["detail"] %><%= render "code_block", code: execution.evidence["detail"] %><% end %>
+        <p class="meta"><%= t(".execution_meta_html", version: execution.locked_version, command: tag.code(execution.command)) %></p>
         <% %w[base candidate].each do |side| %>
-          <% if (attempts = execution.evidence[side]).present? %>
+          <% if execution.attempts(side).any? %>
             <div class="stack">
               <h4><%= t("checks.sides.#{side}") %></h4>
               <ol class="cluster attempts">
-                <% attempts.each do |attempt| %>
-                  <li><%= render "badge", tone: attempt.fetch("status") == "pass" ? "pass" : "fail", label: t("test_outcomes.#{attempt.fetch("status")}") %></li>
+                <% execution.attempts(side).each do |attempt| %>
+                  <li><%= test_outcome_badge(attempt.fetch("status")) %></li>
                 <% end %>
               </ol>
-              <% attempts.pluck("failure").compact.uniq.each do |failure| %><%= render "code_block", code: failure %><% end %>
+              <% execution.failures(side).each do |failure| %><%= render "code_block", code: failure %><% end %>
             </div>
           <% end %>
         <% end %>
-        <% if execution.workflow_run_id %>
-          <p><%= link_to t(".logs"), github_workflow_run_url(app, execution.workflow_run_id), class: "text-link" %></p>
-        <% end %>
+        <%= render "execution_outcome", execution:, repository: app %>
       </article>
     <% end %>
   </section>

@@ -23,7 +23,6 @@
 
 	.compatibility-home h1 {
 		font-size: var(--font-size-display);
-		line-height: var(--leading-tight);
 		letter-spacing: -0.04em;
 	}
 

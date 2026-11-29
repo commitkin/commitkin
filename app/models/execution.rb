@@ -24,6 +24,15 @@ class Execution < ApplicationRecord
     pending.where(started_at: ...100.minutes.ago).find_each { it.finish!("incomplete", "timed_out") }
   end
 
+  # The runner reports each side's test attempts, and the failure output of any that failed.
+  def attempts(side)
+    evidence.fetch(side, [])
+  end
+
+  def failures(side)
+    attempts(side).pluck("failure").compact.uniq
+  end
+
   def available?
     pending? && consumer && configuration_key == consumer.configuration_key &&
       consumer.authorized? && (!comparison&.fork? || (comparison.fork_approved_at? && consumer.enrollment&.allow_forks?)) &&

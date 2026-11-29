@@ -8,7 +8,6 @@ en:
       label: "%{gem} · PR #%{number}"
       advisory: Advisory
       older: Older runs
-      ago: "%{time} ago"
       columns:
         run: Run
         revision: Head
@@ -35,8 +34,7 @@ en:
       advisory: Opted-in apps
       results: Results
       empty: No app results are visible to your account.
-      version: Locked gem %{version}
-      logs: Open the workflow logs
+      execution_meta_html: Locked gem %{version} · %{command}
     approvals:
       create:
         approved: Revision approved. Opted-in apps that allow forks are running.
