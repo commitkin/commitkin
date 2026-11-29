@@ -39,6 +39,17 @@ class LibrariesControllerTest < ActionDispatch::IntegrationTest
     assert_select "#library_gemspec_path_error"
   end
 
+  test "registering a repository that already has a gem leaves the existing gem in place" do
+    stub_github_access(@user)
+    stub_github_organization_membership(@user, @producer.owner, role: "admin")
+    library = create(:library, repository: @producer, name: "billing")
+
+    post libraries_path, params: { library: { repository_id: @producer.id, name: "other", gemspec_path: "other.gemspec" } }
+
+    assert_response :not_found
+    assert_equal "billing", library.reload.name
+  end
+
   test "a gem in an invisible repository is not found" do
     stub_github_access(@user)
 
