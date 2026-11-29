@@ -47,7 +47,7 @@ class UserTest < ActiveSupport::TestCase
     user = build(:user, github_access_token: "gho_abc")
     client = user.github_client
 
-    assert_instance_of Octokit::Client, client
+    assert_instance_of GitHub::API::AccessTokenRESTClient, client
     assert_equal "gho_abc", client.access_token
   end
 

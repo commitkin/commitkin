@@ -1,3 +1,5 @@
+require "shellwords"
+
 class Execution < ApplicationRecord
   WORKFLOW = "commitkin-compatibility.yml"
   # Causes the runner reports with a failed run. Anything else is recorded as runner_error.

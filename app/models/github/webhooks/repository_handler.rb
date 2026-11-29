@@ -20,45 +20,35 @@ module GitHub
           handle_deleted
         when "archived", "unarchived"
           handle_archival
-        else
-          nil
         end
       end
 
       private
 
       def handle_upsert
-        installation = find_installation
-        return unless installation
+        installation = GitHubInstallation.find_from_webhook(@payload) or return
 
-        Repository.upsert_from_webhook!(repository_payload, installation)
+        Repository.upsert_from_payload!(repository_payload, installation)
         Rails.logger.info "Updated repository: #{repository_payload[:full_name]} (#{@payload[:action]})"
       end
 
       def handle_deleted
-        repository = find_installation&.repositories&.find_by(github_id: repository_payload[:id])
-        if repository
-          repository.destroy!
-          Rails.logger.info "Deleted repository: #{repository_payload[:full_name]}"
-        end
+        repository = find_repository or return
+
+        repository.destroy!
+        Rails.logger.info "Deleted repository: #{repository_payload[:full_name]}"
       end
 
       def handle_archival
-        repository = find_installation&.repositories&.find_by(github_id: repository_payload[:id])
-        return unless repository
+        find_repository&.update!(archived: @payload[:action] == "archived")
+      end
 
-        repository.update!(archived: @payload[:action] == "archived")
+      def find_repository
+        GitHubInstallation.find_from_webhook(@payload)&.repositories&.find_by(github_id: repository_payload[:id])
       end
 
       def repository_payload
-        @payload[:repository] || {}
-      end
-
-      def find_installation
-        installation_id = @payload.dig(:installation, :id)
-        return nil unless installation_id
-
-        GitHubInstallation.find_by(github_id: installation_id)
+        @payload.fetch(:repository)
       end
     end
   end

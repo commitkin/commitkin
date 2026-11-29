@@ -1,5 +1,4 @@
 require "base64"
-require "bundler"
 
 # Finds which registered gems a repository's default-branch lockfiles use, and records them as
 # consumers. The scan remembers what it last read so an unchanged branch is not parsed again.
@@ -9,7 +8,7 @@ class LockfileScan < ApplicationRecord
   def refresh
     installation = repository.github_installation
     return if repository.archived? || installation.suspended? || repository.default_branch.blank?
-    libraries = Library.joins(:repository).where(repositories: { github_installation_id: installation.id, archived: false }).where.not(repository:).to_a
+    libraries = installation.libraries.merge(Repository.active).where.not(repository:).to_a
 
     # Serialize snapshots. An old push delivery always reads today's default branch.
     repository.with_lock do

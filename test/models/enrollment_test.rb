@@ -5,7 +5,7 @@ class EnrollmentTest < ActiveSupport::TestCase
     producer = repositories(:one)
     app = create(:repository)
     stale = Repository.find(app.id)
-    Repository.upsert_from_webhook!({ id: app.github_id, name: app.name, private: true }, create(:github_installation))
+    Repository.upsert_from_payload!({ id: app.github_id, name: app.name, private: true }, create(:github_installation))
     stub_request(:get, "https://api.github.com/repos/#{producer.full_name}").to_return_json(body: {
       id: producer.github_id, visibility: "public", name: producer.name, full_name: producer.full_name,
       owner: { id: producer.github_installation.account.github_id, login: producer.owner, type: "Organization" }

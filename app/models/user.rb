@@ -21,8 +21,8 @@ class User < ApplicationRecord
 
   def self.from_omniauth!(auth_hash)
     auth = auth_hash.with_indifferent_access
-    info = auth[:info] || {}
-    credentials = auth[:credentials] || {}
+    info = auth.fetch(:info)
+    credentials = auth.fetch(:credentials)
 
     user = find_or_initialize_by(github_id: auth[:uid].to_i)
     user.update!(
@@ -38,10 +38,7 @@ class User < ApplicationRecord
 
   def github_client
     refresh_github_token_if_needed
-    Octokit::Client.new(
-      access_token: github_access_token,
-      user_agent: "Commitkin"
-    )
+    GitHub::API::AccessTokenRESTClient.new(github_access_token)
   end
 
   def github_token_usable?

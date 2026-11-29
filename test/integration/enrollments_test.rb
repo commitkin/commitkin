@@ -192,14 +192,14 @@ class EnrollmentsTest < ActionDispatch::IntegrationTest
     repository_lookup(@app, "private")
     assert_not_includes Comparison::CheckOutput.new(run, fresh: true).advisory_summary, @app.name, "hide the app even before its visibility webhook arrives"
     clear_enqueued_jobs
-    Repository.upsert_from_webhook!(payload, @app.github_installation)
+    Repository.upsert_from_payload!(payload, @app.github_installation)
     assert_enqueued_with(job: PublishCheckJob, args: [ run ])
     assert_nil enrollment.reload.consented_visibility
     assert_not Consumer.exists?(consumer.id)
     assert_not_includes Comparison::CheckOutput.new(run, fresh: true).advisory_summary, @app.name
     patch enrollment_consent_path(enrollment), params: { repository_id: @app.id, lockfile: "Gemfile.lock" }
     assert enrollment.reload.consented_private?
-    Repository.upsert_from_webhook!(payload, create(:github_installation))
+    Repository.upsert_from_payload!(payload, create(:github_installation))
     assert_not Enrollment.exists?(enrollment.id)
   end
 

@@ -5,7 +5,7 @@ class RepositoryTest < ActiveSupport::TestCase
     @installation = github_installations(:one)
   end
 
-  test "upsert_from_webhook creates repository" do
+  test "upsert_from_payload creates repository" do
     repository_payload = {
       id: 777,
       name: "test-repo-777",
@@ -13,7 +13,7 @@ class RepositoryTest < ActiveSupport::TestCase
     }
 
     assert_difference "Repository.count", 1 do
-      Repository.upsert_from_webhook!(repository_payload, @installation)
+      Repository.upsert_from_payload!(repository_payload, @installation)
     end
 
     repository = Repository.find_by(github_id: 777)
@@ -33,7 +33,7 @@ class RepositoryTest < ActiveSupport::TestCase
     assert_not_includes active_ids, archived_repo.id
   end
 
-  test "upsert_from_webhook updates existing repository" do
+  test "upsert_from_payload updates existing repository" do
     repository = create(
       :repository,
       github_id: 666,
@@ -49,7 +49,7 @@ class RepositoryTest < ActiveSupport::TestCase
     }
 
     assert_no_difference "Repository.count" do
-      Repository.upsert_from_webhook!(repository_payload, @installation)
+      Repository.upsert_from_payload!(repository_payload, @installation)
     end
 
     repository.reload

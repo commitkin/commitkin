@@ -3,6 +3,7 @@ class Repository < ApplicationRecord
   has_one :library, dependent: :destroy
   has_one :lockfile_scan, dependent: :delete
   has_many :consumers, dependent: :destroy
+  has_many :executions, through: :consumers
 
   has_many :producer_enrollments, class_name: "Enrollment", primary_key: :github_id, foreign_key: :producer_github_id, dependent: :destroy
   has_many :app_enrollments, class_name: "Enrollment", primary_key: :github_id, foreign_key: :consumer_github_id, dependent: :destroy
@@ -13,7 +14,7 @@ class Repository < ApplicationRecord
 
   scope :active, -> { where(archived: false) }
 
-  def self.upsert_from_webhook!(repository_payload, installation)
+  def self.upsert_from_payload!(repository_payload, installation)
     transaction do
       private_repo = repository_payload[:visibility] ? repository_payload[:visibility] != "public" : repository_payload[:private]
       prior = lock.find_by(github_id: repository_payload[:id])
@@ -41,8 +42,7 @@ class Repository < ApplicationRecord
   end
 
   def self.find_from_webhook(payload)
-    GitHubInstallation.active.find_by(github_id: payload.dig(:installation, :id))
-      &.repositories&.active&.find_by(github_id: payload.dig(:repository, :id))
+    GitHubInstallation.active.find_from_webhook(payload)&.repositories.active.find_by(github_id: payload.dig(:repository, :id))
   end
 
   def with_current_installation
@@ -64,8 +64,6 @@ class Repository < ApplicationRecord
       remote.present? && remote.id == github_id && remote.owner.id == github_installation.account.github_id &&
         !remote.archived && visibility.include?(remote.visibility)
     end
-  rescue Octokit::Unauthorized
-    false
   end
 
   def refresh_open_checks

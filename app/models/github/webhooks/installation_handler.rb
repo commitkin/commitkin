@@ -10,9 +10,7 @@ module GitHub
       end
 
       def handle
-        installation = @payload[:installation]
-        return if installation.blank?
-
+        installation = @payload.fetch(:installation)
         User::Access.expire_all
 
         case @payload[:action]
@@ -40,19 +38,19 @@ module GitHub
       end
 
       def handle_installation_created_or_updated(installation)
-        record = GitHubInstallation.upsert_from_webhook!(installation)
+        record = GitHubInstallation.upsert_from_payload!(installation)
         Rails.logger.info "Created/updated installation: #{installation[:id]}"
         RepositorySyncJob.perform_later(record)
       end
 
       def handle_installation_suspended(installation)
-        record = GitHubInstallation.upsert_from_webhook!(installation)
+        record = GitHubInstallation.upsert_from_payload!(installation)
         record.withdraw_pending_executions!
         Rails.logger.info "Suspended installation: #{installation[:id]}"
       end
 
       def handle_installation_unsuspended(installation)
-        record = GitHubInstallation.upsert_from_webhook!(installation)
+        record = GitHubInstallation.upsert_from_payload!(installation)
         RepositorySyncJob.perform_later(record)
         Rails.logger.info "Unsuspended installation: #{installation[:id]}"
       end

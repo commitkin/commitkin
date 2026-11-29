@@ -1,6 +1,9 @@
 class RunnerController < ActionController::API
   include ActionController::HttpAuthentication::Token::ControllerMethods
 
+  # The runner requests its GitHub Actions identity token for this audience.
+  OIDC_AUDIENCE = "commitkin-compatibility"
+
   around_action :with_authenticated_execution, except: :workflow
 
   def workflow
@@ -38,7 +41,7 @@ class RunnerController < ActionController::API
     return head :unauthorized unless token
 
     begin
-      claims = GitHubActionsIdentity.verify(token)
+      claims = GitHubActionsIdentity.verify(token, audience: OIDC_AUDIENCE, cache: Rails.cache)
     rescue JWT::DecodeError
       return head :unauthorized
     end

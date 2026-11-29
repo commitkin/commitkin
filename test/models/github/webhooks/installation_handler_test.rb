@@ -78,12 +78,6 @@ class GitHub::Webhooks::InstallationHandlerTest < ActiveSupport::TestCase
     assert_not @installation.reload.suspended?
   end
 
-  test "a payload without an installation is ignored" do
-    assert_no_difference "GitHubInstallation.count" do
-      GitHub::Webhooks::InstallationHandler.handle(action: "created", installation: nil)
-    end
-  end
-
   private
 
   def handle(action, **installation)

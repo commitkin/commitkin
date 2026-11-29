@@ -2,12 +2,9 @@ namespace :commitkin do
   namespace :github do
     desc "Re-read every installation of the GitHub App and its repositories, for example after missed webhooks"
     task sync: :environment do
-      GitHub::API::BearerTokenRESTClient.new.find_app_installations.each do |payload|
-        installation = GitHubInstallation.upsert_from_webhook!(payload.to_attrs)
-        installation.sync_repositories
+      GitHubInstallation.sync_all do |installation|
         puts "#{installation.account.login}: #{installation.suspended? ? "suspended" : "#{installation.repositories.count} repositories"}"
       end
-      User::Access.expire_all
     end
   end
 

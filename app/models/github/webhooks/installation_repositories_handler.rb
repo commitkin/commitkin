@@ -21,41 +21,27 @@ module GitHub
 
       private
 
+      # The payload omits each repository's default branch, so a sync reads it and then scans lockfiles.
       def handle_repositories_added
-        installation = find_installation
-        return unless installation
+        installation = GitHubInstallation.find_from_webhook(@payload) or return
 
-        repositories_added = @payload[:repositories_added]
-
-        repositories_added.each do |repository_payload|
-          Repository.upsert_from_webhook!(repository_payload, installation)
-          repository = installation.repositories.find_by(github_id: repository_payload[:id])
-          DiscoveryJob.perform_later(repository) if repository && installation.active?
+        @payload.fetch(:repositories_added).each do |repository_payload|
+          Repository.upsert_from_payload!(repository_payload, installation)
           Rails.logger.info "Added repository: #{repository_payload[:full_name]} to installation #{installation.github_id}"
         end
-        RepositorySyncJob.perform_later(installation) if repositories_added.any? { |repo| repo[:default_branch].blank? }
+        RepositorySyncJob.perform_later(installation) if installation.active?
       end
 
       def handle_repositories_removed
-        installation = find_installation
-        return unless installation
+        installation = GitHubInstallation.find_from_webhook(@payload) or return
 
-        repositories_removed = @payload[:repositories_removed]
-
-        repositories_removed.each do |repository_payload|
+        @payload.fetch(:repositories_removed).each do |repository_payload|
           repository = installation.repositories.find_by(github_id: repository_payload[:id])
           if repository
             repository.destroy!
             Rails.logger.info "Removed repository: #{repository_payload[:full_name]} from installation #{installation.github_id}"
           end
         end
-      end
-
-      def find_installation
-        installation_id = @payload.dig(:installation, :id)
-        return nil unless installation_id
-
-        GitHubInstallation.find_by(github_id: installation_id)
       end
     end
   end

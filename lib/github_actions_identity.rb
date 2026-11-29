@@ -1,14 +1,12 @@
 require "net/http"
 require "json"
-require "jwt"
 
 class GitHubActionsIdentity
   ISSUER = "https://token.actions.githubusercontent.com"
-  AUDIENCE = "commitkin-compatibility"
   JWKS = URI("#{ISSUER}/.well-known/jwks")
   KEYS_CACHE_KEY = "github-actions-oidc-keys"
 
-  def self.verify(token, cache: Rails.cache)
+  def self.verify(token, audience:, cache:)
     # GitHub rotates signing keys. A token with an unknown key id refetches the key set, at most
     # once a minute so forged key ids cannot force a request each time.
     loader = ->(options) do
@@ -18,7 +16,7 @@ class GitHubActionsIdentity
       cache.fetch(KEYS_CACHE_KEY, expires_in: 10.minutes) { fetch_keys }
     end
     JWT.decode(token, nil, true, algorithms: [ "RS256" ], jwks: loader, iss: ISSUER, verify_iss: true,
-      aud: AUDIENCE, verify_aud: true, required_claims: %w[exp repository_id workflow_sha workflow_ref run_id run_attempt]).first
+      aud: audience, verify_aud: true, required_claims: %w[exp repository_id workflow_sha workflow_ref run_id run_attempt]).first
   end
 
   def self.fetch_keys

@@ -5,6 +5,7 @@ class Consumer < ApplicationRecord
   belongs_to :library
   belongs_to :repository
   has_many :executions, dependent: :nullify
+  has_many :comparisons, -> { distinct }, through: :executions
 
   # Open consumer pages refetch through their viewer's own access when verification finishes.
   broadcasts_refreshes
@@ -34,6 +35,10 @@ class Consumer < ApplicationRecord
   def self.visible_to(repositories)
     in_view = where(repository: repositories)
     in_view.where(library: Library.where(repository: repositories)).or(in_view.where.not(enrollment_id: nil))
+  end
+
+  def command_arguments
+    Shellwords.split(command)
   end
 
   def latest_verification
@@ -69,7 +74,7 @@ class Consumer < ApplicationRecord
   private
 
   def refresh_public_checks
-    Comparison.where(id: executions.select(:comparison_id)).find_each { PublishCheckJob.perform_later(it) }
+    comparisons.find_each { PublishCheckJob.perform_later(it) }
   end
 
   def withdraw_pending

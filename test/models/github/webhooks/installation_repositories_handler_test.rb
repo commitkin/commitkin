@@ -19,11 +19,9 @@ class GitHub::Webhooks::InstallationRepositoriesHandlerTest < ActiveSupport::Tes
       ]
     }
 
-    freeze_time do
-      assert_enqueued_with(job: DiscoveryJob) do
-        assert_difference "Repository.count", 1 do
-          GitHub::Webhooks::InstallationRepositoriesHandler.handle(payload)
-        end
+    assert_enqueued_with(job: RepositorySyncJob, args: [ @installation ]) do
+      assert_difference "Repository.count", 1 do
+        GitHub::Webhooks::InstallationRepositoriesHandler.handle(payload)
       end
     end
 
@@ -105,6 +103,6 @@ class GitHub::Webhooks::InstallationRepositoriesHandlerTest < ActiveSupport::Tes
     assert_equal "commitkin-dev/commitkin-suspended", repository.full_name
     assert_equal @installation, repository.github_installation
 
-    assert_no_enqueued_jobs only: DiscoveryJob
+    assert_no_enqueued_jobs only: RepositorySyncJob
   end
 end

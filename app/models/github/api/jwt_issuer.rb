@@ -1,7 +1,9 @@
 module GitHub
   module API
     class JWTIssuer
-      LEEWAY = 60 # seconds
+      # GitHub rejects app tokens that live longer than ten minutes, and allows for clock drift.
+      LEEWAY = 60.seconds
+      LIFETIME = 8.minutes
 
       def initialize(app_id: Rails.application.config.x.github_app.id, private_key: default_private_key)
         @app_id = app_id
@@ -9,23 +11,14 @@ module GitHub
       end
 
       def token
-        @token ||= JWT.encode(payload, @private_key, "RS256")
+        JWT.encode(payload, @private_key, "RS256")
       end
 
       private
 
       def payload
-        now = Time.now.to_i
-
-        {
-          iat: now - LEEWAY,
-          exp: now + max_token_lifetime,
-          iss: @app_id
-        }
-      end
-
-      def max_token_lifetime
-        8 * 60 # 8 minutes
+        now = Time.current
+        { iat: (now - LEEWAY).to_i, exp: (now + LIFETIME).to_i, iss: @app_id }
       end
 
       def default_private_key

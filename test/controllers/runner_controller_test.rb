@@ -63,6 +63,6 @@ class RunnerControllerTest < ActionDispatch::IntegrationTest
   end
 
   def as_runner(&)
-    GitHubActionsIdentity.stub(:verify, ->(token) { token == "oidc" ? @claims : raise(JWT::DecodeError) }, &)
+    GitHubActionsIdentity.stub(:verify, ->(token, **) { token == "oidc" ? @claims : raise(JWT::DecodeError) }, &)
   end
 end
