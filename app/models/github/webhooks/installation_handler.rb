@@ -13,6 +13,8 @@ module GitHub
         installation = @payload[:installation]
         return if installation.blank?
 
+        User::Access.expire_all
+
         case @payload[:action]
         when "deleted"
           handle_installation_deleted(installation)
@@ -32,13 +34,7 @@ module GitHub
       def handle_installation_deleted(installation)
         installation_record = GitHubInstallation.find_by(github_id: installation[:id])
         if installation_record
-          personal = installation_record.personal?
           installation_record.destroy!
-
-          if personal
-            GitHubUser.find(installation_record.account_id).authenticated_users.find_each(&:destroy!)
-          end
-
           Rails.logger.info "Deleted installation: #{installation[:id]}"
         else
           Rails.logger.info "Installation #{installation[:id]} not found for deletion"

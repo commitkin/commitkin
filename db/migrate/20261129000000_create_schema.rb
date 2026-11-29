@@ -155,18 +155,6 @@ class CreateSchema < ActiveRecord::Migration[8.1]
       t.index [ "user_id" ], name: "index_sessions_on_user_id"
     end
 
-    create_table "user_github_installations", id: :uuid, default: -> { "uuidv7()" } do |t|
-      t.datetime "created_at", null: false
-      t.uuid "github_installation_id", null: false
-      t.string "role"
-      t.datetime "synced_at", null: false
-      t.datetime "updated_at", null: false
-      t.uuid "user_id", null: false
-      t.index [ "github_installation_id" ], name: "index_user_github_installations_on_github_installation_id"
-      t.index [ "user_id", "github_installation_id" ], name: "index_user_github_installations_on_user_and_installation", unique: true
-      t.index [ "user_id" ], name: "index_user_github_installations_on_user_id"
-    end
-
     create_table "users", id: :uuid, default: -> { "uuidv7()" } do |t|
       t.string "avatar_url"
       t.datetime "created_at", null: false
@@ -176,7 +164,6 @@ class CreateSchema < ActiveRecord::Migration[8.1]
       t.text "github_refresh_token"
       t.datetime "github_token_expires_at"
       t.uuid "github_user_id", null: false
-      t.datetime "installations_synced_at"
       t.string "name"
       t.datetime "updated_at", null: false
       t.string "cli_token_digest"
@@ -204,8 +191,6 @@ class CreateSchema < ActiveRecord::Migration[8.1]
     add_foreign_key "libraries", "repositories"
     add_foreign_key "repositories", "github_installations"
     add_foreign_key "sessions", "users"
-    add_foreign_key "user_github_installations", "github_installations"
-    add_foreign_key "user_github_installations", "users"
     add_foreign_key "users", "github_users"
   end
 end

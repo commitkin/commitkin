@@ -1,7 +1,11 @@
 require "test_helper"
 
 class InstallationsControllerTest < ActionDispatch::IntegrationTest
-  setup { stub_visible_repositories }
+  setup do
+    @user = users(:one)
+    @installation = github_installations(:one)
+    stub_github_access(@user)
+  end
 
   test "requires login" do
     get installations_path
@@ -9,124 +13,37 @@ class InstallationsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to login_path
   end
 
-  test "lists installations for logged in user" do
-    user = users(:one)
-    user.update!(installations_synced_at: Time.current)
-    installation = github_installations(:one)
-
-    OmniAuth.config.add_mock(:github,
-      provider: "github",
-      uid: user.github_user.github_id.to_s,
-      info: {
-        nickname: user.github_user.login,
-        name: user.name,
-        email: user.email,
-        image: user.avatar_url
-      },
-      credentials: {
-        token: user.github_access_token,
-        expires: false
-      }
-    )
-
-    stub_github_user(user)
-
-    get "/auth/github/callback"
+  test "an organization admin sees the installations GitHub reports and can register a library" do
+    stub_github_organization_membership(@user, @installation.account.login, role: "admin")
+    sign_in_as @user
 
     get installations_path
 
     assert_response :success
-    assert_select "h1", text: "Downstream coverage"
-    assert_select "h2", text: installation.account.login
+    assert_select "h2", text: @installation.account.login
     assert_select "option", text: repositories(:one).name
   end
 
-  test "triggers sync job if installations are stale" do
-    user = users(:one)
-    user.update!(installations_synced_at: 2.hours.ago)
+  test "an organization member sees the installation without administrator forms" do
+    stub_github_organization_membership(@user, @installation.account.login, role: "member")
+    sign_in_as @user
 
-    OmniAuth.config.add_mock(:github,
-      provider: "github",
-      uid: user.github_user.github_id.to_s,
-      info: {
-        nickname: user.github_user.login,
-        name: user.name,
-        email: user.email,
-        image: user.avatar_url
-      },
-      credentials: {
-        token: user.github_access_token,
-        expires: false
-      }
-    )
-
-    stub_github_user(user)
-
-    get "/auth/github/callback"
-
-    assert_enqueued_with(job: UserInstallationsSyncJob, args: [ user ]) do
-      get installations_path
-    end
-
-    assert_response :success
-  end
-
-  test "does not trigger sync job if installations are fresh" do
-    user = users(:one)
-    user.update!(installations_synced_at: 30.minutes.ago)
-
-    OmniAuth.config.add_mock(:github,
-      provider: "github",
-      uid: user.github_user.github_id.to_s,
-      info: {
-        nickname: user.github_user.login,
-        name: user.name,
-        email: user.email,
-        image: user.avatar_url
-      },
-      credentials: {
-        token: user.github_access_token,
-        expires: false
-      }
-    )
-
-    stub_github_user(user)
-
-    get "/auth/github/callback"
-
-    assert_no_enqueued_jobs(only: UserInstallationsSyncJob) do
-      get installations_path
-    end
-
-    assert_response :success
-  end
-
-  test "shows syncing state when installations_synced_at is nil" do
-    user = users(:one)
-    user.update!(installations_synced_at: nil)
-
-    OmniAuth.config.add_mock(:github,
-      provider: "github",
-      uid: user.github_user.github_id.to_s,
-      info: {
-        nickname: user.github_user.login,
-        name: user.name,
-        email: user.email,
-        image: user.avatar_url
-      },
-      credentials: {
-        token: user.github_access_token,
-        expires: false
-      }
-    )
-
-    stub_github_user(user)
-
-    get "/auth/github/callback"
     get installations_path
 
     assert_response :success
-    assert_select "turbo-cable-stream-source"
-    assert_select "p", text: "Syncing your GitHub installations…"
+    assert_select "h2", text: @installation.account.login
+    assert_select "form[action=?]", libraries_path, count: 0
+  end
+
+  test "a revoked GitHub token signs the user out and returns them here after signing in" do
+    stub_request(:get, "https://api.github.com/user/installations").with(query: { per_page: "100" })
+      .to_return_json(body: { message: "Bad credentials" }, status: 401)
+    sign_in_as @user
+
+    get installations_path
+
+    assert_redirected_to login_path
+    assert_nil @user.reload.github_access_token
+    assert_empty @user.sessions
   end
 end

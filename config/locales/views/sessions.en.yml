@@ -4,6 +4,7 @@ en:
       title: Sign in
       button: Sign in with GitHub
     create:
+      rate_limited: Too many sign-in attempts. Try again in a few minutes.
       missing_auth: Missing authentication data from GitHub
     failure:
       default: Authentication failed

@@ -85,11 +85,4 @@ FactoryBot.define do
     avatar_url { "https://avatars.githubusercontent.com/u/#{github_user.github_id}" }
     github_access_token { "gho_test_token_#{github_user.github_id}" }
   end
-
-  factory :user_github_installation do
-    user
-    github_installation
-    role { "member" }
-    synced_at { Time.current }
-  end
 end

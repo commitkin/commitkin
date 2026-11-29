@@ -55,9 +55,7 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
     stub_github_user(user)
 
     assert_difference -> { user.sessions.count }, 1 do
-      assert_enqueued_with(job: UserInstallationsSyncJob, args: [ user ]) do
-        get "/auth/github/callback"
-      end
+      get "/auth/github/callback"
     end
 
     cookie_jar = ActionDispatch::Cookies::CookieJar.build(request, cookies.to_hash)

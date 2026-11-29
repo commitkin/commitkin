@@ -26,7 +26,7 @@ Suppose your organization owns a `pricing` gem and a Rails application that list
 
 ## GitHub App
 
-Configure GitHub sign-in with callback `/auth/github/callback` and signed deliveries at `/webhooks/github`. Grant repository metadata, contents, and pull requests read access, Actions and Checks write access, and organization members read access to verify administrator privileges. Subscribe to installation and installation-repository updates, repository, push, pull request, workflow run, organization, installation target, and GitHub App authorization events as applicable. Select only the producer and consumer repositories to be covered.
+Configure GitHub sign-in with callback `/auth/github/callback` and signed deliveries at `/webhooks/github`. Grant repository metadata, contents, and pull requests read access, Actions and Checks write access, and organization members read access to verify administrator privileges. Subscribe to installation and installation-repository updates, repository, push, pull request, workflow run, installation target, and GitHub App authorization events as applicable. Commitkin reads each user's installations and repositories live from GitHub, caching them for two minutes. Select only the producer and consumer repositories to be covered.
 
 Provide the app ID, client ID, slug, client secret, private key and webhook secret for the deployment. Use `COMMITKIN_ORIGIN` for the externally reachable HTTPS base URL of a local or staging runner. Existing PostgreSQL, encryption, session, and monitoring secrets are documented in the deploy configuration. Runner OIDC credentials and installation tokens stay outside the test containers. Customer code executes on the customer’s runners.
 

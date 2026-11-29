@@ -3,55 +3,34 @@ require "test_helper"
 class GitHub::Webhooks::GitHubAppAuthorizationHandlerTest < ActiveSupport::TestCase
   setup do
     @user = users(:one)
-    @payload = {
-      action: "revoked",
-      sender: {
-        id: @user.github_id,
-        login: @user.github_user.login
-      }
-    }
+    @user.sessions.create!
+    @user.update!(cli_token_digest: Digest::SHA256.hexdigest("ck_#{"a" * 64}"))
+    @payload = { action: "revoked", sender: { id: @user.github_id } }
   end
 
-  test "deletes user when authorization revoked" do
-    assert_difference("User.count", -1) do
+  test "revocation signs the user out everywhere and keeps the account" do
+    assert_no_difference "User.count" do
       GitHub::Webhooks::GitHubAppAuthorizationHandler.handle(@payload)
     end
 
-    refute User.exists?(id: @user.id)
+    @user.reload
+    assert_nil @user.github_access_token
+    assert_nil @user.cli_token_digest
+    assert_empty @user.sessions
   end
 
-  test "no-ops when user is unknown" do
-    unknown_payload = @payload.deep_dup
-    unknown_payload[:sender][:id] = 999_999
-    unknown_payload[:sender][:login] = "unknown-user"
+  test "revocation keeps the user's personal installation and repositories" do
+    installation = create(:github_installation, account: @user.github_user)
+    create(:repository, github_installation: installation)
 
-    assert_no_difference("User.count") do
-      GitHub::Webhooks::GitHubAppAuthorizationHandler.handle(unknown_payload)
-    end
-  end
-
-  test "finds user by github_id" do
-    payload = {
-      action: "revoked",
-      sender: {
-        id: @user.github_id
-      }
-    }
-
-    assert_difference("User.count", -1) do
-      GitHub::Webhooks::GitHubAppAuthorizationHandler.handle(payload)
-    end
-  end
-
-  test "deletes personal installations and repositories when authorization revoked" do
-    installation = create(:github_installation, account: @user.github_user, github_id: 55555555)
-    repository = create(:repository, github_installation: installation)
-
-    assert_difference [ "User.count", "GitHubInstallation.count", "Repository.count" ], -1 do
+    assert_no_difference [ "GitHubInstallation.count", "Repository.count" ] do
       GitHub::Webhooks::GitHubAppAuthorizationHandler.handle(@payload)
     end
+  end
 
-    refute GitHubInstallation.exists?(id: installation.id)
-    refute Repository.exists?(id: repository.id)
+  test "an unknown sender changes nothing" do
+    assert_no_changes -> { @user.reload.github_access_token } do
+      GitHub::Webhooks::GitHubAppAuthorizationHandler.handle(action: "revoked", sender: { id: 999_999 })
+    end
   end
 end

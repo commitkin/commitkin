@@ -2,16 +2,15 @@ class GitHubInstallation < ApplicationRecord
   class SuspendedError < StandardError
   end
 
+  # Installation tokens last an hour. They stay in process memory rather than the shared
+  # database cache so they are never written to disk in plain text.
+  TOKENS = ActiveSupport::Cache::MemoryStore.new(expires_in: 50.minutes)
+
   belongs_to :account, polymorphic: true
 
   has_many :repositories,
     foreign_key: :github_installation_id,
     dependent: :destroy
-  has_many :user_github_installations,
-    class_name: "UserGitHubInstallation",
-    foreign_key: :github_installation_id,
-    dependent: :destroy
-  has_many :users, through: :user_github_installations
 
   validates :github_id, presence: true, uniqueness: true
 
@@ -89,25 +88,21 @@ class GitHubInstallation < ApplicationRecord
     end
   end
 
+  # Yields once. A revoked token is evicted and the error re-raised, so callers never repeat
+  # side effects; jobs retry with a fresh token.
   def with_rest_client
     raise SuspendedError, github_id if suspended?
-    yield rest_client
+    yield GitHub::API::AccessTokenRESTClient.new(access_token)
   rescue Octokit::Unauthorized
-    @access_token = nil
-    yield rest_client
+    TOKENS.delete(github_id)
+    raise
   end
 
   private
 
-  def rest_client
-    GitHub::API::AccessTokenRESTClient.new(access_token)
-  end
-
   def access_token
-    @access_token ||= begin
-      app_client = GitHub::API::BearerTokenRESTClient.new
-      response = app_client.create_app_installation_access_token(github_id)
-      response.token
+    TOKENS.fetch(github_id) do
+      GitHub::API::BearerTokenRESTClient.new.create_app_installation_access_token(github_id).token
     end
   end
 end

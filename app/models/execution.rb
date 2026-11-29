@@ -24,7 +24,7 @@ class Execution < ApplicationRecord
 
   def repository_access?
     return true unless consumer&.enrollment_id?
-    consumer.library.repository.github_visibility_matches? && consumer.repository.github_visibility_matches?
+    consumer.library.repository.github_visibility_matches?(fresh: true) && consumer.repository.github_visibility_matches?(fresh: true)
   end
 
   def dispatch!

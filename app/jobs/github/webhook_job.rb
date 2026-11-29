@@ -5,7 +5,6 @@ module GitHub
       "installation" => Webhooks::InstallationHandler,
       "installation_repositories" => Webhooks::InstallationRepositoriesHandler,
       "repository" => Webhooks::RepositoryHandler,
-      "organization" => Webhooks::OrganizationHandler,
       "installation_target" => Webhooks::InstallationTargetHandler,
       "github_app_authorization" => Webhooks::GitHubAppAuthorizationHandler
     }.freeze

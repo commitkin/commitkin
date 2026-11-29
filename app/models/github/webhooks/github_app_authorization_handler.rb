@@ -17,8 +17,8 @@ module GitHub
           return
         end
 
-        user.destroy!
-        Rails.logger.info "Deleted user #{user.github_user.login} after GitHub app authorization revoked"
+        user.revoke_github_authorization!
+        Rails.logger.info "Signed out user #{user.github_id} after GitHub app authorization was revoked"
       end
 
       private

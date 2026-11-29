@@ -68,4 +68,27 @@ class RepositoryTest < ActiveSupport::TestCase
     assert_equal "commitkin-dev/new-name", repository.full_name
     assert_equal false, repository.private
   end
+
+  test "visibility checks are cached for pages and fresh for writes" do
+    repo = repositories(:one)
+    stub_github_installation_token(@installation)
+    lookup = stub_request(:get, "https://api.github.com/repos/#{repo.full_name}")
+      .to_return_json(body: { id: repo.github_id, owner: { id: @installation.account.github_id }, archived: false, visibility: "public" })
+
+    with_memory_cache do
+      2.times { assert repo.github_visibility_matches? }
+      assert_requested lookup, times: 1
+
+      assert repo.github_visibility_matches?(fresh: true)
+      assert_requested lookup, times: 2
+    end
+  end
+
+  test "a repository GitHub no longer shows as public does not match" do
+    repo = repositories(:one)
+    stub_github_installation_token(@installation)
+    stub_request(:get, "https://api.github.com/repos/#{repo.full_name}").to_return_json(body: { message: "Not Found" }, status: 404)
+
+    assert_not repo.github_visibility_matches?
+  end
 end

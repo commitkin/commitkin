@@ -1,11 +1,13 @@
 class CliDiscoveryController < ActionController::API
+  rescue_from(User::Access::Expired) { head :unauthorized }
+
   def show
     response.headers["Cache-Control"] = "no-store"
     scheme, token = request.authorization.to_s.split(" ", 2)
     user = User.for_cli_token(token) if scheme&.casecmp?("Bearer")
     return head :unauthorized unless user
 
-    visible = user.accessible_repositories.active.includes(github_installation: :account)
+    visible = user.access.repositories.includes(github_installation: :account)
     producer = visible.where("LOWER(repositories.name) = ?", params[:producer].to_s.split("/").last.to_s.downcase)
       .detect { |repo| repo.full_name.casecmp?(params[:producer].to_s) }
     return head :not_found unless producer

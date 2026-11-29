@@ -50,16 +50,18 @@ class Repository < ApplicationRecord
     end
   end
 
-  # Webhooks can arrive after a repository changes ownership or visibility.
-  def github_visibility_matches?
+  # Webhooks can arrive after a repository changes ownership or visibility. Pages may use a
+  # briefly cached answer; anything that dispatches work or publishes a result passes fresh: true.
+  def github_visibility_matches?(fresh: false)
     return false if archived? || github_installation.suspended?
-    remote = github_installation.with_rest_client { |api| api.repository(full_name) }
-    visibility = private? ? %w[private internal] : %w[public]
-    remote.id == github_id && remote.owner.id == github_installation.account.github_id &&
-      !remote.archived && visibility.include?(remote.visibility)
-  rescue Octokit::TooManyRequests
-    raise
-  rescue Octokit::NotFound, Octokit::Forbidden, Octokit::Unauthorized
+
+    Rails.cache.fetch([ "github-visibility", id, updated_at, private? ], expires_in: User::Access::TTL, force: fresh) do
+      remote = GitHub::API.unless_denied { github_installation.with_rest_client { |api| api.repository(full_name) } }
+      visibility = private? ? %w[private internal] : %w[public]
+      remote.present? && remote.id == github_id && remote.owner.id == github_installation.account.github_id &&
+        !remote.archived && visibility.include?(remote.visibility)
+    end
+  rescue Octokit::Unauthorized
     false
   end
 

@@ -17,7 +17,7 @@ class CoverageTest < ApplicationSystemTestCase
     user = users(:one)
     repo = repositories(:one)
     mock_github_login(user)
-    stub_visible_repositories
+    stub_github_access
     stub_github_organization_membership(user, repo.owner, role: "admin")
     visit root_path
     assert_selector "h1", text: "Test your gem changes against the apps that use them."
@@ -50,10 +50,9 @@ class CoverageTest < ApplicationSystemTestCase
     library = create(:library, repository: producer, name: "billing")
     owner = create(:user)
     installation = create(:github_installation, account: owner.github_user)
-    create(:user_github_installation, user: owner, github_installation: installation, role: "admin")
     app = create(:repository, private: true, github_installation: installation)
-    stub_visible_repositories(maintainer, repositories: [ producer ])
-    stub_visible_repositories(owner, repositories: [ app ])
+    stub_github_access(maintainer, repositories: [ producer ])
+    stub_github_access(owner, repositories: [ app ])
     stub_github_organization_membership(maintainer, producer.owner, role: "admin")
     stub_request(:get, "https://api.github.com/users/#{app.owner}").to_return_json(body: { id: owner.github_id, login: app.owner })
     invitation = Enrollment.invite!(library, app.owner)
@@ -105,7 +104,6 @@ class CoverageTest < ApplicationSystemTestCase
   private
 
   def mock_github_login(user)
-    user.touch(:installations_synced_at)
     OmniAuth.config.add_mock(:github, uid: user.github_id.to_s,
       info: { nickname: user.github_user.login, name: user.name, email: user.email, image: user.avatar_url },
       credentials: { token: user.github_access_token })

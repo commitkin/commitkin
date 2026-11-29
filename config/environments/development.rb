@@ -25,8 +25,8 @@ Rails.application.configure do
     config.action_controller.perform_caching = false
   end
 
-  # Change to :null_store to avoid any caching.
-  config.cache_store = :memory_store
+  # A file store lets rake tasks, such as the PR media session task, share entries with the server.
+  config.cache_store = :file_store, Rails.root.join("tmp/cache/store")
 
   # Print deprecation notices to the Rails logger.
   config.active_support.deprecation = :log

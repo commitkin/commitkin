@@ -1,13 +1,9 @@
 <div class="stack stack--loose">
   <%= render "page_header", title: t(".title"), description: t(".subtitle") %>
   <p><%= link_to t(".install"), github_app_install_url, class: "btn btn--primary" %></p>
-  <% unless Current.user.installations_synced? %>
-    <%= turbo_stream_from Current.user, :installations %>
-    <p><%= t(".syncing") %></p>
-  <% end %>
-  <% if @connections.empty? %><p><%= t(".empty") %></p><% end %>
-  <% @connections.each do |connection| %>
-    <%= render "installation", connection: connection, repositories: @repositories.fetch(connection.github_installation_id, []), libraries: @libraries.fetch(connection.github_installation_id, []), matches: @consumers, setup: @setup %>
+  <% if @installations.empty? %><p><%= t(".empty") %></p><% end %>
+  <% @installations.each do |installation| %>
+    <%= render "installation", installation: installation, admin: @administered.include?(installation), repositories: @repositories.fetch(installation.id, []), libraries: @libraries.fetch(installation.id, []), matches: @consumers, setup: @setup %>
   <% end %>
   <% if @enrollments.any? %>
     <section class="card stack"><h2><%= t("enrollments.title") %></h2>

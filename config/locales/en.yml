@@ -18,6 +18,8 @@ en:
     account: Your account
     sign_in: Sign in
     sign_out: Sign out
+  access:
+    denied: You need administrator access to this repository's GitHub account to do that.
   shared:
     copy: Copy
     copied: Copied

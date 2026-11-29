@@ -1,6 +1,6 @@
 class SessionsController < ApplicationController
   allow_unauthenticated_access only: %i[ new create failure ]
-  rate_limit to: 10, within: 3.minutes, only: :create, with: -> { redirect_to login_path, alert: "Try again later." }
+  rate_limit to: 10, within: 3.minutes, only: :create, with: -> { redirect_to login_path, alert: t("sessions.create.rate_limited") }
 
   def new
     redirect_to installations_path if authenticated?
@@ -16,7 +16,6 @@ class SessionsController < ApplicationController
     user = User.from_omniauth!(auth_hash)
 
     start_new_session_for user
-    UserInstallationsSyncJob.perform_later(user)
     redirect_to after_authentication_url
   end
 

@@ -150,7 +150,7 @@ Use `Minitest::Mock` with `stub` when the test needs to inspect arguments.
 
 - Fixtures remain the primary test data source; keep the shared fixture set small but comprehensive and augment gaps with FactoryBot factories.
 - Prefer factories over direct ActiveRecord `.create` calls in tests so required attributes are filled automatically, but only override factory attributes when assertions depend on them.
-- For simple attribute changes in tests, update existing fixtures instead of creating new records with FactoryBot (e.g., `user_github_installations(:one).update!(synced_at: 2.hours.ago)` instead of `create(:user_github_installation, synced_at: 2.hours.ago)`).
+- For simple attribute changes in tests, update existing fixtures instead of creating new records with FactoryBot (e.g., `repositories(:one).update!(archived: true)` instead of `create(:repository, archived: true)`).
 - Use appropriate FactoryBot build strategies based on what the code under test needs:
   - `build` — constructs an in-memory object without persisting; use when the code only reads attributes from the object and doesn't query the database for it. Improves test performance by avoiding database writes.
   - `create` — constructs and persists the object to the database; use when the tested code calls `find`, `where`, traverses associations, or otherwise queries the database for the record.

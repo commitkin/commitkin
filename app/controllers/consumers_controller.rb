@@ -1,5 +1,4 @@
 class ConsumersController < ApplicationController
-  include CoverageAccess
   before_action :load_consumer
 
   def update
@@ -20,6 +19,6 @@ class ConsumersController < ApplicationController
     consumers = Consumer.where(repository: visible_repositories)
     @consumer = consumers.where(library: Library.where(repository: visible_repositories)).or(consumers.where.not(enrollment_id: nil)).find(params[:id])
     raise ActiveRecord::RecordNotFound unless @consumer.authorized?
-    administer!(@consumer.repository)
+    access.require_admin!(@consumer.repository.github_installation)
   end
 end

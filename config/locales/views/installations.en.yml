@@ -9,7 +9,6 @@ en:
       title: Downstream coverage
       subtitle: Choose a library and verify the apps that should test its pull requests.
       install: Connect GitHub repositories
-      syncing: Syncing your GitHub installations…
       empty: Connect an organization to discover its Ruby applications.
       runs: Recent pull request checks
       run_label: "%{gem} #%{number} · %{outcome}"

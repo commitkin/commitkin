@@ -92,10 +92,10 @@ class CompatibilityRun < ApplicationRecord
   end
 
   def advisory_summary
-    advisory_entries.map { |entry| entry.workflow_path ? "[#{entry.text}](https://github.com/#{entry.workflow_path})" : entry.text }.join("\n\n")
+    advisory_entries(fresh: true).map { |entry| entry.workflow_path ? "[#{entry.text}](https://github.com/#{entry.workflow_path})" : entry.text }.join("\n\n")
   end
 
-  def advisory_entries
+  def advisory_entries(fresh: false)
     notice = case status
     when "superseded" then "cancelled"
     when "conflict" then "conflict"
@@ -113,7 +113,7 @@ class CompatibilityRun < ApplicationRecord
         private_counts[label] += 1
       else
         repo = consumer.repository
-        next unless repo.github_visibility_matches?
+        next unless repo.github_visibility_matches?(fresh:)
         name = repo.full_name
         name += " (#{execution.consumer_sha.first(10)})" if execution.consumer_sha?
         path = "#{repo.full_name}/actions/runs/#{execution.workflow_run_id}" if execution.workflow_run_id?

@@ -105,7 +105,7 @@ class GitHub::Webhooks::InstallationHandlerTest < ActiveSupport::TestCase
     end
   end
 
-  test "deletes user when personal installation is uninstalled" do
+  test "uninstalling a personal installation keeps the user account" do
     user = create(:user)
     installation = create(:github_installation, account: user.github_user, github_id: 44444444)
 
@@ -126,11 +126,11 @@ class GitHub::Webhooks::InstallationHandlerTest < ActiveSupport::TestCase
       }
     }
 
-    assert_difference [ "GitHubInstallation.count", "User.count" ], -1 do
-      GitHub::Webhooks::InstallationHandler.handle(payload)
+    assert_difference "GitHubInstallation.count", -1 do
+      assert_no_difference "User.count" do
+        GitHub::Webhooks::InstallationHandler.handle(payload)
+      end
     end
-
-    refute User.exists?(id: user.id)
   end
 
   test "handles installation suspend action" do

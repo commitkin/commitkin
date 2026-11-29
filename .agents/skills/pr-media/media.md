@@ -21,9 +21,8 @@ run `bin/rails db:seed` in this checkout.
   its printed `{"name", "value"}` object in the shot list's `cookies`. It signs in as the seeded
   maintainer by default. Set `GITHUB_ID` to select another local demo user. It works in development only. Do not
   commit or share the value.
-- The task also marks the user's installations as just synced, so `/installations` does not
-  queue a GitHub sync with the seeded placeholder token. Rerun it if a capture starts an hour
-  or more later.
+- The task also grants that user access to every local demo installation and repository for
+  12 hours, because the seeded user has no GitHub token. Rerun it if a capture starts later.
 - Use a separate shot-list run for each user. Record IDs vary between checkouts; follow the
   application's links and record the paths you observe.
 

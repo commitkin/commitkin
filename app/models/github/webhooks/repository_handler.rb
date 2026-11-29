@@ -12,6 +12,7 @@ module GitHub
       end
 
       def handle
+        User::Access.expire_all
         case @payload[:action]
         when *UPSERT_ACTIONS
           handle_upsert

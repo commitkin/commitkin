@@ -12,7 +12,7 @@ class CliAccessTest < ActionDispatch::IntegrationTest
     end
     library.consumers.create!(repository: @app, lockfile: "other/Gemfile.lock", direct: true, version: "1.0")
     @token = @user.rotate_cli_token!
-    stub_visible_repositories(@user, repositories: [ @producer, @app ])
+    stub_github_access(@user, repositories: [ @producer, @app ])
   end
 
   test "discovery exposes verified commands only inside the caller's current repository scope" do
@@ -25,7 +25,7 @@ class CliAccessTest < ActionDispatch::IntegrationTest
     discover(consumer: @hidden.full_name)
     assert_empty response.parsed_body.fetch("consumers")
     assert_not_includes response.body, @hidden.name
-    stub_visible_repositories(@user, repositories: [ @app ])
+    stub_github_access(@user, repositories: [ @app ])
     discover
     assert_response :not_found
   end

@@ -1,6 +1,12 @@
 module WebMockStubs
-  def stub_visible_repositories(user = users(:one), repositories: [ repositories(:one) ])
-    user.github_installations.active.each do |installation|
+  # Stubs what the user's GitHub token can see: the installations holding these repositories
+  # (plus any extra ones) and, within each, these repositories.
+  def stub_github_access(user = users(:one), repositories: [ repositories(:one) ], installations: [])
+    installations = (repositories.map(&:github_installation) + installations).uniq
+    stub_request(:get, "https://api.github.com/user/installations")
+      .with(query: { per_page: "100" }, headers: { "Authorization" => "token #{user.github_access_token}" })
+      .to_return_json(body: { total_count: installations.size, installations: installations.map { { id: it.github_id, app_id: Rails.configuration.x.github_app.id } } })
+    installations.each do |installation|
       ids = repositories.select { |repo| repo.github_installation_id == installation.id }
       stub_request(:get, "https://api.github.com/user/installations/#{installation.github_id}/repositories")
         .with(query: { per_page: "100" }, headers: { "Authorization" => "token #{user.github_access_token}" })
@@ -70,40 +76,6 @@ module WebMockStubs
         },
         status: 200,
         headers: { "X-OAuth-Scopes" => scopes }
-      )
-  end
-
-  def stub_github_user_installations(user, installations:, app_id: nil)
-    app_id ||= Rails.application.config.x.github_app.id
-    stub_request(:get, "https://api.github.com/user/installations")
-      .with(query: { per_page: 100 })
-      .to_return_json(
-        body: {
-          total_count: installations.count,
-          installations: installations.map do |installation|
-            account = installation.account
-            account_type = installation.account_type == "GitHubOrganization" ? "Organization" : "User"
-            {
-              id: installation.github_id,
-              app_id:,
-              account: {
-                id: account.github_id,
-                node_id: account.node_id,
-                login: account.login,
-                type: account_type,
-                avatar_url: account.avatar_url
-              },
-              html_url: installation.html_url || (account_type == "User" ? "https://github.com/settings/installations/#{installation.github_id}" : "https://github.com/organizations/#{account.login}/settings/installations/#{installation.github_id}"),
-              access_tokens_url: installation.default_access_tokens_url || "https://api.github.com/app/installations/#{installation.github_id}/access_tokens",
-              suspended_at: installation.suspended_at,
-              repository_selection: installation.repository_selection || "all",
-              permissions: installation.permissions || {},
-              created_at: installation.github_created_at || Time.current,
-              updated_at: installation.github_updated_at || Time.current
-            }
-          end
-        },
-        status: 200
       )
   end
 

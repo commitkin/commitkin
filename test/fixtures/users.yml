@@ -28,7 +28,6 @@ two:
 #  github_access_token     :text
 #  github_refresh_token    :text
 #  github_token_expires_at :datetime
-#  installations_synced_at :datetime
 #  name                    :string
 #  created_at              :datetime         not null
 #  updated_at              :datetime         not null

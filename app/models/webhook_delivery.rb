@@ -5,7 +5,6 @@ class WebhookDelivery < ApplicationRecord
     push: 2,
     pull_request: 3,
     repository: 4,
-    organization: 5,
     github_app_authorization: 6,
     installation_target: 7,
     workflow_run: 8

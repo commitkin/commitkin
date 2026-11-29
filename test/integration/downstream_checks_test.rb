@@ -8,7 +8,7 @@ class DownstreamChecksTest < ActionDispatch::IntegrationTest
     @app = create(:repository, github_installation: @installation, default_branch: "main")
     @second = create(:repository, github_installation: @installation, default_branch: "main")
     sign_in_as @user
-    stub_visible_repositories(@user, repositories: [ @producer, @app, @second ])
+    stub_github_access(@user, repositories: [ @producer, @app, @second ])
     stub_github_organization_membership(@user, @installation.account.login, role: "admin")
     stub_github_installation_token(@installation)
     @base, @head, @merge, @revision = %w[a b c d].map { |char| char * 40 }
@@ -68,7 +68,7 @@ class DownstreamChecksTest < ActionDispatch::IntegrationTest
     assert_select "p", "Failed → Failed"
     assert_select "h2", count: 2
     hidden = run.executions.find_by!(status: "regression").consumer.repository
-    stub_visible_repositories(@user, repositories: [ @producer, *[ @app, @second ].excluding(hidden) ])
+    stub_github_access(@user, repositories: [ @producer, *[ @app, @second ].excluding(hidden) ])
     get compatibility_run_path(run)
     assert_response :success
     assert_select "h2", count: 1
@@ -100,12 +100,16 @@ class DownstreamChecksTest < ActionDispatch::IntegrationTest
 
   test "member cannot register a library and invisible repositories cannot be selected" do
     stub_github_organization_membership(@user, @installation.account.login, role: "member")
-    [ @producer, repositories(:two) ].each do |repo|
-      assert_no_difference "Library.count" do
-        post libraries_path, params: { library: { repository_id: repo.id, name: "data", gemspec_path: "data.gemspec" } }
-      end
-      assert_response :not_found
+    assert_no_difference "Library.count" do
+      post libraries_path, params: { library: { repository_id: @producer.id, name: "data", gemspec_path: "data.gemspec" } }
     end
+    assert_redirected_to installations_path
+    assert_equal I18n.t("access.denied"), flash[:alert]
+
+    assert_no_difference "Library.count" do
+      post libraries_path, params: { library: { repository_id: repositories(:two).id, name: "data", gemspec_path: "data.gemspec" } }
+    end
+    assert_response :not_found
   end
 
   test "an empty or dry run command never starts consumer verification" do

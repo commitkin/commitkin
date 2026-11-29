@@ -30,5 +30,11 @@ module ActiveSupport
 
     # Setup all fixtures in test/fixtures/*.yml for all tests in alphabetical order.
     fixtures :all
+
+    setup { GitHubInstallation::TOKENS.clear }
+
+    def with_memory_cache
+      Rails.stub(:cache, ActiveSupport::Cache::MemoryStore.new) { yield }
+    end
   end
 end

@@ -17,15 +17,6 @@ class User < ApplicationRecord
   belongs_to :github_user
 
   has_many :sessions, dependent: :destroy
-  has_many :user_github_installations, dependent: :destroy
-  has_many :github_installations, through: :user_github_installations
-  has_many :repositories, through: :github_installations
-  has_many :owned_github_installations,
-    -> { personal },
-    class_name: "GitHubInstallation",
-    primary_key: :github_user_id,
-    foreign_key: :account_id,
-    dependent: :destroy
 
   validates :github_user_id, presence: true, uniqueness: true
   validates :github_id, presence: true, uniqueness: true
@@ -61,10 +52,6 @@ class User < ApplicationRecord
     user
   end
 
-  def self.sync_all_installations
-    find_each { |user| UserInstallationsSyncJob.perform_later(user) }
-  end
-
   def github_client
     refresh_github_token_if_needed
     Octokit::Client.new(
@@ -78,30 +65,22 @@ class User < ApplicationRecord
     github_access_token.present?
   end
 
-  def accessible_repositories
-    return repositories.none unless github_token_usable?
+  def access
+    @access ||= User::Access.new(self)
+  end
 
-    ids = github_installations.active.flat_map do |installation|
-      github_client.find_installation_repositories_for_user(installation.github_id).repositories.map(&:id)
-    rescue Octokit::TooManyRequests
-      raise
-    rescue Octokit::NotFound, Octokit::Forbidden, Octokit::Unauthorized
-      []
+  def forget_github_tokens!
+    update!(github_access_token: nil, github_refresh_token: nil, github_token_expires_at: nil)
+  end
+
+  # Revoking the GitHub App authorization signs the user out everywhere but keeps their
+  # account, because the installations and repositories they configured belong to their owners.
+  def revoke_github_authorization!
+    transaction do
+      forget_github_tokens!
+      update!(cli_token_digest: nil)
+      sessions.destroy_all
     end
-    repositories.where(github_id: ids)
-  end
-
-  def sync_installations
-    UserInstallationsSynchronizer.new(self).sync
-  end
-
-  def installations_synced?
-    installations_synced_at.present?
-  end
-
-  def mark_installations_synced!
-    update!(installations_synced_at: Time.current)
-    broadcast_refresh_to(self, :installations)
   end
 
   private
@@ -113,7 +92,7 @@ class User < ApplicationRecord
 
     if response.error.present?
       Rails.logger.warn("[User] Clearing unusable GitHub OAuth token for user #{id}: #{response.error}")
-      update!(github_access_token: nil, github_refresh_token: nil, github_token_expires_at: nil)
+      forget_github_tokens!
     else
       update!(
         github_access_token: response.access_token,
@@ -142,7 +121,6 @@ end
 #  github_access_token     :text
 #  github_refresh_token    :text
 #  github_token_expires_at :datetime
-#  installations_synced_at :datetime
 #  name                    :string
 #  created_at              :datetime         not null
 #  updated_at              :datetime         not null

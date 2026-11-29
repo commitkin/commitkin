@@ -4,7 +4,8 @@ namespace :commitkin do
     task session_cookie: :environment do
       abort "Development only" unless Rails.env.development?
       user = User.find_by(github_id: ENV.fetch("GITHUB_ID", 14_007)) || abort("Run bin/rails db:seed to create the seeded users")
-      user.touch(:installations_synced_at)
+      # The seeded user has no GitHub token, so grant it the local demo installations directly.
+      user.access.prime(installations: GitHubInstallation.all, repositories: Repository.all)
       session = user.sessions.create!(user_agent: "PR media capture", ip_address: "127.0.0.1")
       name = Rails.configuration.x.authentication_cookie_name.to_s
       cookies = ActionDispatch::TestRequest.create(Rails.application.env_config).cookie_jar

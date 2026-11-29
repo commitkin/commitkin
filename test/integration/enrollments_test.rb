@@ -8,9 +8,8 @@ class EnrollmentsTest < ActionDispatch::IntegrationTest
     @owner = create(:user)
     installation = create(:github_installation, account: @owner.github_user)
     @app = create(:repository, private: true, name: "secret-ledger", default_branch: "main", github_installation: installation)
-    create(:user_github_installation, user: @owner, github_installation: installation, role: "admin")
-    stub_visible_repositories(@owner, repositories: [ @app ])
-    stub_visible_repositories(@maintainer, repositories: [ @producer ])
+    stub_github_access(@owner, repositories: [ @app ])
+    stub_github_access(@maintainer, repositories: [ @producer ])
     stub_github_organization_membership(@maintainer, @producer.owner, role: "admin")
     [ @app, @producer ].each do |repo|
       stub_request(:post, "https://api.github.com/app/installations/#{repo.github_installation.github_id}/access_tokens")

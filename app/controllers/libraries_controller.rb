@@ -1,10 +1,8 @@
 class LibrariesController < ApplicationController
-  include CoverageAccess
-
   def create
     input = params.expect(library: [ :repository_id, :name, :gemspec_path ])
     repo = visible_repositories.find(input.fetch(:repository_id))
-    administer!(repo)
+    access.require_admin!(repo.github_installation)
     library = repo.libraries.build(input.except(:repository_id))
     if library.save
       library.discover
