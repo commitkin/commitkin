@@ -35,6 +35,6 @@
     <% end %>
   <% else %>
     <p><%= t(".install") %></p>
-    <%= link_to t("installations.index.install"), "https://github.com/apps/#{ENV.fetch("GITHUB_APP_SLUG", "commitkin")}/installations/new", class: "btn btn-primary" %>
+    <%= link_to t("installations.index.install"), github_app_install_url, class: "btn btn-primary" %>
   <% end %>
 </div>

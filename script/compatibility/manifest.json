@@ -1,5 +1,5 @@
 {
-  "platform": "linux/arm64",
+  "platform": "linux/amd64",
   "producer_repository": "ruby-concurrency/concurrent-ruby",
   "jar_source_tree": "6744af5e1ac35cd636e044b04b35c10afb1926c0",
   "changes": [

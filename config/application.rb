@@ -1,14 +1,19 @@
 require_relative "boot"
 
-require "rails/all"
+require "rails"
+require "active_model/railtie"
+require "active_job/railtie"
+require "active_record/railtie"
+require "action_controller/railtie"
+require "action_view/railtie"
+require "action_cable/engine"
+require "rails/test_unit/railtie"
 
 # Require the gems listed in Gemfile, including any gems
 # you've limited to :test, :development, or :production.
 Bundler.require(*Rails.groups)
 
 module Commitkin
-  VERSION = "0.1.0"
-
   class Application < Rails::Application
     # Initialize configuration defaults for originally generated Rails version.
     config.load_defaults 8.0
@@ -30,15 +35,6 @@ module Commitkin
       g.orm :active_record, primary_key_type: :uuid
     end
 
-    config.after_initialize do
-      # PostHog requires an API key to initialize. During Docker builds, asset precompilation
-      # runs with SECRET_KEY_BASE_DUMMY=1 which allows Rails to boot without real credentials.
-      # Without this guard, the build fails because PostHog raises an error for missing API key.
-      if Rails.application.credentials.dig(:posthog, :api_key)
-        Rails.event.subscribe(PosthogEventSubscriber.new) { |event| event[:payload].is_a?(Hash) && event[:payload].key?(:distinct_id) }
-      end
-    end
-
     if Rails.env.local?
       # Keep encrypted development tokens usable across restarts with this checkout's local Rails secret.
       generator = ActiveSupport::KeyGenerator.new(config.secret_key_base)
@@ -47,10 +43,9 @@ module Commitkin
       config.active_record.encryption.key_derivation_salt = generator.generate_key("commitkin salt", 32).unpack1("H*")
     end
 
-    config.active_storage.variant_processor = :disabled
-
     config.x.github_app.id = Integer(ENV.fetch("GITHUB_APP_ID", "0"))
     config.x.github_app.client_id = ENV["GITHUB_APP_CLIENT_ID"]
+    config.x.github_app.slug = ENV.fetch("GITHUB_APP_SLUG", "commitkin")
     config.x.compatibility_origin = ENV.fetch("COMMITKIN_ORIGIN", "https://app.commitkin.com")
     config.x.authentication_cookie_name = RailsWorktree.suffixed(:commitkin_checks_session)
   end

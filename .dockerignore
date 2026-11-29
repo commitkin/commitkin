@@ -53,3 +53,13 @@
 
 # Local acceptance replay fixtures.
 /script/compatibility/
+
+# Tests, agent tooling, and local PR media tooling.
+/test/
+/.agents/
+/.claude/
+/.codex/
+/orca.yaml
+/package.json
+/package-lock.json
+**/__pycache__/

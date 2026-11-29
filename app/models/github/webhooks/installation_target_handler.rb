@@ -37,14 +37,6 @@ module GitHub
 
         old_login = installation.account.login
         Rails.logger.info "Updated installation #{installation.github_id} account login from #{old_login} to #{new_login}"
-
-        Rails.event.notify(
-          "webhooks.github.installation_target.renamed",
-          distinct_id: "installation_#{installation_github_id}",
-          account_id: github_id,
-          account_type: account_type,
-          new_login: new_login
-        )
       end
 
       def installation_github_id

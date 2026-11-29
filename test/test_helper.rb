@@ -14,7 +14,6 @@ WebMock.disable_net_connect!(allow_localhost: true)
 module ActiveSupport
   class TestCase
     include ActiveJob::TestHelper
-    include ActionMailer::TestHelper
     include Turbo::Broadcastable::TestHelper
     include FactoryBot::Syntax::Methods
     include WebMockStubs
@@ -31,11 +30,5 @@ module ActiveSupport
 
     # Setup all fixtures in test/fixtures/*.yml for all tests in alphabetical order.
     fixtures :all
-
-    # Add more helper methods to be used by all tests here...
-
-    def sawyer_resource(payload)
-      Sawyer::Resource.new(Sawyer::Agent.new("https://api.github.com"), payload)
-    end
   end
 end

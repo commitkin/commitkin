@@ -19,12 +19,6 @@ module GitHub
 
         user.destroy!
         Rails.logger.info "Deleted user #{user.github_user.login} after GitHub app authorization revoked"
-        Rails.event.notify(
-          "webhooks.github.github_app_authorization.revoked",
-          distinct_id: "github_user_#{user.github_id}",
-          user_github_id: user.github_id,
-          user_github_login: user.github_user.login
-        )
       end
 
       private

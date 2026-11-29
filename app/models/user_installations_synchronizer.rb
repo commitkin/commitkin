@@ -21,11 +21,6 @@ class UserInstallationsSynchronizer
 
       role = determine_user_role(github_installation, installation_payload)
 
-      existing = UserGitHubInstallation.exists?(
-        user_id: @user.id,
-        github_installation_id: github_installation.id
-      )
-
       UserGitHubInstallation.upsert(
         {
           user_id: @user.id,
@@ -35,16 +30,6 @@ class UserInstallationsSynchronizer
         },
         unique_by: [ :user_id, :github_installation_id ]
       )
-
-      unless existing
-        Rails.event.notify(
-          "user_installation.created",
-          distinct_id: @user.id,
-          user_id: @user.id,
-          github_installation_id: github_installation.id,
-          role: role
-        )
-      end
 
       github_installation.id
     end

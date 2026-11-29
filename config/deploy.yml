@@ -2,7 +2,7 @@
 service: <%= ENV.fetch("COMMITKIN_SERVICE") %>
 
 # Name of the container image (use your-user/app-name on external registries).
-image: commitkin-checks
+image: <%= ENV.fetch("COMMITKIN_SERVICE") %>
 
 # Deploy to these servers.
 servers:
@@ -48,7 +48,7 @@ env:
     - ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY
     - ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT
     - SECRET_KEY_BASE
-    - RESEND_API_KEY
+    - APPSIGNAL_PUSH_API_KEY
   clear:
     # Run the Solid Queue Supervisor inside the web server's Puma process to do jobs.
     # When you start using multiple servers, you should split out job processing to a dedicated machine.
@@ -56,9 +56,8 @@ env:
     GITHUB_APP_ID: <%= ENV.fetch("GITHUB_APP_ID") %>
     GITHUB_APP_CLIENT_ID: <%= ENV.fetch("GITHUB_APP_CLIENT_ID") %>
     COMMITKIN_ORIGIN: https://<%= ENV.fetch("COMMITKIN_HOST") %>
-    COMMITKIN_ADMIN_EMAIL: <%= ENV.fetch("COMMITKIN_ADMIN_EMAIL") %>
-    COMMITKIN_MAIL_FROM: <%= ENV.fetch("COMMITKIN_MAIL_FROM") %>
     GITHUB_APP_SLUG: <%= ENV.fetch("GITHUB_APP_SLUG") %>
+    APPSIGNAL_APP_ENV: <%= ENV.fetch("APPSIGNAL_APP_ENV", "production") %>
 
     # Set number of processes dedicated to Solid Queue (default: 1)
     # JOB_CONCURRENCY: 3
@@ -67,7 +66,7 @@ env:
     # WEB_CONCURRENCY: 2
 
     # Match this to any external database server to configure Active Record correctly
-    # Use commitkin-checks-db for the database on the Kamal network.
+    # Use $COMMITKIN_SERVICE-db for the database on the Kamal network.
     # DB_HOST: 192.168.0.2
 
     # Log everything from Rails
@@ -81,8 +80,7 @@ aliases:
   logs: app logs -f
   dbc: app exec --interactive --reuse "bin/rails dbconsole --include-password"
 
-# Use a persistent storage volume for sqlite database files and local Active Storage files.
-# Recommended to change this to a mounted volume path that is backed up off server.
+# Persist installed runner releases so committed workflows can keep downloading their pinned digest.
 volumes:
   - /mnt/<%= ENV.fetch("COMMITKIN_SERVICE") %>/rails_storage:/rails/storage
 
@@ -91,7 +89,6 @@ volumes:
 # version inside the asset_path.
 asset_path: /rails/public/assets
 
-
 # Configure the image builder.
 builder:
   arch: amd64
@@ -99,11 +96,6 @@ builder:
   # # Build image via remote server (useful for faster amd64 builds on arm64 computers)
   # remote: ssh://docker@docker-builder-server
   #
-  # # Pass arguments and secrets to the Docker build process
-  # args:
-  #   RUBY_VERSION: ruby-4.0.10
-  # secrets:
-  #   - RAILS_MASTER_KEY
 
 # Use a different ssh user than root
 # ssh:

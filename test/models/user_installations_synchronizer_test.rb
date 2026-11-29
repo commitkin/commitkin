@@ -14,9 +14,7 @@ class UserInstallationsSynchronizerTest < ActiveSupport::TestCase
 
     assert_turbo_stream_broadcasts([ user, :installations ]) do
       assert_difference "UserGitHubInstallation.count", 1 do
-        assert_event_reported("user_installation.created") do
-          UserInstallationsSynchronizer.new(user).sync
-        end
+        UserInstallationsSynchronizer.new(user).sync
       end
     end
 
@@ -35,9 +33,7 @@ class UserInstallationsSynchronizerTest < ActiveSupport::TestCase
     stub_github_user_installations(user, installations: [ installation ])
     stub_github_organization_membership(user, installation.account.login, role: "member")
 
-    assert_no_event_reported("user_installation.created") do
-      UserInstallationsSynchronizer.new(user).sync
-    end
+    UserInstallationsSynchronizer.new(user).sync
 
     user_installation.reload
     assert user_installation.synced_at > 1.hour.ago

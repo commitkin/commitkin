@@ -37,7 +37,6 @@ class User < ApplicationRecord
 
     github_id = auth[:uid].to_i
     user = find_or_initialize_by(github_id:)
-    new_user = user.new_record?
     user.name = info[:name]
     user.email = info[:email]
     user.avatar_url = info[:image]
@@ -59,16 +58,6 @@ class User < ApplicationRecord
     user.github_user_id = github_user_uuid
     user.github_id = github_id
     user.save!
-
-    if new_user
-      Rails.event.notify(
-        "user.created",
-        distinct_id: user.id,
-        user_id: user.id
-      )
-      AdminMailer.with(user:).user_created.deliver_later
-    end
-
     user
   end
 

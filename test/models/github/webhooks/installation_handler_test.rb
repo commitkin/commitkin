@@ -29,11 +29,7 @@ class GitHub::Webhooks::InstallationHandlerTest < ActiveSupport::TestCase
     }
 
     assert_difference "GitHubInstallation.count", 1 do
-      assert_event_reported("webhooks.github.installation.created", payload: { installation_id: 77765217 }) do
-        assert_enqueued_emails 1 do
-          GitHub::Webhooks::InstallationHandler.handle(payload)
-        end
-      end
+      GitHub::Webhooks::InstallationHandler.handle(payload)
     end
 
     installation = GitHubInstallation.find_by(github_id: 77765217)
@@ -60,11 +56,7 @@ class GitHub::Webhooks::InstallationHandlerTest < ActiveSupport::TestCase
     }
 
     assert_no_difference "GitHubInstallation.count" do
-      assert_event_reported("webhooks.github.installation.new_permissions_accepted", payload: { installation_id: 66665216 }) do
-        assert_no_enqueued_emails do
-          GitHub::Webhooks::InstallationHandler.handle(payload)
-        end
-      end
+      GitHub::Webhooks::InstallationHandler.handle(payload)
     end
 
     installation = GitHubInstallation.find_by(github_id: 66665216)
@@ -94,9 +86,7 @@ class GitHub::Webhooks::InstallationHandlerTest < ActiveSupport::TestCase
     }
 
     assert_difference "GitHubInstallation.count", -1 do
-      assert_event_reported("webhooks.github.installation.deleted", payload: { installation_id: installation.github_id }) do
-        GitHub::Webhooks::InstallationHandler.handle(payload)
-      end
+      GitHub::Webhooks::InstallationHandler.handle(payload)
     end
 
     assert_raises(ActiveRecord::RecordNotFound) do
@@ -170,10 +160,8 @@ class GitHub::Webhooks::InstallationHandlerTest < ActiveSupport::TestCase
       }
 
       assert_no_enqueued_jobs only: RepositorySyncJob do
-        assert_event_reported("webhooks.github.installation.suspended", payload: { installation_id: installation.github_id }) do
-          assert_called_on_instance_of(GitHubInstallation, :withdraw_pending_enrollments!) do
-            GitHub::Webhooks::InstallationHandler.handle(payload)
-          end
+        assert_called_on_instance_of(GitHubInstallation, :withdraw_pending_enrollments!) do
+          GitHub::Webhooks::InstallationHandler.handle(payload)
         end
       end
 
@@ -212,9 +200,7 @@ class GitHub::Webhooks::InstallationHandlerTest < ActiveSupport::TestCase
     }
 
     assert_enqueued_with(job: RepositorySyncJob, args: [ installation ]) do
-      assert_event_reported("webhooks.github.installation.unsuspended", payload: { installation_id: installation.github_id }) do
-        GitHub::Webhooks::InstallationHandler.handle(payload)
-      end
+      GitHub::Webhooks::InstallationHandler.handle(payload)
     end
 
     installation.reload

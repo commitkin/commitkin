@@ -38,13 +38,6 @@ module GitHub
         UserInstallationsSyncJob.perform_later(user)
 
         Rails.logger.info "Queued installation sync for user #{user.github_user.login} after organization member_added"
-        Rails.event.notify(
-          "webhooks.github.organization.member_added",
-          distinct_id: "github_user_#{user.github_id}",
-          organization_login: organization_login,
-          user_github_id: user.github_id,
-          user_github_login: user.github_user.login
-        )
       end
 
       def find_user(member)

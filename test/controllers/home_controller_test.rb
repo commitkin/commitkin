@@ -17,11 +17,6 @@ class HomeControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "app manifest renders the downstream testing description as JSON" do
-    manifest = ApplicationController.render(template: "pwa/manifest", formats: [ :json ], layout: false)
-    assert_equal I18n.t("home.show.meta_description"), JSON.parse(manifest).fetch("description")
-  end
-
   test "redirects signed-in users to installations" do
     sign_in_as users(:one)
 

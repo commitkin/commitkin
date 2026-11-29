@@ -40,13 +40,6 @@ module GitHub
           end
 
           Rails.logger.info "Deleted installation: #{installation[:id]}"
-          Rails.event.notify(
-            "webhooks.github.installation.deleted",
-            distinct_id: "installation_#{installation[:id]}",
-            installation_id: installation[:id],
-            account_login: installation.dig(:account, :login),
-            account_type: installation.dig(:account, :type)
-          )
         else
           Rails.logger.info "Installation #{installation[:id]} not found for deletion"
         end
@@ -55,32 +48,13 @@ module GitHub
       def handle_installation_created_or_updated(installation)
         GitHub::InstallationLookup.new(installation[:id]).upsert(installation)
         Rails.logger.info "Created/updated installation: #{installation[:id]}"
-
-        Rails.event.notify(
-          "webhooks.github.installation.#{@payload[:action]}",
-          distinct_id: "installation_#{installation[:id]}",
-          installation_id: installation[:id],
-          account_login: installation.dig(:account, :login),
-          account_type: installation.dig(:account, :type)
-        )
-
-        installation_record = GitHubInstallation.find_by!(github_id: installation[:id])
-        AdminMailer.with(installation: installation_record).installation_created.deliver_later if @payload[:action] == "created"
-
-        RepositorySyncJob.perform_later(installation_record)
+        RepositorySyncJob.perform_later(GitHubInstallation.find_by!(github_id: installation[:id]))
       end
 
       def handle_installation_suspended(installation)
         record = GitHub::InstallationLookup.new(installation[:id]).upsert(installation)
         record&.withdraw_pending_enrollments!
         Rails.logger.info "Suspended installation: #{installation[:id]}"
-        Rails.event.notify(
-          "webhooks.github.installation.suspended",
-          distinct_id: "installation_#{installation[:id]}",
-          installation_id: installation[:id],
-          account_login: installation.dig(:account, :login),
-          account_type: installation.dig(:account, :type)
-        )
       end
 
       def handle_installation_unsuspended(installation)
@@ -92,13 +66,6 @@ module GitHub
         RepositorySyncJob.perform_later(installation_record)
 
         Rails.logger.info "Unsuspended installation: #{installation[:id]}"
-        Rails.event.notify(
-          "webhooks.github.installation.unsuspended",
-          distinct_id: "installation_#{installation[:id]}",
-          installation_id: installation[:id],
-          account_login: installation.dig(:account, :login),
-          account_type: installation.dig(:account, :type)
-        )
       end
     end
   end

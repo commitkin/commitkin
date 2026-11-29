@@ -122,8 +122,4 @@ module WebMockStubs
     stub_request(:get, "https://api.github.com/orgs/#{organization_login}/memberships/#{user.github_user.login}")
       .to_return_json(body: { message: "Not Found" }, status: 404)
   end
-
-  def openai_response_body(text)
-    { output: [ { type: "message", role: "assistant", content: [ { type: "output_text", text: } ] } ] }
-  end
 end

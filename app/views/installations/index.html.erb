@@ -1,6 +1,6 @@
 <div class="stack stack--loose">
   <%= render "page_header", title: t(".title"), description: t(".subtitle") %>
-  <p><%= link_to t(".install"), "https://github.com/apps/#{ENV.fetch("GITHUB_APP_SLUG", "commitkin")}/installations/new", class: "btn btn-primary" %></p>
+  <p><%= link_to t(".install"), github_app_install_url, class: "btn btn-primary" %></p>
   <% unless Current.user.installations_synced? %>
     <%= turbo_stream_from Current.user, :installations %>
     <p><%= t(".syncing") %></p>

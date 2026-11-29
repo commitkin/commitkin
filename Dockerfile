@@ -5,11 +5,10 @@
 # docker build -t commitkin .
 # See DOCS.md for the database and environment required to run this image.
 
-# For a containerized dev environment, see Dev Containers: https://guides.rubyonrails.org/getting_started_with_devcontainer.html
-
-# Make sure RUBY_VERSION matches the Ruby version in .ruby-version
+# Keep RUBY_VERSION and GO_VERSION in step with mise.toml.
 ARG RUBY_VERSION=4.0.10
-FROM golang:1.27.4-bookworm AS runner-build
+ARG GO_VERSION=1.27.4
+FROM golang:$GO_VERSION-bookworm AS runner-build
 WORKDIR /src
 COPY runner/ runner/
 COPY bin/build-runner bin/build-runner
@@ -42,7 +41,8 @@ RUN apt-get update -qq && \
     rm -rf /var/lib/apt/lists /var/cache/apt/archives
 
 # Install application gems
-COPY Gemfile Gemfile.lock vendor ./
+COPY Gemfile Gemfile.lock ./
+COPY vendor/* ./vendor/
 
 RUN bundle install && \
     rm -rf ~/.bundle/ "${BUNDLE_PATH}"/ruby/*/cache "${BUNDLE_PATH}"/ruby/*/bundler/gems/*/.git && \
@@ -58,9 +58,6 @@ RUN bundle exec bootsnap precompile -j 1 app/ lib/
 
 # Precompiling assets for production without requiring secret RAILS_MASTER_KEY
 RUN SECRET_KEY_BASE_DUMMY=1 ./bin/rails assets:precompile
-
-
-
 
 # Final stage for app image
 FROM base

@@ -33,13 +33,6 @@ module GitHub
           repository = installation.repositories.find_by(github_id: repository_payload[:id])
           DiscoveryJob.perform_later(repository) if repository && installation.active?
           Rails.logger.info "Added repository: #{repository_payload[:full_name]} to installation #{installation.github_id}"
-          Rails.event.notify(
-            "webhooks.github.installation_repositories.repository_added",
-            distinct_id: "installation_#{installation.github_id}",
-            installation_id: installation.github_id,
-            repository_id: repository_payload[:id],
-            repository_full_name: repository_payload[:full_name]
-          )
         end
         RepositorySyncJob.perform_later(installation) if repositories_added.any? { |repo| repo[:default_branch].blank? }
       end
@@ -55,13 +48,6 @@ module GitHub
           if repository
             repository.destroy!
             Rails.logger.info "Removed repository: #{repository_payload[:full_name]} from installation #{installation.github_id}"
-            Rails.event.notify(
-              "webhooks.github.installation_repositories.repository_removed",
-              distinct_id: "installation_#{installation.github_id}",
-              installation_id: installation.github_id,
-              repository_id: repository_payload[:id],
-              repository_full_name: repository_payload[:full_name]
-            )
           end
         end
       end

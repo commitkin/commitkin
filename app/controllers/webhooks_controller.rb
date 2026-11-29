@@ -15,14 +15,7 @@ class WebhooksController < ApplicationController
     payload = JSON.parse(raw_payload).deep_symbolize_keys
     action = payload[:action]
 
-    Rails.logger.info do
-      [
-        Rainbow("Received GitHub webhook").bright.green,
-        "event=#{Rainbow(event.inspect).cyan}",
-        "action=#{Rainbow(action.inspect).magenta}",
-        "delivery_id=#{Rainbow(delivery_id.inspect).yellow}"
-      ].join(" ")
-    end
+    Rails.logger.info { "Received GitHub webhook event=#{event.inspect} action=#{action.inspect} delivery_id=#{delivery_id.inspect}" }
 
     GitHub::WebhookJob.perform_later(event:, payload:, delivery_id:) if WebhookDelivery.events.key?(event)
 
@@ -39,7 +32,7 @@ class WebhooksController < ApplicationController
   end
 
   def verify_signature(raw_payload)
-    secret = ENV.fetch("GITHUB_APP_WEBHOOK_SECRET") { Rails.application.credentials.github_app.webhook_secret! }
+    secret = ENV.fetch("GITHUB_APP_WEBHOOK_SECRET")
 
     provided_signature = request.headers["X-Hub-Signature-256"]
     expected_signature = "sha256=" + OpenSSL::HMAC.hexdigest(OpenSSL::Digest.new("sha256"), secret, raw_payload)

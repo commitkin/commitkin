@@ -24,11 +24,7 @@ class UserTest < ActiveSupport::TestCase
     stub_github_user(user_data, token: "gho_test_88888")
 
     assert_difference "User.count", 1 do
-      assert_event_reported("user.created") do
-        assert_enqueued_emails 1 do
-          User.from_omniauth!(@auth_hash)
-        end
-      end
+      User.from_omniauth!(@auth_hash)
     end
 
     user = User.find_by(github_id: 88888)
@@ -47,14 +43,10 @@ class UserTest < ActiveSupport::TestCase
     stub_github_user(user_data, token: "gho_test_88888")
 
     assert_no_difference "User.count" do
-      assert_no_event_reported("user.created") do
-        assert_no_enqueued_emails do
-          updated = User.from_omniauth!(@auth_hash)
-          assert_equal user.id, updated.id
-          assert_equal "testuser", updated.github_user.login
-          assert_equal "Test User", updated.name
-        end
-      end
+      updated = User.from_omniauth!(@auth_hash)
+      assert_equal user.id, updated.id
+      assert_equal "testuser", updated.github_user.login
+      assert_equal "Test User", updated.name
     end
   end
 

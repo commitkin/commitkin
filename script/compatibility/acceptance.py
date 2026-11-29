@@ -80,10 +80,13 @@ def add(archive, name, data):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    manifest = json.loads((HERE / "manifest.json").read_text())
     parser.add_argument("--cache", type=Path, required=True)
+    parser.add_argument("--platform", default=manifest["platform"],
+                        help="Docker platform for the frozen image, such as linux/arm64 on Apple silicon")
     args = parser.parse_args()
     cache = args.cache.resolve()
-    manifest = json.loads((HERE / "manifest.json").read_text())
+    manifest["platform"] = args.platform
     producer, image = prepare(manifest, cache)
     os.environ["CK_BUILD_SETUP"] = "cp /opt/concurrent_ruby.jar lib/concurrent-ruby/concurrent/concurrent_ruby.jar"
     with tempfile.TemporaryDirectory() as folder:
