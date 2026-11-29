@@ -16,8 +16,6 @@ module GitHub
           handle_repositories_added
         when "removed"
           handle_repositories_removed
-        else
-          raise "Unhandled installation_repositories action: #{@payload[:action]}"
         end
       end
 

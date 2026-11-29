@@ -1,111 +1,79 @@
 require "test_helper"
 
 class GitHub::WebhookJobTest < ActiveJob::TestCase
-  test "ignores unsubscribed event" do
-    payload = { action: "test" }
+  setup do
+    @installation = github_installations(:one)
+    @repository = repositories(:one)
+  end
 
-    assert_no_difference "WebhookDelivery.count" do
-      GitHub::WebhookJob.perform_now(
-        event: "unknown",
-        payload:,
-        delivery_id: "test-delivery-789"
-      )
+  test "routes the delivery to its handler and marks it processed" do
+    delivery = deliver("installation", action: "created", installation: { id: 123, account: { id: 200_000_123, login: "test-org", type: "Organization" } })
+
+    assert_enqueued_with(job: RepositorySyncJob) { GitHub::WebhookJob.perform_now(delivery) }
+
+    assert delivery.reload.processed?
+    assert GitHubInstallation.exists?(github_id: 123)
+  end
+
+  test "a processed delivery is not handled again" do
+    delivery = deliver("installation", action: "deleted", installation: { id: @installation.github_id })
+    delivery.mark_processed!
+
+    assert_no_difference "GitHubInstallation.count" do
+      GitHub::WebhookJob.perform_now(delivery)
     end
   end
 
-  test "marks delivery as processed" do
-    payload = {
-      action: "created",
-      installation: {
-        id: 123,
-        account: {
-          id: 200_000_123,
-          login: "test-org",
-          type: "Organization",
-          avatar_url: "https://avatars.githubusercontent.com/u/200000123?v=4"
-        },
-        html_url: "https://github.com/organizations/test-org/settings/installations/123",
-        access_tokens_url: "https://api.github.com/app/installations/123/access_tokens",
-        repository_selection: "all",
-        permissions: {},
-        created_at: Time.current,
-        updated_at: Time.current
-      }
-    }
+  test "a pull request schedules a check for the repository's library" do
+    library = create(:library, repository: @repository)
+    delivery = deliver("pull_request", action: "opened", number: 31, installation: { id: @installation.github_id }, repository: { id: @repository.github_id })
 
-    GitHub::WebhookJob.perform_now(
-      event: "installation",
-      payload:,
-      delivery_id: "test-delivery-processed"
-    )
-
-    delivery = WebhookDelivery.find_by(delivery_id: "test-delivery-processed")
-    assert_not_nil delivery
-    assert delivery.processed?
+    assert_enqueued_with(job: PullRequestCheckJob, args: [ library, 31 ]) { GitHub::WebhookJob.perform_now(delivery) }
   end
 
-  test "skips processing if delivery already processed" do
-    payload = {
-      action: "created",
-      installation: {
-        id: 123,
-        account: {
-          id: 200_000_123,
-          login: "test-org",
-          type: "Organization",
-          avatar_url: "https://avatars.githubusercontent.com/u/200000123?v=4"
-        },
-        html_url: "https://github.com/organizations/test-org/settings/installations/123",
-        access_tokens_url: "https://api.github.com/app/installations/123/access_tokens",
-        repository_selection: "all",
-        permissions: {},
-        created_at: Time.current,
-        updated_at: Time.current
-      }
-    }
-    delivery_id = "test-delivery-skip"
+  test "a pull request for an unknown or archived repository is ignored" do
+    create(:library, repository: @repository)
+    @repository.update!(archived: true)
+    delivery = deliver("pull_request", action: "opened", number: 31, installation: { id: @installation.github_id }, repository: { id: @repository.github_id })
 
-    GitHub::WebhookJob.perform_now(
-      event: "installation",
-      payload:,
-      delivery_id: delivery_id
-    )
+    assert_no_enqueued_jobs(only: PullRequestCheckJob) { GitHub::WebhookJob.perform_now(delivery) }
+  end
 
-    assert_no_difference("GitHubInstallation.count") do
-      GitHub::WebhookJob.perform_now(
-        event: "installation",
-        payload:,
-        delivery_id: delivery_id
-      )
+  test "a push to the default branch rescans lockfiles and refreshes open checks" do
+    delivery = deliver("push", ref: "refs/heads/main", installation: { id: @installation.github_id }, repository: { id: @repository.github_id })
+
+    assert_called_on_instance_of(Repository, :refresh_open_checks) do
+      assert_enqueued_with(job: DiscoveryJob, args: [ @repository ]) { GitHub::WebhookJob.perform_now(delivery) }
     end
   end
 
-  test "enqueues backfill job for installation created" do
-    payload = {
-      action: "created",
-      installation: {
-        id: 1_234,
-        account: {
-          id: 200_000_234,
-          login: "org",
-          type: "Organization",
-          avatar_url: "https://avatars.githubusercontent.com/u/200000234?v=4"
-        },
-        html_url: "https://github.com/org",
-        access_tokens_url: "https://api.github.com/app/installations/1234/access_tokens",
-        repository_selection: "all",
-        permissions: {},
-        created_at: Time.current,
-        updated_at: Time.current
-      }
-    }
+  test "a push to another branch is ignored" do
+    delivery = deliver("push", ref: "refs/heads/feature", installation: { id: @installation.github_id }, repository: { id: @repository.github_id })
 
-    assert_enqueued_with(job: RepositorySyncJob) do
-      GitHub::WebhookJob.perform_now(
-        event: "installation",
-        payload:,
-        delivery_id: "test-delivery-backfill"
-      )
-    end
+    assert_no_enqueued_jobs(only: DiscoveryJob) { GitHub::WebhookJob.perform_now(delivery) }
+  end
+
+  test "a completed workflow run that never reported settles its execution as incomplete" do
+    execution = create(:execution, consumer: create(:consumer, :enabled, repository: @repository, library: create(:library, repository: create(:repository, github_installation: @installation))), workflow_run_id: 77)
+    delivery = deliver("workflow_run", action: "completed", workflow_run: { id: 77 }, installation: { id: @installation.github_id }, repository: { id: @repository.github_id })
+
+    GitHub::WebhookJob.perform_now(delivery)
+
+    assert_equal [ "incomplete", "workflow_ended" ], [ execution.reload.status, execution.reason ]
+  end
+
+  test "a requested workflow run leaves its execution pending" do
+    execution = create(:execution, consumer: create(:consumer, :enabled, repository: @repository, library: create(:library, repository: create(:repository, github_installation: @installation))), workflow_run_id: 78)
+    delivery = deliver("workflow_run", action: "requested", workflow_run: { id: 78 }, installation: { id: @installation.github_id }, repository: { id: @repository.github_id })
+
+    GitHub::WebhookJob.perform_now(delivery)
+
+    assert_equal "pending", execution.reload.status
+  end
+
+  private
+
+  def deliver(event, **payload)
+    WebhookDelivery.create!(delivery_id: SecureRandom.uuid, event:, action: payload[:action], payload:)
   end
 end

@@ -17,6 +17,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_000000) do
   # Custom types defined in this database.
   # Note that some types may not work with other database engines. Be careful if changing database.
   create_enum "github_account_kind", ["user", "organization"]
+  create_enum "webhook_event", ["installation", "installation_repositories", "installation_target", "repository", "push", "pull_request", "workflow_run", "github_app_authorization"]
 
   create_table "compatibility_runs", id: :uuid, default: -> { "uuidv7()" }, force: :cascade do |t|
     t.uuid "library_id", null: false
@@ -164,13 +165,15 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_000000) do
   end
 
   create_table "webhook_deliveries", id: :uuid, default: -> { "uuidv7()" }, force: :cascade do |t|
-    t.datetime "created_at", null: false
     t.string "delivery_id", null: false
-    t.integer "event", default: 0, null: false
+    t.enum "event", null: false, enum_type: "webhook_event"
+    t.string "action"
     t.jsonb "payload", null: false
     t.datetime "processed_at"
+    t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["delivery_id"], name: "index_webhook_deliveries_on_delivery_id", unique: true
+    t.index ["processed_at", "created_at"], name: "index_webhook_deliveries_on_processed_at_and_created_at"
   end
 
   add_foreign_key "compatibility_runs", "libraries"

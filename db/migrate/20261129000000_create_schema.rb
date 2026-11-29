@@ -137,14 +137,17 @@ class CreateSchema < ActiveRecord::Migration[8.1]
       t.index [ "consumer_id" ], name: "index_executions_on_consumer_id"
     end
 
+    create_enum "webhook_event", %w[installation installation_repositories installation_target repository push pull_request workflow_run github_app_authorization]
+
     create_table "webhook_deliveries", id: :uuid, default: -> { "uuidv7()" } do |t|
-      t.datetime "created_at", null: false
       t.string "delivery_id", null: false
-      t.integer "event", default: 0, null: false
+      t.enum "event", enum_type: "webhook_event", null: false
+      t.string "action"
       t.jsonb "payload", null: false
       t.datetime "processed_at"
-      t.datetime "updated_at", null: false
-      t.index [ "delivery_id" ], name: "index_webhook_deliveries_on_delivery_id", unique: true
+      t.timestamps
+      t.index [ "delivery_id" ], unique: true
+      t.index [ "processed_at", "created_at" ]
     end
 
     add_foreign_key "compatibility_runs", "libraries"

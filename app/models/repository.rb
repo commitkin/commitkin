@@ -40,6 +40,11 @@ class Repository < ApplicationRecord
     end
   end
 
+  def self.find_from_webhook(payload)
+    GitHubInstallation.active.find_by(github_id: payload.dig(:installation, :id))
+      &.repositories&.active&.find_by(github_id: payload.dig(:repository, :id))
+  end
+
   def with_current_installation
     installation_id = github_installation_id
     with_lock do

@@ -13,6 +13,12 @@ production:
   clear_solid_queue_finished_jobs:
     command: "SolidQueue::Job.clear_finished_in_batches(sleep_between_batches: 0.3)"
     schedule: every hour at minute 12
+  retry_stale_webhooks:
+    command: "WebhookDelivery.retry_stale"
+    schedule: every ten minutes
+  prune_webhooks:
+    command: "WebhookDelivery.prune"
+    schedule: every day at 3am
   expire_executions:
     class: ExpireExecutionsJob
     schedule: every five minutes

@@ -24,8 +24,6 @@ module GitHub
           handle_installation_suspended(installation)
         when "unsuspend"
           handle_installation_unsuspended(installation)
-        else
-          raise "Unhandled installation action: #{@payload[:action]}"
         end
       end
 

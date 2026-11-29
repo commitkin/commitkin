@@ -1,27 +1,16 @@
-class WebhooksController < ApplicationController
-  skip_before_action :verify_authenticity_token
-  skip_before_action :require_authentication
-
+class WebhooksController < ActionController::API
   def github
-    unless verify_signature(raw_payload)
-      Rails.logger.warn("GitHub webhook signature verification failed")
-      head :unauthorized
-      return
-    end
+    return head :unauthorized unless valid_signature?
 
-    event = request.headers["X-GitHub-Event"].downcase
+    event = request.headers["X-GitHub-Event"]
     delivery_id = request.headers["X-GitHub-Delivery"]
+    return head :bad_request if event.blank? || delivery_id.blank?
+    return head :no_content unless WebhookDelivery.events.key?(event)
 
-    payload = JSON.parse(raw_payload).deep_symbolize_keys
-    action = payload[:action]
-
-    Rails.logger.info { "Received GitHub webhook event=#{event.inspect} action=#{action.inspect} delivery_id=#{delivery_id.inspect}" }
-
-    GitHub::WebhookJob.perform_later(event:, payload:, delivery_id:) if WebhookDelivery.events.key?(event)
-
+    payload = JSON.parse(raw_payload)
+    WebhookDelivery.receive!(delivery_id:, event:, action: payload["action"], payload:)
     head :ok
-  rescue JSON::ParserError => error
-    Rails.logger.warn("GitHub webhook payload could not be parsed as JSON: #{error.message}")
+  rescue JSON::ParserError
     head :bad_request
   end
 
@@ -31,20 +20,9 @@ class WebhooksController < ApplicationController
     @raw_payload ||= request.raw_post.force_encoding("UTF-8")
   end
 
-  def verify_signature(raw_payload)
-    secret = ENV.fetch("GITHUB_APP_WEBHOOK_SECRET")
-
-    provided_signature = request.headers["X-Hub-Signature-256"]
-    expected_signature = "sha256=" + OpenSSL::HMAC.hexdigest(OpenSSL::Digest.new("sha256"), secret, raw_payload)
-
-    secure_compare_signatures?(provided_signature, expected_signature)
-  end
-
-  def secure_compare_signatures?(provided_signature, expected_signature)
-    return false if provided_signature.blank?
-
-    ActiveSupport::SecurityUtils.secure_compare(provided_signature, expected_signature)
-  rescue ArgumentError
-    false
+  def valid_signature?
+    provided = request.headers["X-Hub-Signature-256"].to_s
+    expected = "sha256=" + OpenSSL::HMAC.hexdigest("SHA256", ENV.fetch("GITHUB_APP_WEBHOOK_SECRET"), raw_payload)
+    provided.present? && ActiveSupport::SecurityUtils.secure_compare(provided, expected)
   end
 end

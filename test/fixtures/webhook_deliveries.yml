@@ -19,7 +19,8 @@ two:
 # Database name: primary
 #
 #  id           :uuid             not null, primary key
-#  event        :integer          default("installation"), not null
+#  action       :string
+#  event        :enum             not null
 #  payload      :jsonb            not null
 #  processed_at :datetime
 #  created_at   :datetime         not null
@@ -28,5 +29,6 @@ two:
 #
 # Indexes
 #
-#  index_webhook_deliveries_on_delivery_id  (delivery_id) UNIQUE
+#  index_webhook_deliveries_on_delivery_id                  (delivery_id) UNIQUE
+#  index_webhook_deliveries_on_processed_at_and_created_at  (processed_at,created_at)
 #

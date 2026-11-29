@@ -42,9 +42,10 @@ class DownstreamChecksTest < ActionDispatch::IntegrationTest
 
     get_api(@producer, "pulls/31", @pr)
     get_api(@producer, "commits/#{@merge}", { parents: [ { sha: @base }, { sha: @head } ] })
-    job = { event: "pull_request", payload: { action: "opened", number: 31, installation: { id: @installation.github_id }, repository: { id: @producer.github_id } }, delivery_id: "open-31" }
-    assert_enqueued_with(job: PullRequestCheckJob, args: [ library, 31 ]) { GitHub::WebhookJob.perform_now(**job) }
-    assert_no_enqueued_jobs { GitHub::WebhookJob.perform_now(**job) }
+    delivery = WebhookDelivery.create!(delivery_id: "open-31", event: "pull_request", action: "opened",
+      payload: { action: "opened", number: 31, installation: { id: @installation.github_id }, repository: { id: @producer.github_id } })
+    assert_enqueued_with(job: PullRequestCheckJob, args: [ library, 31 ]) { GitHub::WebhookJob.perform_now(delivery) }
+    assert_no_enqueued_jobs { GitHub::WebhookJob.perform_now(delivery) }
     2.times { PullRequestCheckJob.perform_now(library, 31) }
     run = library.compatibility_runs.sole
     assert_equal 2, run.executions.size
