@@ -1,6 +1,6 @@
 require "application_system_test_case"
 
-class CliTokenTest < ApplicationSystemTestCase
+class CLITokenTest < ApplicationSystemTestCase
   setup do
     @user = users(:one)
     stub_github_access(@user)

@@ -16,6 +16,7 @@ ActiveSupport::Inflector.inflections(:en) do |inflect|
   inflect.acronym "JWT"
   inflect.acronym "OAuth"
   inflect.acronym "API"
+  inflect.acronym "CLI"
   inflect.acronym "REST"
   inflect.acronym "HTTP"
 end

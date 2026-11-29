@@ -1,6 +1,6 @@
 require "test_helper"
 
-class CliAccessTest < ActionDispatch::IntegrationTest
+class CLIAccessTest < ActionDispatch::IntegrationTest
   setup do
     @user = users(:one)
     @producer = repositories(:one)

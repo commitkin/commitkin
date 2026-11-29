@@ -1,4 +1,4 @@
-class CliDiscoveryController < ActionController::API
+class CLIDiscoveryController < ActionController::API
   include ActionController::HttpAuthentication::Token::ControllerMethods
 
   rescue_from(User::Access::Expired) { head :unauthorized }

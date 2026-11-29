@@ -1,6 +1,6 @@
 require "test_helper"
 
-class CliControllerTest < ActionDispatch::IntegrationTest
+class CLIControllerTest < ActionDispatch::IntegrationTest
   setup { @digests = { "darwin-arm64" => "a" * 64, "linux-amd64" => "b" * 64 } }
 
   test "anyone can download the CLI and verify each platform's digest" do

@@ -1,4 +1,4 @@
-class CliTokensController < ApplicationController
+class CLITokensController < ApplicationController
   # The token appears once in this response and is never stored in plain text.
   def create
     response.headers["Cache-Control"] = "no-store"
