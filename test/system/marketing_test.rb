@@ -1,7 +1,8 @@
 require "application_system_test_case"
 
 class MarketingTest < ApplicationSystemTestCase
-  driven_by :selenium, using: :headless_firefox, screen_size: [ 390, 844 ]
+  # System tests share one browser session, so set the phone viewport for each test.
+  setup { page.current_window.resize_to(390, 844) }
 
   test "a mobile visitor can download the CLI and find token setup" do
     digest = "a" * 64
