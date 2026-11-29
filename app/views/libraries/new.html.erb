@@ -1,0 +1,18 @@
+<% content_for :title, t(".title") %>
+<div class="stack stack--loose">
+  <%= render "page_header", title: t(".title"), description: t(".description"), back: [ t("navigation.gems"), libraries_path ] %>
+
+  <% if @repositories.empty? %>
+    <%= render "empty_state", title: t(".unavailable.title"), body: t(".unavailable.body"),
+      actions: link_to(t("libraries.index.manage_access"), github_app_install_url, class: "btn btn--primary") %>
+  <% else %>
+    <%= form_with model: @library, url: libraries_path, class: "form card" do |form| %>
+      <%= render "form_errors", record: @library %>
+      <%= render "field", form:, attribute: :repository_id, label: t(".repository"), hint: t(".repository_hint"),
+        choices: @repositories.map { [ it.full_name, it.id ] } %>
+      <%= render "field", form:, attribute: :name, hint: t(".name_hint"), required: true, autocomplete: "off" %>
+      <%= render "field", form:, attribute: :gemspec_path, hint: t(".gemspec_hint"), required: true, placeholder: "pricing.gemspec", autocomplete: "off" %>
+      <div class="form__actions"><%= form.submit t(".submit"), class: "btn btn--primary" %></div>
+    <% end %>
+  <% end %>
+</div>

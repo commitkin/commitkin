@@ -5,6 +5,9 @@ class Consumer < ApplicationRecord
   belongs_to :library
   belongs_to :repository
   has_many :executions, dependent: :nullify
+
+  # Open consumer pages refetch through their viewer's own access when verification finishes.
+  broadcasts_refreshes
   enum :state, %w[discovered verifying enabled setup_failed].index_by(&:itself), validate: true
 
   # The query form of authorized?: an internal consumer shares its library's installation, and an
@@ -25,6 +28,17 @@ class Consumer < ApplicationRecord
   validate :test_command, if: :command?
   before_destroy :refresh_public_checks, if: :enrollment_id?, prepend: true
   before_destroy :withdraw_pending, prepend: true
+
+  # Consumers in repositories the viewer can see, whose gem the viewer can also see unless an
+  # enrollment brought them in.
+  def self.visible_to(repositories)
+    in_view = where(repository: repositories)
+    in_view.where(library: Library.where(repository: repositories)).or(in_view.where.not(enrollment_id: nil))
+  end
+
+  def latest_verification
+    executions.verification.order(created_at: :desc).first
+  end
 
   def verify!(command)
     with_lock do

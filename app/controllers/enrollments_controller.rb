@@ -1,66 +1,61 @@
 class EnrollmentsController < ApplicationController
-  before_action :load_enrollment, except: :create
-  rescue_from ActiveRecord::RecordInvalid do |error|
-    raise error unless error.record.is_a?(Enrollment)
-    redirect_to installations_path, alert: error.record.errors.full_messages.to_sentence
+  include EnrollmentScoped
+
+  def index
+    ids = visible_repositories.select(:github_id)
+    @gem_enrollments = Enrollment.where(producer_github_id: ids).includes(:consumer_account, :app, producer: { github_installation: :account }).order(:created_at).to_a
+    owner_ids = access.administered_installations.map(&:account_id)
+    @app_enrollments = Enrollment.where(consumer_github_id: ids).or(Enrollment.where(consumer_github_id: nil, consumer_account_id: owner_ids))
+      .includes(:producer_account, :app, producer: { github_installation: :account }).order(:created_at).to_a
+  end
+
+  def new
+    @enrollment = Enrollment.new(lockfile: Enrollment::DEFAULT_LOCKFILE)
+    load_form
   end
 
   def create
-    repo = visible_repositories.find(params.expect(:repository_id))
-    access.require_admin!(repo.github_installation)
+    repository = visible_repositories.find(params.expect(:repository_id))
+    access.require_admin!(repository.github_installation)
     target = params.expect(:target).strip
     enrollment = if params[:side] == "producer"
-      Enrollment.invite!(repo.library || raise(ActiveRecord::RecordNotFound), target, by: Current.user)
+      Enrollment.invite!(repository.library || raise(ActiveRecord::RecordNotFound), target, by: Current.user)
     else
-      Enrollment.request!(repo, target, by: Current.user, **consumer_options)
+      Enrollment.request!(repository, target, by: Current.user, **consent_options)
     end
     redirect_to enrollment
+  rescue ActiveRecord::RecordInvalid => error
+    raise unless error.record.is_a?(Enrollment)
+
+    @enrollment = error.record
+    load_form
+    render :new, status: :unprocessable_content
   end
 
   def show
-    @apps = @apps.preload(github_installation: :account).order(:name, :id).to_a
-    @disconnect_app = @apps.first
-    return unless @producer || @disconnect_app
-    @public_app_name = @enrollment.public_app_name if @producer
-    @can_approve = @producer && !@enrollment.producer_approved? && @producer.library.present?
-    @active = @enrollment.active?
-    @matches = @enrollment.consumers.where(repository: @apps).includes(:repository).load
-    @setup = Execution.verification.where(consumer: @matches).order(created_at: :desc).group_by(&:consumer_id).transform_values(&:first)
-  end
-
-  def update
-    enrollment = if params[:side] == "producer"
-      raise ActiveRecord::RecordNotFound unless @producer
-      @enrollment.approve_producer!(@producer, by: Current.user)
-    else
-      @enrollment.approve_consumer!(@apps.find(params.expect(:repository_id)), by: Current.user, **consumer_options)
-    end
-    redirect_to enrollment
+    set_enrollment(params[:id])
+    load_enrollment_page
   end
 
   def destroy
-    repo = params[:side] == "producer" ? @producer : @apps.find(params.expect(:repository_id))
-    raise ActiveRecord::RecordNotFound unless repo
-    @enrollment.disconnect!(repo)
-    redirect_to installations_path, status: :see_other
+    set_enrollment(params[:id])
+    repository = params[:side] == "producer" ? @producer : @apps.find { it.id == params[:repository_id] }
+    raise ActiveRecord::RecordNotFound unless repository
+
+    @enrollment.disconnect!(repository)
+    redirect_to enrollments_path, status: :see_other, notice: t(".disconnected")
   end
 
   private
 
-  # The share link must open for an invited owner before they install the app, so the lookup is
-  # unscoped. The page shows only installation guidance until one side is visible and administered.
-  def load_enrollment
-    @enrollment = Enrollment.find(params[:id])
-    @producer = visible_repositories.find_by(github_id: @enrollment.producer_github_id, private: false)
-    @producer = nil if @producer && @producer.github_installation.account_id != @enrollment.producer_account_id
-    @apps = visible_repositories.where(github_installation: GitHubInstallation.where(account_id: @enrollment.consumer_account_id))
-    @apps = @apps.where(github_id: @enrollment.consumer_github_id) if @enrollment.consumer_github_id
-    @producer = nil if @producer && !access.administrator?(@producer.github_installation)
-    first_app = @apps.first
-    @apps = @apps.none if first_app && !access.administrator?(first_app.github_installation)
-  end
-
-  def consumer_options
-    { lockfile: params.expect(:lockfile).strip, allow_forks: params[:allow_forks] == "1" }
+  # The gem side invites from a registered public gem; the app side requests a public gem.
+  def load_form
+    if (@side = params[:side] || (params[:library_id] ? "producer" : "app")) == "producer"
+      @libraries = Library.where(repository: visible_repositories.where(private: false, github_installation: access.administered_installations))
+        .includes(:repository).order(:name).to_a
+      @selected = @libraries.find { it.id == params[:library_id] } || @libraries.first
+    else
+      @apps = visible_repositories.where(github_installation: access.administered_installations).includes(github_installation: :account).order(:name).to_a
+    end
   end
 end

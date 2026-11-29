@@ -8,7 +8,7 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
     assert_select "svg[aria-label='Commitkin'] #commitkin-mark"
   end
 
-  test "new redirects authenticated user to installations" do
+  test "new redirects authenticated user to their gems" do
     user = users(:one)
 
     OmniAuth.config.add_mock(:github,
@@ -29,7 +29,7 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
     get "/auth/github/callback"
     get login_path
 
-    assert_redirected_to installations_path
+    assert_redirected_to libraries_path
   end
 
   test "create upserts user and stores session" do
@@ -56,7 +56,7 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
 
     cookie_jar = ActionDispatch::Cookies::CookieJar.build(request, cookies.to_hash)
     assert_equal user.sessions.first.id, cookie_jar.signed[Rails.application.config.x.authentication_cookie_name]
-    assert_redirected_to installations_path
+    assert_redirected_to libraries_path
   end
 
   test "destroy clears the session" do

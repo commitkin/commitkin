@@ -3,7 +3,7 @@ class SessionsController < ApplicationController
   rate_limit to: 10, within: 3.minutes, only: :create, with: -> { redirect_to login_path, alert: t("sessions.create.rate_limited") }
 
   def new
-    redirect_to installations_path if authenticated?
+    redirect_to libraries_path if authenticated?
   end
 
   def create

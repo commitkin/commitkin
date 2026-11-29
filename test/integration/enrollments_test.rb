@@ -33,7 +33,7 @@ class EnrollmentsTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_includes response.body, @app.owner
     assert_not_includes response.body, @app.name
-    patch enrollment_path(@enrollment), params: { side: "producer" }
+    post enrollment_producer_approval_path(@enrollment)
     assert_redirected_to enrollment_path(@enrollment)
     assert @enrollment.reload.active?
     stub_lockfile
@@ -42,10 +42,10 @@ class EnrollmentsTest < ActionDispatch::IntegrationTest
     assert_equal "apps/Gemfile.lock", consumer.lockfile
     sign_in_as @owner
     get enrollment_path(@enrollment)
-    assert_select "input[type=submit][value='Verify command']"
+    assert_select "a[href=?]", consumer_path(consumer)
     branch(@producer, @base)
-    patch consumer_path(consumer), params: { consumer: { command: "bundle exec rspec spec/secret" } }
-    assert_redirected_to enrollment_path(@enrollment)
+    post consumer_verification_path(consumer), params: { consumer: { command: "bundle exec rspec spec/secret" } }
+    assert_redirected_to consumer_path(consumer)
     verification = consumer.executions.sole
     verification.report!({ "base" => [ attempt ], "candidate" => [ attempt ] })
     assert_equal "enabled", consumer.reload.state
@@ -106,10 +106,10 @@ class EnrollmentsTest < ActionDispatch::IntegrationTest
     post enrollments_path, params: { side: "producer", repository_id: @producer.id, target: @app.owner }
     enrollment = Enrollment.sole
     assert_nil enrollment.consumer_github_id
-    patch enrollment_path(enrollment), params: { repository_id: @producer.id, lockfile: "Gemfile.lock" }
+    patch enrollment_consent_path(enrollment), params: { repository_id: @producer.id, lockfile: "Gemfile.lock" }
     assert_response :not_found
     sign_in_as @owner
-    patch enrollment_path(enrollment), params: { repository_id: @app.id, lockfile: "Gemfile.lock", allow_forks: "1" }
+    patch enrollment_consent_path(enrollment), params: { repository_id: @app.id, lockfile: "Gemfile.lock", allow_forks: "1" }
     assert_redirected_to enrollment_path(enrollment)
     assert enrollment.reload.active?
     consumer = enabled_consumer(enrollment, @app)
@@ -138,7 +138,7 @@ class EnrollmentsTest < ActionDispatch::IntegrationTest
     post approve_comparison_path(next_run)
     execution = next_run.executions.sole
     delete enrollment_path(enrollment), params: { side: "producer" }
-    assert_redirected_to installations_path
+    assert_redirected_to enrollments_path
     assert_not execution.reload.available?
     assert_equal "incomplete", execution.status
   end
@@ -174,7 +174,7 @@ class EnrollmentsTest < ActionDispatch::IntegrationTest
     post enrollments_path, params: { side: "producer", repository_id: @producer.id, target: @app.full_name }
     enrollment = Enrollment.sole
     sign_in_as @owner
-    patch enrollment_path(enrollment), params: { repository_id: @app.id, lockfile: "Gemfile.lock" }
+    patch enrollment_consent_path(enrollment), params: { repository_id: @app.id, lockfile: "Gemfile.lock" }
     assert enrollment.reload.active?
     consumer = enabled_consumer(enrollment, @app)
     pull_request(fork: true)
@@ -197,7 +197,7 @@ class EnrollmentsTest < ActionDispatch::IntegrationTest
     assert_nil enrollment.reload.consented_visibility
     assert_not Consumer.exists?(consumer.id)
     assert_not_includes Comparison::CheckOutput.new(run, fresh: true).advisory_summary, @app.name
-    patch enrollment_path(enrollment), params: { repository_id: @app.id, lockfile: "Gemfile.lock" }
+    patch enrollment_consent_path(enrollment), params: { repository_id: @app.id, lockfile: "Gemfile.lock" }
     assert enrollment.reload.consented_private?
     Repository.upsert_from_webhook!(payload, create(:github_installation))
     assert_not Enrollment.exists?(enrollment.id)
@@ -223,11 +223,11 @@ class EnrollmentsTest < ActionDispatch::IntegrationTest
       execution.report!({ "base" => [ attempt ], "candidate" => right })
     end
     assert_equal "success", run.verdict
-    get installations_path
-    assert_select "a[href=?]", comparison_path(run), text: "billing #31 · Advisory check"
+    get comparison_path(run)
+    assert_response :success
     sign_in_as @maintainer
-    get installations_path
-    assert_select "a[href=?]", comparison_path(run), text: "billing #31 · Success"
+    get library_path(@library)
+    assert_select "li:has(a[href=?]) .badge--pass", comparison_path(run), text: I18n.t("checks.conclusions.success")
     summary = Comparison::CheckOutput.new(run, fresh: true).advisory_summary
     assert_includes summary, "1 private app · New regression"
     assert_includes summary, public_app.full_name
@@ -242,7 +242,7 @@ class EnrollmentsTest < ActionDispatch::IntegrationTest
     request_testing
     stub_request(:get, "https://api.github.com/users/#{@app.owner}").to_return_json(body: { id: @owner.github_id, login: @app.owner, type: "User" })
     invitation = Enrollment.invite!(@library, @app.owner, by: @maintainer)
-    patch enrollment_path(invitation), params: { repository_id: @app.id, lockfile: "apps/Gemfile.lock" }
+    patch enrollment_consent_path(invitation), params: { repository_id: @app.id, lockfile: "apps/Gemfile.lock" }
     assert_redirected_to enrollment_path(@enrollment)
     assert_equal @enrollment, Enrollment.sole
     assert @enrollment.reload.active?
@@ -252,7 +252,7 @@ class EnrollmentsTest < ActionDispatch::IntegrationTest
     DiscoveryJob.perform_now(@app)
     assert_empty @enrollment.consumers
     get enrollment_path(@enrollment)
-    assert_select "input[type=submit][value='Verify command']", count: 0
+    assert_select "a[href^='/consumers/']", count: 0
   end
 
   private

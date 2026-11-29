@@ -1,0 +1,15 @@
+@layer pages {
+	.enrollment-list {
+		display: grid;
+	}
+
+	.enrollment-list__item {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-s);
+		padding-block: var(--space-s);
+		border-block-end: 1px solid var(--border);
+	}
+}

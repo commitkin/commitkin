@@ -22,8 +22,8 @@ class DownstreamChecksTest < ActionDispatch::IntegrationTest
 
   test "two consumers discover, verify, compare and publish a regression on the correct head" do
     post libraries_path, params: { library: { repository_id: @producer.id, name: "billing", gemspec_path: "billing.gemspec" } }
-    assert_redirected_to installations_path
     library = @producer.library
+    assert_redirected_to library_path(library)
     [ @app, @second ].each_with_index do |repo, index|
       get_api(repo, "branches/main", @branch)
       lock = "GEM\n  remote: https://rubygems.org/\n  specs:\n    billing (1.0)\n\nPLATFORMS\n  ruby\n\nDEPENDENCIES\n" + (index.zero? ? "  billing\n" : "")
@@ -34,8 +34,8 @@ class DownstreamChecksTest < ActionDispatch::IntegrationTest
       consumer = library.consumers.find_by!(repository: repo)
       assert_equal index.zero?, consumer.direct?
       get_api(@producer, "branches/main", @branch)
-      patch consumer_path(consumer), params: { consumer: { command: "bundle exec rspec" } }
-      assert_redirected_to installations_path
+      post consumer_verification_path(consumer), params: { consumer: { command: "bundle exec rspec" } }
+      assert_redirected_to consumer_path(consumer)
       execution = consumer.executions.sole
       dispatch(execution, 100 + index)
       report(execution, "base" => [ attempt ], "candidate" => [ attempt ])
@@ -106,7 +106,7 @@ class DownstreamChecksTest < ActionDispatch::IntegrationTest
     assert_no_difference "Library.count" do
       post libraries_path, params: { library: { repository_id: @producer.id, name: "data", gemspec_path: "data.gemspec" } }
     end
-    assert_redirected_to installations_path
+    assert_redirected_to libraries_path
     assert_equal I18n.t("access.denied"), flash[:alert]
 
     assert_no_difference "Library.count" do
@@ -120,10 +120,10 @@ class DownstreamChecksTest < ActionDispatch::IntegrationTest
     consumer = library.consumers.create!(repository: @app, lockfile: "Gemfile.lock", direct: true, locked_version: "1.0")
     [ "", "bundle exec rspec --dry-run" ].each do |command|
       assert_no_difference "Execution.count" do
-        patch consumer_path(consumer), params: { consumer: { command: command } }
+        post consumer_verification_path(consumer), params: { consumer: { command: command } }
       end
-      assert_redirected_to installations_path
-      assert flash[:alert].present?
+      assert_response :unprocessable_content
+      assert_select "input#consumer_command[aria-invalid=true]"
       assert_equal "discovered", consumer.reload.state
     end
   end

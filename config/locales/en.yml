@@ -11,7 +11,9 @@ en:
       source: Source code
   navigation:
     label: Main
-    coverage: Coverage
+    gems: Gems
+    runs: Runs
+    enrollments: Enrollments
     cli: CLI
     docs: Docs
     menu: Menu
@@ -23,6 +25,11 @@ en:
   shared:
     copy: Copy
     copied: Copied
+  enrollment_statuses:
+    awaiting_producer: Waiting for gem maintainer
+    awaiting_consumer: Waiting for app maintainer
+    active: Active
+    inactive: Paused
   test_outcomes:
     pass: Passed
     fail: Failed

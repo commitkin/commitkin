@@ -255,6 +255,102 @@
 		overflow-wrap: anywhere;
 	}
 
+	.data-table {
+		font-size: var(--font-size-small);
+
+		& th,
+		& td {
+			padding: var(--space-s) var(--space-s) var(--space-s) 0;
+			border-block-end: 1px solid var(--border);
+			vertical-align: top;
+		}
+
+		& th {
+			color: var(--text-secondary);
+		}
+
+		/* Rows stack into labelled blocks on narrow screens. */
+		@media (width < 40rem) {
+			& thead {
+				display: none;
+			}
+
+			& tr {
+				display: grid;
+				gap: var(--space-2xs);
+				padding-block: var(--space-s);
+				border-block-end: 1px solid var(--border);
+			}
+
+			& td {
+				display: grid;
+				grid-template-columns: 7rem 1fr;
+				gap: var(--space-s);
+				padding: 0;
+				border: 0;
+			}
+
+			& td::before {
+				content: attr(data-label);
+				color: var(--text-secondary);
+			}
+		}
+	}
+
+	.checklist {
+		display: grid;
+		gap: var(--space-m);
+	}
+
+	.checklist__step {
+		display: grid;
+		grid-template-columns: 1.5rem 1fr;
+		column-gap: var(--space-s);
+
+		&::before {
+			content: "";
+			grid-row: span 2;
+			width: 1rem;
+			height: 1rem;
+			margin-block-start: 0.2rem;
+			border: 2px solid var(--border-strong);
+			border-radius: var(--radius-round);
+		}
+
+		&[data-state="done"]::before {
+			border-color: var(--success-fg);
+			background-color: var(--success-fg);
+		}
+
+		& p {
+			color: var(--text-secondary);
+		}
+	}
+
+	.status-steps {
+		display: grid;
+		gap: var(--space-xs);
+
+		& li {
+			display: flex;
+			align-items: center;
+			gap: var(--space-xs);
+		}
+
+		& li::before {
+			content: "";
+			width: 0.75rem;
+			height: 0.75rem;
+			border: 2px solid var(--border-strong);
+			border-radius: var(--radius-round);
+		}
+
+		& li[data-state="done"]::before {
+			border-color: var(--success-fg);
+			background-color: var(--success-fg);
+		}
+	}
+
 	.summary-list {
 		display: grid;
 		gap: var(--space-xs);

@@ -1,39 +1,74 @@
+<% content_for :title, t(".title") %>
+<% content_for :head, turbo_refreshes_with(method: :morph, scroll: :preserve) %>
+<%= turbo_stream_from @enrollment %>
 <div class="stack stack--loose">
-  <%= render "page_header", title: t("enrollments.title"), back: [ t("navigation.coverage"), installations_path ] %>
+  <%= render "page_header", title: @enrollment.producer_full_name, eyebrow: t(".title"), back: [ t("navigation.enrollments"), enrollments_path ],
+    actions: enrollment_badge(@enrollment.status) %>
+
   <% if @producer || @apps.any? %>
-    <section class="card stack">
-      <h2><%= @enrollment.producer_full_name %></h2>
-      <p><%= t(".share") %> <%= link_to enrollment_url(@enrollment), enrollment_path(@enrollment), class: "text-link" %></p>
-      <% if @producer %>
-        <p><%= t(".owner", owner: @enrollment.consumer_account.login) %></p>
-        <% if @public_app_name %>
-          <p><%= @public_app_name %></p>
-        <% end %>
-        <% if @can_approve %>
-          <%= button_to t(".approve"), enrollment_path(@enrollment), method: :patch, params: { side: "producer" }, class: "btn btn--primary" %>
-        <% end %>
-        <%= button_to t(".disconnect"), enrollment_path(@enrollment), method: :delete, params: { side: "producer" }, class: "btn btn--secondary" %>
-      <% end %>
-      <p><%= t(@enrollment.producer_approved? ? ".producer_ready" : ".producer_waiting") %></p>
-      <p><%= t(@enrollment.consumer_approved? ? ".app_ready" : ".app_waiting") %></p>
-    </section>
+    <ol class="status-steps">
+      <li data-state="<%= @enrollment.producer_approved? ? "done" : "todo" %>"><%= t(@enrollment.producer_approved? ? ".producer_ready" : ".producer_waiting") %></li>
+      <li data-state="<%= @enrollment.consumer_approved? ? "done" : "todo" %>"><%= t(@enrollment.consumer_approved? ? ".app_ready" : ".app_waiting") %></li>
+    </ol>
+
+    <% unless @enrollment.producer_approved? && @enrollment.consumer_approved? %>
+      <section class="card stack">
+        <p><%= t(".share") %></p>
+        <%= render "copy_field", value: enrollment_url(@enrollment), label: t(".share_label"), id: "share-link" %>
+      </section>
+    <% end %>
+
+    <% if @producer %>
+      <section class="card stack" aria-labelledby="gem-side">
+        <h2 id="gem-side"><%= t(".producer.heading") %></h2>
+        <dl class="summary-list">
+          <div><dt><%= t(".producer.owner") %></dt><dd><%= @enrollment.consumer_account.login %></dd></div>
+          <% if @public_app_name %><div><dt><%= t(".producer.app") %></dt><dd><%= @public_app_name %></dd></div><% end %>
+        </dl>
+        <div class="cluster">
+          <% if @can_approve %>
+            <%= button_to t(".producer.approve"), enrollment_producer_approval_path(@enrollment), class: "btn btn--primary" %>
+          <% end %>
+          <%= button_to t(".disconnect"), enrollment_path(@enrollment), method: :delete, params: { side: "producer" }, class: "btn btn--danger",
+            form: { data: { turbo_confirm: t(".disconnect_confirm") } } %>
+        </div>
+      </section>
+    <% end %>
+
     <% if @apps.any? %>
-      <%= form_with url: enrollment_path(@enrollment), method: :patch, class: "card form" do |f| %>
-        <%= render "field", form: f, attribute: :repository_id, label: t("enrollments.app"), choices: @apps.map { [ it.full_name, it.id ] } %>
-        <%= render "enrollment_options", form: f, lockfile: @enrollment.lockfile || Enrollment::DEFAULT_LOCKFILE, forks: @enrollment.allow_forks? %>
-        <div class="form__actions"><%= f.submit t(".accept"), class: "btn btn--primary" %></div>
-      <% end %>
-      <%= button_to t(".disconnect"), enrollment_path(@enrollment), method: :delete, params: { repository_id: @disconnect_app.id }, class: "btn btn--secondary" %>
-      <% if @active %>
-        <p><%= t("installations.installation.instructions") %> <%= link_to t("installations.installation.workflow"), runner_workflow_path, data: { turbo: false } %></p>
-        <% if @matches.empty? %><p><%= t(".waiting_lock") %></p><% end %>
-        <% @matches.each do |consumer| %>
-          <%= render "consumer", consumer: consumer, admin: true, verification: @setup[consumer.id] %>
+      <section class="card stack" aria-labelledby="app-side">
+        <h2 id="app-side"><%= t(".app.heading") %></h2>
+        <%= form_with url: enrollment_consent_path(@enrollment), method: :patch, class: "form" do |form| %>
+          <%= render "enrollments/errors", enrollment: @enrollment %>
+          <%= render "field", form:, attribute: :repository_id, label: t(".app.app"),
+            choices: options_for_select(@apps.map { [ it.full_name, it.id ] }, @enrollment.app&.id) %>
+          <%= render "enrollments/consent_fields", form:, lockfile: @enrollment.lockfile || Enrollment::DEFAULT_LOCKFILE, forks: @enrollment.allow_forks? %>
+          <div class="form__actions"><%= form.submit t(".app.accept"), class: "btn btn--primary" %></div>
         <% end %>
+        <%= button_to t(".disconnect"), enrollment_path(@enrollment), method: :delete, params: { repository_id: @apps.first.id }, class: "btn btn--danger",
+          form: { data: { turbo_confirm: t(".disconnect_confirm") } } %>
+      </section>
+
+      <% if @active %>
+        <section class="stack" aria-labelledby="next">
+          <h2 id="next"><%= t(".next.heading") %></h2>
+          <% if @matches.empty? %>
+            <p><%= t(".next.waiting_lock") %></p>
+          <% else %>
+            <ul class="stack">
+              <% @matches.each do |consumer| %>
+                <li class="cluster">
+                  <%= link_to t(".next.verify", app: consumer.repository.full_name, lockfile: consumer.lockfile), consumer, class: "text-link" %>
+                  <%= consumer_state_badge(consumer.state) %>
+                </li>
+              <% end %>
+            </ul>
+          <% end %>
+        </section>
       <% end %>
     <% end %>
   <% else %>
-    <p><%= t(".install") %></p>
-    <%= link_to t("installations.index.install"), github_app_install_url, class: "btn btn--primary" %>
+    <%= render "empty_state", title: t(".install.title"), body: t(".install.body"),
+      actions: link_to(t("libraries.index.install.action"), github_app_install_url, class: "btn btn--primary") %>
   <% end %>
 </div>

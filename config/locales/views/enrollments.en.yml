@@ -1,23 +1,79 @@
 en:
   enrollments:
-    title: Independent consumer enrollment
-    request: Request testing for a public gem
-    app: Consumer repository
-    producer: Public gem repository (owner/repository)
-    target: GitHub owner or public owner/repository
-    invite: Invite a consumer
-    lockfile: Consumer lockfile path
-    forks: Allow fork PRs after a gem maintainer approves each revision
-    disclosure: Your app pays for its GitHub Actions usage. For a public app, the PR shows its name, tested revision, verdict and workflow link, and the producer’s CLI can discover its verified test command. For a private app, the gem maintainer sees your GitHub owner and the PR shows only counts by outcome. Your repository name, revision, command, failure text and logs stay with your team. A maintainer might infer an app’s result if yours is the only private app.
+    labels:
+      private_app: "Private app · %{owner}"
+      invited: "Invitation to %{owner}"
+    form:
+      lockfile: Lockfile path
+      lockfile_hint: The Gemfile.lock in your app that uses the gem, such as Gemfile.lock or apps/web/Gemfile.lock.
+      forks: Allow fork pull requests
+      forks_hint: A gem maintainer must approve each fork revision before your app runs it.
+      disclosure_summary: What each side can see
+      disclosure: Your app pays for its own GitHub Actions minutes. For a public app, the pull request shows its name, tested revision, verdict and workflow link, and the gem maintainer's CLI can read its verified test command. For a private app, the gem maintainer sees your GitHub owner and the pull request shows only counts by outcome. Your repository name, revision, command, failure text and logs stay with your team. If yours is the only private app, a maintainer might infer its result.
+    index:
+      title: Enrollments
+      description: Two-party agreements that let apps you don't own test a public gem, or let your apps test someone else's.
+      request: Request testing for a public gem
+      invite: Invite a consumer
+      gems: Apps testing your gems
+      apps: Your apps testing public gems
+      gem_entry: "%{app} tests %{gem}"
+      app_entry: "%{app} tests %{gem}"
+      empty:
+        title: No enrollments yet
+        body: An app maintainer can request testing against a public gem, or a gem maintainer can invite an app or its owner. Both approve before anything runs, and each private app's details stay with its team.
+    new:
+      app:
+        title: Request testing for a public gem
+        description: Test your app against pull requests to a public gem you don't maintain. The gem's maintainer approves the request.
+        app: Your app
+        target: Public gem repository
+        target_hint: The gem's GitHub repository as owner/repository.
+        submit: Send request
+        unavailable:
+          title: No app available
+          body: You need administrator access to an app repository in a Commitkin installation.
+      producer:
+        title: Invite a consumer
+        description: Invite an app you don't own to test pull requests to your public gem. The app's maintainer approves and chooses the app and lockfile.
+        gem: Gem
+        target: App or owner
+        target_hint: A public app as owner/repository, or a GitHub user or organization that will choose one of its own apps.
+        submit: Send invitation
+        unavailable:
+          title: No public gem available
+          body: Register a gem in a public repository you administer first.
     show:
-      share: Share this enrollment link with the other maintainer.
-      owner: Consumer owner · %{owner}
-      approve: Approve this consumer
-      accept: Confirm app and sharing settings
-      disconnect: Disconnect enrollment
-      producer_ready: Gem maintainer approved.
-      producer_waiting: Waiting for the gem maintainer to register the library and approve.
-      app_waiting: Waiting for the app maintainer to accept the sharing terms.
-      app_ready: App maintainer approved.
-      waiting_lock: Checking the selected lockfile. Verification becomes available when the registered gem is found there.
-      install: Install Commitkin on the intended repository and reopen this link with its owner or organization administrator account.
+      title: Enrollment
+      share: Share this link with the other maintainer. They sign in, install Commitkin on their repository, and approve.
+      share_label: Enrollment link
+      producer_ready: Gem maintainer approved
+      producer_waiting: Waiting for the gem maintainer to approve
+      app_ready: App maintainer approved
+      app_waiting: Waiting for the app maintainer to choose an app and accept
+      disconnect: Disconnect
+      disconnect_confirm: Disconnect this enrollment? Its running checks are cancelled and both sides must approve again to reconnect.
+      producer:
+        heading: Your gem
+        owner: App owner
+        app: App
+        approve: Approve this consumer
+      app:
+        heading: Your app
+        app: App
+        accept: Save and approve
+      next:
+        heading: Next, verify the test command
+        waiting_lock: Commitkin is reading the selected lockfile. The app appears here when the gem is found in it.
+        verify: "%{app} (%{lockfile})"
+      install:
+        title: Install Commitkin to continue
+        body: Install the Commitkin GitHub App on the repository this enrollment names, then reopen this link signed in as its owner or an organization administrator.
+    destroy:
+      disconnected: Enrollment disconnected.
+    producer_approvals:
+      create:
+        approved: Consumer approved.
+    consents:
+      update:
+        saved: Your app's settings are saved and approved.

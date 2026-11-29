@@ -1,9 +1,0 @@
-en:
-  application:
-    consumer:
-      direct: Direct dependency
-      transitive: Transitive dependency
-      verify: Verify command
-      disable: Disable
-      command: Test command
-      last: Last verified %{date}

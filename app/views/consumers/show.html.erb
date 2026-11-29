@@ -1,0 +1,69 @@
+<% content_for :title, @consumer.repository.full_name %>
+<% content_for :head, turbo_refreshes_with(method: :morph, scroll: :preserve) %>
+<%= turbo_stream_from @consumer %>
+<% repository = @consumer.repository %>
+<div class="stack stack--loose">
+  <% back = @consumer.enrollment ? [ t("navigation.enrollments"), enrollment_path(@consumer.enrollment) ] : [ @consumer.library.name, library_path(@consumer.library) ] %>
+  <%= render "page_header", title: repository.full_name, eyebrow: t(".eyebrow", gem: @consumer.library.name), back:,
+    description: t(".lockfile", lockfile: @consumer.lockfile, version: @consumer.locked_version), actions: consumer_state_badge(@consumer.state) %>
+
+  <section class="card stack" aria-labelledby="workflow">
+    <h2 id="workflow"><%= t(".workflow.heading") %></h2>
+    <p><%= t(".workflow.description") %></p>
+    <%= render "copy_field", value: ".github/workflows/#{Execution::WORKFLOW}", label: t(".workflow.path"), id: "workflow-path" %>
+    <div class="cluster">
+      <%= link_to runner_workflow_path, class: "btn btn--secondary", data: { turbo: false } do %>
+        <%= icon "download", "aria-hidden": true %>
+        <span><%= t(".workflow.download") %></span>
+      <% end %>
+      <%= link_to t(".workflow.view"), github_workflow_file_url(repository), class: "text-link" %>
+    </div>
+  </section>
+
+  <section class="stack" aria-labelledby="environment">
+    <h2 id="environment"><%= t(".environment.heading") %></h2>
+    <p><%= t(".environment.description") %></p>
+    <dl class="summary-list">
+      <% %w[CK_IMAGE CK_PREPARED CK_POSTGRES CK_SETUP CK_BUILD_SETUP].each do |variable| %>
+        <div>
+          <dt><code><%= variable %></code></dt>
+          <dd><%= t(".environment.variables.#{variable.downcase}") %></dd>
+        </div>
+      <% end %>
+    </dl>
+  </section>
+
+  <% if @admin %>
+    <section class="card stack" aria-labelledby="verify">
+      <h2 id="verify"><%= t(".verify.heading") %></h2>
+      <p><%= t(".verify.description") %></p>
+      <%= form_with model: @consumer, url: consumer_verification_path(@consumer), method: :post, class: "form" do |form| %>
+        <%= render "field", form:, attribute: :command, hint: t(".verify.hint"), required: true,
+          placeholder: "bundle exec rspec spec/billing", autocomplete: "off", spellcheck: false %>
+        <div class="form__actions">
+          <%= form.submit t(".verify.submit"), class: "btn btn--primary" %>
+        </div>
+      <% end %>
+      <% unless @consumer.discovered? %>
+        <%= button_to t(".verify.disable"), consumer_verification_path(@consumer), method: :delete, class: "btn btn--danger",
+          form: { data: { turbo_confirm: t(".verify.disable_confirm") } } %>
+      <% end %>
+    </section>
+  <% end %>
+
+  <% if @verification %>
+    <section class="stack" aria-labelledby="attempt">
+      <h2 id="attempt"><%= t(".attempt.heading") %></h2>
+      <div class="cluster">
+        <%= execution_badge(@verification.status) %>
+        <code><%= @verification.command %></code>
+        <span class="field__hint"><%= t(".attempt.ago", time: time_ago_in_words(@verification.created_at)) %></span>
+      </div>
+      <% if @verification.reason %><p><%= t("reasons.#{@verification.reason}") %></p><% end %>
+      <% if @verification.evidence["detail"] %><%= render "code_block", code: @verification.evidence["detail"] %><% end %>
+      <% if @verification.workflow_run_id %>
+        <p><%= link_to t(".attempt.logs"), github_workflow_run_url(repository, @verification.workflow_run_id), class: "text-link" %></p>
+      <% end %>
+    </section>
+  <% end %>
+</div>

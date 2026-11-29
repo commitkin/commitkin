@@ -13,6 +13,9 @@ class Enrollment < ApplicationRecord
   belongs_to :consumer_approved_by, class_name: "User", optional: true
   has_many :consumers, dependent: :destroy
 
+  # Both maintainers' open enrollment pages refetch when either side approves or changes it.
+  broadcasts_refreshes
+
   enum :consented_visibility, { public: "public", private: "private" }, prefix: :consented, scopes: false, validate: { allow_nil: true }
 
   validates :lockfile, format: { with: %r{\A(?:[\w.-]+/)*Gemfile\.lock\z} }, allow_nil: true
@@ -136,6 +139,14 @@ class Enrollment < ApplicationRecord
 
   def active?
     persisted? && self.class.active.exists?(id)
+  end
+
+  def status
+    if !producer_approved? then "awaiting_producer"
+    elsif !consumer_approved? then "awaiting_consumer"
+    elsif active? then "active"
+    else "inactive"
+    end
   end
 
   def producer_approved?

@@ -26,11 +26,11 @@ class HomeControllerTest < ActionDispatch::IntegrationTest
     assert_select "script[type=importmap][nonce]"
   end
 
-  test "redirects signed-in users to installations" do
+  test "redirects signed-in users to their gems" do
     sign_in_as users(:one)
 
     get root_path
 
-    assert_redirected_to installations_path
+    assert_redirected_to libraries_path
   end
 end

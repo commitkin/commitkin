@@ -1,0 +1,31 @@
+<% content_for :title, t(".#{@side}.title") %>
+<div class="stack stack--loose">
+  <%= render "page_header", title: t(".#{@side}.title"), description: t(".#{@side}.description"), back: [ t("navigation.enrollments"), enrollments_path ] %>
+
+  <% if @side == "producer" %>
+    <% if @libraries.empty? %>
+      <%= render "empty_state", title: t(".producer.unavailable.title"), body: t(".producer.unavailable.body") %>
+    <% else %>
+      <%= form_with url: enrollments_path, class: "form card" do |form| %>
+        <%= render "enrollments/errors", enrollment: @enrollment %>
+        <%= form.hidden_field :side, value: "producer" %>
+        <%= render "field", form:, attribute: :repository_id, label: t(".producer.gem"), choices: options_for_select(@libraries.map { [ it.name, it.repository_id ] }, @selected&.repository_id) %>
+        <%= render "field", form:, attribute: :target, label: t(".producer.target"), hint: t(".producer.target_hint"), value: params[:target], required: true, autocomplete: "off" %>
+        <div class="form__actions"><%= form.submit t(".producer.submit"), class: "btn btn--primary" %></div>
+      <% end %>
+    <% end %>
+  <% else %>
+    <% if @apps.empty? %>
+      <%= render "empty_state", title: t(".app.unavailable.title"), body: t(".app.unavailable.body"),
+        actions: link_to(t("libraries.index.manage_access"), github_app_install_url, class: "btn btn--primary") %>
+    <% else %>
+      <%= form_with url: enrollments_path, class: "form card" do |form| %>
+        <%= render "enrollments/errors", enrollment: @enrollment %>
+        <%= render "field", form:, attribute: :repository_id, label: t(".app.app"), choices: options_for_select(@apps.map { [ it.full_name, it.id ] }, params[:repository_id]) %>
+        <%= render "field", form:, attribute: :target, label: t(".app.target"), hint: t(".app.target_hint"), value: params[:target], placeholder: "owner/gem", required: true, autocomplete: "off" %>
+        <%= render "enrollments/consent_fields", form:, lockfile: params[:lockfile] || @enrollment.lockfile || Enrollment::DEFAULT_LOCKFILE, forks: params[:allow_forks] == "1" %>
+        <div class="form__actions"><%= form.submit t(".app.submit"), class: "btn btn--primary" %></div>
+      <% end %>
+    <% end %>
+  <% end %>
+</div>

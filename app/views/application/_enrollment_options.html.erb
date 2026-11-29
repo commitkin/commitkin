@@ -1,4 +1,0 @@
-<%# locals: (form:, lockfile:, forks:) %>
-<p class="field__hint"><%= t("enrollments.disclosure") %></p>
-<%= render "field", form: form, attribute: :lockfile, label: t("enrollments.lockfile"), value: lockfile, required: true %>
-<%= render "field", form: form, attribute: :allow_forks, as: :check_box, label: t("enrollments.forks"), checked: forks %>

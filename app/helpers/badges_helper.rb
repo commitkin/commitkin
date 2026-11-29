@@ -1,8 +1,24 @@
 module BadgesHelper
   CHECK_TONES = { "success" => "pass", "failure" => "fail", "neutral" => "caution", "cancelled" => "muted", "in_progress" => "pending" }.freeze
+  CONSUMER_TONES = { "discovered" => "muted", "verifying" => "pending", "enabled" => "pass", "setup_failed" => "fail" }.freeze
+  EXECUTION_TONES = { "pending" => "pending", "pass" => "pass", "regression" => "fail", "baseline_failure" => "caution",
+    "flaky" => "caution", "incomplete" => "caution" }.freeze
+  ENROLLMENT_TONES = { "awaiting_producer" => "pending", "awaiting_consumer" => "pending", "active" => "pass", "inactive" => "caution" }.freeze
 
-  # A GitHub Check conclusion as a badge. The label is always text, so color is never the only cue.
+  # Each badge pairs a tone with a text label, so color is never the only cue.
   def check_badge(conclusion)
     render "badge", tone: CHECK_TONES.fetch(conclusion), label: t("checks.conclusions.#{conclusion}")
+  end
+
+  def consumer_state_badge(state)
+    render "badge", tone: CONSUMER_TONES.fetch(state), label: t("coverage_states.#{state}")
+  end
+
+  def execution_badge(status)
+    render "badge", tone: EXECUTION_TONES.fetch(status), label: t("coverage_states.#{status}")
+  end
+
+  def enrollment_badge(status)
+    render "badge", tone: ENROLLMENT_TONES.fetch(status), label: t("enrollment_statuses.#{status}")
   end
 end

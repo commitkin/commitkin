@@ -1,7 +1,8 @@
 <%# locals: (panel: false) %>
 <nav class="<%= class_names("site-nav", "site-nav--panel": panel) %>" aria-label="<%= t("navigation.label") %>">
   <% if authenticated? %>
-    <%= nav_link_to t("navigation.coverage"), installations_path, sections: %w[installations enrollments comparisons] %>
+    <%= nav_link_to t("navigation.gems"), libraries_path, sections: %w[libraries consumers consumers/verifications] %>
+    <%= nav_link_to t("navigation.enrollments"), enrollments_path, sections: %w[enrollments enrollments/producer_approvals enrollments/consents] %>
   <% end %>
   <%= nav_link_to t("navigation.cli"), cli_path, sections: %w[cli cli_tokens] %>
   <%= link_to t("navigation.docs"), docs_url, class: "site-nav__link" %>

@@ -1,0 +1,68 @@
+en:
+  libraries:
+    index:
+      title: Gems
+      description: Gems you can see, with the apps that test their pull requests.
+      register: Register a gem
+      manage_access: Manage GitHub access
+      coverage: "%{verified} verified of %{found} found"
+      no_runs: No runs yet
+      columns:
+        gem: Gem
+        repository: Repository
+        coverage: Coverage
+        latest: Latest run
+      install:
+        title: Install Commitkin on GitHub
+        body: Install the Commitkin GitHub App on your gem's repository and the app repositories that use it. Choose only the repositories you want covered.
+        action: Install the GitHub App
+      empty:
+        title: Register your first gem
+        body: Pick the repository that contains your gem. Commitkin then reads the lockfiles in the same installation to find the apps that use it.
+        request: Request testing for a public gem
+    new:
+      title: Register a gem
+      description: Commitkin builds the gem from this repository for every pull request and tests it against the apps that use it.
+      repository: Repository
+      repository_hint: Repositories you administer that are not registered yet.
+      name_hint: The name published on RubyGems and used in Gemfile.lock.
+      gemspec_hint: Path to the gemspec from the repository root.
+      submit: Register gem
+      unavailable:
+        title: No repository available
+        body: You need administrator access to a repository in a Commitkin installation that does not have a gem registered yet.
+    create:
+      saved: Gem registered. Commitkin is reading lockfiles in this installation to find its consumers.
+    show:
+      gemspec: "Built from %{path}"
+      invite: Invite a consumer
+      suspended: This GitHub installation is suspended, so checks are paused.
+      checklist:
+        heading: Set up coverage
+        done: Done
+        todo: To do
+        install:
+          title: Install on app repositories
+          body: Add the repositories of apps that use this gem to the Commitkin installation.
+        discover:
+          title: Find consumers
+          body: Commitkin reads each app's default-branch lockfiles and lists those that use this gem below. It rescans on every push to the default branch.
+        verify:
+          title: Verify a test command
+          body: Open a consumer, commit the reviewed workflow to that app, and verify its existing test command.
+      consumers:
+        heading: Consumers
+        empty: No repository in this installation lists %{gem} in a Gemfile.lock yet. Commitkin rescans on default-branch pushes.
+        app: App
+        lockfile: Lockfile
+        version: Version
+        state: Status
+        direct: direct
+        transitive: transitive
+      enrollments:
+        heading: Opted-in apps
+      runs:
+        heading: Recent runs
+        empty: Runs appear when a pull request into %{branch} opens and a consumer is verified.
+        label: "PR #%{number}"
+        ago: "%{time} ago"

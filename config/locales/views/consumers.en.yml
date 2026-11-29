@@ -1,0 +1,36 @@
+en:
+  consumers:
+    show:
+      eyebrow: "Consumer of %{gem}"
+      lockfile: "%{lockfile} · locked at %{version}"
+      workflow:
+        heading: 1. Commit the workflow
+        description: Review the workflow and commit it to this app's default branch. It downloads the Commitkin runner, checks its pinned SHA-256 digest, and runs the tests in this app's own GitHub Actions.
+        path: Commit it at
+        download: Download workflow
+        view: View it on GitHub
+      environment:
+        heading: 2. Match the app's environment
+        description: Edit these values in the workflow before committing it. Credentials for private images belong in a registry login step before the runner, never in the image.
+        variables:
+          ck_image: The Linux Ruby image the tests run in. Use the image your CI already uses.
+          ck_prepared: Set to "true" when the image already has the locked bundle installed, for example with private gems.
+          ck_postgres: A PostgreSQL image for Rails tests. Each attempt gets its own database on a private network.
+          ck_setup: A command to run before the tests, such as bundle exec rails db:prepare.
+          ck_build_setup: A command to run while building the gem, for files its gemspec needs.
+      verify:
+        heading: 3. Verify the test command
+        description: Commitkin runs the command once with the current gem. When a nonempty suite passes, this app tests every pull request.
+        hint: Start with bundle exec rspec, bin/rails test, bundle exec rails test, or bundle exec rake test.
+        submit: Verify command
+        disable: Stop testing this app
+        disable_confirm: Stop testing this app? Running checks for it are cancelled.
+      attempt:
+        heading: Latest verification
+        ago: "%{time} ago"
+        logs: Open the workflow logs
+    verifications:
+      create:
+        started: Verification started. This page updates when the workflow reports.
+      destroy:
+        disabled: This app no longer tests pull requests.

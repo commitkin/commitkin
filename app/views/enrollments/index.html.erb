@@ -1,0 +1,28 @@
+<% content_for :title, t(".title") %>
+<div class="stack stack--loose">
+  <% header_actions = capture do %>
+    <%= link_to t(".request"), new_enrollment_path(side: "app"), class: "btn btn--primary" %>
+    <%= link_to t(".invite"), new_enrollment_path(side: "producer"), class: "btn btn--secondary" %>
+  <% end %>
+  <%= render "page_header", title: t(".title"), description: t(".description"), actions: header_actions %>
+
+  <% if @gem_enrollments.empty? && @app_enrollments.empty? %>
+    <%= render "empty_state", title: t(".empty.title"), body: t(".empty.body") %>
+  <% end %>
+
+  <% if @gem_enrollments.any? %>
+    <section class="stack" aria-labelledby="gem-enrollments">
+      <h2 id="gem-enrollments"><%= t(".gems") %></h2>
+      <%= render "enrollments/list", enrollments: @gem_enrollments,
+        name: ->(e) { t("enrollments.index.gem_entry", gem: e.producer_full_name, app: enrollment_app_label(e)) } %>
+    </section>
+  <% end %>
+
+  <% if @app_enrollments.any? %>
+    <section class="stack" aria-labelledby="app-enrollments">
+      <h2 id="app-enrollments"><%= t(".apps") %></h2>
+      <%= render "enrollments/list", enrollments: @app_enrollments,
+        name: ->(e) { t("enrollments.index.app_entry", app: e.app&.full_name || e.consumer_account.login, gem: e.producer_full_name) } %>
+    </section>
+  <% end %>
+</div>

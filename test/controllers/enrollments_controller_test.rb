@@ -1,0 +1,56 @@
+require "test_helper"
+
+class EnrollmentsControllerTest < ActionDispatch::IntegrationTest
+  setup do
+    @user = users(:one)
+    @producer = repositories(:one)
+    sign_in_as @user
+    stub_github_access(@user)
+    stub_github_organization_membership(@user, @producer.owner, role: "admin")
+  end
+
+  test "the index separates apps testing your gems from your apps testing others" do
+    gem_side = create(:enrollment, producer: @producer, app: create(:repository, private: true))
+    app_side = create(:enrollment, producer: create(:repository), app: create(:repository, github_installation: @producer.github_installation))
+    stub_github_access(@user, repositories: [ @producer, app_side.app ])
+
+    get enrollments_path
+
+    assert_select "#gem-enrollments ~ ul a[href=?]", enrollment_path(gem_side)
+    assert_select "#gem-enrollments ~ ul", text: /#{I18n.t("enrollments.labels.private_app", owner: gem_side.consumer_account.login)}/
+    assert_select "#app-enrollments ~ ul a[href=?]", enrollment_path(app_side)
+  end
+
+  test "an unavailable target re-renders the form with the reason" do
+    create(:library, repository: @producer)
+    stub_request(:get, "https://api.github.com/repos/someone/missing").to_return_json(body: { message: "Not Found" }, status: 404)
+
+    post enrollments_path, params: { side: "producer", repository_id: @producer.id, target: "someone/missing" }
+
+    assert_response :unprocessable_content
+    assert_select ".form__errors", text: /#{I18n.t("activerecord.errors.models.enrollment.attributes.base.target_unavailable")}/
+    assert_select "input[name=target][value=?]", "someone/missing"
+  end
+
+  test "the share link opens with installation guidance for someone who has no side yet" do
+    enrollment = create(:enrollment, app: create(:repository))
+    stub_github_access(@user, repositories: [])
+
+    get enrollment_path(enrollment)
+
+    assert_response :success
+    assert_select ".empty-state h2", I18n.t("enrollments.show.install.title")
+    assert_no_match enrollment.app.name, response.body
+  end
+
+  test "the gem maintainer approves through the producer approval" do
+    create(:library, repository: @producer)
+    enrollment = create(:enrollment, producer: @producer, app: create(:repository), producer_approved_at: nil)
+
+    post enrollment_producer_approval_path(enrollment)
+
+    assert_redirected_to enrollment_path(enrollment)
+    assert enrollment.reload.producer_approved?
+    assert_equal @user, enrollment.producer_approved_by
+  end
+end

@@ -1,0 +1,90 @@
+<% content_for :title, @library.name %>
+<% repository = @library.repository %>
+<div class="stack stack--loose">
+  <% header_actions = capture do %>
+    <% if @admin && !repository.private? %><%= link_to t(".invite"), new_enrollment_path(library_id: @library.id), class: "btn btn--secondary" %><% end %>
+  <% end %>
+  <%= render "page_header", title: @library.name, eyebrow: repository.full_name, description: t(".gemspec", path: @library.gemspec_path),
+    back: [ t("navigation.gems"), libraries_path ], actions: header_actions.presence %>
+
+  <% if repository.github_installation.suspended? %>
+    <p class="flash flash--alert" role="alert"><%= t(".suspended") %></p>
+  <% end %>
+
+  <% unless @checklist.values.all? %>
+    <section class="card stack" aria-labelledby="setup">
+      <h2 id="setup"><%= t(".checklist.heading") %></h2>
+      <ol class="checklist">
+        <% @checklist.each do |step, done| %>
+          <li class="checklist__step" data-state="<%= done ? "done" : "todo" %>">
+            <strong><%= t(".checklist.#{step}.title") %></strong>
+            <span class="visually-hidden"><%= t(done ? ".checklist.done" : ".checklist.todo") %></span>
+            <p><%= t(".checklist.#{step}.body") %></p>
+          </li>
+        <% end %>
+      </ol>
+    </section>
+  <% end %>
+
+  <section class="stack" aria-labelledby="consumers">
+    <h2 id="consumers"><%= t(".consumers.heading") %></h2>
+    <% if @consumers.empty? %>
+      <p><%= t(".consumers.empty", gem: @library.name) %></p>
+    <% else %>
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th scope="col"><%= t(".consumers.app") %></th>
+            <th scope="col"><%= t(".consumers.lockfile") %></th>
+            <th scope="col"><%= t(".consumers.version") %></th>
+            <th scope="col"><%= t(".consumers.state") %></th>
+          </tr>
+        </thead>
+        <tbody>
+          <% @consumers.each do |consumer| %>
+            <tr>
+              <td data-label="<%= t(".consumers.app") %>"><%= link_to consumer.repository.name, consumer, class: "text-link" %></td>
+              <td data-label="<%= t(".consumers.lockfile") %>"><code><%= consumer.lockfile %></code></td>
+              <td data-label="<%= t(".consumers.version") %>">
+                <%= consumer.locked_version %> · <%= t(consumer.direct? ? ".consumers.direct" : ".consumers.transitive") %>
+              </td>
+              <td data-label="<%= t(".consumers.state") %>"><%= consumer_state_badge(consumer.state) %></td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    <% end %>
+  </section>
+
+  <% if @enrollments.any? %>
+    <section class="stack" aria-labelledby="opted-in">
+      <h2 id="opted-in"><%= t(".enrollments.heading") %></h2>
+      <ul class="stack">
+        <% @enrollments.each do |enrollment| %>
+          <li class="cluster">
+            <%= link_to enrollment_app_label(enrollment), enrollment, class: "text-link" %>
+            <%= enrollment_badge(enrollment.status) %>
+          </li>
+        <% end %>
+      </ul>
+    </section>
+  <% end %>
+
+  <section class="stack" aria-labelledby="runs">
+    <h2 id="runs"><%= t(".runs.heading") %></h2>
+    <% if @comparisons.empty? %>
+      <p><%= t(".runs.empty", branch: repository.default_branch) %></p>
+    <% else %>
+      <ul class="stack">
+        <% @comparisons.each do |comparison| %>
+          <li class="cluster">
+            <%= link_to t(".runs.label", number: comparison.number), comparison, class: "text-link" %>
+            <code class="sha"><%= comparison.head_sha.first(7) %></code>
+            <%= check_badge(@verdicts.fetch(comparison)) %>
+            <span class="field__hint"><%= t(".runs.ago", time: time_ago_in_words(comparison.created_at)) %></span>
+          </li>
+        <% end %>
+      </ul>
+    <% end %>
+  </section>
+</div>

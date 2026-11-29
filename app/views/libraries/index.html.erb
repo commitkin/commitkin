@@ -1,0 +1,45 @@
+<% content_for :title, t(".title") %>
+<div class="stack stack--loose">
+  <% header_actions = capture do %>
+    <% if @installed %><%= link_to t(".register"), new_library_path, class: "btn btn--primary" %><% end %>
+    <%= link_to t(".manage_access"), github_app_install_url, class: "btn btn--secondary" %>
+  <% end %>
+  <%= render "page_header", title: t(".title"), description: t(".description"), actions: header_actions %>
+
+  <% if !@installed %>
+    <%= render "empty_state", title: t(".install.title"), body: t(".install.body"),
+      actions: link_to(t(".install.action"), github_app_install_url, class: "btn btn--primary") %>
+  <% elsif @libraries.empty? %>
+    <% empty_actions = capture do %>
+      <%= link_to t(".register"), new_library_path, class: "btn btn--primary" %>
+      <%= link_to t(".empty.request"), new_enrollment_path(side: "app"), class: "btn btn--secondary" %>
+    <% end %>
+    <%= render "empty_state", title: t(".empty.title"), body: t(".empty.body"), actions: empty_actions %>
+  <% else %>
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th scope="col"><%= t(".columns.gem") %></th>
+          <th scope="col"><%= t(".columns.repository") %></th>
+          <th scope="col"><%= t(".columns.coverage") %></th>
+          <th scope="col"><%= t(".columns.latest") %></th>
+        </tr>
+      </thead>
+      <tbody>
+        <% @libraries.each do |library| %>
+          <tr>
+            <td data-label="<%= t(".columns.gem") %>"><%= link_to library.name, library, class: "text-link" %></td>
+            <td data-label="<%= t(".columns.repository") %>"><%= library.repository.full_name %></td>
+            <td data-label="<%= t(".columns.coverage") %>">
+              <%= t(".coverage", verified: @coverage.fetch([ library.id, "enabled" ], 0),
+                found: Consumer.states.keys.sum { @coverage.fetch([ library.id, it ], 0) }) %>
+            </td>
+            <td data-label="<%= t(".columns.latest") %>">
+              <% if (verdict = @latest_verdicts[library.id]) %><%= check_badge(verdict) %><% else %><%= t(".no_runs") %><% end %>
+            </td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  <% end %>
+</div>

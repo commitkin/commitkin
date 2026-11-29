@@ -1,0 +1,9 @@
+<%# locals: (enrollments:, name:) %>
+<ul class="enrollment-list">
+  <% enrollments.each do |enrollment| %>
+    <li class="enrollment-list__item">
+      <%= link_to name.call(enrollment), enrollment, class: "text-link" %>
+      <%= enrollment_badge(enrollment.status) %>
+    </li>
+  <% end %>
+</ul>

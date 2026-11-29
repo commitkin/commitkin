@@ -16,7 +16,7 @@ class PrMediaSessionCookieTest < ActionDispatch::IntegrationTest
     cookie = JSON.parse(in_development { capture_io { @task.invoke }.first })
     cookies[cookie.fetch("name")] = cookie.fetch("value")
 
-    get installations_path
+    get libraries_path
     assert_response :success
     assert_equal user, Session.find_by!(user_agent: "PR media capture").user
   end

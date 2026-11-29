@@ -3,6 +3,6 @@ class HomeController < ApplicationController
   layout "marketing"
 
   def show
-    redirect_to installations_path if authenticated?
+    redirect_to libraries_path if authenticated?
   end
 end

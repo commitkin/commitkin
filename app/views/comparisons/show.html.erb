@@ -1,5 +1,5 @@
 <div class="stack stack--loose">
-  <%= render "page_header", title: t(".title", library: @comparison.library.name, number: @comparison.number), description: t(".revisions", base: @comparison.base_sha.first(10), head: @comparison.head_sha.first(10)), back: [ t("navigation.coverage"), installations_path ] %>
+  <%= render "page_header", title: t(".title", library: @comparison.library.name, number: @comparison.number), description: t(".revisions", base: @comparison.base_sha.first(10), head: @comparison.head_sha.first(10)), back: [ @comparison.library.name, library_path(@comparison.library) ] %>
   <% if @summary %><p><%= @summary %></p><% end %>
   <% if @advisory_entries %>
     <% @advisory_entries.each do |entry| %>

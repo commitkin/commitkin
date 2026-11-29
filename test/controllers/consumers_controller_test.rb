@@ -1,0 +1,53 @@
+require "test_helper"
+
+class ConsumersControllerTest < ActionDispatch::IntegrationTest
+  setup do
+    @user = users(:one)
+    @producer = repositories(:one)
+    @app = create(:repository, github_installation: @producer.github_installation, default_branch: "main")
+    @consumer = create(:consumer, library: create(:library, repository: @producer), repository: @app)
+    sign_in_as @user
+    stub_github_access(@user, repositories: [ @producer, @app ])
+  end
+
+  test "an admin sees setup steps and the verification form" do
+    stub_github_organization_membership(@user, @producer.owner, role: "admin")
+
+    get consumer_path(@consumer)
+
+    assert_response :success
+    assert_select "input#workflow-path[value=?]", ".github/workflows/#{Execution::WORKFLOW}"
+    assert_select "form[action=?]", consumer_verification_path(@consumer)
+    assert_select "turbo-cable-stream-source"
+  end
+
+  test "a member sees the consumer but cannot verify it" do
+    stub_github_organization_membership(@user, @producer.owner, role: "member")
+
+    get consumer_path(@consumer)
+    assert_select "form[action=?]", consumer_verification_path(@consumer), count: 0
+
+    post consumer_verification_path(@consumer), params: { consumer: { command: "bundle exec rspec" } }
+    assert_redirected_to libraries_path
+    assert_equal I18n.t("access.denied"), flash[:alert]
+  end
+
+  test "a consumer whose gem is invisible is not found" do
+    stub_github_access(@user, repositories: [ @app ])
+
+    get consumer_path(@consumer)
+
+    assert_response :not_found
+  end
+
+  test "disabling stops testing the app" do
+    stub_github_organization_membership(@user, @producer.owner, role: "admin")
+    @consumer.update!(state: "enabled", configuration_key: SecureRandom.uuid, command: "bundle exec rspec")
+
+    delete consumer_verification_path(@consumer)
+
+    assert_redirected_to consumer_path(@consumer)
+    assert @consumer.reload.discovered?
+    assert_equal I18n.t("consumers.verifications.destroy.disabled"), flash[:notice]
+  end
+end
