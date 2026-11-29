@@ -1,0 +1,40 @@
+<div class="stack stack--loose">
+  <%= render "page_header", title: t("enrollments.title"), back_path: installations_path, back_label: t("navigation.dashboard") %>
+  <% if @producer || @apps.any? %>
+    <section class="card stack">
+      <h2><%= @enrollment.producer_name %></h2>
+      <p><%= t(".share") %> <%= link_to enrollment_url(@enrollment), enrollment_path(@enrollment), class: "text-link" %></p>
+      <% if @producer %>
+        <p><%= t(".owner", owner: @enrollment.consumer_owner_login) %></p>
+        <% if @public_app_name %>
+          <p><%= @public_app_name %></p>
+        <% end %>
+        <% if @can_approve %>
+          <%= button_to t(".approve"), enrollment_path(@enrollment), method: :patch, params: { side: "producer" }, class: "btn btn-primary" %>
+        <% end %>
+        <%= button_to t(".disconnect"), enrollment_path(@enrollment), method: :delete, params: { side: "producer" }, class: "btn btn-secondary" %>
+      <% end %>
+      <p><%= t(@enrollment.producer_approved? ? ".producer_ready" : ".producer_waiting") %></p>
+      <p><%= t(@enrollment.consented_private.nil? ? ".app_waiting" : ".app_ready") %></p>
+    </section>
+    <% if @apps.any? %>
+      <%= form_with url: enrollment_path(@enrollment), method: :patch, class: "card coverage-form" do |f| %>
+        <%= f.label :repository_id, t("enrollments.app") %>
+        <%= f.collection_select :repository_id, @apps, :id, :full_name %>
+        <%= render "enrollment_options", form: f, record: @enrollment, lockfile: @enrollment.lockfile || "Gemfile.lock", forks: @enrollment.allow_forks? %>
+        <%= f.submit t(".accept"), class: "btn btn-primary" %>
+      <% end %>
+      <%= button_to t(".disconnect"), enrollment_path(@enrollment), method: :delete, params: { repository_id: @disconnect_app.id }, class: "btn btn-secondary" %>
+      <% if @active %>
+        <p><%= t("installations.installation.instructions") %> <%= link_to t("installations.installation.workflow"), runner_workflow_path, data: { turbo: false } %></p>
+        <% if @matches.empty? %><p><%= t(".waiting_lock") %></p><% end %>
+        <% @matches.each do |consumer| %>
+          <%= render "consumer", consumer: consumer, admin: true, verification: @setup[consumer.id] %>
+        <% end %>
+      <% end %>
+    <% end %>
+  <% else %>
+    <p><%= t(".install") %></p>
+    <%= link_to t("installations.index.install"), "https://github.com/apps/#{ENV.fetch("GITHUB_APP_SLUG", "commitkin")}/installations/new", class: "btn btn-primary" %>
+  <% end %>
+</div>

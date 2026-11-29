@@ -135,6 +135,36 @@ class DownstreamChecksTest < ActionDispatch::IntegrationTest
     assert_equal "cancelled", run.reload.verdict
   end
 
+  test "reopening the same revision dispatches fresh executions only for currently enabled consumers" do
+    library = create(:library, repository: @producer)
+    consumer = create(:consumer, :enabled, library: library, repository: @app)
+    removed = create(:consumer, :enabled, library: library, repository: @second)
+    get_api(@producer, "pulls/31", @pr)
+    get_api(@producer, "commits/#{@merge}", { parents: [ { sha: @base }, { sha: @head } ] })
+    get_api(@app, "branches/main", @branch)
+    PullRequestCheckJob.perform_now(library, 31)
+    run = library.compatibility_runs.sole
+    previous = run.executions.find_by!(consumer: consumer)
+    dispatch(previous, 501)
+
+    get_api(@producer, "pulls/31", @pr.merge(state: "closed"))
+    PullRequestCheckJob.perform_now(library, 31)
+    assert_equal "cancelled", run.reload.verdict
+    removed.disable!
+    get_api(@producer, "pulls/31", @pr)
+    assert_enqueued_jobs 1, only: DispatchJob do
+      2.times { PullRequestCheckJob.perform_now(library, 31) }
+    end
+    replacement = run.executions.sole
+    assert_equal consumer, replacement.consumer
+    assert_not_equal previous.id, replacement.id
+    GitHubActionsIdentity.stub(:verify, identity(previous)) do
+      post "/runner/#{previous.id}/result", params: { report: { base: [ attempt ], candidate: [ attempt ] } }, as: :json
+      assert_response :not_found
+    end
+    assert_equal "pending", replacement.reload.status
+  end
+
   test "a new push replaces the prior comparison and a fixed candidate goes green" do
     library = @producer.libraries.create!(name: "billing", gemspec_path: "billing.gemspec")
     consumer = library.consumers.create!(repository: @app, lockfile: "Gemfile.lock", direct: true, version: "1.0",

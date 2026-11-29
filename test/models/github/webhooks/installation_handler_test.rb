@@ -171,7 +171,9 @@ class GitHub::Webhooks::InstallationHandlerTest < ActiveSupport::TestCase
 
       assert_no_enqueued_jobs only: RepositorySyncJob do
         assert_event_reported("webhooks.github.installation.suspended", payload: { installation_id: installation.github_id }) do
-          GitHub::Webhooks::InstallationHandler.handle(payload)
+          assert_called_on_instance_of(GitHubInstallation, :withdraw_pending_enrollments!) do
+            GitHub::Webhooks::InstallationHandler.handle(payload)
+          end
         end
       end
 

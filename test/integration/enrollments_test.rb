@@ -1,0 +1,312 @@
+require "test_helper"
+
+class EnrollmentsTest < ActionDispatch::IntegrationTest
+  setup do
+    @producer = repositories(:one)
+    @library = create(:library, repository: @producer, name: "billing")
+    @maintainer = users(:one)
+    @owner = create(:user)
+    installation = create(:github_installation, account: @owner.github_user)
+    @app = create(:repository, private: true, name: "secret-ledger", default_branch: "main", github_installation: installation)
+    create(:user_github_installation, user: @owner, github_installation: installation, role: "admin")
+    stub_visible_repositories(@owner, repositories: [ @app ])
+    stub_visible_repositories(@maintainer, repositories: [ @producer ])
+    stub_github_organization_membership(@maintainer, @producer.owner, role: "admin")
+    [ @app, @producer ].each do |repo|
+      stub_request(:post, "https://api.github.com/app/installations/#{repo.github_installation.github_id}/access_tokens")
+        .to_return_json(body: { token: "installation-#{repo.id}" })
+    end
+    public_lookup(@producer)
+    repository_lookup(@app, "private")
+    @base, @head, @merge, @revision = %w[a b c d].map { |v| v * 40 }
+  end
+
+  test "a private personal app requests a public producer, verifies its lockfile and keeps its result private" do
+    request_testing
+    assert_not @enrollment.active?
+    get enrollment_path(@enrollment)
+    assert_select "option", @app.full_name
+
+    sign_in_as @maintainer
+    get enrollment_path(@enrollment)
+    assert_response :success
+    assert_includes response.body, @app.owner
+    assert_not_includes response.body, @app.name
+    patch enrollment_path(@enrollment), params: { side: "producer" }
+    assert_redirected_to enrollment_path(@enrollment)
+    assert @enrollment.reload.active?
+    stub_lockfile
+    DiscoveryJob.perform_now(@app)
+    consumer = @enrollment.consumers.sole
+    assert_equal "apps/Gemfile.lock", consumer.lockfile
+    sign_in_as @owner
+    get enrollment_path(@enrollment)
+    assert_select "input[type=submit][value='Verify command']"
+    branch(@producer, @base)
+    patch consumer_path(consumer), params: { consumer: { command: "bundle exec rspec spec/secret" } }
+    assert_redirected_to enrollment_path(@enrollment)
+    verification = consumer.executions.sole
+    verification.report!({ "base" => [ attempt ], "candidate" => [ attempt ] })
+    assert_equal "enabled", consumer.reload.state
+
+    pull_request(fork: false)
+    CompatibilityRun.refresh(@library, 31)
+    run = @library.compatibility_runs.sole
+    execution = run.executions.sole
+    branch(@app, @revision)
+    stub_request(:post, repo_url(@app, "actions/workflows/#{Execution::WORKFLOW}/dispatches"))
+      .with(headers: auth(@app)).to_return_json(body: { workflow_run_id: 733 })
+    execution.dispatch!
+    claims = { "repository_id" => @app.github_id.to_s, "run_id" => "733", "event_name" => "workflow_dispatch",
+      "run_attempt" => "1", "workflow_sha" => @revision,
+      "workflow_ref" => "#{@app.full_name}/.github/workflows/#{Execution::WORKFLOW}@refs/heads/main" }
+    [ [ @producer, @base ], [ @producer, @merge ], [ @app, @revision ] ].each do |repo, sha|
+      stub_request(:head, repo_url(repo, "tarball/#{sha}")).with(headers: auth(repo))
+        .to_return(status: 302, headers: { "Location" => "https://codeload.github.com/#{repo.full_name}/#{sha}" })
+    end
+    GitHubActionsIdentity.stub(:verify, claims.merge("repository_id" => @producer.github_id.to_s)) do
+      post "/runner/#{execution.id}/inputs"
+      assert_response :forbidden
+    end
+    GitHubActionsIdentity.stub(:verify, claims) do
+      post "/runner/#{execution.id}/inputs"
+      assert_response :success
+      assert_includes response.parsed_body.fetch("consumer"), @app.full_name
+      post "/runner/#{execution.id}/result", params: { report: { base: [ attempt ], candidate: [ attempt("secret assertion") ] * 2 } }, as: :json
+      assert_response :no_content
+    end
+    get compatibility_run_path(run)
+    assert_select "pre", "secret assertion"
+
+    sign_in_as @maintainer
+    get compatibility_run_path(run)
+    assert_response :success
+    assert_includes response.body, "1 private app · New regression"
+    [ @app.name, @app.owner, "secret assertion", @revision, "spec/secret", "actions/runs/733" ].each { |secret| assert_not_includes response.body, secret }
+    get "/api/cli/consumers", params: { producer: @producer.full_name }, headers: { "Authorization" => "Bearer #{@maintainer.rotate_cli_token!}" }
+    assert_empty response.parsed_body.fetch("consumers")
+
+    run.update!(advisory_check_id: 91, check_id: 92)
+    stub_request(:patch, repo_url(@producer, "check-runs/92")).with(body: hash_including(conclusion: "neutral")).to_return_json(body: {})
+    advisory = stub_request(:patch, repo_url(@producer, "check-runs/91")).with do |req|
+      check = JSON.parse(req.body)
+      check["conclusion"] == "neutral" && check.dig("output", "summary") == "1 private app · New regression"
+    end.to_return_json(body: {})
+    run.publish!
+    assert_requested advisory
+    sign_out
+    get compatibility_run_path(run)
+    assert_redirected_to login_path
+  end
+
+  test "owner invitation binds to the recipient and fork approval binds to the exact PR revision" do
+    sign_in_as @maintainer
+    stub_request(:get, "https://api.github.com/users/#{@app.owner}").to_return_json(body: { id: @owner.github_id, login: @app.owner })
+    post enrollments_path, params: { side: "producer", repository_id: @producer.id, target: @app.owner }
+    enrollment = Enrollment.sole
+    assert_nil enrollment.consumer_github_id
+    patch enrollment_path(enrollment), params: { repository_id: @producer.id, lockfile: "Gemfile.lock" }
+    assert_response :not_found
+    sign_in_as @owner
+    patch enrollment_path(enrollment), params: { repository_id: @app.id, lockfile: "Gemfile.lock", allow_forks: "1" }
+    assert_redirected_to enrollment_path(enrollment)
+    assert enrollment.reload.active?
+    consumer = enabled_consumer(enrollment, @app)
+    pull_request(fork: true)
+    CompatibilityRun.refresh(@library, 31)
+    run = @library.compatibility_runs.sole
+    assert_empty run.executions
+    stub_request(:get, %r{/commits/#{@merge}/check-runs}).to_return_json(body: { check_runs: [] })
+    published = stub_request(:post, repo_url(@producer, "check-runs")).with(body: hash_including(
+      name: CompatibilityRun::ADVISORY_NAME, head_sha: @merge, conclusion: "neutral")).to_return_json(body: { id: 91 })
+    run.publish!
+    assert_requested published
+    post approve_compatibility_run_path(run)
+    assert_response :not_found
+    sign_in_as @maintainer
+    2.times { post approve_compatibility_run_path(run) }
+    assert_equal consumer, run.executions.sole.consumer
+    assert run.reload.approved_at?
+    @head = "e" * 40
+    pull_request(fork: true)
+    post approve_compatibility_run_path(run)
+    assert_equal "superseded", run.reload.status
+    next_run = @library.compatibility_runs.find_by!(head_sha: @head)
+    assert_empty next_run.executions
+    assert_nil next_run.approved_at
+    post approve_compatibility_run_path(next_run)
+    execution = next_run.executions.sole
+    delete enrollment_path(enrollment), params: { side: "producer" }
+    assert_redirected_to installations_path
+    assert_not execution.reload.available?
+    assert_equal "incomplete", execution.status
+  end
+
+  test "returning a fork to ready on the same revision requires fresh approval" do
+    enrollment = create(:enrollment, producer: @producer, app: @app, allow_forks: true)
+    enabled_consumer(enrollment, @app)
+    sign_in_as @maintainer
+    pull_request(fork: true)
+    CompatibilityRun.refresh(@library, 31)
+    run = @library.compatibility_runs.sole
+    post approve_compatibility_run_path(run)
+    previous = run.executions.sole
+
+    pull_request(fork: true, draft: true)
+    CompatibilityRun.refresh(@library, 31)
+    pull_request(fork: true)
+    assert_no_enqueued_jobs only: DispatchJob do
+      CompatibilityRun.refresh(@library, 31)
+    end
+    assert_nil run.reload.approved_at
+    assert_empty run.executions
+    assert_enqueued_jobs 1, only: DispatchJob do
+      2.times { post approve_compatibility_run_path(run) }
+    end
+    assert_not_equal previous.id, run.executions.reload.sole.id
+  end
+
+  test "public app evidence, reconsent after privatization and transfer" do
+    @app.update!(private: false)
+    public_lookup(@app)
+    sign_in_as @maintainer
+    post enrollments_path, params: { side: "producer", repository_id: @producer.id, target: @app.full_name }
+    enrollment = Enrollment.sole
+    sign_in_as @owner
+    patch enrollment_path(enrollment), params: { repository_id: @app.id, lockfile: "Gemfile.lock" }
+    assert enrollment.reload.active?
+    consumer = enabled_consumer(enrollment, @app)
+    pull_request(fork: true)
+    CompatibilityRun.refresh(@library, 31)
+    assert_empty @library.compatibility_runs
+    pull_request(fork: false)
+    CompatibilityRun.refresh(@library, 31)
+    run = @library.compatibility_runs.sole
+    execution = run.executions.sole
+    execution.update!(consumer_sha: @revision, workflow_run_id: 123)
+    execution.report!({ "base" => [ attempt ], "candidate" => [ attempt ] })
+    assert_includes run.advisory_summary, "#{@app.full_name}/actions/runs/123"
+    assert_includes run.advisory_summary, @revision.first(10)
+    payload = { id: @app.github_id, node_id: @app.node_id, name: @app.name, private: true, default_branch: "main" }
+    repository_lookup(@app, "private")
+    assert_not_includes run.advisory_summary, @app.name, "hide the app even before its visibility webhook arrives"
+    clear_enqueued_jobs
+    Repository.upsert_from_webhook!(payload, @app.github_installation)
+    assert_enqueued_with(job: PublishCheckJob, args: [ run ])
+    assert_nil enrollment.reload.consented_private
+    assert_not Consumer.exists?(consumer.id)
+    assert_not_includes run.advisory_summary, @app.name
+    patch enrollment_path(enrollment), params: { repository_id: @app.id, lockfile: "Gemfile.lock" }
+    assert enrollment.reload.consented_private?
+    Repository.upsert_from_webhook!(payload, create(:github_installation))
+    assert_not Enrollment.exists?(enrollment.id)
+  end
+
+  test "a mixed check publishes public evidence and counts private results without changing the internal verdict" do
+    request_testing
+    @enrollment.approve_producer!(@producer)
+    enabled_consumer(@enrollment, @app)
+    public_app = create(:repository, default_branch: "main")
+    stub_github_installation_token(public_app.github_installation)
+    public_lookup(public_app)
+    public_enrollment = Enrollment.request!(public_app, @producer.full_name, lockfile: "Gemfile.lock", allow_forks: false)
+    public_enrollment.approve_producer!(@producer)
+    enabled_consumer(public_enrollment, public_app)
+    internal = create(:repository, github_installation: @producer.github_installation)
+    create(:consumer, :enabled, library: @library, repository: internal)
+    pull_request(fork: false)
+    CompatibilityRun.refresh(@library, 31)
+    run = @library.compatibility_runs.sole
+    run.executions.each do |execution|
+      right = execution.consumer.repository == @app ? [ attempt("internal text") ] * 2 : [ attempt ]
+      execution.report!({ "base" => [ attempt ], "candidate" => right })
+    end
+    assert_equal "success", run.verdict
+    get installations_path
+    assert_select "a[href=?]", compatibility_run_path(run), text: "billing #31 · Advisory check"
+    sign_in_as @maintainer
+    get installations_path
+    assert_select "a[href=?]", compatibility_run_path(run), text: "billing #31 · Success"
+    summary = run.advisory_summary
+    assert_includes summary, "1 private app · New regression"
+    assert_includes summary, public_app.full_name
+    assert_includes summary, "Proposed merge Passed"
+    [ @app.name, @app.owner, "internal text", internal.full_name ].each { |hidden| assert_not_includes summary, hidden }
+    get "/api/cli/consumers", params: { producer: @producer.full_name }, headers: { "Authorization" => "Bearer #{@maintainer.rotate_cli_token!}" }
+    assert_equal [ public_app.full_name ], response.parsed_body.fetch("consumers").pluck("repository")
+  end
+
+  test "a duplicate request and an owner invitation resolve to one enrollment, and a missing dependency cannot enable it" do
+    request_testing
+    request_testing
+    stub_request(:get, "https://api.github.com/users/#{@app.owner}").to_return_json(body: { id: @owner.github_id, login: @app.owner })
+    invitation = Enrollment.invite!(@library, @app.owner)
+    patch enrollment_path(invitation), params: { repository_id: @app.id, lockfile: "apps/Gemfile.lock" }
+    assert_redirected_to enrollment_path(@enrollment)
+    assert_equal @enrollment, Enrollment.sole
+    assert @enrollment.reload.active?
+    branch(@app, @revision)
+    stub_request(:get, repo_url(@app, "git/trees/#{@revision}")).with(query: { recursive: true })
+      .to_return_json(body: { tree: [], truncated: false })
+    DiscoveryJob.perform_now(@app)
+    assert_empty @enrollment.consumers
+    get enrollment_path(@enrollment)
+    assert_select "input[type=submit][value='Verify command']", count: 0
+  end
+
+  private
+
+  def request_testing
+    sign_in_as @owner
+    post enrollments_path, params: { repository_id: @app.id, target: @producer.full_name, lockfile: "apps/Gemfile.lock" }
+    @enrollment = Enrollment.sole
+    assert_redirected_to enrollment_path(@enrollment)
+  end
+
+  def public_lookup(repo)
+    repository_lookup(repo, "public")
+  end
+
+  def repository_lookup(repo, visibility)
+    stub_request(:get, repo_url(repo)).to_return_json(body: { id: repo.github_id, archived: false, visibility: visibility, full_name: repo.full_name,
+      owner: { id: repo.github_installation.account.github_id, login: repo.owner } })
+  end
+
+  def repo_url(repo, suffix = nil)
+    [ "https://api.github.com/repos", repo.full_name, suffix ].compact.join("/")
+  end
+
+  def auth(repo)
+    { "Authorization" => "token installation-#{repo.id}" }
+  end
+
+  def branch(repo, sha)
+    stub_request(:get, repo_url(repo, "branches/main")).with(headers: auth(repo)).to_return_json(body: { commit: { sha: sha } })
+  end
+
+  def stub_lockfile
+    branch(@app, @revision)
+    tree = %w[Gemfile.lock apps/Gemfile.lock].map { |path| { path: path, type: "blob", mode: "100644", sha: @base } }
+    stub_request(:get, repo_url(@app, "git/trees/#{@revision}")).with(query: { recursive: true })
+      .to_return_json(body: { tree: tree, truncated: false })
+    lock = "GEM\n  remote: https://rubygems.org/\n  specs:\n    billing (1.0)\n\nPLATFORMS\n  ruby\n\nDEPENDENCIES\n  billing\n"
+    stub_request(:get, repo_url(@app, "git/blobs/#{@base}")).to_return_json(body: { content: Base64.strict_encode64(lock) })
+  end
+
+  def enabled_consumer(enrollment, app)
+    create(:consumer, :enabled, library: @library, repository: app, enrollment: enrollment, lockfile: enrollment.lockfile)
+  end
+
+  def pull_request(fork:, draft: false)
+    pr = { state: "open", draft: draft, mergeable: true, merge_commit_sha: @merge,
+      base: { ref: "main", sha: @base, repo: { id: @producer.github_id } },
+      head: { sha: @head, repo: { id: fork ? 999 : @producer.github_id } } }
+    stub_request(:get, repo_url(@producer, "pulls/31")).to_return_json(body: pr)
+    stub_request(:get, repo_url(@producer, "commits/#{@merge}")).to_return_json(body: { parents: [ { sha: @base }, { sha: @head } ] })
+  end
+
+  def attempt(failure = nil)
+    { "artifact" => "f" * 64, "installed" => "f" * 64, "dependencies" => "d" * 64,
+      "status" => failure ? "fail" : "pass", "failure" => failure }.compact
+  end
+end

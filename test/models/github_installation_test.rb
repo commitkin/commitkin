@@ -1,6 +1,31 @@
 require "test_helper"
 
 class GitHubInstallationTest < ActiveSupport::TestCase
+  test "suspension withdraws pending independent runs on either side of the installation" do
+    repo = repositories(:one)
+    other = create(:repository)
+    subscriber = create(:repository, github_installation: repo.github_installation)
+    outgoing = create(:enrollment, producer: repo, app: other)
+    incoming = create(:enrollment, producer: other, app: subscriber)
+    pending = [ outgoing, incoming ].map do |enrollment|
+      library = create(:library, repository: enrollment.producer)
+      consumer = create(:consumer, :enabled, library: library, repository: enrollment.app, enrollment: enrollment)
+      create(:execution, consumer: consumer)
+    end
+    completed = create(:execution, consumer: pending.first.consumer, status: "pass")
+    unrelated = create(:execution)
+    installation = repo.github_installation
+    installation.update!(suspended_at: Time.current)
+    installation.withdraw_pending_enrollments!
+
+    pending.each do |execution|
+      assert_equal "incomplete", execution.reload.status
+      assert_equal "coverage_changed", execution.reason
+    end
+    assert_equal "pass", completed.reload.status
+    assert_equal "pending", unrelated.reload.status
+  end
+
   test "upsert_from_webhook! returns nil when partial payload without account" do
     installation = github_installations(:one)
 

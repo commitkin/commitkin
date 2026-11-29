@@ -1,0 +1,5 @@
+<%# locals: (form:, record:, lockfile:, forks:) %>
+<p><%= t("enrollments.disclosure") %></p>
+<%= form.label :lockfile, t("enrollments.lockfile"), for: dom_id(record, :lockfile) %>
+<%= form.text_field :lockfile, value: lockfile, required: true, id: dom_id(record, :lockfile) %>
+<label><%= form.check_box :allow_forks, checked: forks, id: dom_id(record, :forks) %> <%= t("enrollments.forks") %></label>

@@ -1,6 +1,6 @@
 # Commitkin
 
-Commitkin tests a Ruby gem pull request against the apps that use it. It finds consumers in your GitHub organization’s lockfiles, runs their existing tests in the customer’s GitHub Actions account, and attaches the comparison to the library PR.
+Commitkin tests a Ruby gem pull request against the apps that use it. It finds consumers in your organization’s lockfiles and lets independently owned public or private apps opt in to public gems. Each app runs its existing tests in its own GitHub Actions account.
 
 Register a gem and verify the test command in a consuming app to run your first check. **Coverage** shows which apps have verified test commands. The PR check distinguishes a reproducible new break from an existing failure, a flaky test, or incomplete coverage. [Setup, result interpretation, and deployment](DOCS.md)
 
@@ -22,7 +22,7 @@ Setup builds the CLI for Linux and macOS, installs the binaries for download, an
 
 ## Example
 
-Suppose your organization owns a `pricing` gem and a Rails application that lists it in its lockfile. Register the gem, add the generated workflow to the app, and verify its existing pricing test command. When a gem PR changes how discounts are rounded, Commitkin runs those tests against both packaged versions at the same app revision. A passing baseline followed by the same failure twice on the candidate produces a failing GitHub Check. This works for repositories enrolled under the same GitHub App installation.
+Suppose your organization owns a `pricing` gem and a Rails application that lists it in its lockfile. Register the gem, add the generated workflow to the app, and verify its existing pricing test command. When a gem PR changes how discounts are rounded, Commitkin runs those tests against both packaged versions at the same app revision. A passing baseline followed by the same failure twice on the candidate produces a failing GitHub Check. Independent projects can use **Coverage → Request testing for a public gem** or **Invite a consumer**. Both maintainers approve. Their separate advisory check names public apps and reports private apps only as counts, such as **1 private app · New regression**. Only the private app’s team sees its repository, command, and logs.
 
 ## GitHub App
 

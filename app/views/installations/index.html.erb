@@ -9,9 +9,18 @@
   <% @connections.each do |connection| %>
     <%= render "installation", connection: connection, repositories: @repositories.fetch(connection.github_installation_id, []), libraries: @libraries.fetch(connection.github_installation_id, []), matches: @consumers, setup: @setup %>
   <% end %>
-  <% if @runs.any? %>
+  <% if @enrollments.any? %>
+    <section class="card stack"><h2><%= t("enrollments.title") %></h2>
+      <% @enrollments.each do |enrollment| %>
+        <%= link_to enrollment.producer_name, enrollment_path(enrollment), class: "text-link" %>
+      <% end %>
+    </section>
+  <% end %>
+  <% if @run_outcomes.any? %>
     <section class="stack"><h2><%= t(".runs") %></h2>
-      <% @runs.each do |run| %><%= link_to "#{run.library.name} ##{run.number} · #{run.verdict.humanize}", compatibility_run_path(run), class: "text-link" %><% end %>
+      <% @run_outcomes.each do |run, outcome| %>
+        <%= link_to t(".run_label", gem: run.library.name, number: run.number, outcome: t(".outcomes.#{outcome}")), compatibility_run_path(run), class: "text-link" %>
+      <% end %>
     </section>
   <% end %>
   <section class="card stack">

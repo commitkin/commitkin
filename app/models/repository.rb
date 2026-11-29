@@ -3,6 +3,9 @@ class Repository < ApplicationRecord
   has_many :libraries, dependent: :destroy
   has_many :consumers, dependent: :destroy
 
+  has_many :producer_enrollments, class_name: "Enrollment", primary_key: :github_id, foreign_key: :producer_github_id, dependent: :destroy
+  has_many :app_enrollments, class_name: "Enrollment", primary_key: :github_id, foreign_key: :consumer_github_id, dependent: :destroy
+
   validates :github_id, presence: true, uniqueness: true
   validates :node_id, presence: true, uniqueness: true
   validates :name, presence: true
@@ -13,17 +16,23 @@ class Repository < ApplicationRecord
 
   def self.upsert_from_webhook!(repository_payload, installation)
     transaction do
+      private_repo = repository_payload[:visibility] ? repository_payload[:visibility] != "public" : repository_payload[:private]
       prior = lock.find_by(github_id: repository_payload[:id])
       if prior && prior.github_installation_id != installation.id
+        prior.app_enrollments.destroy_all
+        prior.producer_enrollments.destroy_all
         prior.consumers.destroy_all
         prior.libraries.destroy_all
+      elsif prior && prior.private? != private_repo
+        prior.app_enrollments.each(&:pause!)
+        prior.producer_enrollments.destroy_all if private_repo
       end
       upsert(
         {
           github_id: repository_payload[:id],
           node_id: repository_payload[:node_id],
           name: repository_payload[:name],
-          private: repository_payload[:private],
+          private: private_repo,
           github_installation_id: installation.id,
           default_branch: repository_payload[:default_branch],
           archived: repository_payload[:archived] || false
@@ -31,6 +40,27 @@ class Repository < ApplicationRecord
         unique_by: :github_id
       )
     end
+  end
+
+  def with_current_installation
+    installation_id = github_installation_id
+    with_lock do
+      raise ActiveRecord::RecordNotFound unless github_installation_id == installation_id && !archived? && github_installation.active?
+      yield
+    end
+  end
+
+  # Webhooks can arrive after a repository changes ownership or visibility.
+  def github_visibility_matches?
+    return false if archived? || github_installation.suspended?
+    remote = github_installation.with_rest_client { |api| api.repository(full_name) }
+    visibility = private? ? %w[private internal] : %w[public]
+    remote.id == github_id && remote.owner.id == github_installation.account.github_id &&
+      !remote.archived && visibility.include?(remote.visibility)
+  rescue Octokit::TooManyRequests
+    raise
+  rescue Octokit::NotFound, Octokit::Forbidden, Octokit::Unauthorized
+    false
   end
 
   def refresh_open_checks

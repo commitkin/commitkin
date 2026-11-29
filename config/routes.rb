@@ -11,9 +11,12 @@ Rails.application.routes.draw do
   get "/runner/downloads", to: "runner_downloads#index", as: :runner_downloads
   get "/runner/releases/:digest/commitkin-:platform", to: ->(env) { RunnerRelease.serve(env) }, as: :runner_binary, format: false,
     constraints: { digest: /[0-9a-f]{64}/, platform: /(?:darwin|linux)-(?:arm64|amd64)/ }
+  resources :enrollments, only: [ :create, :show, :update, :destroy ]
   resources :libraries, only: :create
   resources :consumers, only: [ :update, :destroy ]
-  resources :compatibility_runs, only: :show, path: "runs"
+  resources :compatibility_runs, only: :show, path: "runs" do
+    post :approve, on: :member
+  end
   get "/runner/workflow", to: "runner#workflow"
   post "/runner/:id/inputs", to: "runner#inputs"
   post "/runner/:id/heartbeat", to: "runner#heartbeat"
