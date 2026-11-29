@@ -16,12 +16,17 @@ updates:
     interval: weekly
   open-pull-requests-limit: 10
 - package-ecosystem: docker
-  directories:
-    - "/"
-    - "/script/compatibility"
+  directory: "/"
   schedule:
     interval: weekly
   open-pull-requests-limit: 10
+# The replay pins Ruby 3.2.5 because it is period-accurate for Active Support 7.0.8.4.
+- package-ecosystem: docker
+  directory: "/script/compatibility"
+  schedule:
+    interval: weekly
+  ignore:
+  - dependency-name: ruby
 - package-ecosystem: npm
   directory: "/"
   schedule:
