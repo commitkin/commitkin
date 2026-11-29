@@ -7,15 +7,36 @@ en:
       description: Commitkin builds your unpublished Ruby gem and runs the same app tests against the base and your change. Check while you code, then see the result on your pull request.
       connect: Set up coverage
       download: Download the CLI
-      setup: Public and private apps can opt in to a public gem. Both maintainers approve, and the app chooses its test command.
+      steps:
+        heading: How it works
+        register:
+          title: Register your gem
+          body: Install the Commitkin GitHub App and register the gem's repository. Commitkin reads the lockfiles in your organization and lists every app that uses it.
+        verify:
+          title: Verify an app's tests
+          body: Commit the reviewed workflow to an app and confirm its existing test command. The tests run in that app's own GitHub Actions.
+        check:
+          title: Get a check on every PR
+          body: Each pull request builds the gem twice, from the target branch and from the proposed merge, and runs both against the same app revision.
+      outcomes:
+        heading: What a check tells you
+        description: A check fails only when Commitkin can attribute a break to your change.
+        failure: A test passed on the target branch and failed the same way twice on your change.
+        success: Every verified app passed on both revisions.
+        neutral: The target branch already failed, a test was flaky, or setup did not finish.
+        cancelled: A newer revision or a closed PR replaced the comparison.
       local:
         heading: Before you open a PR
-        description: Run the CLI from your gem checkout. It fetches enrolled apps with your Git credentials and tests your uncommitted changes locally in Docker.
+        description: Run the CLI from your gem checkout. It fetches verified apps with your Git credentials and tests your uncommitted changes locally in Docker.
         agent_html: A coding agent can read the results as JSON with %{command}.
-      ci:
-        heading: On a pull request
-        description: Each app uses its own GitHub Actions. The advisory GitHub Check names public apps and counts private outcomes, such as “1 private app · New regression.” The private app’s logs stay with its team.
-        regression: Commitkin reports a new regression when a test passes on the base branch and fails the same way twice on the proposed change.
+      enrollment:
+        heading: Apps you don't own
+        description: Public and private apps can opt in to a public gem. Both maintainers approve, and the app chooses its test command and pays for its own Actions minutes.
+        privacy: The separate advisory check names public apps and counts private ones, such as “1 private app · New regression.” A private app's name, command, and logs stay with its team.
+      self_host:
+        heading: Run it yourself
+        description: Commitkin is MIT licensed. Deploy it to your own server with Kamal, register your own GitHub App, and keep every check inside your infrastructure.
+        link: Read the self-hosting guide
       replay:
         heading: Historical replay
         change: 'concurrent-ruby #1062'

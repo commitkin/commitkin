@@ -2,10 +2,7 @@ en:
   installations:
     index:
       cli: Local checks
-      download_cli: Download the Commitkin CLI
-      create_token: Create read-only CLI token
-      rotate_token: Replace CLI token
-      revoke_token: Revoke CLI token
+      download_cli: Set up the Commitkin CLI
       title: Downstream coverage
       subtitle: Choose a library and verify the apps that should test its pull requests.
       install: Connect GitHub repositories

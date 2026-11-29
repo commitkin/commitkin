@@ -8,7 +8,8 @@ Rails.application.routes.draw do
   resources :installations, only: :index
   resource :cli_token, only: [ :create, :destroy ]
   get "/api/cli/consumers", to: "cli_discovery#show"
-  get "/runner/downloads", to: "runner_downloads#index", as: :runner_downloads
+  get "/cli", to: "cli#show", as: :cli
+  get "/runner/downloads", to: redirect("/cli")
   get "/runner/releases/:digest/commitkin-:platform", to: ->(env) { RunnerRelease.serve(env) }, as: :runner_binary, format: false,
     constraints: { digest: /[0-9a-f]{64}/, platform: /(?:darwin|linux)-(?:arm64|amd64)/ }
   resources :enrollments, only: [ :create, :show, :update, :destroy ]

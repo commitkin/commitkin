@@ -38,6 +38,55 @@
 		color: var(--text-muted);
 	}
 
+	.compatibility-home__section {
+		padding-block-start: var(--space-xl);
+		border-block-start: 1px solid var(--border);
+
+		& > p {
+			max-width: 44rem;
+			color: var(--text-secondary);
+		}
+	}
+
+	.compatibility-home__steps {
+		display: grid;
+		gap: var(--space-l);
+		counter-reset: step;
+
+		@media (width >= 48rem) {
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+		}
+
+		& li {
+			counter-increment: step;
+		}
+
+		& h3::before {
+			content: counter(step) ". ";
+			color: var(--brand);
+		}
+
+		& p {
+			color: var(--text-secondary);
+		}
+	}
+
+	.compatibility-home__outcomes {
+		display: grid;
+		gap: var(--space-s);
+
+		& > div {
+			display: grid;
+			grid-template-columns: 8rem 1fr;
+			align-items: baseline;
+			gap: var(--space-m);
+		}
+
+		& dd {
+			color: var(--text-secondary);
+		}
+	}
+
 	.compatibility-home__workflows {
 		padding-block-start: var(--space-xl);
 		border-block-start: 1px solid var(--border);

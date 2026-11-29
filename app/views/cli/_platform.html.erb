@@ -1,0 +1,21 @@
+<%# locals: (platform:, digest:) %>
+<% check = platform.start_with?("darwin") ? "shasum -a 256 --check" : "sha256sum --check" %>
+<article class="card stack">
+  <div class="cluster cli-platforms__header">
+    <h3><%= t("cli.platforms.#{platform}") %></h3>
+    <%= link_to runner_binary_path(digest:, platform:), class: "btn btn--secondary", download: "commitkin" do %>
+      <%= icon "download", "aria-hidden": true %>
+      <span><%= t(".download") %></span>
+    <% end %>
+  </div>
+  <p class="field__hint"><%= t(".digest") %> <code class="sha"><%= digest %></code></p>
+  <details class="disclosure">
+    <summary><%= t(".install") %></summary>
+    <%= render "code_block", code: <<~SH.chomp %>
+      curl -fsSL -o commitkin #{runner_binary_url(digest:, platform:)}
+      echo "#{digest}  commitkin" | #{check}
+      chmod +x commitkin
+      sudo mv commitkin /usr/local/bin/commitkin
+    SH
+  </details>
+</article>

@@ -5,11 +5,10 @@
     <header class="stack stack--loose">
       <h1><%= t(".heading") %></h1>
       <p class="compatibility-home__lead"><%= t(".description") %></p>
-      <div class="compatibility-home__actions">
+      <div class="cluster">
         <%= link_to t(".connect"), login_path, class: "btn btn--primary" %>
-        <%= link_to t(".download"), runner_downloads_path, class: "btn btn--secondary" %>
+        <%= link_to t(".download"), cli_path, class: "btn btn--secondary" %>
       </div>
-      <p class="compatibility-home__note"><%= t(".setup") %></p>
     </header>
 
     <section class="card replay stack">
@@ -17,17 +16,42 @@
       <p class="replay__change"><%= t(".replay.change") %></p>
       <dl class="replay__results">
         <div>
-          <dt class="replay__failure"><%= t(".replay.failed") %></dt>
+          <dt><%= render "badge", tone: "fail", label: t(".replay.failed") %></dt>
           <dd><%= t(".replay.affected") %></dd>
         </div>
         <div>
-          <dt class="replay__pass"><%= t("test_outcomes.pass") %></dt>
+          <dt><%= render "badge", tone: "pass", label: t("test_outcomes.pass") %></dt>
           <dd><%= t(".replay.unaffected") %></dd>
         </div>
       </dl>
       <%= link_to t(".replay.source"), "https://github.com/ruby-concurrency/concurrent-ruby/pull/1062", class: "text-link" %>
     </section>
   </div>
+
+  <section class="compatibility-home__section stack" aria-labelledby="how-it-works">
+    <h2 id="how-it-works"><%= t(".steps.heading") %></h2>
+    <ol class="compatibility-home__steps">
+      <% %w[register verify check].each do |step| %>
+        <li class="stack">
+          <h3><%= t(".steps.#{step}.title") %></h3>
+          <p><%= t(".steps.#{step}.body") %></p>
+        </li>
+      <% end %>
+    </ol>
+  </section>
+
+  <section class="compatibility-home__section stack" aria-labelledby="outcomes">
+    <h2 id="outcomes"><%= t(".outcomes.heading") %></h2>
+    <p><%= t(".outcomes.description") %></p>
+    <dl class="compatibility-home__outcomes">
+      <% %w[failure success neutral cancelled].each do |conclusion| %>
+        <div>
+          <dt><%= check_badge(conclusion) %></dt>
+          <dd><%= t(".outcomes.#{conclusion}") %></dd>
+        </div>
+      <% end %>
+    </dl>
+  </section>
 
   <div class="compatibility-home__workflows">
     <section class="stack">
@@ -37,9 +61,15 @@
       <p><%= t(".local.agent_html", command: tag.code("commitkin check --json")) %></p>
     </section>
     <section class="stack">
-      <h2><%= t(".ci.heading") %></h2>
-      <p><%= t(".ci.description") %></p>
-      <p><%= t(".ci.regression") %></p>
+      <h2><%= t(".enrollment.heading") %></h2>
+      <p><%= t(".enrollment.description") %></p>
+      <p><%= t(".enrollment.privacy") %></p>
     </section>
   </div>
+
+  <section class="compatibility-home__section stack" aria-labelledby="self-host">
+    <h2 id="self-host"><%= t(".self_host.heading") %></h2>
+    <p><%= t(".self_host.description") %></p>
+    <p><%= link_to t(".self_host.link"), docs_url("verify-and-deploy"), class: "text-link" %></p>
+  </section>
 </div>

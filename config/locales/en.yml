@@ -27,6 +27,12 @@ en:
     pass: Passed
     fail: Failed
   checks:
+    conclusions:
+      success: Success
+      failure: Failure
+      neutral: Neutral
+      cancelled: Cancelled
+      in_progress: In progress
     sides:
       base: Target branch
       candidate: Proposed merge

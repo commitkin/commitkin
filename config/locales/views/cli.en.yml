@@ -1,13 +1,43 @@
 en:
+  cli:
+    platforms:
+      darwin-arm64: macOS (Apple silicon)
+      darwin-amd64: macOS (Intel)
+      linux-amd64: Linux (x86-64)
+      linux-arm64: Linux (ARM64)
+    show:
+      title: Commitkin CLI
+      description: Test uncommitted gem changes against your verified consumer apps before you open a pull request. The CLI runs each app's tests in Docker on your machine.
+      signed_out_token: Sign in to create a read-only token. The CLI uses it to read which apps and test commands your account can see.
+      download:
+        heading: Download
+        requirements: You need Git 2.38 or later, Docker with Linux containers, and Git credentials that can fetch the consumer repositories. Ruby and Bundler run inside Docker.
+        unavailable: The CLI has not been built yet
+        unavailable_body: Run bin/build-runner and bin/install-runner on this installation.
+      usage:
+        heading: Run a check
+        description: From your gem checkout, set the token, then run a check. Commitkin compares your working tree against the default branch for every verified consumer you can see. Your code and results stay on your machine.
+        exit_label: exit %{code}
+        exit:
+          "0": Every selected check passed.
+          "1": At least one consumer has a confirmed new regression.
+          "2": Coverage was empty or a result was inconclusive.
+        docs: Read the CLI guide
+    platform:
+      download: Download
+      digest: SHA-256
+      install: Install commands
+    token:
+      heading: Read-only token
+      none: Create a token to let the CLI read the consumers and test commands visible to your account.
+      active: You have an active token. Replacing it signs out the old one immediately.
+      created: Copy this token now. It will not be shown again. Set it as COMMITKIN_TOKEN in your shell or your agent's secret store.
+      label: Token
+      create: Create token
+      replace: Replace token
+      replace_confirm: Replace your CLI token? The current token stops working immediately.
+      revoke: Revoke token
+      revoke_confirm: Revoke your CLI token? Commands using it stop working immediately.
   cli_tokens:
-    create:
-      title: Your read-only CLI token
-      instruction: Copy this token now and set COMMITKIN_TOKEN in your shell. It gives access to configuration for repositories you can see.
-      back: Back to coverage
     destroy:
       revoked: CLI token revoked.
-  runner:
-    downloads:
-      title: Download Commitkin
-      instruction: Choose your platform, verify the SHA-256 digest, and install the executable on your PATH as commitkin. You’ll need Git and Docker.
-      token_html: Create a read-only CLI token in %{coverage} and set %{variable} in your shell before running a check.

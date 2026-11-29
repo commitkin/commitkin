@@ -1,0 +1,32 @@
+require "application_system_test_case"
+
+class PublicPagesTest < ApplicationSystemTestCase
+  # System tests share one browser session, so set the phone viewport for each test.
+  setup { page.current_window.resize_to(390, 844) }
+
+  test "a mobile visitor reaches the CLI and sign-in without horizontal scrolling" do
+    digest = "a" * 64
+    RunnerRelease.stub(:digests, { "linux-amd64" => digest }) do
+      visit root_path
+      assert_selector "h1", text: I18n.t("home.show.heading")
+      assert_no_horizontal_overflow
+
+      click_link I18n.t("home.show.download")
+      assert_current_path cli_path
+      assert_link I18n.t("cli.platform.download"), href: runner_binary_path(digest:, platform: "linux-amd64")
+      assert_text "COMMITKIN_TOKEN"
+      assert_no_horizontal_overflow
+
+      click_link I18n.t("navigation.sign_in"), match: :first
+      assert_current_path login_path
+      assert_selector "h1", text: I18n.t("sessions.new.heading")
+      assert_button I18n.t("sessions.new.button")
+    end
+  end
+
+  private
+
+  def assert_no_horizontal_overflow
+    assert page.evaluate_script("document.documentElement.scrollWidth <= window.innerWidth")
+  end
+end

@@ -255,6 +255,27 @@
 		overflow-wrap: anywhere;
 	}
 
+	.summary-list {
+		display: grid;
+		gap: var(--space-xs);
+
+		& > div {
+			display: grid;
+			grid-template-columns: minmax(6rem, max-content) 1fr;
+			gap: var(--space-m);
+			padding-block: var(--space-xs);
+			border-block-start: 1px solid var(--border);
+		}
+
+		& dt {
+			font-weight: 600;
+		}
+
+		& dd {
+			color: var(--text-secondary);
+		}
+	}
+
 	.disclosure {
 		& > summary {
 			cursor: pointer;

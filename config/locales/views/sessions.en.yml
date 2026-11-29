@@ -2,9 +2,14 @@ en:
   sessions:
     new:
       title: Sign in
+      heading: Sign in to Commitkin
+      explanation: Commitkin uses your GitHub account to see which repositories and organizations you can access. It never runs your code; each app's tests run in that app's own GitHub Actions.
+      return: After signing in, you'll return to the page you opened.
       button: Sign in with GitHub
+      docs: Documentation
+      home: Home
     create:
       rate_limited: Too many sign-in attempts. Try again in a few minutes.
-      missing_auth: Missing authentication data from GitHub
+      missing_auth: GitHub did not return sign-in details. Try again.
     failure:
-      default: Authentication failed
+      default: GitHub sign-in did not complete. Try again.

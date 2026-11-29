@@ -46,7 +46,7 @@ class RunnerControllerTest < ActionDispatch::IntegrationTest
   test "an oversized report is rejected" do
     as_runner { post "/runner/#{@execution.id}/result", params: { report: { detail: "x" * 40.kilobytes } }, headers: auth, as: :json }
 
-    assert_response :payload_too_large
+    assert_response :content_too_large
     assert @execution.reload.pending?
   end
 

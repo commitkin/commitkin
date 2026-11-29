@@ -15,8 +15,17 @@
 		}
 	}
 
+	.sign-in .card {
+		text-align: start;
+	}
+
 	.sign-in__button {
 		width: 100%;
 		padding-block: var(--space-s);
+	}
+
+	.sign-in__links {
+		justify-content: center;
+		font-size: var(--font-size-small);
 	}
 }

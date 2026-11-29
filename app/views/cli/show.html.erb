@@ -1,0 +1,50 @@
+<% content_for :title, t(".title") %>
+<% content_for :description, t(".description") %>
+<div class="stack stack--loose">
+  <%= render "page_header", title: t(".title"), description: t(".description") %>
+
+  <section class="stack" aria-labelledby="cli-download">
+    <h2 id="cli-download"><%= t(".download.heading") %></h2>
+    <% if @digests.empty? %>
+      <%= render "empty_state", title: t(".download.unavailable"), body: t(".download.unavailable_body") %>
+    <% else %>
+      <p><%= t(".download.requirements") %></p>
+      <div class="cli-platforms">
+        <% @digests.each do |platform, digest| %>
+          <%= render "cli/platform", platform:, digest: %>
+        <% end %>
+      </div>
+    <% end %>
+  </section>
+
+  <% if authenticated? %>
+    <%= render "cli/token", user: Current.user, token: @token %>
+  <% else %>
+    <section class="card stack">
+      <h2><%= t("cli.token.heading") %></h2>
+      <p><%= t(".signed_out_token") %></p>
+      <div><%= link_to t("navigation.sign_in"), login_path, class: "btn btn--primary" %></div>
+    </section>
+  <% end %>
+
+  <section class="stack" aria-labelledby="cli-usage">
+    <h2 id="cli-usage"><%= t(".usage.heading") %></h2>
+    <p><%= t(".usage.description") %></p>
+    <%= render "code_block", code: <<~SH.chomp %>
+      export COMMITKIN_TOKEN=ck_…
+      export COMMITKIN_URL=#{Rails.configuration.x.compatibility_origin}
+      commitkin check
+      commitkin check --consumer owner/app
+      commitkin check --json
+    SH
+    <dl class="summary-list">
+      <% %w[0 1 2].each do |code| %>
+        <div>
+          <dt><code><%= t(".usage.exit_label", code:) %></code></dt>
+          <dd><%= t(".usage.exit.#{code}") %></dd>
+        </div>
+      <% end %>
+    </dl>
+    <p><%= link_to t(".usage.docs"), docs_url("check-a-working-tree-locally"), class: "text-link" %></p>
+  </section>
+</div>

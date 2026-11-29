@@ -31,7 +31,7 @@ class NavigationTest < ApplicationSystemTestCase
 
   test "the current section is marked in the navigation" do
     RunnerRelease.stub(:digests, {}) do
-      visit runner_downloads_path
+      visit cli_path
 
       within("#site-menu", visible: :all) do
         assert_selector "a[aria-current=page]", text: I18n.t("navigation.cli"), visible: :all

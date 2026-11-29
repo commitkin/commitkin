@@ -1,0 +1,17 @@
+<%# locals: (user:, token: nil) %>
+<section id="cli_token" class="card stack" aria-labelledby="cli-token-heading">
+  <h2 id="cli-token-heading"><%= t(".heading") %></h2>
+  <% if token %>
+    <p role="status"><%= t(".created") %></p>
+    <%= render "copy_field", value: token, label: t(".label"), id: "cli-token-value" %>
+  <% else %>
+    <p><%= t(user.cli_token_digest? ? ".active" : ".none") %></p>
+  <% end %>
+  <div class="cluster">
+    <%= button_to t(user.cli_token_digest? ? ".replace" : ".create"), cli_token_path, class: "btn btn--primary",
+      form: { data: user.cli_token_digest? ? { turbo_confirm: t(".replace_confirm") } : {} } %>
+    <% if user.cli_token_digest? %>
+      <%= button_to t(".revoke"), cli_token_path, method: :delete, class: "btn btn--danger", form: { data: { turbo_confirm: t(".revoke_confirm") } } %>
+    <% end %>
+  </div>
+</section>

@@ -35,16 +35,15 @@ class CliAccessTest < ActionDispatch::IntegrationTest
     post cli_token_path
     assert_response :created
     assert_equal "no-store", response.headers["Cache-Control"]
-    assert_select "code" do |elements|
-      next_token = elements.first.text
-      discover
-      assert_response :unauthorized
-      @token = next_token
-    end
+    next_token = css_select("input#cli-token-value").first["value"]
+    assert_match(/\Ack_[0-9a-f]{64}\z/, next_token)
+    discover
+    assert_response :unauthorized
+    @token = next_token
     discover
     assert_response :success
     delete cli_token_path
-    assert_redirected_to installations_path
+    assert_redirected_to cli_path
     discover
     assert_response :unauthorized
   end
@@ -65,7 +64,7 @@ class CliAccessTest < ActionDispatch::IntegrationTest
       end
     end
     digest = "d" * 64
-    RunnerRelease.stub(:digests, { "linux-amd64" => digest }) { get runner_downloads_path }
+    RunnerRelease.stub(:digests, { "linux-amd64" => digest }) { get cli_path }
     assert_response :success
     assert_select "a[href=?]", runner_binary_path(digest: digest, platform: "linux-amd64")
   end

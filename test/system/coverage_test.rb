@@ -1,18 +1,6 @@
 require "application_system_test_case"
 
 class CoverageTest < ApplicationSystemTestCase
-  setup do
-    @forgery_protection = ActionController::Base.allow_forgery_protection
-    ActionController::Base.allow_forgery_protection = true
-    OmniAuth.config.test_mode = true
-  end
-
-  teardown do
-    OmniAuth.config.mock_auth[:github] = nil
-    OmniAuth.config.test_mode = false
-    ActionController::Base.allow_forgery_protection = @forgery_protection
-  end
-
   test "an organization admin registers a library and sees its coverage" do
     user = users(:one)
     repo = repositories(:one)
@@ -36,12 +24,6 @@ class CoverageTest < ApplicationSystemTestCase
     assert_text "Waiting for the app maintainer to accept the sharing terms."
     click_button "Disconnect enrollment"
     assert_current_path installations_path
-    click_button "Create read-only CLI token"
-    assert_text "Your read-only CLI token"
-    assert_selector "code", text: /ck_[0-9a-f]{64}/
-    click_link "Back to coverage"
-    click_button "Revoke CLI token"
-    assert_button "Create read-only CLI token"
   end
 
   test "a private app accepts fork testing and only the producer can approve the displayed revision" do

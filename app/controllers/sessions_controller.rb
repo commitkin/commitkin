@@ -25,7 +25,6 @@ class SessionsController < ApplicationController
   end
 
   def failure
-    message = params[:message].presence || t(".default")
-    redirect_to login_path, alert: message.humanize
+    redirect_to login_path, alert: t(".default")
   end
 end

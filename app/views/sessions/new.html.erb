@@ -4,7 +4,12 @@
     <%= icon "commitkin", library: "brand", role: "img", "aria-label": t("layouts.app_name") %>
   </div>
 
-  <div class="card">
+  <div class="card stack">
+    <h1><%= t(".heading") %></h1>
+    <p><%= t(".explanation") %></p>
+    <% if session[:return_to_after_authenticating] %>
+      <p class="field__hint"><%= t(".return") %></p>
+    <% end %>
     <%= form_tag("/auth/github", method: :post, data: { turbo: false }) do %>
       <button type="submit" class="btn btn--primary sign-in__button">
         <%= icon "github", library: "brand", class: "icon icon--control", "aria-hidden": true %>
@@ -12,4 +17,9 @@
       </button>
     <% end %>
   </div>
+
+  <p class="cluster sign-in__links">
+    <%= link_to t(".docs"), docs_url, class: "text-link" %>
+    <%= link_to t(".home"), root_path, class: "text-link" %>
+  </p>
 </div>
