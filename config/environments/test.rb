@@ -3,14 +3,7 @@
 # your test database is "scratch space" for the test suite and is wiped
 # and recreated between test runs. Don't rely on the data there!
 
-# Disposable credentials for the stubbed GitHub integration.
-ENV["GITHUB_APP_CLIENT_ID"] ||= "test-client"
-ENV["GITHUB_APP_CLIENT_SECRET"] ||= SecureRandom.hex(32)
-ENV["GITHUB_APP_PRIVATE_KEY"] ||= OpenSSL::PKey::RSA.generate(2048).to_pem
-ENV["GITHUB_APP_WEBHOOK_SECRET"] ||= SecureRandom.hex(32)
-
 Rails.application.configure do
-  config.x.github_app.client_id = ENV.fetch("GITHUB_APP_CLIENT_ID")
   # Settings specified here will take precedence over those in config/application.rb.
 
   # While tests run files are not watched, reloading is not necessary.

@@ -96,8 +96,12 @@ test:
 production:
   primary: &primary_production
     <<: *default
-    url: <%= ENV["DATABASE_URL"] %>
     database: commitkin_production
+    username: postgres
+    password: <%= Rails.application.credentials.dig(:postgres, :password) %>
+    # Postgres runs as a Kamal accessory, so it is a network hop rather than a local socket.
+    # The cache, queue and cable databases inherit this through the anchor below.
+    host: commitkin-db
   cache:
     <<: *primary_production
     database: commitkin_production_cache

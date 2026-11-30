@@ -22,8 +22,7 @@ module GitHub
       end
 
       def default_private_key
-        pem = ENV.fetch("GITHUB_APP_PRIVATE_KEY")
-        OpenSSL::PKey::RSA.new(pem.gsub('\n', "\n"))
+        OpenSSL::PKey::RSA.new(Rails.application.config.x.github_app.private_key!)
       end
     end
   end

@@ -2,7 +2,9 @@
 name: commitkin
 # Non-primary development databases, listed in bin/worktree output.
 databases: [queue, cable]
-link_files: []
+# Gitignored files to symlink from the main checkout into new worktrees.
+link_files:
+  - config/master.key
 require_master_key: false
 seed: false
 notes:

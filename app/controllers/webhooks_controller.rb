@@ -22,7 +22,7 @@ class WebhooksController < ActionController::API
 
   def valid_signature?
     provided = request.headers["X-Hub-Signature-256"].to_s
-    expected = "sha256=" + OpenSSL::HMAC.hexdigest("SHA256", ENV.fetch("GITHUB_APP_WEBHOOK_SECRET"), raw_payload)
+    expected = "sha256=" + OpenSSL::HMAC.hexdigest("SHA256", Rails.configuration.x.github_app.webhook_secret!, raw_payload)
     provided.present? && ActiveSupport::SecurityUtils.secure_compare(provided, expected)
   end
 end

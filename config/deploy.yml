@@ -7,7 +7,7 @@ image: commitkin
 # Deploy to these servers.
 servers:
   web:
-    - &server_ip <%= ENV.fetch("COMMITKIN_SERVER") %>
+    - &server_ip 87.99.155.190
   # job:
   #   hosts:
   #     - 192.168.0.1
@@ -22,7 +22,7 @@ servers:
 #
 proxy:
   ssl: true
-  host: <%= ENV.fetch("COMMITKIN_HOST") %>
+  host: app.commitkin.com
   forward_headers: true
 
 # Where you keep your container images.
@@ -40,34 +40,17 @@ registry:
 # Inject ENV variables into containers (secrets come from .kamal/secrets).
 env:
   secret:
-    - DATABASE_URL
-    - GITHUB_APP_WEBHOOK_SECRET
-    - GITHUB_APP_CLIENT_SECRET
-    - GITHUB_APP_PRIVATE_KEY
-    - ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY
-    - ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY
-    - ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT
-    - SECRET_KEY_BASE
-    - APPSIGNAL_PUSH_API_KEY
+    - RAILS_MASTER_KEY
   clear:
     # Run the Solid Queue Supervisor inside the web server's Puma process to do jobs.
     # When you start using multiple servers, you should split out job processing to a dedicated machine.
     SOLID_QUEUE_IN_PUMA: true
-    GITHUB_APP_ID: <%= ENV.fetch("GITHUB_APP_ID") %>
-    GITHUB_APP_CLIENT_ID: <%= ENV.fetch("GITHUB_APP_CLIENT_ID") %>
-    COMMITKIN_ORIGIN: https://<%= ENV.fetch("COMMITKIN_HOST") %>
-    GITHUB_APP_SLUG: <%= ENV.fetch("GITHUB_APP_SLUG") %>
-    APPSIGNAL_APP_ENV: <%= ENV.fetch("APPSIGNAL_APP_ENV", "production") %>
 
     # Set number of processes dedicated to Solid Queue (default: 1)
     # JOB_CONCURRENCY: 3
 
     # Set number of cores available to the application on each server (default: 1).
     # WEB_CONCURRENCY: 2
-
-    # Match this to any external database server to configure Active Record correctly
-    # Use commitkin-db for the database on the Kamal network.
-    # DB_HOST: 192.168.0.2
 
     # Log everything from Rails
     # RAILS_LOG_LEVEL: debug

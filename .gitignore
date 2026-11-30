@@ -52,3 +52,7 @@
 
 # Local acceptance replay bytecode.
 /script/compatibility/__pycache__/
+
+# Ignore key files for decrypting credentials and more.
+/config/*.key
+

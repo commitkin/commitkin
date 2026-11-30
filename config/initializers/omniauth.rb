@@ -3,9 +3,8 @@ OmniAuth.config.request_validation_phase = OmniAuth::AuthenticityTokenProtection
 
 Rails.application.config.middleware.use OmniAuth::Builder do
   provider :developer if Rails.env.development?
-  if !ENV.key?("SECRET_KEY_BASE_DUMMY") && (Rails.env.production? || ENV["GITHUB_APP_CLIENT_SECRET"].present?)
-    provider :github,
-             Rails.application.config.x.github_app.client_id,
-             ENV.fetch("GITHUB_APP_CLIENT_SECRET")
+  github_app = Rails.application.config.x.github_app
+  if !ENV.key?("SECRET_KEY_BASE_DUMMY") && (Rails.env.production? || github_app.client_secret.present?)
+    provider :github, github_app.client_id, github_app.client_secret!
   end
 end

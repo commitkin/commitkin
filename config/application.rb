@@ -42,10 +42,7 @@ module Commitkin
       config.active_record.encryption.key_derivation_salt = generator.generate_key("commitkin salt", 32).unpack1("H*")
     end
 
-    config.x.github_app.id = Integer(ENV.fetch("GITHUB_APP_ID", "0"))
-    config.x.github_app.client_id = ENV["GITHUB_APP_CLIENT_ID"]
-    config.x.github_app.slug = ENV.fetch("GITHUB_APP_SLUG", "commitkin")
-    config.x.compatibility_origin = ENV.fetch("COMMITKIN_ORIGIN", "https://app.commitkin.com")
+    config.x.compatibility_origin = "https://app.commitkin.com"
     config.x.source_url = "https://github.com/commitkin/commitkin"
     config.x.docs_url = "#{config.x.source_url}/blob/master/DOCS.md"
 

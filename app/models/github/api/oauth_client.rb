@@ -4,7 +4,7 @@ module GitHub
       def initialize
         super(
           client_id: Rails.application.config.x.github_app.client_id,
-          client_secret: ENV.fetch("GITHUB_APP_CLIENT_SECRET"),
+          client_secret: Rails.application.config.x.github_app.client_secret!,
           user_agent: USER_AGENT,
           connection_options: API.connection_options
         )

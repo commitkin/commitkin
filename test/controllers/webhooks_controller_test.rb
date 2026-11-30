@@ -68,7 +68,7 @@ class WebhooksControllerTest < ActionDispatch::IntegrationTest
   private
 
   def github_headers(payload, event:, delivery_id:)
-    signature = "sha256=" + OpenSSL::HMAC.hexdigest("SHA256", ENV.fetch("GITHUB_APP_WEBHOOK_SECRET"), payload)
+    signature = "sha256=" + OpenSSL::HMAC.hexdigest("SHA256", Rails.configuration.x.github_app.webhook_secret, payload)
     { "X-GitHub-Event" => event, "X-GitHub-Delivery" => delivery_id, "X-Hub-Signature-256" => signature, "CONTENT_TYPE" => "application/json" }
   end
 end
