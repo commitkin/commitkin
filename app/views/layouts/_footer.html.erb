@@ -3,7 +3,7 @@
   <div class="container">
     <nav class="site-footer__links" aria-label="<%= t("layouts.footer.label") %>">
       <%= link_to t("layouts.footer.docs"), docs_url %>
-      <%= link_to t("layouts.footer.cli"), cli_path %>
+      <%= link_to t("layouts.footer.cli"), app_link(cli_path) %>
       <%= link_to t("layouts.footer.self_host"), docs_url("verify-and-deploy") %>
       <%= link_to t("layouts.footer.source"), Rails.configuration.x.source_url %>
     </nav>

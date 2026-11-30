@@ -1,4 +1,12 @@
 module ApplicationHelper
+  def app_link(path)
+    request.host == PublicHosts::MARKETING ? "https://#{PublicHosts::APP}#{path}" : path
+  end
+
+  def marketing_home_link
+    request.host == PublicHosts::APP ? root_url(host: PublicHosts::MARKETING, protocol: "https") : root_path
+  end
+
   def page_title
     [ content_for(:title), t("layouts.app_name") ].compact_blank.join(" · ")
   end

@@ -7,7 +7,7 @@
 <% if content_for?(:description) %>
   <meta name="description" content="<%= content_for(:description) %>">
 <% end %>
-<%= csrf_meta_tags %>
+<%= csrf_meta_tags unless request.host == PublicHosts::MARKETING %>
 <%= csp_meta_tag %>
 <%= yield :head %>
 <link rel="icon" href="/icon.svg" type="image/svg+xml">

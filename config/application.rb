@@ -17,6 +17,11 @@ module Commitkin
   class Application < Rails::Application
     config.load_defaults 8.1
 
+    config.autoload_once_paths << root.join("app/middleware").to_s
+    initializer "commitkin.public_hosts" do |app|
+      app.config.middleware.insert_before 0, PublicHosts
+    end
+
     # Please, add to the `ignore` list any other `lib` subdirectories that do
     # not contain `.rb` files, or that should not be reloaded or eager loaded.
     # Common ones are `templates`, `generators`, or `middleware`, for example.

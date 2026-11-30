@@ -33,4 +33,52 @@ class HomeControllerTest < ActionDispatch::IntegrationTest
 
     assert_redirected_to libraries_path
   end
+
+  test "www serves marketing with app links in the header, mobile menu, content and footer" do
+    host! "www.commitkin.com"
+    https!
+    get "/"
+
+    assert_response :success
+    assert_select "header .site-header__logo[href='/']"
+    [ "header .site-header__desktop", "#site-menu", "main" ].each do |section|
+      assert_select "#{section} a[href=?]", "https://app.commitkin.com/login"
+      assert_select "#{section} a[href=?]", "https://app.commitkin.com/cli"
+    end
+    assert_select "footer a[href=?]", "https://app.commitkin.com/cli"
+    assert_select "a[href='/login'], a[href='/cli']", count: 0
+    get "/icon.svg"
+    assert_response :success
+  end
+
+  test "the apex permanently redirects paths and query strings to HTTPS www" do
+    host! "commitkin.com"
+    [ "/?ref=github", "/news/launch?tag=a%2Fb&tag=c", "/icon.svg" ].each do |path|
+      get path
+      assert_redirected_to "https://www.commitkin.com#{path}", status: :moved_permanently
+    end
+  end
+
+  test "app routes and GitHub endpoints are unavailable on the marketing host" do
+    host! "www.commitkin.com"
+    get "/cli"
+    assert_response :not_found
+    get "/auth/github/callback"
+    assert_response :not_found
+    post "/webhooks/github"
+    assert_response :not_found
+  end
+
+  test "the app root opens sign-in or the user's gems" do
+    host! "app.commitkin.com"
+    https!
+    get "/"
+    assert_redirected_to login_url
+    follow_redirect!
+    assert_select "a[href=?]", "https://www.commitkin.com/"
+
+    sign_in_as users(:one)
+    get "/"
+    assert_redirected_to libraries_url
+  end
 end

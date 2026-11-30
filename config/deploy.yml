@@ -22,7 +22,10 @@ servers:
 #
 proxy:
   ssl: true
-  host: app.commitkin.com
+  hosts:
+    - app.commitkin.com
+    - www.commitkin.com
+    - commitkin.com
   forward_headers: true
 
 # Where you keep your container images.
