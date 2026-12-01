@@ -2,8 +2,7 @@ Rails.application.routes.draw do
   get "up" => "rails/health#show", as: :rails_health_check
   root "home#show"
 
-  get "/login", to: "sessions#new", as: :login
-  delete "/logout", to: "sessions#destroy", as: :logout
+  resource :session, only: %i[new destroy]
   match "/auth/github/callback", to: "sessions#create", via: %i[get post]
   get "/auth/failure", to: "sessions#failure"
 

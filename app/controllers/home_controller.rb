@@ -8,7 +8,7 @@ class HomeController < ApplicationController
     if authenticated?
       redirect_to libraries_path
     elsif request.host == PublicHosts::APP
-      redirect_to login_path
+      redirect_to new_session_path
     end
   end
 end

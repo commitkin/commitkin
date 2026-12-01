@@ -1,6 +1,6 @@
 class SessionsController < ApplicationController
   allow_unauthenticated_access only: %i[ new create failure ]
-  rate_limit to: 10, within: 3.minutes, only: :create, with: -> { redirect_to login_path, alert: t(".rate_limited") }
+  rate_limit to: 10, within: 3.minutes, only: :create, with: -> { redirect_to new_session_path, alert: t(".rate_limited") }
 
   def new
     redirect_to libraries_path if authenticated?
@@ -9,7 +9,7 @@ class SessionsController < ApplicationController
   def create
     auth_hash = request.env["omniauth.auth"]
     unless auth_hash
-      redirect_to login_path, alert: t(".missing_auth")
+      redirect_to new_session_path, alert: t(".missing_auth")
       return
     end
 
@@ -21,10 +21,10 @@ class SessionsController < ApplicationController
 
   def destroy
     terminate_session
-    redirect_to login_path, status: :see_other
+    redirect_to new_session_path, status: :see_other
   end
 
   def failure
-    redirect_to login_path, alert: t(".default")
+    redirect_to new_session_path, alert: t(".default")
   end
 end

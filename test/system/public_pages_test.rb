@@ -18,7 +18,7 @@ class PublicPagesTest < ApplicationSystemTestCase
       assert_no_horizontal_overflow
 
       click_link I18n.t("navigation.sign_in"), match: :first
-      assert_current_path login_path
+      assert_current_path new_session_path
       assert_selector "h1", text: I18n.t("sessions.new.heading")
       assert_button I18n.t("sessions.new.button")
     end

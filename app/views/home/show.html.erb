@@ -6,7 +6,7 @@
       <h1><%= t(".heading") %></h1>
       <p class="compatibility-home__lead"><%= t(".description") %></p>
       <div class="cluster">
-        <%= link_to t(".connect"), app_link(login_path), class: "btn btn--primary" %>
+        <%= link_to t(".connect"), app_link(new_session_path), class: "btn btn--primary" %>
         <%= link_to t(".download"), app_link(cli_path), class: "btn btn--secondary" %>
       </div>
     </header>

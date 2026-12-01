@@ -1,93 +1,70 @@
 require "test_helper"
+require_relative "../test_helpers/github_sign_in_test_helper"
 
 class SessionsControllerTest < ActionDispatch::IntegrationTest
-  test "new renders login page" do
-    get login_path
+  include GitHubSignInTestHelper
+
+  test "new renders the GitHub sign-in form" do
+    get new_session_path
 
     assert_response :success
     assert_select "svg[aria-label=?] #commitkin-mark", I18n.t("layouts.app_name")
+    assert_select "form[action='/auth/github'][method='post']"
   end
 
-  test "new redirects authenticated user to their gems" do
-    user = users(:one)
+  test "new recognizes an existing session cookie and redirects to gems" do
+    sign_in_as users(:one)
 
-    OmniAuth.config.add_mock(:github,
-      provider: "github",
-      uid: user.github_id.to_s,
-      info: {
-        nickname: user.login,
-        name: user.name,
-        image: user.avatar_url
-      },
-      credentials: {
-        token: user.github_access_token,
-        expires: false
-      }
-    )
-
-
-    get "/auth/github/callback"
-    get login_path
+    get new_session_path
 
     assert_redirected_to libraries_path
   end
 
-  test "create upserts user and stores session" do
+  test "the GitHub callback creates a session and redirects to gems" do
     user = users(:one)
 
-    OmniAuth.config.add_mock(:github,
-      provider: "github",
-      uid: user.github_id.to_s,
-      info: {
-        nickname: user.login,
-        name: user.name,
-        image: user.avatar_url
-      },
-      credentials: {
-        token: user.github_access_token,
-        expires: false
-      }
-    )
-
-
     assert_difference -> { user.sessions.count }, 1 do
-      get "/auth/github/callback"
+      with_github_sign_in(user) { get "/auth/github/callback" }
     end
 
     cookie_jar = ActionDispatch::Cookies::CookieJar.build(request, cookies.to_hash)
-    assert_equal user.sessions.first.id, cookie_jar.signed[Rails.application.config.x.authentication_cookie_name]
+    assert_equal user.sessions.sole.id, cookie_jar.signed[authentication_cookie_name]
     assert_redirected_to libraries_path
   end
 
-  test "destroy clears the session" do
-    user = users(:one)
+  test "sign-in returns to the protected URL including its query string" do
+    destination = comparisons_path(page: 2)
+    get destination
+    assert_redirected_to new_session_path
+    follow_redirect!
 
-    OmniAuth.config.add_mock(:github,
-      provider: "github",
-      uid: user.github_id.to_s,
-      info: {
-        nickname: user.login,
-        name: user.name,
-        image: user.avatar_url
-      },
-      credentials: {
-        token: user.github_access_token,
-        expires: false
-      }
-    )
+    with_github_sign_in(users(:one)) { get "/auth/github/callback" }
 
-
-    get "/auth/github/callback"
-
-    delete logout_path
-
-    assert_nil Current.user
-    assert_redirected_to login_path
+    assert_redirected_to destination
   end
 
-  test "failure redirects back to login" do
-    get "/auth/failure", params: { message: "access_denied" }
+  test "sign-out invalidates the session even if the cookie is replayed" do
+    sign_in_as users(:one)
+    old_cookie = cookies[authentication_cookie_name]
 
-    assert_redirected_to login_path
+    assert_difference -> { Session.count }, -1 do
+      delete session_path
+    end
+    assert_redirected_to new_session_path, status: :see_other
+    assert_predicate cookies[authentication_cookie_name], :blank?
+
+    cookies[authentication_cookie_name] = old_cookie
+    get libraries_path
+    assert_redirected_to new_session_path
+  end
+
+  test "a denied GitHub callback returns to sign-in without creating a session" do
+    assert_no_difference -> { Session.count } do
+      get "/auth/github/callback", params: { error: "access_denied" }
+      assert_equal "/auth/failure", URI(response.location).path
+      follow_redirect!
+      assert_redirected_to new_session_path
+    end
+    assert_nil cookies[authentication_cookie_name]
   end
 end

@@ -12,7 +12,7 @@ class CLIControllerTest < ActionDispatch::IntegrationTest
       assert_select "a[href=?][download]", runner_binary_path(digest:, platform:)
       assert_select "code.sha", digest
     end
-    assert_select "a[href=?]", login_path, text: I18n.t("navigation.sign_in")
+    assert_select "a[href=?]", new_session_path, text: I18n.t("navigation.sign_in")
   end
 
   test "old download links land on the CLI page" do

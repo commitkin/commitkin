@@ -7,7 +7,7 @@ class HomeControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "title", "#{I18n.t("home.show.title")} · #{I18n.t("layouts.app_name")}"
     assert_select "meta[name=description][content=?]", I18n.t("home.show.meta_description")
-    assert_select "main a[href=?]", login_path, text: I18n.t("home.show.connect")
+    assert_select "main a[href=?]", new_session_path, text: I18n.t("home.show.connect")
     assert_select "main a[href=?]", cli_path, text: I18n.t("home.show.download")
     assert_select "code", text: /\Acommitkin check\z/
     assert_select "#how-it-works + ol li", 3
@@ -42,11 +42,11 @@ class HomeControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "header .site-header__logo[href='/']"
     [ "header .site-header__desktop", "#site-menu", "main" ].each do |section|
-      assert_select "#{section} a[href=?]", "https://app.commitkin.com/login"
+      assert_select "#{section} a[href=?]", "https://app.commitkin.com/session/new"
       assert_select "#{section} a[href=?]", "https://app.commitkin.com/cli"
     end
     assert_select "footer a[href=?]", "https://app.commitkin.com/cli"
-    assert_select "a[href='/login'], a[href='/cli']", count: 0
+    assert_select "a[href='/session/new'], a[href='/cli']", count: 0
     get "/icon.svg"
     assert_response :success
   end
@@ -73,7 +73,7 @@ class HomeControllerTest < ActionDispatch::IntegrationTest
     host! "app.commitkin.com"
     https!
     get "/"
-    assert_redirected_to login_url
+    assert_redirected_to new_session_url
     follow_redirect!
     assert_select "a[href=?]", "https://www.commitkin.com/"
 

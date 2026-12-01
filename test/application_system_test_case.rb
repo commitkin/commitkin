@@ -1,27 +1,27 @@
 require "test_helper"
+require_relative "test_helpers/github_sign_in_test_helper"
 
 class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
+  include GitHubSignInTestHelper
+
   driven_by :selenium, using: :headless_firefox, screen_size: [ 1400, 1400 ]
 
   setup do
     @forgery_protection = ActionController::Base.allow_forgery_protection
     ActionController::Base.allow_forgery_protection = true
-    OmniAuth.config.test_mode = true
   end
 
   teardown do
-    OmniAuth.config.mock_auth[:github] = nil
-    OmniAuth.config.test_mode = false
     ActionController::Base.allow_forgery_protection = @forgery_protection
   end
 
   private
 
   def sign_in_via_github(user)
-    OmniAuth.config.add_mock(:github, uid: user.github_id.to_s,
-      info: { nickname: user.login, name: user.name, image: user.avatar_url },
-      credentials: { token: user.github_access_token })
-    visit login_path
-    click_button I18n.t("sessions.new.button")
+    with_github_sign_in(user) do
+      visit new_session_path
+      click_button I18n.t("sessions.new.button")
+      assert_current_path libraries_path
+    end
   end
 end

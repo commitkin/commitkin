@@ -97,7 +97,7 @@ class EnrollmentsTest < ActionDispatch::IntegrationTest
     assert_requested advisory
     sign_out
     get comparison_path(run)
-    assert_redirected_to login_path
+    assert_redirected_to new_session_path
   end
 
   test "owner invitation binds to the recipient and fork approval binds to the exact PR revision" do

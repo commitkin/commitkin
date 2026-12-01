@@ -1,14 +1,4 @@
 module SessionTestHelper
-  def self.included(base)
-    base.setup do
-      OmniAuth.config.test_mode = true
-    end
-
-    base.teardown do
-      OmniAuth.config.mock_auth[:github] = nil
-    end
-  end
-
   def sign_in_as(user)
     Current.session = user.sessions.create!
 
