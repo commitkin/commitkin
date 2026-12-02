@@ -10,6 +10,16 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "svg[aria-label=?] #commitkin-mark", I18n.t("layouts.app_name")
     assert_select "form[action='/auth/github'][method='post']"
+    assert_select "form[action='/auth/developer']", count: 0
+  end
+
+  test "development offers a POST to start demo sign-in" do
+    Rails.env.stub(:development?, true) { get new_session_path }
+
+    assert_select "form[action='/auth/developer'][method='post']" do
+      assert_select "button", text: I18n.t("sessions.new.demo_button")
+      assert_select "input[name=login][value=demo]"
+    end
   end
 
   test "new recognizes an existing session cookie and redirects to gems" do

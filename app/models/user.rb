@@ -1,4 +1,7 @@
 class User < ApplicationRecord
+  # GitHub assigns positive user IDs. Reserve a separate identity for local sign-in.
+  DEMO_GITHUB_ID = -1
+
   encrypts :github_access_token
   encrypts :github_refresh_token
 
@@ -18,6 +21,14 @@ class User < ApplicationRecord
 
   validates :github_id, presence: true, uniqueness: true
   validates :login, presence: true
+
+  def self.from_developer_login(login)
+    return unless login == "demo"
+
+    find_by(github_id: DEMO_GITHUB_ID, login:, github_access_token: nil, github_refresh_token: nil)&.tap do |user|
+      user.access.prime_demo
+    end
+  end
 
   def self.from_omniauth!(auth_hash)
     auth = auth_hash.with_indifferent_access

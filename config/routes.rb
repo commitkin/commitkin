@@ -4,6 +4,10 @@ Rails.application.routes.draw do
 
   resource :session, only: %i[new destroy]
   match "/auth/github/callback", to: "sessions#create", via: %i[get post]
+  if Rails.env.development?
+    post "/auth/developer", to: "sessions#developer"
+    get "/auth/developer/callback", to: "sessions#create"
+  end
   get "/auth/failure", to: "sessions#failure"
 
   resources :libraries, path: "gems", only: %i[index show new create]

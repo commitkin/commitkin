@@ -6,10 +6,16 @@ en:
       explanation: Commitkin uses your GitHub account to see which repositories and organizations you can access. It never runs your code; each app's tests run in that app's own GitHub Actions.
       return: After signing in, you'll return to the page you opened.
       button: Sign in with GitHub
+      demo_button: Sign in as demo
       docs: Documentation
       home: Home
+    developer:
+      title: Sign in as demo
+      login: Login
+      submit: Sign In
     create:
       rate_limited: Too many sign-in attempts. Try again in a few minutes.
       missing_auth: GitHub did not return sign-in details. Try again.
+      demo_unavailable: Run bin/rails db:seed and use the prefilled demo login.
     failure:
       default: GitHub sign-in did not complete. Try again.

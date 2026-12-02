@@ -1,5 +1,5 @@
 class SessionsController < ApplicationController
-  allow_unauthenticated_access only: %i[ new create failure ]
+  allow_unauthenticated_access only: %i[ new developer create failure ]
   rate_limit to: 10, within: 3.minutes, only: :create, with: -> { redirect_to new_session_path, alert: t(".rate_limited") }
 
   def new
@@ -13,7 +13,13 @@ class SessionsController < ApplicationController
       return
     end
 
-    user = User.from_omniauth!(auth_hash)
+    if Rails.env.development? && auth_hash.provider == "developer"
+      # OmniAuth restores these params from the CSRF-checked sign-in POST.
+      user = User.from_developer_login(auth_hash.uid) if request.env["omniauth.params"]["login"] == auth_hash.uid
+      return redirect_to new_session_path, alert: t(".demo_unavailable") unless user
+    else
+      user = User.from_omniauth!(auth_hash)
+    end
 
     start_new_session_for user
     redirect_to after_authentication_url
