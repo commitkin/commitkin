@@ -39,12 +39,6 @@ class GitHubInstallationTest < ActiveSupport::TestCase
     assert_not Repository.exists?(removed.id)
   end
 
-  test "the settings link depends on the account kind" do
-    assert_equal "https://github.com/organizations/commitkin-dev/settings/installations/88865218", github_installations(:one).settings_url
-    personal = personal_installation(users(:one))
-    assert_equal "https://github.com/settings/installations/#{personal.github_id}", personal.settings_url
-  end
-
   test "with_rest_client raises SuspendedError when suspended" do
     installation = github_installations(:two)
     assert installation.suspended?

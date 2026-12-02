@@ -20,7 +20,6 @@ Rails.application.routes.draw do
 
   get "/cli", to: "cli#show", as: :cli
   resource :cli_token, only: %i[create destroy]
-  get "/runner/downloads", to: redirect("/cli")
 
   # Machine endpoints: GitHub webhooks, the CLI, and the runner in GitHub Actions.
   post "/webhooks/github", to: "webhooks#github"

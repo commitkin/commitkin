@@ -15,12 +15,6 @@ class CLIControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[href=?]", new_session_path, text: I18n.t("navigation.sign_in")
   end
 
-  test "old download links land on the CLI page" do
-    get "/runner/downloads"
-
-    assert_redirected_to cli_path
-  end
-
   test "a signed-in user creates a token that is shown once through a Turbo Stream" do
     sign_in_as users(:one)
 
