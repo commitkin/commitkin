@@ -32,7 +32,7 @@ storefront = repository_in(acme, github_id: 9_300_002, name: "storefront")
 ledger = repository_in(acme, github_id: 9_300_003, name: "ledger", private: true)
 admin_panel = repository_in(acme, github_id: 9_300_004, name: "admin-panel")
 
-library = pricing.library || pricing.create_library!(name: "pricing", gemspec_path: "pricing.gemspec")
+library = pricing.library || pricing.create_library!(name: "pricing", manifest_path: "pricing.gemspec")
 
 enabled = library.consumers.find_or_create_by!(repository: storefront, lockfile: "Gemfile.lock") do |consumer|
   consumer.assign_attributes(locked_version: "3.4.1", direct: true, state: "enabled", configuration_key: SecureRandom.uuid,

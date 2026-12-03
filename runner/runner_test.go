@@ -154,12 +154,12 @@ func TestSnapshotPreservesWorktreeAndIndex(t *testing.T) {
 }
 
 func TestWorkflowSettings(t *testing.T) {
-	s, err := workflowSettings(Workflow)
+	s, err := workflowSettings(Workflow, "rubygems")
 	if err != nil || s.Image == "" {
 		t.Fatal(s, err)
 	}
 	for _, w := range []string{strings.Replace(string(Workflow), "ruby:4.0.10-bookworm", "${{ secrets.IMAGE }}", 1), strings.Replace(string(Workflow), "    steps:", "    steps:\n      - run: custom", 1), strings.Replace(string(Workflow), "./commitkin ci", "customize && ./commitkin ci", 1)} {
-		if _, err := workflowSettings([]byte(w)); err == nil {
+		if _, err := workflowSettings([]byte(w), "rubygems"); err == nil {
 			t.Fatal("unsupported workflow accepted")
 		}
 	}

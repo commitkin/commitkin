@@ -40,6 +40,15 @@ class HomeControllerTest < ActionDispatch::IntegrationTest
     get "/"
 
     assert_response :success
+    assert_select ".compatibility-home__lead" do |lead|
+      [ "Ruby gem", "npm package", "Python wheel", "Go module", "Rust crate", "PHP Composer package" ].each { |package| assert_includes lead.text, package }
+    end
+    assert_select "meta[name=description][content*='Rust crates']"
+    assert_select "meta[name=description][content*='PHP Composer packages']"
+    assert_select "section[aria-labelledby=outcomes] code", text: "Buffer::format"
+    assert_select "a[href=?]", "#{Rails.configuration.x.docs_url}#configure-a-rust-consumer"
+    assert_select "a[href=?]", "#{Rails.configuration.x.docs_url}#configure-a-php-consumer"
+    assert_select "code", text: "Utils::streamFor()"
     assert_select "header .site-header__logo[href='/']"
     [ "header .site-header__desktop", "#site-menu", "main" ].each do |section|
       assert_select "#{section} a[href=?]", "https://app.commitkin.com/session/new"

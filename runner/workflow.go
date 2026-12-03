@@ -20,7 +20,7 @@ type workflow struct {
 	}
 }
 
-func workflowSettings(data []byte) (settings, error) {
+func workflowSettings(data []byte, ecosystem string) (settings, error) {
 	var w workflow
 	if err := yaml.Unmarshal(data, &w); err != nil {
 		return settings{}, err
@@ -58,9 +58,12 @@ func workflowSettings(data []byte) (settings, error) {
 		env[k] = v
 	}
 	for _, key := range []string{"CK_IMAGE", "CK_PREPARED", "CK_POSTGRES", "CK_SETUP", "CK_BUILD_SETUP"} {
+		if usesPackageAdapter(ecosystem) {
+			key = strings.Replace(key, "CK_", "CK_"+strings.ToUpper(ecosystem)+"_", 1)
+		}
 		if strings.Contains(env[key], "${{") {
 			return settings{}, unsupported
 		}
 	}
-	return readSettings(func(k string) string { return env[k] })
+	return readSettings(func(k string) string { return env[k] }, ecosystem)
 }

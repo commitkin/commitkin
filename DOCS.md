@@ -1,21 +1,67 @@
 # Downstream compatibility checks
 
-Commitkin runs a consumer’s existing Ruby tests twice for a Ruby library PR. The first run uses a gem built from the current target branch. The second uses the proposed merge. The GitHub Check belongs to the PR head for same-repository branches. Fork advisories use GitHub’s test merge commit in the producer repository once that commit is available. The comparison freezes the consumer source and test runtime so the result can be attributed to the gem change.
+Commitkin runs a consumer’s existing tests twice for a pull request that changes a Ruby gem, npm package, Python distribution, Go module, Rust crate or PHP Composer package. The first run uses a package built from the current target branch. The second uses the proposed merge. The GitHub Check belongs to the PR head for same-repository branches. Fork advisories use GitHub’s test merge commit in the producer repository once that commit is available. The comparison freezes the consumer source and test runtime so the result can be attributed to the package change.
 
 ## Connect a library
 
-1. Sign in with GitHub and install the Commitkin GitHub App on the organization’s producer and consumer repositories. An active organization admin chooses **Gems → Register a gem** and enters the producer repository, the gem’s published name, and its gemspec path.
-2. Open the gem's page. A setup checklist shows what is left to do. Commitkin reads default-branch lockfiles in installed repositories and lists the resolved version, lockfile path, and direct or transitive relationship. A committed `Gemfile.lock` and sibling `Gemfile` are required. Nested application directories are supported. An installation or default-branch push updates the inventory.
+1. Sign in with GitHub and install the Commitkin GitHub App on the organization’s producer and consumer repositories. An active organization admin chooses **Packages → Register a package** and selects the repository and ecosystem. For RubyGems, enter the published name and gemspec path. For npm, select the standalone package’s `package.json`. Commitkin reads its name, including any scope. For Python, select a standalone `pyproject.toml` with a distribution name in `[project].name`. For Go, select the module’s `go.mod`. Its `module` directive supplies the identity, including a major-version suffix such as `/v3`. For Rust, select the standalone crate’s `Cargo.toml`. Commitkin reads `[package].name`. For PHP, select the library’s `composer.json`. Its `name` supplies the published vendor and package name.
+2. Open the package page. A setup checklist shows what is left to do. Commitkin reads default-branch lockfiles in installed repositories and lists the resolved version, lockfile path, and direct or transitive relationship. Ruby apps use a committed `Gemfile.lock` and sibling `Gemfile`. npm apps use a committed v2 or v3 `package-lock.json` and sibling `package.json`. Python apps use a committed `uv.lock` with a sibling `pyproject.toml`, or a fully pinned and hashed `requirements.txt`. Go apps use a `go.mod` requirement and a committed sibling `go.sum`. Discovery records the required version and the `// indirect` annotation. Verification reports the version Go actually selects. Rust consumers commit a `Cargo.lock` beside their `Cargo.toml`; discovery checks renamed, development, build and target-specific dependencies. PHP consumers commit a `composer.lock` beside their `composer.json`. Both production and development requirements count as direct dependencies. Nested standalone apps are supported. An installation or default-branch push updates the inventory.
 3. Open a consumer and download its workflow. Commit it through normal review at `.github/workflows/commitkin-compatibility.yml` on each selected consumer’s default branch. It downloads the Go executable from your Commitkin installation, checks its pinned SHA-256 digest, and runs `commitkin ci`. Review and commit a newly downloaded workflow to upgrade. Each Go release remains available at its pinned URL.
-4. Set `CK_IMAGE` to the consumer’s Linux Ruby image. The default preparation installs dependencies from the trusted consumer snapshot once, before the producer code is available. For private dependencies, supply a test image with the locked bundle installed and set `CK_PREPARED: "true"`. Use a customer-owned registry login step before the runner for private images. Credentials must stay out of image layers and test containers.
+4. For npm, Python, Go, Rust or PHP setup, follow the ecosystem instructions below. For Ruby, set `CK_IMAGE` to the consumer’s Linux Ruby image. The default preparation installs dependencies from the trusted consumer snapshot once, before the producer code is available. For private dependencies, supply a test image with the locked bundle installed and set `CK_PREPARED: "true"`. Use a customer-owned registry login step before the runner for private images. Credentials must stay out of image layers and test containers.
 5. For Rails tests with PostgreSQL, set `CK_POSTGRES` to the PostgreSQL image and `CK_SETUP` to the application’s test database preparation command, for example `bundle exec rails db:prepare`. Each attempt gets its own database and internal-only Docker network. With no database configured, tests run with networking disabled. Commands needing external services require local equivalents in the test image.
 6. Enter the existing command, such as `bundle exec rspec spec/billing`, `bin/rails test test/models`, or `bundle exec rake test`, and choose **Verify command**. Commitkin enables the consumer after the current packaged gem is selected by Bundler and a nonempty suite passes. Setup failures show the cause and link to the consumer workflow, and the page updates when the workflow reports. Reverify after editing the command. **Stop testing this app** removes it from future checks.
 
 The reviewed workflow owns the build environment. `CK_BUILD_SETUP` can generate files needed by the gemspec inside the isolated producer build. The two test bundles use the same packaged-gem override, preserve the consumer’s declared version requirements, and compare all other resolved specs. Each arm verifies Bundler’s selected gem directory and cached archive digest. Unresolvable versions, missing native tools, unavailable gem caches, missing workflows, and timeouts produce incomplete evidence. The runner reports which step failed, such as an unavailable image or a failed gem build, and the consumer's team sees the cause next to the workflow logs. A job has 90 minutes, and a runner that stops sending heartbeats for five minutes is marked lost.
 
+### Configure an npm consumer
+
+Download the current workflow before verifying a consumer. One reviewed workflow supports all six ecosystems. Set `CK_NPM_IMAGE` to the Node.js image for this app (default `node:24-bookworm`). For private registry dependencies, provide a credential-free image with the locked tarballs already in npm’s cache and set `CK_NPM_PREPARED` to `true`. Each test attempt installs offline from the cache. The optional `CK_NPM_POSTGRES`, `CK_NPM_SETUP` and `CK_NPM_BUILD_SETUP` settings apply only to npm checks.
+
+Commitkin runs `npm pack` offline on each producer revision, including its packing lifecycle. For TypeScript packages, include the compiler or a populated producer cache in the image. Set `CK_NPM_BUILD_SETUP` to `npm ci --offline` when packing needs the producer’s locked dev dependencies. Each app attempt installs the exact resulting tarball at the dependency’s locked location.
+
+Select **Node.js built-in test runner**, **Jest**, or **Vitest** and enter the app command, such as `node --test test.js`, `npm test` or `npm run test:unit`. Jest and Vitest scripts must forward npm’s extra arguments to the test runner so it can write a JSON report. Select **Verify command**. A single ordinary registry copy of the target is required, including when it is transitive. npm workspaces, aliases and multiple installed copies cannot be verified.
+
+### Configure a Python consumer
+
+The default `CK_PYTHON_IMAGE` includes Python 3.13, pip and uv. Commitkin prefers `uv.lock` when the app commits both supported files. An externally enrolled app always uses the path its owner approved. For pip, Commitkin shows **direct** for dependencies named in a sibling project manifest and **locked** when the file alone cannot establish the relationship.
+
+For uv, Commitkin exports the app's locked default dependency groups and checks that the lock is current. Include test dependencies in those groups. For pip, commit exact registry pins with SHA-256 hashes for the wheels for your platform. Shared uv workspaces, editable targets and source-only dependencies require a different setup. Commitkin fetches the trusted consumer’s wheels once, builds each producer revision offline, and installs the resulting wheel into a fresh environment for every attempt.
+
+Set `CK_PYTHON_IMAGE` to a reviewed image with any extra compiler or backend wheels your package needs. The default preparation downloads setuptools, wheel, hatchling, flit-core and uv-build. Additional backend wheels belong in `/opt/commitkin/wheels`. For private dependencies, prepopulate the entire wheelhouse without credentials and set `CK_PYTHON_PREPARED` to `true`. Optional `CK_PYTHON_POSTGRES`, `CK_PYTHON_SETUP` and `CK_PYTHON_BUILD_SETUP` apply only to Python.
+
+Choose **pytest** or **unittest** and verify the app's command, for example `pytest tests`, `python -m pytest tests/test_checkout.py` or `python -m unittest discover -s tests`.
+
+### Configure a Go consumer
+
+Choose the app’s `go.mod` and enter its existing command, for example `go test ./...` or `go test -tags=integration -run '^TestCheckout$' ./payments`. Commitkin supports package selection and the `-run`, `-tags`, `-short`, `-race`, `-v` and `-timeout` flags. It requests JSON test events and forces a fresh run. A passing result requires an executed test or example in a selected downstream package that imports the target, directly or transitively.
+
+The default `CK_GO_IMAGE` is `golang:1.27.4-bookworm`. Preparation downloads the trusted consumer’s dependencies and verifies its committed checksums. Both producer revisions are packaged offline using the Go module ZIP rules. Each attempt extracts its ZIP into a fresh directory, adds a temporary local replacement, and verifies the selected copy against the ZIP. Commitkin compares the other selected modules and their checksums across attempts. A repeated downstream compiler error can establish a regression when the baseline passed. Missing dependencies, unconfirmed build errors and changes to other dependencies give an incomplete result.
+
+Use a standalone module outside `go.work` membership, with module resolution enabled and a published target dependency. An active vendor directory or an existing replacement for the target prevents verification. For private dependencies, populate `/opt/commitkin/go-mod` in a credential-free image with the consumer dependencies. Cache the helper’s pinned `golang.org/x/mod` dependency separately under `/opt/commitkin/go-helper-mod`, then set `CK_GO_PREPARED` to `true`. Use a Go toolchain compatible with the runner helper’s go.mod. Toolchain downloads are disabled. The optional `CK_GO_SETUP`, `CK_GO_BUILD_SETUP` and `CK_GO_POSTGRES` settings apply only to Go runs.
+
+### Configure a PHP consumer
+
+Commit the app’s `composer.json` and `composer.lock`, including PHPUnit in the locked dependencies. Choose the exact lockfile for a nested or independently enrolled app. Verification supports a single Composer library installed from a versioned distribution ZIP. Path installations, custom installers and targets satisfied through `replace` or `provide` need a different setup.
+
+Verify the app’s existing PHPUnit command, such as `vendor/bin/phpunit tests/CheckoutTest.php` or `php vendor/bin/phpunit --testsuite unit --filter calculatesTotal`. The selected tests must be present in the repository source archive and load PHP code from the installed target. Commitkin reads named test results from a fresh JUnit report. A skipped-only run, an unresolved install or a changed dependency graph gives an incomplete result.
+
+The default `CK_PHP_IMAGE` pins Composer 2.8.12 with PHP 8.4.14. The online preparation downloads the trusted app’s locked distributions, including development dependencies. Each producer revision is packaged offline with `composer archive`. In a disposable consumer checkout, Composer resolves that ZIP against the locked dependencies with scripts and plugins disabled. Packages with an explicit version use it. For tag-versioned packages the runner uses the consumer’s locked version. The runner checks the installed files against the ZIP before launching PHPUnit.
+
+Set `CK_PHP_PREPARED` for an image with the app’s locked distributions in `/opt/commitkin/composer-cache`. Custom images need PHP CLI with DOM and ZIP, Composer 2 and tar, plus the PHP extensions the app requires. Use `CK_PHP_BUILD_SETUP` and `CK_PHP_SETUP` for offline producer and consumer setup, and `CK_PHP_POSTGRES` for an optional test database.
+
+### Configure a Rust consumer
+
+Select a root or nested standalone Cargo package with a committed lockfile and one checksummed crates.io copy of the target. Shared workspaces, existing overrides of the target, multiple locked copies, and Git or path targets appear with a setup explanation. External enrollment uses the exact lockfile the app owner approved.
+
+Verify the app’s existing command, for example `cargo test`, `cargo test --lib --features payments`, or `cargo test --test checkout calculates_total -- --exact`. Standard unit and integration tests supply named pass and failure evidence. An ignored-only selection, an inactive target dependency, or a custom harness that cannot be verified gives an incomplete result.
+
+The workflow defaults to `CK_RUST_IMAGE: rust:1.100.1-bookworm`. Custom images need Rust, Cargo, tar and Python 3.11 or later. Commitkin fetches the trusted app’s dependencies with `cargo fetch --locked`, builds a distributable crate for each revision offline, and applies a temporary crates.io patch to a disposable copy of the downstream checkout. Cargo must select the extracted artifact at its declared version. Comparison checks the other resolved packages, sources, checksums, features and dependency relationships. After selection, testing uses Cargo’s frozen mode. The app’s committed lockfile stays intact.
+
+Use `CK_RUST_PREPARED` for an image with the locked dependencies in `/opt/commitkin/cargo`. `CK_RUST_BUILD_SETUP` and `CK_RUST_SETUP` run offline in the producer and consumer respectively. Set `CK_RUST_POSTGRES` when the app needs its own database.
+
 ## Connect independently owned repositories
 
-Either side can start in **Enrollments**. An app maintainer chooses **Request testing for a public gem**, selects their app, enters the public producer as `owner/repository`, selects a lockfile, and shares the enrollment link. A gem maintainer chooses **Invite a consumer** on the gem's page and invites a named public repository or a GitHub owner who chooses their own private repository. Sign in as the personal owner or an active organization admin. Install the app on the relevant repository and register the producer gem before approving. Both sides can disconnect from the enrollment page.
+Either side can start in **Enrollments**. An app maintainer chooses **Request testing for a public package**, selects their app, enters the public producer as `owner/repository`, selects a lockfile, and shares the enrollment link. A package maintainer chooses **Invite a consumer** on the package page and invites a named public repository or a GitHub owner who chooses their own private repository. Sign in as the personal owner or an active organization admin. Install the app on the relevant repository and register the producer package before approving. Both sides can disconnect from the enrollment page.
 
 After both approvals, the enrollment page links to the matched consumer, where the app maintainer reviews the workflow and verifies the command. The consumer supplies the Actions allocation. Its private repository name, revision, command, failure text, and logs are visible only to its team. The producer sees the owner at enrollment. The separate **Commitkin / opted-in consumers** check lists public runs and counts private apps by verdict. If only one private app participates, the producer may infer its result. Completed advisory checks are neutral, including confirmed regressions.
 
@@ -28,7 +74,7 @@ Commitkin automatically checks open, non-draft, same-repository PRs into the lib
 | Finding | GitHub Check | Meaning |
 |---|---|---|
 | All consumers pass | Success | Every selected suite ran and passed on the parent and proposed merge. |
-| New regression | Failure | The parent passed. The candidate failed twice with the same test and cause. |
+| New regression | Failure | The parent passed. The candidate produced the same test failure or confirmed downstream compiler diagnostic twice. |
 | Baseline failure or changed failure | Neutral if there is no confirmed regression | The parent also failed, so the result does not establish a new break. |
 | Flaky, incomplete, or no coverage | Neutral if there is no confirmed regression | The attempts disagreed, setup failed, inputs changed, or the command did not produce a test result. |
 | Superseded | Cancelled | A newer revision, closed PR, or change to eligibility replaced this comparison. |
@@ -37,7 +83,7 @@ The public check contains a generic summary. Its details page verifies the viewe
 
 ## Check a working tree locally
 
-From **CLI**, download the binary for your OS and CPU. Compare its SHA-256 digest with the one shown beside it, make it executable, and put it on your PATH as `commitkin`. The machine needs Git 2.38 or later, Docker with Linux containers, and Git credentials that can fetch the repositories. Ruby and Bundler run inside Docker.
+From **CLI**, download the binary for your OS and CPU. Compare its SHA-256 digest with the one shown beside it, make it executable, and put it on your PATH as `commitkin`. The machine needs Git 2.38 or later, Docker with Linux containers, and Git credentials that can fetch the repositories. The package toolchain runs inside Docker.
 
 Choose **Create token** on the CLI page. Set `COMMITKIN_TOKEN` in your shell or agent's secret store. Replacing or revoking it takes effect on the next discovery request. Set `COMMITKIN_URL` to your installation's HTTPS origin if you self-host.
 
@@ -47,7 +93,7 @@ commitkin check --consumer acme/billing-app
 commitkin check --json
 ```
 
-Run these from the gem checkout. Commitkin looks up its GitHub origin, obtains enabled test commands visible to your account, and fetches each consumer once with your own Git credentials. For each command it compares the producer's remote default branch against a temporary merge of your working tree, including non-ignored new files. Both builds run against the same consumer revision. Local code and results stay on your machine.
+Run these from the package checkout. Commitkin looks up its GitHub origin, obtains enabled test commands visible to your account, and fetches each consumer once with your own Git credentials. For each command it compares the producer's remote default branch against a temporary merge of your working tree, including non-ignored new files. Both builds run against the same consumer revision. Local code and results stay on your machine.
 
 The local runner reads literal `CK_*` settings from the consumer's reviewed Commitkin workflow. A custom Actions step, an expression needed for setup, or an unavailable private image can make that consumer CI only. Docker uses its local Linux architecture by default. On an ARM machine, set `DOCKER_DEFAULT_PLATFORM=linux/amd64` to match the generated GitHub Actions workflow. A local pass covers the listed suites. The official PR check runs separately in GitHub Actions.
 
@@ -55,12 +101,20 @@ With `--json`, stdout contains a single versioned result with the base commit, c
 
 ## Verify and deploy
 
-Run the Go suite, Rails suite, browser test, and historical Ruby acceptance replay. The replay exercises the packaged local command and the hosted command using frozen GitHub inputs, runs the consumer tests in Docker, and checks the reported evidence with Rails.
+Run the Go and Rails suites, browser tests, Python and npm framework checks, and all six acceptance replays. The replay exercises the packaged local command and the hosted command using frozen GitHub inputs, runs the consumer tests in Docker, and checks the reported evidence with Rails.
 
 ```sh
 mise exec -- go -C runner test -race ./...
 mise exec -- bin/rails test
 mise exec -- bin/rails test:system
+COMMITKIN_PYTHON_DOCKER=1 mise exec -- go -C runner test -run TestPythonFrameworksInDocker -timeout 15m
+COMMITKIN_NPM_DOCKER=1 mise exec -- go -C runner test -run TestNpmFrameworksInDocker -timeout 15m
+COMMITKIN_RUST_DOCKER=1 mise exec -- go -C runner test -run TestRustCargoInDocker -timeout 15m
+mise exec -- python3 script/compatibility/php_acceptance.py --cache tmp/downstream-acceptance
+mise exec -- python3 script/compatibility/rust_acceptance.py --cache tmp/downstream-acceptance
+mise exec -- python3 script/compatibility/go_acceptance.py --cache tmp/downstream-acceptance
+mise exec -- python3 script/compatibility/python_acceptance.py --cache tmp/downstream-acceptance
+mise exec -- python3 script/compatibility/npm_acceptance.py --cache tmp/downstream-acceptance
 mise exec -- python3 script/compatibility/acceptance.py --cache tmp/downstream-acceptance
 ```
 
@@ -68,6 +122,16 @@ The replay builds a `linux/amd64` image to match GitHub Actions runners. On Appl
 
 For local development, `mise exec -- bin/build-runner` builds all four platforms and their checksum manifest. `mise exec -- bin/install-runner` installs them in the application's persistent storage. `bin/setup` runs both steps. Production builds the artifacts in a separate Docker build stage and adds each new digest to the installation's storage volume on startup. Preserve that volume when deploying so pinned workflows can still download their release.
 
-The expected result across three changes and three downstream consumers is one new regression in Active Support 7.0.8.4 on concurrent-ruby PR 1062. Active Support 7.1.3.4, i18n, and both control changes pass. [Pinned replay inputs](script/compatibility/manifest.json) · [Upstream change](https://github.com/ruby-concurrency/concurrent-ruby/pull/1062)
+The PHP replay runs Guzzle 7.9.2’s original `testAddsTransferEncodingWhenNoContentLength` against guzzlehttp/psr7 2.7.0. The fixture supplies a lockfile and restores the upstream test excluded from the Guzzle distribution archive. The control changes a comment. The regression removes `Utils::streamFor()`.
+
+The Rust replay runs serde_json 1.0.145’s original `test_write_u64` integration test against packaged itoa 1.0.15. Its replay lockfile pins that dependency. A comment-only edit passes and removing `Buffer::format` produces a repeatable compiler error in serde_json.
+
+The Go replay runs Commitkin’s own workflow-settings test against the YAML v3 module. A comment-only change passes. Removing the exported `Unmarshal` function produces the same downstream compiler diagnostic on two fresh candidate attempts.
+
+The Python replay builds HTTPX 0.27.2 and 0.28.0 and runs Starlette 0.36.3’s original TestClient test against each. The earlier release passes. The change removes the `app` constructor argument and causes a repeatable failure.
+
+The npm replay runs wrap-ansi 10.0.2’s existing Node tests against the parent and proposed change that added underline styles to ansi-styles. Both revisions pass. Its frozen lockfile contains the runtime and test dependencies used by that suite.
+
+The expected Ruby result across three changes and three downstream consumers is one new regression in Active Support 7.0.8.4 on concurrent-ruby PR 1062. Active Support 7.1.3.4, i18n, and both control changes pass. [Pinned replay inputs](script/compatibility/manifest.json) · [Upstream change](https://github.com/ruby-concurrency/concurrent-ruby/pull/1062)
 
 The server in `config/deploy.yml` serves the marketing homepage at `www.commitkin.com` and the application at `app.commitkin.com`. The bare domain `commitkin.com` permanently redirects to `www.commitkin.com`, preserving the path and query string. Secrets live in the shared Rails credentials (`config/credentials.yml.enc`), so a deployment needs only `config/master.key`. Kamal passes it to the app as `RAILS_MASTER_KEY` and reads the Postgres password from the credentials for the database accessory. Edit secrets with `bin/rails credentials:edit`. Do not add environment-specific credential files: they replace the shared file rather than merging with it. Error monitoring is optional: add `appsignal.push_api_key` to the credentials to enable AppSignal. Register the GitHub App with its OAuth callback at `/auth/github/callback` and its webhook at `/webhooks/github` on `app.commitkin.com`. The app can start with zero enrolled repositories. Follow **Connect a library** when you’re ready to register the first gem. Commitkin learns about installations from webhooks. If deliveries were missed, for example while the app was down for longer than GitHub retries, run `bin/kamal app exec bin/rails commitkin:github:sync` to re-read every installation and its repositories.

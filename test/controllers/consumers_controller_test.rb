@@ -21,6 +21,20 @@ class ConsumersControllerTest < ActionDispatch::IntegrationTest
     assert_select "turbo-cable-stream-source"
   end
 
+  test "an npm consumer with a discovery issue explains it and cannot be submitted" do
+    stub_github_organization_membership(@user, @producer.owner, role: "admin")
+    @consumer.library.update!(ecosystem: "npm", name: "@acme/tool", manifest_path: "package.json")
+    @consumer.update!(lockfile: "package-lock.json", discovery_issue: "npm_alias")
+
+    get consumer_path(@consumer)
+
+    assert_response :success
+    assert_select "p[role=alert]", text: I18n.t("activerecord.errors.models.consumer.attributes.base.npm_alias")
+    assert_select "select[name=?] option", "consumer[framework]", count: Consumer::FRAMEWORKS.fetch("npm").size
+    assert_select "input[type=submit][disabled]"
+    assert_select "dt code", text: "CK_NPM_IMAGE"
+  end
+
   test "a member sees the consumer but cannot verify it" do
     stub_github_organization_membership(@user, @producer.owner, role: "member")
 

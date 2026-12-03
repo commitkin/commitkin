@@ -11,7 +11,7 @@ en:
       source: Source code
   navigation:
     label: Main
-    gems: Gems
+    gems: Packages
     runs: Runs
     enrollments: Enrollments
     cli: CLI
@@ -33,7 +33,7 @@ en:
     execution_outcome:
       logs: Open the workflow logs
   enrollment_statuses:
-    awaiting_producer: Waiting for gem maintainer
+    awaiting_producer: Waiting for package maintainer
     awaiting_consumer: Waiting for app maintainer
     active: Active
     inactive: Paused
@@ -48,14 +48,14 @@ en:
       cancelled: Cancelled
       in_progress: In progress
     outcomes:
-      failure: A test passed on the target branch and failed the same way twice on your change.
+      failure: The app passed on the target branch and produced the same test or compiler failure twice on your change.
       success: Every verified app passed on both revisions.
       neutral: The target branch already failed, a test was flaky, or setup did not finish.
       cancelled: A newer revision or a closed PR replaced the comparison.
     sides:
       base: Target branch
       candidate: Proposed merge
-    approval: A gem maintainer must approve this fork revision before opted-in consumers run.
+    approval: A package maintainer must approve this fork revision before opted-in consumers run.
     private_apps:
       one: 1 private app · %{outcome}
       other: "%{count} private apps · %{outcome}"
@@ -64,7 +64,7 @@ en:
     cancelled: This comparison was superseded.
     neutral: Coverage is incomplete. Open the run for the reason.
     no_coverage: No verified consumer was enrolled when this check started.
-    failure: An existing consumer test passed on the base and repeatedly failed on the proposed merge.
+    failure: A consumer passed on the base and produced a repeatable test or compiler failure on the proposed merge.
     success: Every enabled consumer passed on both revisions.
   coverage_states:
     discovered: Available
@@ -85,23 +85,23 @@ en:
     workflow_not_started: The workflow was dispatched but never started. Check the repository's Actions runners and limits.
     runner_lost: The runner stopped reporting progress. The job may have been cancelled or lost its connection.
     image_unavailable: The test image in CK_IMAGE or CK_POSTGRES could not be pulled.
-    prepare_failed: Installing the app's dependencies failed before the gem was tested.
-    build_failed: The gem could not be built from its gemspec.
-    setup_failed: Bundling the app or preparing its tests failed.
-    bundle_unverified: Bundler did not select the packaged gem being tested.
+    prepare_failed: Installing the app's dependencies failed before the package was tested.
+    build_failed: The package could not be built from its manifest.
+    setup_failed: Installing dependencies or preparing the tests failed.
+    bundle_unverified: The installed package could not be verified.
     unrecognized_output: The test command finished without a result Commitkin recognizes.
     output_limit: The test output exceeded 16 MiB.
     test_timeout: A test attempt ran longer than 15 minutes.
     archive_unavailable: The source archives could not be downloaded.
     invalid_settings: The workflow's CK_ settings are invalid.
-    invalid_inputs: The gemspec path, lockfile, or test command is invalid.
+    invalid_inputs: The manifest path, lockfile, or test command is invalid.
     database_unavailable: The test database did not start.
     runner_error: The runner failed unexpectedly. Inspect the workflow logs.
     workflow_ended: The workflow ended without a verified result.
     superseded: A newer PR revision replaced this check.
     missing_retry: A failing test did not complete its verification attempt.
     unstable_failure: The test result changed on retry.
-    candidate_failed: The test failed twice on the candidate.
+    candidate_failed: The app produced the same failure twice on the candidate.
     parent_failed: The same check already failed on the parent.
     changed_failure: Both revisions failed with different signatures.
     dependencies_changed: The two runs resolved different dependencies.

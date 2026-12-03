@@ -1,6 +1,6 @@
 <%# locals: (form:, enrollment:) %>
 <%= render "field", form:, attribute: :lockfile, label: Enrollment.human_attribute_name(:lockfile), hint: t("enrollments.form.lockfile_hint"),
-  value: enrollment.lockfile || Enrollment::DEFAULT_LOCKFILE, required: true %>
+  value: enrollment.lockfile || enrollment.producer&.library&.lockfile_names.first || Enrollment::DEFAULT_LOCKFILE, required: true %>
 <%= render "field", form:, attribute: :allow_forks, as: :check_box, label: t("enrollments.form.forks"), hint: t("enrollments.form.forks_hint"), checked: enrollment.allow_forks? %>
 <details class="disclosure">
   <summary><%= t("enrollments.form.disclosure_summary") %></summary>

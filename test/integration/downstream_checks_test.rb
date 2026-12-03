@@ -21,7 +21,7 @@ class DownstreamChecksTest < ActionDispatch::IntegrationTest
   end
 
   test "two consumers discover, verify, compare and publish a regression on the correct head" do
-    post libraries_path, params: { library: { repository_id: @producer.id, name: "billing", gemspec_path: "billing.gemspec" } }
+    post libraries_path, params: { library: { repository_id: @producer.id, name: "billing", manifest_path: "billing.gemspec" } }
     library = @producer.library
     assert_redirected_to library_path(library)
     [ @app, @second ].each_with_index do |repo, index|
@@ -79,6 +79,23 @@ class DownstreamChecksTest < ActionDispatch::IntegrationTest
     assert_no_match hidden.name, response.body
   end
 
+  test "Go comparison details distinguish required and selected versions and show the downstream compiler failure" do
+    library = create(:library, repository: @producer, ecosystem: "go", name: "example.org/prices/v3", manifest_path: "go.mod")
+    consumer = create(:consumer, :enabled, library:, repository: @app, lockfile: "api/go.mod", locked_version: "v3.1.0", command: "go test ./...")
+    comparison = create(:comparison, library:)
+    execution = create(:execution, consumer:, comparison:, kind: :comparison, locked_version: consumer.locked_version)
+    failure = "Downstream build failed · example.org/shop · ./cart.go:12:4: undefined: prices.Total"
+    base = attempt.stringify_keys.merge("selected_version" => "v3.2.0")
+    candidate = attempt(failure).stringify_keys.merge("selected_version" => "v3.2.0")
+    execution.report!("base" => [ base ], "candidate" => [ candidate, candidate ])
+    assert_predicate execution.reload, :regression?
+    get comparison_path(comparison)
+    assert_response :success
+    assert_select "p", /Required module v3.1.0/
+    assert_select "p", /Go selected v3.2.0/
+    assert_select "pre", /undefined: prices.Total/
+  end
+
   test "superseded heads, forked PRs and revoked consumer access cannot submit a result" do
     library = create(:library, repository: @producer)
     consumer = create(:consumer, :enabled, library:, repository: @app)
@@ -103,13 +120,13 @@ class DownstreamChecksTest < ActionDispatch::IntegrationTest
   test "member cannot register a library and invisible repositories cannot be selected" do
     stub_github_organization_membership(@user, @installation.account.login, role: "member")
     assert_no_difference "Library.count" do
-      post libraries_path, params: { library: { repository_id: @producer.id, name: "data", gemspec_path: "data.gemspec" } }
+      post libraries_path, params: { library: { repository_id: @producer.id, name: "data", manifest_path: "data.gemspec" } }
     end
     assert_redirected_to libraries_path
     assert_equal I18n.t("access.denied"), flash[:alert]
 
     assert_no_difference "Library.count" do
-      post libraries_path, params: { library: { repository_id: repositories(:two).id, name: "data", gemspec_path: "data.gemspec" } }
+      post libraries_path, params: { library: { repository_id: repositories(:two).id, name: "data", manifest_path: "data.gemspec" } }
     end
     assert_response :not_found
   end
@@ -225,6 +242,8 @@ class DownstreamChecksTest < ActionDispatch::IntegrationTest
       post "/runner/#{execution.id}/inputs", headers: RUNNER_AUTH, as: :json
       assert_response :success
       assert_equal urls, response.parsed_body.slice(*urls.keys)
+      assert_equal [ library.name, library.manifest_path ], response.parsed_body.values_at("gem", "gemspec")
+      assert_equal [ "rubygems", library.name, library.manifest_path ], response.parsed_body.values_at("ecosystem", "package", "manifest")
       assert_equal "no-store", response.headers["Cache-Control"]
       @app.update!(archived: true)
       post "/runner/#{execution.id}/heartbeat", headers: RUNNER_AUTH, as: :json

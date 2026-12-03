@@ -1,33 +1,37 @@
 en:
   home:
     show:
-      title: Downstream testing for Ruby gems
-      meta_description: Test unpublished Ruby gem changes against the apps that use them. Run existing app tests locally with the Commitkin CLI and get a GitHub Check on your pull request.
-      heading: Test your gem changes against the apps that use them.
-      description: Commitkin builds your unpublished Ruby gem and runs the same app tests against the base and your change. Check while you code, then see the result on your pull request.
+      title: Downstream testing for Ruby gems, npm packages, Python packages, Go modules, Rust crates and PHP Composer packages
+      meta_description: Test changes to Ruby gems, npm packages, Python wheels, Go modules, Rust crates and PHP Composer packages against downstream apps. Run checks locally or on a GitHub pull request.
+      heading: Test your package changes against the apps that use them.
+      description: Commitkin builds your Ruby gem, npm package, Python wheel, Go module, Rust crate or PHP Composer package and runs the same app tests against the base and your change. Check while you code, then see the result on your pull request.
       connect: Set up coverage
       download: Download the CLI
       steps:
         heading: How it works
         register:
-          title: Register your gem
-          body: Install the Commitkin GitHub App and register the gem's repository. Commitkin reads the lockfiles in your organization and lists every app that uses it.
+          title: Register your package
+          body: Install the Commitkin GitHub App and register the package's repository. Commitkin reads dependency files in the repositories you connect and lists the apps that use your package.
         verify:
           title: Verify an app's tests
           body: Commit the reviewed workflow to an app and confirm its existing test command. The tests run in that app's own GitHub Actions.
         check:
           title: Get a check on every PR
-          body: Each pull request builds the gem twice, from the target branch and from the proposed merge, and runs both against the same app revision.
+          body: Each pull request builds the package twice, from the target branch and from the proposed merge, and runs both against the same app revision.
       outcomes:
         heading: What a check tells you
         description: A check fails only when Commitkin can attribute a break to your change.
+        rust_example_html: In our Rust replay, serde_json’s integer serialization test passed with the original itoa crate. When we removed %{method} from itoa, serde_json failed to compile on both attempts.
+        php_example_html: Guzzle’s middleware test passed with the original PSR-7 library. Removing %{method} made the same PHPUnit test fail on both attempts.
+        php_setup: Set up downstream tests for a Composer package
+        rust_setup: Set up downstream tests for a Cargo crate
       local:
         heading: Before you open a PR
-        description: Run the CLI from your gem checkout. It fetches verified apps with your Git credentials and tests your uncommitted changes locally in Docker.
+        description: Run the CLI from your package checkout. It fetches verified apps with your Git credentials and tests your uncommitted changes locally in Docker.
         agent_html: A coding agent can read the results as JSON with %{command}.
       enrollment:
         heading: Apps you don't own
-        description: Public and private apps can opt in to a public gem. Both maintainers approve, and the app chooses its test command and pays for its own Actions minutes.
+        description: Public and private apps can opt in to a public package. Both maintainers approve, and the app chooses its test command and pays for its own Actions minutes.
         privacy: The separate advisory check names public apps and counts private ones, such as “1 private app · New regression.” A private app's name, command, and logs stay with its team.
       self_host:
         heading: Run it yourself

@@ -16,8 +16,8 @@ class CLIDiscoveryController < ActionController::API
       repo = consumer.repository
       next if params[:consumer].present? && !repo.full_name.casecmp?(params[:consumer].to_s)
 
-      { repository: repo.full_name, default_branch: repo.default_branch, lockfile: consumer.lockfile, command: consumer.command_arguments }
+      { repository: repo.full_name, default_branch: repo.default_branch, lockfile: consumer.lockfile, command: consumer.command_arguments, framework: consumer.framework }.compact
     end
-    render json: { gem: library.name, gemspec: library.gemspec_path, default_branch: producer.default_branch, consumers: entries }
+    render json: { **library.runner_package, default_branch: producer.default_branch, consumers: entries }
   end
 end

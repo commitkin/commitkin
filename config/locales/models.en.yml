@@ -1,22 +1,61 @@
 en:
+  package_ecosystems:
+    rubygems: RubyGems
+    php: PHP (Composer)
+    rust: Rust (Cargo)
+    go: Go modules
+    npm: npm
+    python: Python (PyPI)
   activerecord:
     attributes:
       library:
         repository: Repository
-        name: Gem name
-        gemspec_path: Gemspec path
+        name: Package name
+        ecosystem: Package ecosystem
+        manifest_path: Manifest path
       consumer:
         command: Test command
+        framework: Test framework
       enrollment:
         app: App
         lockfile: Lockfile path
         allow_forks: Fork pull requests
     errors:
       models:
+        library:
+          attributes:
+            manifest_path:
+              invalid_composer_manifest: must point to a composer.json for a library with a valid vendor/package name on the default branch.
+              invalid_cargo_manifest: must point to a Cargo.toml with a valid package name on the default branch.
+              rust_workspace: belongs to a shared Cargo workspace. Choose a standalone crate.
+              invalid_go_manifest: must point to a standalone go.mod with a module path on the default branch.
+              invalid_python_manifest: must point to a standalone pyproject.toml with a valid project.name on the default branch.
+              invalid_npm_manifest: must point to a standalone package.json with a package name on the default branch.
+        consumer:
+          attributes:
+            base:
+              rust_workspace: Choose a standalone crate with its own Cargo.lock. Shared workspaces cannot be verified.
+              php_source: Choose a Composer library locked to a versioned distribution ZIP.
+              php_substitute: Choose an app that installs a single concrete copy of this package. Composer replacements and virtual packages cannot be verified.
+              php_installer: Choose a standard Composer library. Custom installation types cannot be verified.
+              rust_multiple: Cargo.lock contains multiple copies of this crate. Verification requires a single crates.io version.
+              rust_override: The app already overrides this crate. Choose an app using the published crate.
+              rust_source: Verification requires a crates.io dependency with a locked registry checksum.
+              go_workspace: This module belongs to a go.work workspace. Choose a standalone module.
+              go_vendor: This module uses its vendor directory. Verification requires module resolution through go.mod.
+              go_replacement: The app already replaces the target module. Verify an app that requires the published module.
+              go_checksum: Commit the app’s go.sum alongside its go.mod before verification.
+              python_workspace: Choose a standalone Python project with its own dependency file. Shared uv workspaces cannot be verified.
+              python_pins: Pin every pip requirement to an exact version and include its SHA-256 wheel hash.
+              python_source: Choose a registry distribution. Editable, local and VCS targets cannot be verified.
+              npm_workspace: This package uses npm workspaces or a linked dependency. Select a standalone app with a registry dependency.
+              npm_multiple_copies: The lockfile contains several copies of this package. Verification requires a single installed copy.
+              npm_alias: This dependency uses an npm alias. Verification requires the published package name.
+              npm_source: Verification requires a registry tarball with a recorded integrity hash.
         enrollment:
           attributes:
             base:
               target_unavailable: The public GitHub target could not be found. Check the owner or repository name.
             app:
-              invalid: must belong to a different owner than the gem.
-              taken: is already enrolled with this gem.
+              invalid: must belong to a different owner than the package.
+              taken: is already enrolled with this package.

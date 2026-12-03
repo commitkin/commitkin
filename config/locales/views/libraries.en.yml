@@ -1,38 +1,38 @@
 en:
   libraries:
     index:
-      title: Gems
-      description: Gems you can see, with the apps that test their pull requests.
-      register: Register a gem
+      title: Packages
+      description: Packages you can see, with the apps that test their pull requests.
+      register: Register a package
       coverage: "%{verified} verified of %{found} found"
       no_runs: No runs yet
       columns:
-        gem: Gem
+        gem: Package
         repository: Repository
         coverage: Coverage
         latest: Latest run
       install:
         title: Install Commitkin on GitHub
-        body: Install the Commitkin GitHub App on your gem's repository and the app repositories that use it. Choose only the repositories you want covered.
+        body: Install the Commitkin GitHub App on your package's repository and the app repositories that use it. Choose only the repositories you want covered.
       empty:
-        title: Register your first gem
-        body: Pick the repository that contains your gem. Commitkin then reads the lockfiles in the same installation to find the apps that use it.
-        request: Request testing for a public gem
+        title: Register your first package
+        body: Pick the repository that contains your package. Commitkin then reads the lockfiles in the same installation to find the apps that use it.
+        request: Request testing for a public package
     new:
-      title: Register a gem
-      description: Commitkin builds the gem from this repository for every pull request and tests it against the apps that use it.
+      title: Register a package
+      description: Commitkin builds the package from this repository for every pull request and tests it against the apps that use it.
       repository: Repository
       repository_hint: Repositories you administer that are not registered yet.
       name_hint: The name published on RubyGems and used in Gemfile.lock.
-      gemspec_hint: Path to the gemspec from the repository root.
-      submit: Register gem
+      manifest_hint: Use the path from the repository root, such as pricing.gemspec, package.json, pyproject.toml, go.mod, Cargo.toml or composer.json.
+      submit: Register package
       unavailable:
         title: No repository available
-        body: You need administrator access to a repository in a Commitkin installation that does not have a gem registered yet.
+        body: You need administrator access to a repository in a Commitkin installation that does not have a package registered yet.
     create:
-      saved: Gem registered. Commitkin is reading lockfiles in this installation to find its consumers.
+      saved: Package registered. Commitkin is reading lockfiles in this installation to find its consumers.
     show:
-      gemspec: "Built from %{path}"
+      manifest: "%{ecosystem} · %{path}"
       invite: Invite a consumer
       suspended: This GitHub installation is suspended, so checks are paused.
       checklist:
@@ -41,23 +41,26 @@ en:
         todo: To do
         install:
           title: Install on app repositories
-          body: Add the repositories of apps that use this gem to the Commitkin installation.
+          body: Add the repositories of apps that use this package to the Commitkin installation.
         discover:
           title: Find consumers
-          body: Commitkin reads each app's default-branch lockfiles and lists those that use this gem below. It rescans on every push to the default branch.
+          body: Commitkin reads each app's default-branch lockfiles and lists those that use this package below. It rescans on every push to the default branch.
         verify:
           title: Verify a test command
           body: Open a consumer, commit the reviewed workflow to that app, and verify its existing test command.
       consumers:
         heading: Consumers
-        empty: No repository in this installation lists %{gem} in a Gemfile.lock yet. Commitkin rescans on default-branch pushes.
+        empty: No repository in this installation lists %{gem} in a %{lockfile} yet. Commitkin rescans on default-branch pushes.
+        lockfile_or: " or "
         app: App
         lockfile: Lockfile
         version: Version
         state: Status
+        required: "requires %{version} · %{kind}"
         locked: "%{version} · %{kind}"
         direct: direct
         transitive: transitive
+        unknown: locked
       enrollments:
         heading: Opted-in apps
       runs:

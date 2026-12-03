@@ -11,6 +11,7 @@ gem "pg", "~> 1.1"
 # GitHub API client
 gem "faraday-retry"
 gem "octokit"
+gem "toml-rb", ">= 6.0"
 # JWT helper for GitHub App authentication
 gem "jwt"
 # Use the Puma web server [https://github.com/puma/puma]

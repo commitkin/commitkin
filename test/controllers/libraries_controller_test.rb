@@ -32,11 +32,20 @@ class LibrariesControllerTest < ActionDispatch::IntegrationTest
     stub_github_access(@user)
     stub_github_organization_membership(@user, @producer.owner, role: "admin")
 
-    post libraries_path, params: { library: { repository_id: @producer.id, name: "billing", gemspec_path: "not a gemspec" } }
+    post libraries_path, params: { library: { repository_id: @producer.id, name: "billing", manifest_path: "not a gemspec" } }
 
     assert_response :unprocessable_content
-    assert_select "input#library_gemspec_path[aria-invalid=true]"
-    assert_select "#library_gemspec_path_error"
+    assert_select "input#library_manifest_path[aria-invalid=true]"
+    assert_select "#library_manifest_path_error"
+  end
+
+  test "a previously rendered Ruby registration form still accepts its gemspec path" do
+    stub_github_access(@user)
+    stub_github_organization_membership(@user, @producer.owner, role: "admin")
+    post libraries_path, params: { library: { repository_id: @producer.id, name: "billing", gemspec_path: "billing.gemspec" } }
+    library = @producer.reload.library
+    assert_redirected_to library
+    assert_equal [ "rubygems", "billing.gemspec" ], [ library.ecosystem, library.manifest_path ]
   end
 
   test "registering a repository that already has a gem leaves the existing gem in place" do
@@ -44,10 +53,28 @@ class LibrariesControllerTest < ActionDispatch::IntegrationTest
     stub_github_organization_membership(@user, @producer.owner, role: "admin")
     library = create(:library, repository: @producer, name: "billing")
 
-    post libraries_path, params: { library: { repository_id: @producer.id, name: "other", gemspec_path: "other.gemspec" } }
+    post libraries_path, params: { library: { repository_id: @producer.id, name: "other", manifest_path: "other.gemspec" } }
 
     assert_response :not_found
     assert_equal "billing", library.reload.name
+  end
+
+  test "registering a shared npm workspace member explains the unsupported manifest" do
+    stub_github_access(@user)
+    stub_github_organization_membership(@user, @producer.owner, role: "admin")
+    stub_github_installation_token(@producer.github_installation)
+    { "packages/prices/package.json" => { name: "@acme/prices" }, "package.json" => { workspaces: [ "packages/*" ] } }.each do |path, body|
+      stub_request(:get, "https://api.github.com/repos/#{@producer.full_name}/contents/#{path}").with(query: { ref: @producer.default_branch })
+        .to_return_json(body: { type: "file", content: Base64.strict_encode64(body.to_json) })
+    end
+    stub_request(:get, "https://api.github.com/repos/#{@producer.full_name}/contents/packages/package.json")
+      .with(query: { ref: @producer.default_branch }).to_return(status: 404)
+
+    assert_no_difference "Library.count" do
+      post libraries_path, params: { library: { repository_id: @producer.id, ecosystem: "npm", manifest_path: "packages/prices/package.json" } }
+    end
+    assert_response :unprocessable_content
+    assert_select "#library_manifest_path_error"
   end
 
   test "a gem in an invisible repository is not found" do

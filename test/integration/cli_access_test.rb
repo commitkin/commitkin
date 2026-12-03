@@ -30,6 +30,19 @@ class CLIAccessTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
+  test "npm discovery returns the package identity and the visible verified test framework" do
+    library = @producer.library
+    library.update!(ecosystem: "npm", name: "@acme/tool", manifest_path: "package.json")
+    library.consumers.enabled.find_by!(repository: @app).update!(framework: "jest", command: "npm test", lockfile: "web/package-lock.json")
+
+    discover
+    assert_response :success
+    assert_equal [ "npm", "@acme/tool", "package.json" ], response.parsed_body.values_at("ecosystem", "package", "manifest")
+    assert_equal [ { "repository" => @app.full_name, "default_branch" => "main", "lockfile" => "web/package-lock.json",
+      "framework" => "jest", "command" => %w[npm test] } ], response.parsed_body.fetch("consumers")
+    assert_not response.parsed_body.key?("gem")
+  end
+
   test "rotation and revocation immediately invalidate prior tokens" do
     sign_in_as @user
     post cli_token_path

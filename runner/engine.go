@@ -10,9 +10,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -23,12 +25,20 @@ type settings struct {
 	Prepared                           bool
 }
 
+type packageFields struct {
+	Ecosystem string `json:"ecosystem"`
+	Package   string `json:"package"`
+	Manifest  string `json:"manifest"`
+}
+
 type inputs struct {
-	Gem      string   `json:"gem"`
-	Gemspec  string   `json:"gemspec"`
-	Lockfile string   `json:"lockfile"`
-	Command  []string `json:"command"`
-	Verify   bool     `json:"setup"`
+	packageFields
+	Framework string   `json:"framework"`
+	Gem       string   `json:"gem"`
+	Gemspec   string   `json:"gemspec"`
+	Lockfile  string   `json:"lockfile"`
+	Command   []string `json:"command"`
+	Verify    bool     `json:"setup"`
 }
 
 type sources struct{ Base, Candidate, Consumer string }
@@ -78,16 +88,48 @@ type runtime struct {
 	settings                           settings
 }
 
+func usesPackageAdapter(ecosystem string) bool {
+	return slices.Contains([]string{"npm", "python", "go", "rust", "php"}, ecosystem)
+}
+
 func compare(ctx context.Context, c inputs, s settings, src sources) (e evidence, err error) {
 	start := time.Now()
 	defer func() { e.Seconds = int(time.Since(start).Round(time.Second).Seconds()) }()
-	for _, p := range []string{c.Gemspec, c.Lockfile} {
+	if c.Ecosystem != "" && c.Ecosystem != "rubygems" && !usesPackageAdapter(c.Ecosystem) {
+		return e, fail("invalid_inputs", errors.New("unknown package ecosystem"))
+	}
+	if c.Ecosystem == "npm" {
+		if filepath.Base(c.Manifest) != "package.json" || filepath.Base(c.Lockfile) != "package-lock.json" ||
+			(c.Framework != "node" && c.Framework != "jest" && c.Framework != "vitest") {
+			return e, fail("invalid_inputs", errors.New("invalid npm manifest, lockfile or test framework"))
+		}
+	} else if c.Ecosystem == "python" {
+		lock := filepath.Base(c.Lockfile)
+		if filepath.Base(c.Manifest) != "pyproject.toml" || (lock != "uv.lock" && lock != "requirements.txt") || (c.Framework != "pytest" && c.Framework != "unittest") {
+			return e, fail("invalid_inputs", errors.New("invalid Python manifest, dependency file or test framework"))
+		}
+	} else if c.Ecosystem == "php" {
+		if filepath.Base(c.Manifest) != "composer.json" || filepath.Base(c.Lockfile) != "composer.lock" {
+			return e, fail("invalid_inputs", errors.New("PHP packages require composer.json and composer.lock"))
+		}
+	} else if c.Ecosystem == "rust" {
+		if filepath.Base(c.Manifest) != "Cargo.toml" || filepath.Base(c.Lockfile) != "Cargo.lock" {
+			return e, fail("invalid_inputs", errors.New("Rust crates require Cargo.toml and Cargo.lock"))
+		}
+	} else if c.Ecosystem == "go" {
+		if filepath.Base(c.Manifest) != "go.mod" || filepath.Base(c.Lockfile) != "go.mod" {
+			return e, fail("invalid_inputs", errors.New("Go modules require a go.mod path"))
+		}
+	} else if c.Manifest == "" {
+		c.Manifest, c.Package = c.Gemspec, c.Gem
+	}
+	for _, p := range []string{c.Manifest, c.Lockfile} {
 		if !filepath.IsLocal(p) {
 			return e, fail("invalid_inputs", errors.New("invalid package or lockfile path"))
 		}
 	}
-	if c.Gem == "" || len(c.Command) == 0 {
-		return e, fail("invalid_inputs", errors.New("missing verified test command or gem"))
+	if c.Package == "" || len(c.Command) == 0 {
+		return e, fail("invalid_inputs", errors.New("missing verified test command or package"))
 	}
 	work, err := os.MkdirTemp("", "commitkin-run-")
 	if err != nil {
@@ -95,7 +137,39 @@ func compare(ctx context.Context, c inputs, s settings, src sources) (e evidence
 	}
 	defer os.RemoveAll(work)
 	r := runtime{work: work, suite: filepath.Join(work, "suite.rb"), label: randomName(), config: c, settings: s}
-	if err = os.WriteFile(r.suite, RubySuite, 0600); err != nil {
+	script := RubySuite
+	if c.Ecosystem == "npm" {
+		script = NpmSuite
+		r.suite = filepath.Join(work, "suite.mjs")
+	} else if c.Ecosystem == "python" {
+		script = PythonSuite
+		r.suite = filepath.Join(work, "suite.py")
+	} else if c.Ecosystem == "php" {
+		script = ComposerSuite
+		r.suite = filepath.Join(work, "composer_suite.php")
+	} else if c.Ecosystem == "rust" {
+		script = RustSuite
+		r.suite = filepath.Join(work, "cargo_suite.py")
+	}
+	if c.Ecosystem == "go" {
+		r.suite = filepath.Join(work, "gosuite")
+		sources, err := fs.Sub(goSuite, "assets/gosuite")
+		if err != nil {
+			return e, err
+		}
+		if err := os.CopyFS(r.suite, sources); err != nil {
+			return e, err
+		}
+		for _, file := range []string{"go.mod", "go.sum"} {
+			data, err := goSuite.ReadFile(file)
+			if err != nil {
+				return e, err
+			}
+			if err := os.WriteFile(filepath.Join(r.suite, file), data, 0600); err != nil {
+				return e, err
+			}
+		}
+	} else if err = os.WriteFile(r.suite, script, 0600); err != nil {
 		return e, err
 	}
 	if r.image, err = resolveImage(ctx, s.Image); err != nil {
@@ -125,6 +199,32 @@ func compare(ctx context.Context, c inputs, s settings, src sources) (e evidence
 	return e, err
 }
 
+func (r runtime) toolchain() (interpreter, script, artifact string) {
+	if r.config.Ecosystem == "npm" {
+		return "node", "/suite.mjs", "change.tgz"
+	}
+	if r.config.Ecosystem == "python" {
+		return "python", "/suite.py", "change.whl"
+	}
+	if r.config.Ecosystem == "go" {
+		return "sh", "/suite/run.sh", "change.zip"
+	}
+	if r.config.Ecosystem == "php" {
+		return "php", "/composer_suite.php", "change.zip"
+	}
+	if r.config.Ecosystem == "rust" {
+		return "python3", "/cargo_suite.py", "change.crate"
+	}
+	return "ruby", "/suite.rb", "change.gem"
+}
+
+func (r runtime) suiteVolume(script string) string {
+	if r.config.Ecosystem == "go" {
+		script = filepath.Dir(script)
+	}
+	return r.suite + ":" + script + ":ro"
+}
+
 func (r runtime) prepare(ctx context.Context, consumer, tag string) error {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Minute)
 	defer cancel()
@@ -132,10 +232,11 @@ func (r runtime) prepare(ctx context.Context, consumer, tag string) error {
 	defer cleanupDocker("rm", "-fv", name)
 	// The reviewed consumer can install its dependencies before either producer is mounted.
 	// Bind mounts are excluded from the resulting image.
+	interpreter, script, _ := r.toolchain()
 	args := []string{"run", "--name", name, "--label", "commitkin.execution=" + r.label,
 		"--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=512", "--memory=4g",
-		"-v", r.suite + ":/suite.rb:ro", "-v", consumer + ":/inputs/source.tar:ro",
-		"--entrypoint", "sh", r.image, "-ec", `ruby /suite.rb prepare "$1" && rm -rf /work`, "prepare", r.config.Lockfile}
+		"-v", r.suiteVolume(script), "-v", consumer + ":/inputs/source.tar:ro",
+		"--entrypoint", "sh", r.image, "-ec", `"$1" "$2" prepare "$3" && rm -rf /work`, "prepare", interpreter, script, r.config.Lockfile}
 	if err := docker(ctx, args...); err != nil {
 		return fail("prepare_failed", err)
 	}
@@ -143,7 +244,8 @@ func (r runtime) prepare(ctx context.Context, consumer, tag string) error {
 }
 
 func (r runtime) sandbox(name, network, memory string) []string {
-	return []string{"run", "--rm", "--name", name, "--label", "commitkin.execution=" + r.label, "--network", network, "--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=512", "--memory=" + memory, "-v", r.suite + ":/suite.rb:ro"}
+	_, script, _ := r.toolchain()
+	return []string{"run", "--rm", "--name", name, "--label", "commitkin.execution=" + r.label, "--network", network, "--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=512", "--memory=" + memory, "-v", r.suiteVolume(script)}
 }
 
 func (r runtime) side(ctx context.Context, side, archive, consumer string) ([]attempt, error) {
@@ -153,17 +255,18 @@ func (r runtime) side(ctx context.Context, side, archive, consumer string) ([]at
 	}
 	name := r.label + "-build-" + side
 	defer cleanupDocker("rm", "-fv", name)
-	args := append(r.sandbox(name, "none", "3g"), "-v", archive+":/inputs/source.tar:ro", "-v", dst+":/output", "-e", "CK_BUILD_SETUP="+r.settings.BuildSetup, "--entrypoint", "ruby", r.image, "/suite.rb", "build", r.config.Gemspec)
+	interpreter, script, artifact := r.toolchain()
+	args := append(r.sandbox(name, "none", "3g"), "-v", archive+":/inputs/source.tar:ro", "-v", dst+":/output", "-e", "CK_BUILD_SETUP="+r.settings.BuildSetup, "--entrypoint", interpreter, r.image, script, "build", r.config.Manifest, r.config.Package)
 	build, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	err := docker(build, args...)
 	cancel()
 	if err != nil {
-		return nil, fail("build_failed", fmt.Errorf("gem build: %w", err))
+		return nil, fail("build_failed", fmt.Errorf("package build: %w", err))
 	}
-	path := filepath.Join(dst, "change.gem")
+	path := filepath.Join(dst, artifact)
 	info, err := os.Lstat(path)
 	if err != nil || !info.Mode().IsRegular() {
-		return nil, fail("build_failed", errors.New("build did not produce a regular gem"))
+		return nil, fail("build_failed", errors.New("build did not produce a regular package"))
 	}
 	f, err := os.Open(path)
 	if err != nil {
@@ -237,7 +340,13 @@ func (r runtime) test(ctx context.Context, artifact, digest, consumer string) (a
 	if err != nil {
 		return attempt{}, fail("invalid_inputs", err)
 	}
-	args = append(args, "-v", consumer+":/inputs/source.tar:ro", "-v", artifact+":/inputs/change.gem:ro", "-e", "RAILS_ENV=test", "-e", "CK_COMMAND="+string(command), "-e", "CK_SETUP="+r.settings.Setup, "--entrypoint", "ruby", r.image, "/suite.rb", "test", r.config.Lockfile, r.config.Gem)
+	interpreter, script, filename := r.toolchain()
+	if usesPackageAdapter(r.config.Ecosystem) {
+		args = append(args, "-e", "CI=true", "-e", "CK_FRAMEWORK="+r.config.Framework)
+	} else {
+		args = append(args, "-e", "RAILS_ENV=test")
+	}
+	args = append(args, "-v", consumer+":/inputs/source.tar:ro", "-v", artifact+":/inputs/"+filename+":ro", "-e", "CK_COMMAND="+string(command), "-e", "CK_SETUP="+r.settings.Setup, "--entrypoint", interpreter, r.image, script, "test", r.config.Lockfile, r.config.Package)
 	defer cleanupDocker("rm", "-fv", name)
 	var log limitedLog
 	cmd := exec.CommandContext(ctx, "docker", args...)
@@ -259,6 +368,23 @@ func (r runtime) test(ctx context.Context, artifact, digest, consumer string) (a
 	if log.overflow {
 		return attempt{}, fail("output_limit", errors.New("test output exceeded 16 MiB"))
 	}
+	if (r.config.Ecosystem == "rust" || r.config.Ecosystem == "php") && code == 2 {
+		prefix := "CK_CARGO_ERROR "
+		if r.config.Ecosystem == "php" {
+			prefix = "CK_PHP_ERROR "
+		}
+		var reason string
+		if json.Unmarshal([]byte(marker(log.String(), prefix)), &reason) == nil && reason != "" {
+			stage := "setup_failed"
+			if strings.Contains(log.String(), "CK_TEST_START\n") {
+				stage = "unrecognized_output"
+			}
+			return attempt{}, fail(stage, errors.New(reason))
+		}
+	}
+	if usesPackageAdapter(r.config.Ecosystem) {
+		return structuredResult(log.String(), code, digest)
+	}
 	return testResult(log.String(), code, digest)
 }
 
@@ -271,7 +397,13 @@ func postgresArgs(name, label, network, password, image string) []string {
 		"-e", "POSTGRES_PASSWORD=" + password, "-e", "POSTGRES_DB=consumer_test", image}
 }
 
-func readSettings(env func(string) string) (settings, error) {
+func readSettings(lookup func(string) string, ecosystem string) (settings, error) {
+	env := lookup
+	if usesPackageAdapter(ecosystem) {
+		env = func(key string) string {
+			return lookup(strings.Replace(key, "CK_", "CK_"+strings.ToUpper(ecosystem)+"_", 1))
+		}
+	}
 	s := settings{Image: env("CK_IMAGE"), Postgres: env("CK_POSTGRES"), Setup: env("CK_SETUP"), BuildSetup: env("CK_BUILD_SETUP")}
 	raw := env("CK_PREPARED")
 	if raw != "" {

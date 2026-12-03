@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_29_000000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_02_000001) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -53,13 +53,15 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_000000) do
     t.uuid "enrollment_id"
     t.string "lockfile", null: false
     t.string "locked_version", null: false
-    t.boolean "direct", null: false
+    t.boolean "direct"
     t.enum "state", default: "discovered", null: false, enum_type: "consumer_state"
     t.string "command", limit: 512
     t.uuid "configuration_key"
     t.datetime "verified_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "framework"
+    t.string "discovery_issue"
     t.index ["enrollment_id"], name: "index_consumers_on_enrollment_id"
     t.index ["library_id", "repository_id", "lockfile"], name: "index_consumers_on_library_id_and_repository_id_and_lockfile", unique: true
     t.index ["repository_id"], name: "index_consumers_on_repository_id"
@@ -151,6 +153,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_000000) do
     t.string "gemspec_path", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "ecosystem", default: "rubygems", null: false
     t.index ["repository_id"], name: "index_libraries_on_repository_id", unique: true
   end
 

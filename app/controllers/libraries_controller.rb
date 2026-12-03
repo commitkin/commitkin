@@ -23,12 +23,14 @@ class LibrariesController < ApplicationController
   end
 
   def create
-    input = params.expect(library: [ :repository_id, :name, :gemspec_path ])
+    input = params.expect(library: [ :repository_id, :name, :manifest_path, :ecosystem, :gemspec_path ])
+    legacy_path = input.delete(:gemspec_path)
+    input[:manifest_path] ||= legacy_path if legacy_path && input.fetch(:ecosystem, "rubygems") == "rubygems"
     # Building a has_one replaces, and destroys, an existing gem, so a registered repository is not found.
     repository = access.repositories.where.missing(:library).find(input.fetch(:repository_id))
     access.require_admin!(repository.github_installation)
     @library = repository.build_library(input.except(:repository_id))
-    if @library.save
+    if @library.register
       @library.discover
       redirect_to @library, notice: t(".saved")
     else

@@ -29,6 +29,10 @@ class Execution < ApplicationRecord
     evidence.fetch(side, [])
   end
 
+  def selected_version
+    attempts("base").first&.fetch("selected_version", nil)
+  end
+
   def failures(side)
     attempts(side).pluck("failure").compact.uniq
   end
@@ -82,7 +86,7 @@ class Execution < ApplicationRecord
       [ base_sha, candidate_sha ].map { |sha| api.archive_link(library.repository.full_name, ref: sha) }
     end
     archive = repo.github_installation.with_rest_client { |api| api.archive_link(repo.full_name, ref: consumer_sha) }
-    { base: base, candidate: candidate, consumer: archive, gem: library.name, gemspec: library.gemspec_path,
+    { **library.runner_package, base:, candidate:, consumer: archive, framework: consumer.framework,
       lockfile: consumer.lockfile, command: Shellwords.split(command), setup: verification? }
   end
 

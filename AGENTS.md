@@ -1,6 +1,6 @@
 # AGENTS
 
-Commitkin checks Ruby gem pull requests against the existing tests of confirmed downstream applications. Rails coordinates installations, discovery and GitHub Checks. Customer GitHub Actions runners build and test repository code.
+Commitkin checks pull requests for Ruby gems, npm packages, Python distributions, Go modules, Rust crates and PHP Composer packages against the existing tests of confirmed downstream applications. Rails coordinates installations, discovery and GitHub Checks. Customer GitHub Actions runners build and test repository code.
 
 ## Ruby and Rails practices
 

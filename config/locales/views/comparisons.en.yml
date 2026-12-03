@@ -2,9 +2,9 @@ en:
   comparisons:
     index:
       title: Runs
-      description: Pull request comparisons for gems you can see and for your apps that test public gems.
-      filter: Filter by gem
-      all: All gems
+      description: Pull request comparisons for packages you can see and for your apps that test public packages.
+      filter: Filter by package
+      all: All packages
       label: "%{gem} · PR #%{number}"
       advisory: Advisory
       older: Older runs
@@ -16,7 +16,7 @@ en:
         started: Started
       empty:
         title: No runs yet
-        body: A run starts when a ready pull request targets a gem's default branch and at least one app has a verified test command.
+        body: A run starts when a ready pull request targets a package's default branch and at least one app has a verified test command.
     show:
       title: "%{gem} · PR #%{number}"
       pull_request: Pull request
@@ -29,12 +29,16 @@ en:
         summary: What this result means
       approval:
         heading: Approve this fork revision
-        body: Opted-in apps that allow forks run only after a gem maintainer approves. This approves base %{base} and head %{head}; every new push needs approval again.
+        body: Opted-in apps that allow forks run only after a package maintainer approves. This approves base %{base} and head %{head}; every new push needs approval again.
         submit: Approve this revision
       advisory: Opted-in apps
       results: Results
       empty: No app results are visible to your account.
-      execution_meta_html: Locked gem %{version} · %{command}
+      php_selected: "Composer selected the packaged library at %{version}."
+      rust_selected: "Cargo selected crate version %{version}."
+      go_selected: "Go selected %{version} for this comparison."
+      go_execution_meta_html: Required module %{version} · %{command}
+      execution_meta_html: Locked package %{version} · %{command}
     approvals:
       create:
         approved: Revision approved. Opted-in apps that allow forks are running.

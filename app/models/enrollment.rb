@@ -20,9 +20,13 @@ class Enrollment < ApplicationRecord
 
   normalizes :lockfile, with: -> { it.strip }
 
-  validates :lockfile, format: { with: %r{\A(?:[\w.-]+/)*Gemfile\.lock\z} }, allow_nil: true
+  validates :lockfile, format: { with: %r{\A(?:[\w.-]+/)*(?:Gemfile\.lock|package-lock\.json|uv\.lock|requirements\.txt|go\.mod|composer\.lock|Cargo\.lock)\z} }, allow_nil: true
   validate do
     errors.add(:lockfile, :invalid) if lockfile.to_s.split("/").intersect?(%w[. ..])
+    # Only a consent can fix the lockfile, so other updates such as producer approval keep it.
+    if will_save_change_to_lockfile? && lockfile.present? && producer&.library && producer.library.lockfile_names.exclude?(File.basename(lockfile))
+      errors.add(:lockfile, :invalid)
+    end
     errors.add(:app, :invalid) if consumer_account_id == producer_account_id
   end
 

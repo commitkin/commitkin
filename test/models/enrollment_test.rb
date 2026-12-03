@@ -70,6 +70,16 @@ class EnrollmentTest < ActiveSupport::TestCase
     end
   end
 
+  test "a lockfile consented before the package was registered does not block later updates" do
+    enrollment = create(:enrollment, lockfile: "Gemfile.lock")
+    create(:library, repository: enrollment.producer, ecosystem: "npm", name: "prices", manifest_path: "package.json")
+    enrollment.reload
+
+    assert enrollment.update(producer_name: "renamed")
+    enrollment.lockfile = "app/Gemfile.lock"
+    assert_not enrollment.valid?
+  end
+
   test "a consumer can only use the lockfile its app consented to" do
     enrollment = create(:enrollment, producer: repositories(:one), app: create(:repository), lockfile: "Gemfile.lock")
     library = create(:library, repository: enrollment.producer)

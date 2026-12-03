@@ -71,7 +71,13 @@ func TestHistoricalCommands(t *testing.T) {
 			id := parts[1]
 			switch parts[2] {
 			case "inputs":
-				json.NewEncoder(w).Encode(map[string]any{"gem": d.Gem, "gemspec": d.Gemspec, "lockfile": "Gemfile.lock", "command": []string{"bundle", "exec", "rake", "test"}, "base": "https://codeload.github.com/base.tar", "candidate": "https://codeload.github.com/candidate.tar", "consumer": "https://codeload.github.com/" + id + ".tar"})
+				for _, consumer := range d.Consumers {
+					if consumer.Repository == "replay/"+id {
+						json.NewEncoder(w).Encode(map[string]any{"ecosystem": d.Ecosystem, "package": d.Package, "manifest": d.Manifest, "gem": d.Gem, "gemspec": d.Gemspec, "lockfile": consumer.Lockfile, "command": consumer.Command, "framework": consumer.Framework, "base": "https://codeload.github.com/base.tar", "candidate": "https://codeload.github.com/candidate.tar", "consumer": "https://codeload.github.com/" + id + ".tar"})
+						return
+					}
+				}
+				http.NotFound(w, r)
 			case "heartbeat":
 				w.WriteHeader(204)
 			case "result":

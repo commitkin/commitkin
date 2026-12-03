@@ -7,16 +7,16 @@ en:
       linux-arm64: Linux (ARM64)
     show:
       title: Commitkin CLI
-      description: Test uncommitted gem changes against your verified consumer apps before you open a pull request. The CLI runs each app's tests in Docker on your machine.
+      description: Test uncommitted package changes against your verified consumer apps before you open a pull request. The CLI runs each app's tests in Docker on your machine.
       signed_out_token: Sign in to create a read-only token. The CLI uses it to read which apps and test commands your account can see.
       download:
         heading: Download
-        requirements: You need Git 2.38 or later, Docker with Linux containers, and Git credentials that can fetch the consumer repositories. Ruby and Bundler run inside Docker.
+        requirements: You need Git 2.38 or later, Docker with Linux containers, and Git credentials that can fetch the consumer repositories. The package toolchain runs inside Docker.
         unavailable: The CLI has not been built yet
         unavailable_body: Run bin/build-runner and bin/install-runner on this installation.
       usage:
         heading: Run a check
-        description: From your gem checkout, set the token, then run a check. Commitkin compares your working tree against the default branch for every verified consumer you can see. Your code and results stay on your machine.
+        description: From your package checkout, set the token, then run a check. Commitkin compares your working tree against the default branch for every verified consumer you can see. Your code and results stay on your machine.
         exit_label: exit %{code}
         exit:
           "0": Every selected check passed.

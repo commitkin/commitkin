@@ -6,12 +6,16 @@
     <%= render "empty_state", title: t(".unavailable.title"), body: t(".unavailable.body"),
       actions: link_to(t("github.manage_access"), github_app_install_url, class: "btn btn--primary") %>
   <% else %>
-    <%= form_with model: @library, url: libraries_path, class: "form card" do |form| %>
+    <%= form_with model: @library, url: libraries_path, class: "form card", data: { controller: "package-registration" } do |form| %>
       <%= render "form_errors", record: @library %>
       <%= render "field", form:, attribute: :repository_id, label: t(".repository"), hint: t(".repository_hint"),
         choices: @repositories.map { [ it.full_name, it.id ] } %>
-      <%= render "field", form:, attribute: :name, hint: t(".name_hint"), required: true, autocomplete: "off" %>
-      <%= render "field", form:, attribute: :gemspec_path, hint: t(".gemspec_hint"), required: true, placeholder: "pricing.gemspec", autocomplete: "off" %>
+      <%= render "field", form:, attribute: :ecosystem, choices: Library.ecosystems.keys.map { |key| [ t("package_ecosystems.#{key}"), key ] },
+        data: { package_registration_target: "ecosystem", action: "package-registration#refresh" } %>
+      <div data-package-registration-target="rubyName" <%= "hidden" unless @library.rubygems? %>>
+        <%= render "field", form:, attribute: :name, hint: t(".name_hint"), autocomplete: "off" %>
+      </div>
+      <%= render "field", form:, attribute: :manifest_path, hint: t(".manifest_hint"), required: true, data: { package_registration_target: "manifest" }, autocomplete: "off" %>
       <div class="form__actions"><%= form.submit t(".submit"), class: "btn btn--primary" %></div>
     <% end %>
   <% end %>

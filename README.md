@@ -1,10 +1,10 @@
 # Commitkin
 
-Commitkin tests a Ruby gem pull request against the apps that use it. It finds consumers in your organization’s lockfiles and lets independently owned public or private apps opt in to public gems. Each app runs its existing tests in its own GitHub Actions account.
+Commitkin tests pull requests for Ruby gems, npm packages, Python distributions, Go modules, Rust crates and PHP Composer packages against the apps that use them. It finds consumers in your organization’s lockfiles and lets independently owned public or private apps opt in to public packages. Each app runs its existing tests in its own GitHub Actions account.
 
-Register a gem and verify the test command in a consuming app to run your first check. Each gem's page shows which apps use it and which have verified test commands. The PR check distinguishes a reproducible new break from an existing failure, a flaky test, or incomplete coverage. [Setup, result interpretation, and deployment](DOCS.md)
+Register a package and verify the test command in a consuming app to run your first check. Each package's page shows which apps use it and which have verified test commands. The PR check distinguishes a reproducible new break from an existing failure, a flaky test, or incomplete coverage. [Setup, result interpretation, and deployment](DOCS.md)
 
-Run `commitkin check` from a gem checkout to test uncommitted edits against verified consumers. The CLI fetches the consumer repositories automatically and uses the same Go runner as the current GitHub Actions workflow. [Install and run the CLI](DOCS.md#check-a-working-tree-locally)
+Run `commitkin check` from a package checkout to test uncommitted edits against verified consumers. The CLI fetches the consumer repositories automatically and uses the same Go runner as the current GitHub Actions workflow. [Install and run the CLI](DOCS.md#check-a-working-tree-locally)
 
 ## Run it locally
 

@@ -12,11 +12,12 @@ import (
 )
 
 type attempt struct {
-	Artifact     string `json:"artifact"`
-	Installed    string `json:"installed"`
-	Dependencies string `json:"dependencies"`
-	Status       string `json:"status"`
-	Failure      string `json:"failure,omitempty"`
+	SelectedVersion string `json:"selected_version,omitempty"`
+	Artifact        string `json:"artifact"`
+	Installed       string `json:"installed"`
+	Dependencies    string `json:"dependencies"`
+	Status          string `json:"status"`
+	Failure         string `json:"failure,omitempty"`
 }
 
 type evidence struct {

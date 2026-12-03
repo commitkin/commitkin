@@ -22,6 +22,31 @@ jobs:
       CK_POSTGRES: ""
       CK_SETUP: ""
       CK_BUILD_SETUP: ""
+      CK_NPM_IMAGE: node:24-bookworm
+      CK_NPM_PREPARED: "false"
+      CK_NPM_POSTGRES: ""
+      CK_NPM_SETUP: ""
+      CK_NPM_BUILD_SETUP: ""
+      CK_PYTHON_IMAGE: ghcr.io/astral-sh/uv:python3.13-bookworm-slim
+      CK_PYTHON_PREPARED: "false"
+      CK_PYTHON_POSTGRES: ""
+      CK_PYTHON_SETUP: ""
+      CK_PYTHON_BUILD_SETUP: ""
+      CK_PHP_IMAGE: composer:2.8.12@sha256:5248900ab8b5f7f880c2d62180e40960cd87f60149ec9a1abfd62ac72a02577c
+      CK_PHP_PREPARED: "false"
+      CK_PHP_POSTGRES: ""
+      CK_PHP_SETUP: ""
+      CK_PHP_BUILD_SETUP: ""
+      CK_RUST_IMAGE: rust:1.100.1-bookworm
+      CK_RUST_PREPARED: "false"
+      CK_RUST_POSTGRES: ""
+      CK_RUST_SETUP: ""
+      CK_RUST_BUILD_SETUP: ""
+      CK_GO_IMAGE: golang:1.27.4-bookworm
+      CK_GO_PREPARED: "false"
+      CK_GO_POSTGRES: ""
+      CK_GO_SETUP: ""
+      CK_GO_BUILD_SETUP: ""
       CK_BINARY_SHA256: BINARY_DIGEST
     steps:
       - name: Run downstream tests

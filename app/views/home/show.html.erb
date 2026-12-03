@@ -44,6 +44,12 @@
     <h2 id="outcomes"><%= t(".outcomes.heading") %></h2>
     <p><%= t(".outcomes.description") %></p>
     <%= render "check_legend", list_class: "compatibility-home__outcomes" %>
+    <p><%= t(".outcomes.rust_example_html", method: tag.code("Buffer::format")) %></p>
+    <p><%= t(".outcomes.php_example_html", method: tag.code("Utils::streamFor()")) %></p>
+    <div class="cluster">
+      <%= link_to t(".outcomes.rust_setup"), docs_url("configure-a-rust-consumer"), class: "text-link" %>
+      <%= link_to t(".outcomes.php_setup"), docs_url("configure-a-php-consumer"), class: "text-link" %>
+    </div>
   </section>
 
   <div class="compatibility-home__workflows">

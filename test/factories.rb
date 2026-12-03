@@ -28,7 +28,7 @@ FactoryBot.define do
   factory :library do
     repository
     sequence(:name) { |n| "library-#{n}" }
-    gemspec_path { "#{name}.gemspec" }
+    manifest_path { "#{name}.gemspec" }
   end
 
   factory :consumer do
