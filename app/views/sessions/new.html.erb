@@ -16,6 +16,9 @@
         <%= t(".button") %>
       </button>
     <% end %>
+    <% if Rails.env.development? %>
+      <%= button_to t(".demo_button"), "/auth/developer", params: { login: "demo" }, class: "btn btn--secondary", form: { data: { turbo: false } } %>
+    <% end %>
   </div>
 
   <p class="cluster sign-in__links">

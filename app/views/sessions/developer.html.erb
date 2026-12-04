@@ -1,0 +1,9 @@
+<% content_for :title, t(".title") %>
+<div class="sign-in">
+  <%= form_with url: "/auth/developer/callback", method: :get, class: "card stack", data: { turbo: false } do |form| %>
+    <h1><%= t(".title") %></h1>
+    <%= form.label :login, t(".login") %>
+    <%= form.text_field :login, value: "demo", autocomplete: "off" %>
+    <%= form.submit t(".submit"), class: "btn btn--primary" %>
+  <% end %>
+</div>

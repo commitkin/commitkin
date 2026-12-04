@@ -48,14 +48,6 @@ class GitHubInstallation < ApplicationRecord
     !suspended?
   end
 
-  def settings_url
-    if account.organization?
-      "https://github.com/organizations/#{account.login}/settings/installations/#{github_id}"
-    else
-      "https://github.com/settings/installations/#{github_id}"
-    end
-  end
-
   def withdraw_pending_executions!
     affected = Consumer.where.not(enrollment_id: nil)
     apps = affected.where(repository: repositories)

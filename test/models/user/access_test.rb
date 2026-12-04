@@ -125,4 +125,36 @@ class User::AccessTest < ActiveSupport::TestCase
       assert access.administrator?(@installation)
     end
   end
+
+  test "developer login grants only seeded installations and repositories" do
+    @user.update!(github_id: User::DEMO_GITHUB_ID, login: "demo", github_access_token: nil)
+    @installation.update!(github_id: 9_200_001)
+    @repository.update!(github_id: 9_300_001)
+    create(:repository, github_installation: @installation)
+
+    with_memory_cache do
+      user = User.from_developer_login("demo")
+
+      assert_equal @user, user
+      assert_equal [ @installation ], user.access.installations.to_a
+      assert_equal [ @repository ], user.access.repositories.to_a
+    end
+  end
+
+  test "developer login requires the tokenless seeded account and its exact login" do
+    assert_nil User.from_developer_login("demo")
+    @user.update!(github_id: User::DEMO_GITHUB_ID, login: "demo")
+    assert_nil User.from_developer_login("demo")
+    @user.update!(github_access_token: nil)
+    assert_nil User.from_developer_login(users(:two).login)
+  end
+
+  test "developer login selects the demo user when the former seed ID belongs to a GitHub user" do
+    real_user = users(:two)
+    real_user.update!(github_id: 14_007)
+    @user.update!(github_id: User::DEMO_GITHUB_ID, login: "demo", github_access_token: nil)
+
+    assert_equal @user, User.from_developer_login("demo")
+    assert_nil User.from_developer_login(real_user.login)
+  end
 end

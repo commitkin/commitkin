@@ -11,7 +11,7 @@ class PrMediaSessionCookieTest < ActionDispatch::IntegrationTest
 
   test "prints a cookie that signs in as the seeded user in development" do
     user = users(:one)
-    user.update!(github_id: 14_007)
+    user.update!(github_id: User::DEMO_GITHUB_ID)
 
     cookie = JSON.parse(in_development { capture_io { @task.invoke }.first })
     cookies[cookie.fetch("name")] = cookie.fetch("value")

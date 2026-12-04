@@ -43,7 +43,12 @@ class User::Access
     raise Denied unless administrator?(installation, fresh: true)
   end
 
-  # Development PR media captures sign in as a seeded user who has no GitHub token.
+  def prime_demo
+    installations = GitHubInstallation.where(github_id: [ 9_200_001, 9_200_002 ])
+    repositories = Repository.where(github_installation: installations, github_id: [ 9_300_001, 9_300_002, 9_300_003, 9_300_004, 9_300_010 ])
+    prime(installations:, repositories:)
+  end
+
   def prime(installations:, repositories:, administered: installations, expires_in: 12.hours)
     Rails.cache.write(cache_key(:installations), installations.map(&:github_id), expires_in:)
     Rails.cache.write(cache_key(:repositories), repositories.map(&:github_id), expires_in:)

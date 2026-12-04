@@ -1,7 +1,7 @@
 # Synthetic demo data for local development and PR screenshots. Every name here is fictional.
 return unless Rails.env.development?
 
-demo = User.find_or_create_by!(github_id: 14_007) do |user|
+User.find_or_create_by!(github_id: User::DEMO_GITHUB_ID) do |user|
   user.login = "demo"
   user.name = "Demo maintainer"
 end
@@ -82,4 +82,4 @@ end
   end
 end
 
-puts "Seeded demo data. Sign in as #{demo.login} with bin/rails commitkin:pr_media:session_cookie."
+puts "Seeded demo data. Open /session/new, choose Sign in as demo, then select Sign In."
