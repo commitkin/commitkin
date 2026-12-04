@@ -6,7 +6,6 @@ class Library < ApplicationRecord
   has_many :consumers, dependent: :destroy
   has_many :comparisons, dependent: :destroy
   validates :repository_id, uniqueness: true
-  alias_attribute :manifest_path, :gemspec_path
   LOCKFILES = { "rubygems" => %w[Gemfile.lock], "npm" => %w[package-lock.json], "python" => %w[uv.lock requirements.txt],
                 "go" => %w[go.mod], "rust" => %w[Cargo.lock], "php" => %w[composer.lock] }.freeze
   LOCKFILE_PATH = %r{\A(?:[\w.-]+/)*#{Regexp.union(LOCKFILES.values.flatten)}\z}
@@ -251,7 +250,7 @@ end
 #
 #  id            :uuid             not null, primary key
 #  ecosystem     :string           not null
-#  gemspec_path  :string           not null
+#  manifest_path :string           not null
 #  name          :string           not null
 #  created_at    :datetime         not null
 #  updated_at    :datetime         not null

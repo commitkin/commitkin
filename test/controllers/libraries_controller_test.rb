@@ -40,15 +40,6 @@ class LibrariesControllerTest < ActionDispatch::IntegrationTest
     assert_select "#library_manifest_path_error"
   end
 
-  test "a previously rendered Ruby registration form still accepts its gemspec path" do
-    stub_github_access(@user)
-    stub_github_organization_membership(@user, @producer.owner, role: "admin")
-    post libraries_path, params: { library: { repository_id: @producer.id, name: "billing", gemspec_path: "billing.gemspec" } }
-    library = @producer.reload.library
-    assert_redirected_to library
-    assert_equal [ "rubygems", "billing.gemspec" ], [ library.ecosystem, library.manifest_path ]
-  end
-
   test "the registration form asks for an ecosystem instead of preselecting one" do
     stub_github_access(@user)
     stub_github_organization_membership(@user, @producer.owner, role: "admin")
