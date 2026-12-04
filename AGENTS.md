@@ -167,6 +167,11 @@ Use `Minitest::Mock` with `stub` when the test needs to inspect arguments.
 - Run commands via `mise exec --` so the project toolchain is activated for every invocation.
 - On macOS, install system deps with `brew bundle install` (see [Brewfile](Brewfile)).
 - Linked worktrees get their own databases, session cookie, and Portless URL; see [Worktrees](README.md#worktrees). Do not point a worktree at another checkout's database.
+- Use `bin/kamal query` whenever you need to inspect the production database, including during
+  planning, debugging, and deployment verification. It runs the read-only `bin/rails query`
+  command in the live application container. Scope the query to the question and quote the
+  expression for the remote shell, for example `bin/kamal query "'Library.count'" | jq`. See
+  [Verify and deploy](DOCS.md#verify-and-deploy).
 
 ## Pull Request Media
 
