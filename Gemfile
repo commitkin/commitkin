@@ -23,6 +23,8 @@ gem "turbo-rails"
 gem "stimulus-rails"
 # Icon library [https://github.com/Rails-Designer/rails_icons]
 gem "rails_icons"
+# Read-only, JSON-printing `bin/rails query`, backported until Rails 8.2 ships it [https://github.com/lazaronixon/rails-query-command]
+gem "rails-query-command"
 
 # Windows does not include zoneinfo files, so bundle the tzinfo-data gem
 gem "tzinfo-data", platforms: %i[ windows jruby ]

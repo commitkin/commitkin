@@ -71,3 +71,16 @@ For local development, `mise exec -- bin/build-runner` builds all four platforms
 The expected result across three changes and three downstream consumers is one new regression in Active Support 7.0.8.4 on concurrent-ruby PR 1062. Active Support 7.1.3.4, i18n, and both control changes pass. [Pinned replay inputs](script/compatibility/manifest.json) · [Upstream change](https://github.com/ruby-concurrency/concurrent-ruby/pull/1062)
 
 The server in `config/deploy.yml` serves the marketing homepage at `www.commitkin.com` and the application at `app.commitkin.com`. The bare domain `commitkin.com` permanently redirects to `www.commitkin.com`, preserving the path and query string. Secrets live in the shared Rails credentials (`config/credentials.yml.enc`), so a deployment needs only `config/master.key`. Kamal passes it to the app as `RAILS_MASTER_KEY` and reads the Postgres password from the credentials for the database accessory. Edit secrets with `bin/rails credentials:edit`. Do not add environment-specific credential files: they replace the shared file rather than merging with it. Error monitoring is optional: add `appsignal.push_api_key` to the credentials to enable AppSignal. Register the GitHub App with its OAuth callback at `/auth/github/callback` and its webhook at `/webhooks/github` on `app.commitkin.com`. The app can start with zero enrolled repositories. Follow **Connect a library** when you’re ready to register the first gem. Commitkin learns about installations from webhooks. If deliveries were missed, for example while the app was down for longer than GitHub retries, run `bin/kamal app exec bin/rails commitkin:github:sync` to re-read every installation and its repositories.
+
+[rails-query-command](https://github.com/lazaronixon/rails-query-command) backports Rails 8.2's `bin/rails query`, which runs read-only queries in any environment and prints JSON:
+
+```sh
+mise exec -- bin/rails query "Library.count"
+mise exec -- bin/rails query "Repository.order(created_at: :desc).limit(5)" | jq
+mise exec -- bin/rails query --sql "SELECT id, name FROM libraries LIMIT 5"
+mise exec -- bin/rails query schema               # tables; `schema repositories` for columns, indexes, associations
+mise exec -- bin/rails query models
+RAILS_ENV=test mise exec -- bin/rails query schema
+```
+
+Queries run inside `while_preventing_writes`, which rejects writes at the database adapter. Expressions are still evaluated as Ruby, so this does not stop arbitrary code. Use `--sql` when only SQL should run. Query production with `bin/kamal query`, which runs the command in the live container and prints only its JSON. Kamal passes the arguments through the remote shell, so quote an expression twice: `bin/kamal query "'Library.count'" | jq`. Remove the gem when upgrading to Rails 8.2, which includes the command.

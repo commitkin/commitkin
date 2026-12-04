@@ -65,6 +65,7 @@ aliases:
   shell: app exec --interactive --reuse "bash"
   logs: app logs -f
   dbc: app exec --interactive --reuse "bin/rails dbconsole --include-password"
+  query: app exec --reuse --raw "bin/rails query"
 
 # Persist installed runner releases so committed workflows can keep downloading their pinned digest.
 volumes:
