@@ -94,7 +94,7 @@ en:
     prepare_failed: Installing the app's dependencies failed before the package was tested.
     build_failed: The package could not be built from its manifest.
     setup_failed: Installing dependencies or preparing the tests failed.
-    bundle_unverified: The installed package could not be verified.
+    package_unverified: The installed package could not be verified.
     unrecognized_output: The test command finished without a result Commitkin recognizes.
     output_limit: The test output exceeded 16 MiB.
     test_timeout: A test attempt ran longer than 15 minutes.

@@ -17,7 +17,7 @@ func structuredResult(log string, code int, digest string) (attempt, error) {
 	}
 	bundle := marker(before, "CK_PACKAGE ")
 	if json.Unmarshal([]byte(bundle), &result) != nil || result.Artifact != digest || result.Installed != digest || !digestPattern.MatchString(result.Dependencies) {
-		return attempt{}, fail("bundle_unverified", errors.New("installed package could not be verified"))
+		return attempt{}, fail("package_unverified", errors.New("installed package could not be verified"))
 	}
 	var report struct {
 		Passed   int

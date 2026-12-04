@@ -54,7 +54,7 @@ func testResult(log string, code int, digest string) (attempt, error) {
 		}
 	}
 	if len(markers) != 1 || json.Unmarshal([]byte(markers[0]), &result) != nil || result.Installed != digest || result.Artifact != digest || !digestPattern.MatchString(result.Dependencies) {
-		return attempt{}, fail("bundle_unverified", errors.New("installed bundle or artifact could not be verified"))
+		return attempt{}, fail("package_unverified", errors.New("installed bundle or artifact could not be verified"))
 	}
 	passed, failed := false, false
 	for _, m := range rspecSummary.FindAllStringSubmatch(tests, -1) {

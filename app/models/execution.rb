@@ -3,7 +3,7 @@ require "shellwords"
 class Execution < ApplicationRecord
   WORKFLOW = "commitkin-compatibility.yml"
   # Causes the runner reports with a failed run. Anything else is recorded as runner_error.
-  RUNNER_ERRORS = %w[image_unavailable prepare_failed build_failed setup_failed bundle_unverified unrecognized_output
+  RUNNER_ERRORS = %w[image_unavailable prepare_failed build_failed setup_failed package_unverified unrecognized_output
     output_limit test_timeout archive_unavailable invalid_settings invalid_inputs database_unavailable timed_out runner_error]
   belongs_to :consumer, optional: true
   belongs_to :comparison, optional: true
