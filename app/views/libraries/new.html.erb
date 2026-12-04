@@ -6,7 +6,7 @@
     <%= render "empty_state", title: t(".unavailable.title"), body: t(".unavailable.body"),
       actions: link_to(t("github.manage_access"), github_app_install_url, class: "btn btn--primary") %>
   <% else %>
-    <%= form_with model: @library, url: libraries_path, class: "form card", data: { controller: "package-registration", package_registration_defaults_value: Library::DEFAULT_MANIFESTS } do |form| %>
+    <%= form_with model: @library, url: libraries_path, class: "form card", data: { controller: "package-registration" } do |form| %>
       <%= render "form_errors", record: @library %>
       <%= render "field", form:, attribute: :repository_id, label: t(".repository"), hint: t(".repository_hint"),
         choices: @repositories.map { [ it.full_name, it.id ] } %>
@@ -15,7 +15,7 @@
       <div data-package-registration-target="rubyName" <%= "hidden" unless @library.rubygems? %>>
         <%= render "field", form:, attribute: :name, hint: t(".name_hint"), autocomplete: "off" %>
       </div>
-      <%= render "field", form:, attribute: :manifest_path, hint: t(".manifest_hint"), required: true, data: { package_registration_target: "manifest" }, autocomplete: "off" %>
+      <%= render "field", form:, attribute: :manifest_path, hint: t(".manifest_hint"), required: true, autocomplete: "off" %>
       <div class="form__actions"><%= form.submit t(".submit"), class: "btn btn--primary" %></div>
     <% end %>
   <% end %>

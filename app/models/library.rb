@@ -10,8 +10,6 @@ class Library < ApplicationRecord
                 "go" => %w[go.mod], "rust" => %w[Cargo.lock], "php" => %w[composer.lock] }.freeze
   LOCKFILE_PATH = %r{\A(?:[\w.-]+/)*#{Regexp.union(LOCKFILES.values.flatten)}\z}
   enum :ecosystem, LOCKFILES.keys.index_by(&:itself), validate: true
-  # Where each ecosystem's manifest usually sits; a gemspec is named after the gem.
-  DEFAULT_MANIFESTS = { "npm" => "package.json", "python" => "pyproject.toml", "go" => "go.mod", "rust" => "Cargo.toml", "php" => "composer.json" }.freeze
   NPM_NAME = %r{\A(?:@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*\z}
   validates :name, length: { maximum: 214 }, format: { with: NPM_NAME }, if: :npm?
   NPM_MANIFEST = %r{\A(?:(?!\.{1,2}/)[\w.-]+/)*package\.json\z}

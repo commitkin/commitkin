@@ -19,13 +19,9 @@ class GemSetupTest < ApplicationSystemTestCase
     click_link I18n.t("libraries.index.register"), match: :first
     select @producer.full_name, from: I18n.t("libraries.new.repository")
     select "Rust (Cargo)", from: Library.human_attribute_name(:ecosystem)
-    assert_field Library.human_attribute_name(:manifest_path), with: "Cargo.toml"
     select "PHP (Composer)", from: Library.human_attribute_name(:ecosystem)
-    assert_field Library.human_attribute_name(:manifest_path), with: "composer.json"
+    assert_field Library.human_attribute_name(:manifest_path), with: ""
     fill_in Library.human_attribute_name(:manifest_path), with: "prices/composer.json"
-    select "Rust (Cargo)", from: Library.human_attribute_name(:ecosystem)
-    assert_field Library.human_attribute_name(:manifest_path), with: "prices/composer.json"
-    select "PHP (Composer)", from: Library.human_attribute_name(:ecosystem)
     click_button I18n.t("libraries.new.submit")
     assert_selector "h1", text: "acme/prices"
     consumer = create(:consumer, library: @producer.reload.library, repository: @app, lockfile: "shop/composer.lock")
@@ -48,7 +44,6 @@ class GemSetupTest < ApplicationSystemTestCase
     click_link I18n.t("libraries.index.register"), match: :first
     select @producer.full_name, from: I18n.t("libraries.new.repository")
     select "Rust (Cargo)", from: Library.human_attribute_name(:ecosystem)
-    assert_field Library.human_attribute_name(:manifest_path), with: "Cargo.toml"
     fill_in Library.human_attribute_name(:manifest_path), with: "prices/Cargo.toml"
     click_button I18n.t("libraries.new.submit")
     assert_selector "h1", text: "prices"
@@ -76,7 +71,6 @@ class GemSetupTest < ApplicationSystemTestCase
     click_link I18n.t("libraries.index.register"), match: :first
     select @producer.full_name, from: I18n.t("libraries.new.repository")
     select "Go modules", from: Library.human_attribute_name(:ecosystem)
-    assert_field Library.human_attribute_name(:manifest_path), with: "go.mod"
     fill_in Library.human_attribute_name(:manifest_path), with: "v3/go.mod"
     click_button I18n.t("libraries.new.submit")
     assert_selector "h1", text: name
@@ -104,7 +98,7 @@ class GemSetupTest < ApplicationSystemTestCase
     click_link I18n.t("libraries.index.register"), match: :first
     select @producer.full_name, from: I18n.t("libraries.new.repository")
     select "Python (PyPI)", from: Library.human_attribute_name(:ecosystem)
-    assert_field Library.human_attribute_name(:manifest_path), with: "pyproject.toml"
+    fill_in Library.human_attribute_name(:manifest_path), with: "pyproject.toml"
     assert_no_field Library.human_attribute_name(:name)
     click_button I18n.t("libraries.new.submit")
     assert_selector "h1", text: "checkout-prices"
@@ -128,7 +122,7 @@ class GemSetupTest < ApplicationSystemTestCase
     select @producer.full_name, from: I18n.t("libraries.new.repository")
     select "npm", from: Library.human_attribute_name(:ecosystem)
     assert_no_field Library.human_attribute_name(:name)
-    assert_field Library.human_attribute_name(:manifest_path), with: "package.json"
+    fill_in Library.human_attribute_name(:manifest_path), with: "package.json"
     click_button I18n.t("libraries.new.submit")
     assert_selector "h1", text: "@storefront/prices"
     consumer = create(:consumer, library: @producer.reload.library, repository: @app, lockfile: "package-lock.json")

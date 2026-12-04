@@ -91,9 +91,6 @@ class LibrariesControllerTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_content
     assert_select "#library_manifest_path_error"
     assert_select "[data-package-registration-target=rubyName][hidden]"
-    assert_select "form[data-controller=package-registration]" do |form|
-      assert_equal Library::DEFAULT_MANIFESTS, JSON.parse(form.first["data-package-registration-defaults-value"])
-    end
   end
 
   test "a gem in an invisible repository is not found" do
