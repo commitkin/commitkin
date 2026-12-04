@@ -114,8 +114,10 @@ def wheel_identity(archive, name):
         meta = BytesParser().parsebytes(wheel.read(info + "/METADATA"))
         if normalized(meta["Name"]) != name:
             raise ValueError("Wheel contains a different distribution")
-        tags = BytesParser().parsebytes(wheel.read(info + "/WHEEL")).get_all("Tag")
-    return info.removesuffix(".dist-info") + "-" + tags[0] + ".whl"
+        tags = [tag.split("-") for tag in BytesParser().parsebytes(wheel.read(info + "/WHEEL")).get_all("Tag")]
+    # A universal wheel lists py2-none-any and py3-none-any; its filename compresses them to py2.py3-none-any.
+    compressed = "-".join(".".join(dict.fromkeys(tag[part] for tag in tags)) for part in range(3))
+    return info.removesuffix(".dist-info") + "-" + compressed + ".whl"
 
 
 def install(lock, name):
