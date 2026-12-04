@@ -71,7 +71,7 @@ class EnrollmentTest < ActiveSupport::TestCase
   end
 
   test "the default lockfile follows the producer's package ecosystem" do
-    assert_equal "Gemfile.lock", build(:enrollment).default_lockfile
+    assert_nil build(:enrollment).default_lockfile
 
     create(:library, repository: repositories(:one), ecosystem: "npm", manifest_path: "package.json")
     assert_equal "package-lock.json", build(:enrollment, producer: repositories(:one)).default_lockfile

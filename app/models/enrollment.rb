@@ -3,8 +3,6 @@
 # app, lockfile and visibility. GitHub ids identify each side because either may not have
 # installed Commitkin yet.
 class Enrollment < ApplicationRecord
-  DEFAULT_LOCKFILE = "Gemfile.lock"
-
   belongs_to :producer, class_name: "Repository", primary_key: :github_id, foreign_key: :producer_github_id, optional: true
   belongs_to :app, class_name: "Repository", primary_key: :github_id, foreign_key: :consumer_github_id, optional: true
   belongs_to :producer_account, class_name: "GitHubAccount"
@@ -169,9 +167,9 @@ class Enrollment < ApplicationRecord
     producer&.full_name || "#{producer_account.login}/#{producer_name}"
   end
 
-  # The registered package's first lockfile name, or a Gemfile.lock before the package is known.
+  # The registered package's first lockfile name; blank until the package is known.
   def default_lockfile
-    producer&.library&.lockfile_names&.first || DEFAULT_LOCKFILE
+    producer&.library&.lockfile_names&.first
   end
 
   def public_app_name
