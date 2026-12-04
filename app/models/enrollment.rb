@@ -167,11 +167,6 @@ class Enrollment < ApplicationRecord
     producer&.full_name || "#{producer_account.login}/#{producer_name}"
   end
 
-  # The registered package's first lockfile name; blank until the package is known.
-  def default_lockfile
-    producer&.library&.lockfile_names&.first
-  end
-
   def public_app_name
     app.full_name if consented_public? && app && !app.private? && app.github_visibility_matches?
   end
