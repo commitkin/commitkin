@@ -7,27 +7,20 @@ class PythonLockfile
 
   def self.uv(contents)
     lock = TomlRB.parse(contents)
+    return unless lock["version"] == 1
     packages = lock["package"]
-    return unless lock["version"] == 1 && packages.is_a?(Array) && packages.all?(Hash)
     root = packages.find { |p| [ { "editable" => "." }, { "virtual" => "." } ].include?(p["source"]) }
-    workspace = lock["manifest"].is_a?(Hash) && lock["manifest"].key?("members")
-    direct = if root
-      groups = %w[optional-dependencies dev-dependencies].filter_map { |key| root[key] if root[key].is_a?(Hash) }
-      deps = Array(root["dependencies"]) + groups.flat_map { |group| group.values.flatten }
-      deps.each_with_object(Hash.new(false)) do |dep, relationships|
-        relationships[normalize(dep["name"])] = true if dep.is_a?(Hash) && dep["name"].is_a?(String)
-      end
+    if root
+      direct = Hash.new(false)
+      groups = %w[optional-dependencies dev-dependencies].flat_map { |key| root.fetch(key, {}).values.flatten }
+      [ *root["dependencies"], *groups ].each { direct[normalize(it["name"])] = true }
     end
-    entries = packages.filter_map do |pkg|
-      next if pkg == root || !pkg["name"].is_a?(String)
-      issue = "python_source" unless pkg["source"].is_a?(Hash) && pkg["source"]["registry"]
-      [ normalize(pkg["name"]), pkg["version"], issue ]
+    entries = (packages - [ root ]).map do |pkg|
+      [ normalize(pkg["name"]), pkg["version"], ("python_source" unless pkg.dig("source", "registry")) ]
     end
     # The runner installs the whole exported lock with pinned hashes, so any local or VCS package blocks every target.
-    issue = if workspace then "python_workspace" elsif entries.any?(&:third) then "python_source" end
+    issue = if lock.dig("manifest", "members") then "python_workspace" elsif entries.any?(&:third) then "python_source" end
     new(entries, direct, issue)
-  rescue TomlRB::Error
-    nil
   end
 
   def self.pip(contents, manifest: nil)
@@ -47,20 +40,16 @@ class PythonLockfile
   def self.pip_metadata(manifest)
     return [ {}, nil ] unless manifest
     project = TomlRB.parse(manifest)
-    metadata = project["project"]
-    deps = metadata.is_a?(Hash) ? Array(metadata["dependencies"]) : []
-    groups = project["dependency-groups"]
-    deps += groups.values.flatten if groups.is_a?(Hash)
-    extras = metadata["optional-dependencies"] if metadata.is_a?(Hash)
-    deps += extras.values.flatten if extras.is_a?(Hash)
+    metadata = project.fetch("project", {})
+    deps = [ *metadata["dependencies"], *project.fetch("dependency-groups", {}).values.flatten, *metadata.fetch("optional-dependencies", {}).values.flatten ]
     # A declared dependency list makes an unlisted requirement transitive rather than unknown.
-    declared = metadata.is_a?(Hash) && metadata.key?("dependencies")
-    direct = deps.grep(String).each_with_object(declared ? Hash.new(false) : {}) do |requirement, relationships|
+    direct = metadata.key?("dependencies") ? Hash.new(false) : {}
+    # Dependency groups can also hold { include-group = "…" } tables, which name no package.
+    deps.grep(String).each do |requirement|
       name = requirement.strip[/\A(#{NAME})(?=\s|\[|[<>=!~;@]|\z)/, 1]
-      relationships[normalize(name)] = true if name
+      direct[normalize(name)] = true if name
     end
-    uv = project["tool"]["uv"] if project["tool"].is_a?(Hash)
-    [ direct, ("python_workspace" if uv.is_a?(Hash) && uv.key?("workspace")) ]
+    [ direct, ("python_workspace" if project.dig("tool", "uv", "workspace")) ]
   rescue TomlRB::Error
     [ {}, nil ]
   end

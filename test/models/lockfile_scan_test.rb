@@ -73,6 +73,13 @@ class LockfileScanTest < ActiveSupport::TestCase
     @app.reload.scan_lockfiles
 
     assert_equal "enabled", match.reload.state
+
+    stub_branch("c" * 40)
+    stub_tree("c" * 40, "package-lock.json" => "4" * 40, "package.json" => "2" * 40)
+    stub_request(:get, "https://api.github.com/repos/#{@app.full_name}/git/blobs/#{"4" * 40}").to_return_json(body: { content: Base64.strict_encode64({ lockfileVersion: 3, packages: [ "billing" ] }.to_json) })
+    @app.reload.scan_lockfiles
+
+    assert_equal "enabled", match.reload.state
   end
 
   test "a conflicted Gemfile.lock keeps its consumer without blocking other lockfiles" do

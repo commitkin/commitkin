@@ -29,6 +29,5 @@ class CargoLockfileTest < ActiveSupport::TestCase
     parent = { "workspace" => { "members" => [ "apps/*" ], "exclude" => [ "standalone" ] } }
     assert_equal "rust_workspace", match(ancestors: [ [ parent, "apps/cart" ] ])[:discovery_issue]
     assert_nil match(ancestors: [ [ parent, "standalone" ] ])[:discovery_issue]
-    assert_nil CargoLockfile.parse("unparseable", {}, ancestors: [])
   end
 end

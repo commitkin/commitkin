@@ -5,6 +5,8 @@ require "base64"
 class LockfileScan < ApplicationRecord
   # Discovery reads these lockfiles only beside the manifest that declares the app.
   LOCKFILE_MANIFESTS = { "composer.lock" => "composer.json", "Cargo.lock" => "Cargo.toml", "package-lock.json" => "package.json", "uv.lock" => "pyproject.toml" }.freeze
+  # Lockfiles come from customer repositories, so one that doesn't have its tool's shape is unreadable.
+  UNREADABLE = [ JSON::ParserError, TomlRB::Error, Bundler::LockfileError, TypeError, NoMethodError ].freeze
 
   belongs_to :repository
 
@@ -60,22 +62,18 @@ class LockfileScan < ApplicationRecord
             end
           end
           next if allowed.empty?
-          lock = parse_lockfile(api, tree, path, read_blob(api, blob), cargo_manifests)
-          unless lock
+          found = begin
+            lock = parse_lockfile(api, tree, path, read_blob(api, blob), cargo_manifests)
+            go_options = go_match_options(api, path, go_files, workspaces) if filename == "go.mod"
+            lock && allowed.index_with { |library| match_library(lock, library, go_options) }
+          rescue *UNREADABLE
+          end
+          unless found
             # An unreadable or unsupported lockfile keeps its consumers until it parses again.
             seen.concat(repository.consumers.where(library: allowed, lockfile: path).ids)
             next
           end
-          go_options = go_match_options(api, path, go_files, workspaces) if filename == "go.mod"
-          allowed.each do |library|
-            attributes = if library.rubygems?
-              spec = lock.specs.find { |item| item.name == library.name }
-              { locked_version: spec.version.to_s, direct: lock.dependencies.key?(library.name) } if spec
-            elsif library.go?
-              lock.match(library.name, **go_options)
-            else
-              lock.match(library.name)
-            end
+          found.each do |library, attributes|
             next unless attributes
             match = repository.consumers.lock.find_or_initialize_by(library:, lockfile: path)
             match.disable! if attributes[:discovery_issue] && match.configuration_key?
@@ -95,7 +93,7 @@ class LockfileScan < ApplicationRecord
     Base64.decode64(api.blob(repository.full_name, sha).content)
   end
 
-  # Returns nil when the lockfile, or a manifest it depends on, can't be read.
+  # Returns nil for an unsupported lockfile version.
   def parse_lockfile(api, tree, path, contents, cargo_manifests)
     filename = File.basename(path)
     directory = path.delete_suffix(filename)
@@ -111,8 +109,17 @@ class LockfileScan < ApplicationRecord
     else
       Bundler::LockfileParser.new(contents)
     end
-  rescue Bundler::LockfileError
-    nil
+  end
+
+  def match_library(lock, library, go_options)
+    if library.rubygems?
+      spec = lock.specs.find { |item| item.name == library.name }
+      { locked_version: spec.version.to_s, direct: lock.dependencies.key?(library.name) } if spec
+    elsif library.go?
+      lock.match(library.name, **go_options)
+    else
+      lock.match(library.name)
+    end
   end
 
   # A go.work that uses the module, or one that can't be read, makes it a workspace module.
@@ -136,8 +143,6 @@ class LockfileScan < ApplicationRecord
     end
     manifest = read.call(path.delete_suffix("Cargo.lock") + "Cargo.toml")
     CargoLockfile.parse(contents, manifest, ancestors:)
-  rescue TomlRB::Error
-    nil
   end
 
   def entries(api, sha)

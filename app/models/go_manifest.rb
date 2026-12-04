@@ -8,7 +8,7 @@ class GoManifest
   attr_reader :name
 
   def self.module_path?(name)
-    return false unless name.is_a?(String) && name.match?(%r{\A[a-z0-9][a-z0-9.-]*\.[a-z0-9-]+(?:/[A-Za-z0-9_~-][A-Za-z0-9_~.-]*)*\z})
+    return false unless name&.match?(%r{\A[a-z0-9][a-z0-9.-]*\.[a-z0-9-]+(?:/[A-Za-z0-9_~-][A-Za-z0-9_~.-]*)*\z})
     return false if name.split("/").any? { |part| part.end_with?(".") || part.match?(/\A(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|\z)/i) || part.split(".").first.match?(/~\d+\z/) }
     return name.match?(/\.v(?:0|[1-9]\d*)(?:-unstable)?\z/) if name.start_with?("gopkg.in/")
     !name.match?(%r{/v[\d.]+\z}) || name.match?(%r{/v(?:[2-9]|[1-9]\d+)\z})

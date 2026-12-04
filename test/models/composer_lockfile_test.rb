@@ -20,8 +20,5 @@ class ComposerLockfileTest < ActiveSupport::TestCase
     end
     assert_equal "php_source", match(dist: { type: "path", url: "../prices" })[:discovery_issue]
     assert_equal "php_installer", match(type: "composer-plugin")[:discovery_issue]
-    assert_nil ComposerLockfile.parse("{}", "{}")
-    assert_nil ComposerLockfile.parse('{"packages": [{}]}', "{}")
-    assert_nil ComposerLockfile.parse('{"packages": []}', "<<<<<<<")
   end
 end
