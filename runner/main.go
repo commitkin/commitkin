@@ -25,8 +25,6 @@ type consumer struct {
 
 type discovery struct {
 	packageFields
-	Gem       string     `json:"gem"`
-	Gemspec   string     `json:"gemspec"`
 	Branch    string     `json:"default_branch"`
 	Consumers []consumer `json:"consumers"`
 }
@@ -153,7 +151,7 @@ func check(ctx context.Context, client *http.Client, r *result, selection string
 			f.Reason = snap.err.Error()
 		} else {
 			src.Consumer = snap.archive
-			e, err := compare(ctx, inputs{packageFields: d.packageFields, Framework: c.Framework, Gem: d.Gem, Gemspec: d.Gemspec, Lockfile: c.Lockfile, Command: c.Command}, snap.settings, src)
+			e, err := compare(ctx, inputs{packageFields: d.packageFields, Framework: c.Framework, Lockfile: c.Lockfile, Command: c.Command}, snap.settings, src)
 			if err != nil {
 				f.Verdict = "incomplete"
 				if errors.Is(err, errImageUnavailable) {

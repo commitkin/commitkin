@@ -34,8 +34,6 @@ type packageFields struct {
 type inputs struct {
 	packageFields
 	Framework string   `json:"framework"`
-	Gem       string   `json:"gem"`
-	Gemspec   string   `json:"gemspec"`
 	Lockfile  string   `json:"lockfile"`
 	Command   []string `json:"command"`
 	Verify    bool     `json:"setup"`
@@ -95,7 +93,7 @@ func usesPackageAdapter(ecosystem string) bool {
 func compare(ctx context.Context, c inputs, s settings, src sources) (e evidence, err error) {
 	start := time.Now()
 	defer func() { e.Seconds = int(time.Since(start).Round(time.Second).Seconds()) }()
-	if c.Ecosystem != "" && c.Ecosystem != "rubygems" && !usesPackageAdapter(c.Ecosystem) {
+	if c.Ecosystem != "rubygems" && !usesPackageAdapter(c.Ecosystem) {
 		return e, fail("invalid_inputs", errors.New("unknown package ecosystem"))
 	}
 	if c.Ecosystem == "npm" {
@@ -120,8 +118,6 @@ func compare(ctx context.Context, c inputs, s settings, src sources) (e evidence
 		if filepath.Base(c.Manifest) != "go.mod" || filepath.Base(c.Lockfile) != "go.mod" {
 			return e, fail("invalid_inputs", errors.New("Go modules require a go.mod path"))
 		}
-	} else if c.Manifest == "" {
-		c.Manifest, c.Package = c.Gemspec, c.Gem
 	}
 	for _, p := range []string{c.Manifest, c.Lockfile} {
 		if !filepath.IsLocal(p) {

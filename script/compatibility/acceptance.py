@@ -23,7 +23,7 @@ def verify(work, producer, consumers, changes, image, *, package=None, suite=Non
     author = {**os.environ, "GIT_AUTHOR_NAME": "Replay", "GIT_AUTHOR_EMAIL": "replay@localhost",
               "GIT_COMMITTER_NAME": "Replay", "GIT_COMMITTER_EMAIL": "replay@localhost"}
     entries = []
-    package = package or dict(ecosystem="rubygems", gem="concurrent-ruby", gemspec="concurrent-ruby.gemspec")
+    package = package or dict(ecosystem="rubygems", package="concurrent-ruby", manifest="concurrent-ruby.gemspec")
     suite = suite or dict(lockfile="Gemfile.lock", command=["bundle", "exec", "rake", "test"])
     ecosystem = package["ecosystem"]
     prefix = "CK_" if ecosystem == "rubygems" else "CK_" + ecosystem.upper() + "_"

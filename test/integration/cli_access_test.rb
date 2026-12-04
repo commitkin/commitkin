@@ -40,7 +40,6 @@ class CLIAccessTest < ActionDispatch::IntegrationTest
     assert_equal [ "npm", "@acme/tool", "package.json" ], response.parsed_body.values_at("ecosystem", "package", "manifest")
     assert_equal [ { "repository" => @app.full_name, "default_branch" => "main", "lockfile" => "web/package-lock.json",
       "framework" => "jest", "command" => %w[npm test] } ], response.parsed_body.fetch("consumers")
-    assert_not response.parsed_body.key?("gem")
   end
 
   test "rotation and revocation immediately invalidate prior tokens" do

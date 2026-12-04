@@ -37,6 +37,15 @@ func TestErrorCodes(t *testing.T) {
 	}
 }
 
+func TestInputsRequireAKnownEcosystem(t *testing.T) {
+	for _, ecosystem := range []string{"", "cobol"} {
+		c := inputs{packageFields: packageFields{Ecosystem: ecosystem, Package: "g", Manifest: "g.gemspec"}, Lockfile: "Gemfile.lock", Command: []string{"rake"}}
+		if _, err := compare(t.Context(), c, settings{}, sources{}); errorCode(err) != "invalid_inputs" {
+			t.Fatalf("ecosystem %q: %v", ecosystem, err)
+		}
+	}
+}
+
 func TestRequestsIdentifyTheRunnerVersion(t *testing.T) {
 	var agent string
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { agent = r.UserAgent() }))
@@ -59,7 +68,7 @@ func TestCIReportsTheFailureCode(t *testing.T) {
 		case "/token":
 			io.WriteString(w, `{"value":"oidc"}`)
 		case "/runner/id/inputs":
-			io.WriteString(w, `{"base":"https://example.com/base.tar","candidate":"https://codeload.github.com/a","consumer":"https://codeload.github.com/b","gem":"g","gemspec":"g.gemspec","lockfile":"Gemfile.lock","command":["bundle","exec","rspec"]}`)
+			io.WriteString(w, `{"base":"https://example.com/base.tar","candidate":"https://codeload.github.com/a","consumer":"https://codeload.github.com/b","ecosystem":"rubygems","package":"g","manifest":"g.gemspec","lockfile":"Gemfile.lock","command":["bundle","exec","rspec"]}`)
 		case "/runner/id/result":
 			var body struct{ Report map[string]any }
 			json.NewDecoder(r.Body).Decode(&body)
@@ -104,7 +113,7 @@ func fakeDocker(t *testing.T) string {
 
 func TestGemBuildRunsSandboxedAndReportsBuildFailure(t *testing.T) {
 	log := fakeDocker(t)
-	r := runtime{work: t.TempDir(), suite: "/suite.rb", image: "sha256:image", label: "ck-test", config: inputs{Gemspec: "g.gemspec"}}
+	r := runtime{work: t.TempDir(), suite: "/suite.rb", image: "sha256:image", label: "ck-test", config: inputs{packageFields: packageFields{Ecosystem: "rubygems", Package: "g", Manifest: "g.gemspec"}}}
 
 	_, err := r.side(t.Context(), "base", "/base.tar", "/consumer.tar")
 

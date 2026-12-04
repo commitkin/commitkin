@@ -255,7 +255,6 @@ class DownstreamChecksTest < ActionDispatch::IntegrationTest
       post "/runner/#{execution.id}/inputs", headers: RUNNER_AUTH, as: :json
       assert_response :success
       assert_equal urls, response.parsed_body.slice(*urls.keys)
-      assert_equal [ library.name, library.manifest_path ], response.parsed_body.values_at("gem", "gemspec")
       assert_equal [ "rubygems", library.name, library.manifest_path ], response.parsed_body.values_at("ecosystem", "package", "manifest")
       assert_equal "no-store", response.headers["Cache-Control"]
       @app.update!(archived: true)

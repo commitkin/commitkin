@@ -43,9 +43,7 @@ class Library < ApplicationRecord
   end
 
   def runner_package
-    fields = { ecosystem:, package: name, manifest: manifest_path }
-    fields.merge!(gem: name, gemspec: manifest_path) if rubygems?
-    fields
+    { ecosystem:, package: name, manifest: manifest_path }
   end
 
   def lockfile_names

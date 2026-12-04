@@ -102,12 +102,10 @@ class LibraryTest < ActiveSupport::TestCase
     assert @library.errors.added?(:manifest_path, :invalid_go_manifest)
   end
 
-  test "only Ruby gems send the runner gem and gemspec fields" do
-    gem = build(:library)
-    package = build(:library, ecosystem: "npm")
+  test "the runner package names the ecosystem, package and manifest" do
+    library = build(:library, ecosystem: "npm")
 
-    assert_equal({ ecosystem: "rubygems", package: gem.name, manifest: gem.manifest_path, gem: gem.name, gemspec: gem.manifest_path }, gem.runner_package)
-    assert_equal({ ecosystem: "npm", package: package.name, manifest: package.manifest_path }, package.runner_package)
+    assert_equal({ ecosystem: "npm", package: library.name, manifest: library.manifest_path }, library.runner_package)
   end
 
   test "workflow variables are prefixed with the ecosystem except for Ruby" do

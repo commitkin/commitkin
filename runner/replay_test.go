@@ -73,7 +73,7 @@ func TestHistoricalCommands(t *testing.T) {
 			case "inputs":
 				for _, consumer := range d.Consumers {
 					if consumer.Repository == "replay/"+id {
-						json.NewEncoder(w).Encode(map[string]any{"ecosystem": d.Ecosystem, "package": d.Package, "manifest": d.Manifest, "gem": d.Gem, "gemspec": d.Gemspec, "lockfile": consumer.Lockfile, "command": consumer.Command, "framework": consumer.Framework, "base": "https://codeload.github.com/base.tar", "candidate": "https://codeload.github.com/candidate.tar", "consumer": "https://codeload.github.com/" + id + ".tar"})
+						json.NewEncoder(w).Encode(map[string]any{"ecosystem": d.Ecosystem, "package": d.Package, "manifest": d.Manifest, "lockfile": consumer.Lockfile, "command": consumer.Command, "framework": consumer.Framework, "base": "https://codeload.github.com/base.tar", "candidate": "https://codeload.github.com/candidate.tar", "consumer": "https://codeload.github.com/" + id + ".tar"})
 						return
 					}
 				}
@@ -158,7 +158,7 @@ func TestDockerLifecycle(t *testing.T) {
 	}
 	image := os.Getenv("CK_IMAGE")
 	src := sources{filepath.Join(dir, "base.tar"), filepath.Join(dir, "candidate.tar"), filepath.Join(dir, "activesupport-7.0.8.4.tar")}
-	config := inputs{Gem: "concurrent-ruby", Gemspec: "concurrent-ruby.gemspec", Lockfile: "Gemfile.lock", Command: []string{"bundle", "exec", "rake", "test"}, Verify: true}
+	config := inputs{packageFields: packageFields{Ecosystem: "rubygems", Package: "concurrent-ruby", Manifest: "concurrent-ruby.gemspec"}, Lockfile: "Gemfile.lock", Command: []string{"bundle", "exec", "rake", "test"}, Verify: true}
 	preparation := settings{Image: image, Postgres: "postgres:18", BuildSetup: os.Getenv("CK_BUILD_SETUP"), Setup: `ruby -rsocket -e 'TCPSocket.new("db", 5432).close'`}
 	report, err := compare(t.Context(), config, preparation, src)
 	if verdict, _ := report.verdict(); err != nil || verdict != "pass" || len(report.Base) != 1 || report.Base[0] != report.Candidate[0] {
