@@ -18,7 +18,7 @@ class Enrollment < ApplicationRecord
 
   normalizes :lockfile, with: -> { it.strip }
 
-  validates :lockfile, format: { with: Library::LOCKFILE_PATH }, allow_nil: true
+  validates :lockfile, format: { with: -> { Library.lockfile_path } }, allow_nil: true
   validate do
     errors.add(:lockfile, :invalid) if lockfile.to_s.split("/").intersect?(%w[. ..])
     if lockfile.present? && producer&.library && producer.library.lockfile_names.exclude?(File.basename(lockfile))

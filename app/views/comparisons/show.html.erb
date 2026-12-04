@@ -58,15 +58,15 @@
           <h3><%= app.full_name %></h3>
           <%= execution_badge(execution.status) %>
         </div>
-        <p class="meta"><%= t(@comparison.library.go? ? ".go_execution_meta_html" : ".execution_meta_html", version: execution.locked_version, command: tag.code(execution.command)) %></p>
-        <% if @comparison.library.go? && (version = execution.selected_version) %>
+        <p class="meta"><%= t(@comparison.library.requires_minimum_version? ? ".go_execution_meta_html" : ".execution_meta_html", version: execution.locked_version, command: tag.code(execution.command)) %></p>
+        <% if @comparison.library.requires_minimum_version? && (version = execution.selected_version) %>
           <p class="meta"><%= t(".go_selected", version:) %></p>
         <% end %>
         <% %w[base candidate].each do |side| %>
           <% if execution.attempts(side).any? %>
             <div class="stack">
               <h4><%= t("checks.sides.#{side}") %></h4>
-              <% if (@comparison.library.rust? || @comparison.library.php?) && (version = execution.selected_version(side)) %>
+              <% if @comparison.library.selects_version_per_side? && (version = execution.selected_version(side)) %>
                 <p class="meta"><%= t(".#{@comparison.library.ecosystem}_selected", version:) %></p>
               <% end %>
               <ol class="cluster attempts">

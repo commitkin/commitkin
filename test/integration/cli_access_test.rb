@@ -31,8 +31,8 @@ class CLIAccessTest < ActionDispatch::IntegrationTest
   end
 
   test "npm discovery returns the package identity and the visible verified test framework" do
-    library = @producer.library
-    library.update!(ecosystem: "npm", name: "@acme/tool", manifest_path: "package.json")
+    library = @producer.library.becomes!(Library::Npm)
+    library.update!(name: "@acme/tool", manifest_path: "package.json")
     library.consumers.enabled.find_by!(repository: @app).update!(framework: "jest", command: "npm test", lockfile: "web/package-lock.json")
 
     discover

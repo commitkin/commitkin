@@ -23,7 +23,7 @@ class ConsumersControllerTest < ActionDispatch::IntegrationTest
 
   test "an npm consumer with a discovery issue explains it and cannot be submitted" do
     stub_github_organization_membership(@user, @producer.owner, role: "admin")
-    @consumer.library.update!(ecosystem: "npm", name: "@acme/tool", manifest_path: "package.json")
+    @consumer.library.becomes!(Library::Npm).update!(name: "@acme/tool", manifest_path: "package.json")
     @consumer.update!(lockfile: "package-lock.json", discovery_issue: "npm_alias")
 
     get consumer_path(@consumer)
@@ -47,7 +47,7 @@ class ConsumersControllerTest < ActionDispatch::IntegrationTest
 
   test "a Rust verification shows the crate version Cargo selected" do
     stub_github_organization_membership(@user, @producer.owner, role: "admin")
-    @consumer.library.update!(ecosystem: "rust", manifest_path: "Cargo.toml")
+    @consumer.library.becomes!(Library::Rust).update!(manifest_path: "Cargo.toml")
     @consumer.update!(state: "enabled", configuration_key: SecureRandom.uuid, command: "cargo test")
     create(:execution, consumer: @consumer, evidence: { "base" => [ { "status" => "pass", "selected_version" => "1.2.0" } ] })
 

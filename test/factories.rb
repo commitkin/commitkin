@@ -26,6 +26,7 @@ FactoryBot.define do
   end
 
   factory :library do
+    initialize_with { new(attributes) }
     repository
     sequence(:name) { |n| "library-#{n}" }
     ecosystem { "rubygems" }

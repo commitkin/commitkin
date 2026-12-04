@@ -65,7 +65,7 @@ class LockfileScan < ApplicationRecord
           found = begin
             lock = parse_lockfile(api, tree, path, read_blob(api, blob), cargo_manifests)
             go_options = go_match_options(api, path, go_files, workspaces) if filename == "go.mod"
-            lock && allowed.index_with { |library| match_library(lock, library, go_options) }
+            lock && allowed.index_with { |library| library.match_lockfile(lock, **go_options.to_h) }
           rescue *UNREADABLE
           end
           unless found
@@ -108,17 +108,6 @@ class LockfileScan < ApplicationRecord
       PythonLockfile.pip(contents, manifest: manifest && read_blob(api, manifest))
     else
       Bundler::LockfileParser.new(contents)
-    end
-  end
-
-  def match_library(lock, library, go_options)
-    if library.rubygems?
-      spec = lock.specs.find { |item| item.name == library.name }
-      { locked_version: spec.version.to_s, direct: lock.dependencies.key?(library.name) } if spec
-    elsif library.go?
-      lock.match(library.name, **go_options)
-    else
-      lock.match(library.name)
     end
   end
 

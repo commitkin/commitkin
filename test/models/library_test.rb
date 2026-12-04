@@ -36,7 +36,7 @@ class LibraryTest < ActiveSupport::TestCase
 
   test "registering an npm package reads its name from the manifest" do
     stub_manifest("package.json", { name: "@acme/prices" }.to_json)
-    @library.assign_attributes(ecosystem: "npm", manifest_path: "package.json")
+    @library = registration("npm", "package.json")
 
     assert @library.register
     assert_equal "@acme/prices", @library.reload.name
@@ -44,7 +44,7 @@ class LibraryTest < ActiveSupport::TestCase
 
   test "an npm workspace root cannot be registered" do
     stub_manifest("package.json", { name: "acme", workspaces: [ "packages/*" ] }.to_json)
-    @library.assign_attributes(ecosystem: "npm", manifest_path: "package.json")
+    @library = registration("npm", "package.json")
 
     assert_not @library.register
     assert @library.errors.added?(:manifest_path, :invalid_npm_manifest)
@@ -52,7 +52,7 @@ class LibraryTest < ActiveSupport::TestCase
 
   test "registering a Python distribution normalizes its project name" do
     stub_manifest("pyproject.toml", %([project]\nname = "Checkout_Prices"\n))
-    @library.assign_attributes(ecosystem: "python", manifest_path: "pyproject.toml")
+    @library = registration("python", "pyproject.toml")
 
     assert @library.register
     assert_equal "checkout-prices", @library.reload.name
@@ -60,7 +60,7 @@ class LibraryTest < ActiveSupport::TestCase
 
   test "a uv workspace root cannot be registered" do
     stub_manifest("pyproject.toml", %([project]\nname = "shop"\n[tool.uv.workspace]\nmembers = ["packages/*"]\n))
-    @library.assign_attributes(ecosystem: "python", manifest_path: "pyproject.toml")
+    @library = registration("python", "pyproject.toml")
 
     assert_not @library.register
     assert @library.errors.added?(:manifest_path, :invalid_python_manifest)
@@ -68,7 +68,7 @@ class LibraryTest < ActiveSupport::TestCase
 
   test "a manifest path outside the ecosystem's pattern is rejected before reading GitHub" do
     { "npm" => "../package.json", "python" => "setup.py" }.each do |ecosystem, path|
-      @library.assign_attributes(ecosystem:, manifest_path: path)
+      @library = registration(ecosystem, path)
 
       assert_not @library.register
       assert @library.errors.added?(:manifest_path, :invalid), path
@@ -77,7 +77,7 @@ class LibraryTest < ActiveSupport::TestCase
 
   test "an unparseable manifest is rejected" do
     stub_manifest("package.json", "{")
-    @library.assign_attributes(ecosystem: "npm", manifest_path: "package.json")
+    @library = registration("npm", "package.json")
 
     assert_not @library.register
     assert @library.errors.added?(:manifest_path, :invalid_npm_manifest)
@@ -85,7 +85,7 @@ class LibraryTest < ActiveSupport::TestCase
 
   test "a manifest without its tool's shape is rejected" do
     stub_manifest("package.json", { name: 42 }.to_json)
-    @library.assign_attributes(ecosystem: "npm", manifest_path: "package.json")
+    @library = registration("npm", "package.json")
 
     assert_not @library.register
     assert @library.errors.added?(:manifest_path, :invalid_npm_manifest)
@@ -95,7 +95,7 @@ class LibraryTest < ActiveSupport::TestCase
     stub_manifest("prices/go.mod", "module example.org/prices\ngo 1.27\n")
     stub_manifest("prices/go.work", nil)
     stub_manifest("go.work", "go 1.27\nuse ./prices\n")
-    @library.assign_attributes(ecosystem: "go", manifest_path: "prices/go.mod")
+    @library = registration("go", "prices/go.mod")
 
     assert_not @library.register
     assert @library.errors.added?(:manifest_path, :invalid_go_manifest)
@@ -104,7 +104,7 @@ class LibraryTest < ActiveSupport::TestCase
   test "a malformed go.mod is rejected" do
     stub_manifest("go.mod", "module example.org/prices\nrequire (\n")
     stub_manifest("go.work", nil)
-    @library.assign_attributes(ecosystem: "go", manifest_path: "go.mod")
+    @library = registration("go", "go.mod")
 
     assert_not @library.register
     assert @library.errors.added?(:manifest_path, :invalid_go_manifest)
@@ -124,6 +124,12 @@ class LibraryTest < ActiveSupport::TestCase
   private
 
   # A nil body stubs a file that does not exist.
+  # A library's ecosystem is fixed when it's registered, so each case registers a new one.
+  def registration(ecosystem, manifest_path)
+    @library.destroy!
+    build(:library, repository: repositories(:one), ecosystem:, manifest_path:)
+  end
+
   def stub_manifest(path, body)
     repo = @library.repository
     stub_github_installation_token(repo.github_installation)
