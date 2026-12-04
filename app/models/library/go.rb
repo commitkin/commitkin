@@ -27,6 +27,23 @@ class Library::Go < Library
     reject_manifest(:invalid_go_manifest)
   end
 
+  def test_command?(args, _framework)
+    return false unless args.shift(2) == %w[go test]
+    until args.empty?
+      arg = args.shift
+      case arg
+      when /\A-(?:v|race|short)(?:=(?:true|false))?\z/
+      when /\A-(?:run|tags|timeout)(?:=(.*))?\z/
+        value = Regexp.last_match(1) || args.shift
+        return false if value.blank? || value.start_with?("-")
+      else
+        return false unless arg.match?(%r{\A(?:\.|\./[\w./~-]+|\w[\w./~-]*)\z}) &&
+          arg.split("/").exclude?("..") && %w[all std cmd].exclude?(arg)
+      end
+    end
+    true
+  end
+
   def match_lockfile(lock, **options)
     lock.match(name, **options)
   end

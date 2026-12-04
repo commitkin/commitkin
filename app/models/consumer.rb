@@ -23,12 +23,8 @@ class Consumer < ApplicationRecord
       OR consumers.enrollment_id IN (?)
     SQL
   }
-  FRAMEWORKS = { "npm" => %w[node jest vitest], "python" => %w[pytest unittest] }.freeze
+  delegate :frameworks, to: :library
   validates :framework, inclusion: { in: ->(consumer) { consumer.frameworks } }, if: -> { frameworks.any? && command? }
-
-  def frameworks
-    FRAMEWORKS.fetch(library&.ecosystem, [])
-  end
   validates :command, length: { maximum: 512 }, allow_nil: true
   validates :command, presence: true, if: :configuration_key?
   validate :same_installation, if: -> { new_record? || will_save_change_to_library_id? || will_save_change_to_repository_id? || will_save_change_to_enrollment_id? }
@@ -95,72 +91,8 @@ class Consumer < ApplicationRecord
     errors.add(:repository, :invalid) if repository && library && !authorized?
   end
 
-  def phpunit_command?(args)
-    args.shift if args.first == "php"
-    return false unless %w[vendor/bin/phpunit ./vendor/bin/phpunit].include?(args.shift)
-    until args.empty?
-      value = args.shift
-      if value.match?(/\A(?:--filter|--testsuite|--configuration|-c)(?:=|\z)/)
-        value = value.split("=", 2)[1] || args.shift
-        return false if value.blank? || value.start_with?("-")
-      elsif !value.match?(%r{\A[\w./-]+\z}) || value.start_with?("/", "-") || value.split("/").include?("..")
-        return false
-      end
-    end
-    true
-  end
-
-  def cargo_test_command?(args)
-    return false unless args.shift(2) == %w[cargo test]
-    filter = false
-    until args.empty?
-      arg = args.shift
-      case arg
-      when "--" then return (args - %w[--exact --ignored --include-ignored]).empty?
-      when "--lib", "--tests", "--all-features", "--no-default-features"
-      when /\A(?:--features|-F|--test)(?:=(.*))?\z/
-        value = Regexp.last_match(1) || args.shift
-        return false if value.blank? || value.start_with?("-")
-      else
-        return false if filter || arg.start_with?("-")
-        filter = true
-      end
-    end
-    true
-  end
-
-  def go_test_command?(args)
-    return false unless args.shift(2) == %w[go test]
-    until args.empty?
-      arg = args.shift
-      case arg
-      when /\A-(?:v|race|short)(?:=(?:true|false))?\z/
-      when /\A-(?:run|tags|timeout)(?:=(.*))?\z/
-        value = Regexp.last_match(1) || args.shift
-        return false if value.blank? || value.start_with?("-")
-      else
-        return false unless arg.match?(%r{\A(?:\.|\./[\w./~-]+|\w[\w./~-]*)\z}) &&
-          arg.split("/").exclude?("..") && %w[all std cmd].exclude?(arg)
-      end
-    end
-    true
-  end
-
   def test_command
-    args = Shellwords.split(command)
-    valid = case library&.ecosystem
-    when "php" then phpunit_command?(args)
-    when "rust" then cargo_test_command?(args)
-    when "go" then go_test_command?(args)
-    when "python" then (framework == "pytest" && args.first == "pytest") || args.first(3) == [ "python", "-m", framework ]
-    when "npm"
-      args.first(2) == %w[npm test] || (args.first(2) == %w[npm run] && args[2].to_s.match?(/\A[\w:-]+\z/)) ||
-        (framework == "node" && args.first(2) == %w[node --test])
-    else
-      (args.first(3) == %w[bundle exec rspec] || args.first(4) == %w[bundle exec rails test] ||
-        args.first(4) == %w[bundle exec rake test] || args.first(2) == %w[bin/rails test]) && args.exclude?("--dry-run")
-    end
-    errors.add(:command, :invalid) unless valid
+    errors.add(:command, :invalid) unless library.test_command?(Shellwords.split(command), framework)
   rescue ArgumentError
     errors.add(:command, :invalid)
   end

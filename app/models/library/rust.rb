@@ -33,6 +33,25 @@ class Library::Rust < Library
     reject_manifest(:invalid_cargo_manifest)
   end
 
+  def test_command?(args, _framework)
+    return false unless args.shift(2) == %w[cargo test]
+    filter = false
+    until args.empty?
+      arg = args.shift
+      case arg
+      when "--" then return (args - %w[--exact --ignored --include-ignored]).empty?
+      when "--lib", "--tests", "--all-features", "--no-default-features"
+      when /\A(?:--features|-F|--test)(?:=(.*))?\z/
+        value = Regexp.last_match(1) || args.shift
+        return false if value.blank? || value.start_with?("-")
+      else
+        return false if filter || arg.start_with?("-")
+        filter = true
+      end
+    end
+    true
+  end
+
   def selects_version_per_side?
     true
   end

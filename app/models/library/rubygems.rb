@@ -9,6 +9,11 @@ class Library::Rubygems < Library
     false
   end
 
+  def test_command?(args, _framework)
+    (args.first(3) == %w[bundle exec rspec] || args.first(4) == %w[bundle exec rails test] ||
+      args.first(4) == %w[bundle exec rake test] || args.first(2) == %w[bin/rails test]) && args.exclude?("--dry-run")
+  end
+
   def match_lockfile(lock, **)
     spec = lock.specs.find { it.name == name }
     { locked_version: spec.version.to_s, direct: lock.dependencies.key?(name) } if spec

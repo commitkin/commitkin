@@ -30,7 +30,7 @@ class ConsumersControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "p.flash--alert[role=alert]", text: I18n.t("activerecord.errors.models.consumer.attributes.base.npm_alias")
-    assert_select "select[name=?] option", "consumer[framework]", count: Consumer::FRAMEWORKS.fetch("npm").size
+    assert_select "select[name=?] option", "consumer[framework]", count: Library::Npm.new.frameworks.size
     assert_select "input[type=submit][disabled]"
     assert_select "dt code", text: "CK_NPM_IMAGE"
   end
@@ -48,7 +48,7 @@ class ConsumersControllerTest < ActionDispatch::IntegrationTest
   test "a Rust verification shows the crate version Cargo selected" do
     stub_github_organization_membership(@user, @producer.owner, role: "admin")
     @consumer.library.becomes!(Library::Rust).update!(manifest_path: "Cargo.toml")
-    @consumer.update!(state: "enabled", configuration_key: SecureRandom.uuid, command: "cargo test")
+    @consumer.reload.update!(state: "enabled", configuration_key: SecureRandom.uuid, command: "cargo test")
     create(:execution, consumer: @consumer, evidence: { "base" => [ { "status" => "pass", "selected_version" => "1.2.0" } ] })
 
     get consumer_path(@consumer)

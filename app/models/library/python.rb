@@ -16,6 +16,14 @@ class Library::Python < Library
     reject_manifest(:invalid_python_manifest)
   end
 
+  def frameworks
+    %w[pytest unittest]
+  end
+
+  def test_command?(args, framework)
+    (framework == "pytest" && args.first == "pytest") || args.first(3) == [ "python", "-m", framework ]
+  end
+
   private
 
   def parse_manifest(contents)

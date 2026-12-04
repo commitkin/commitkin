@@ -18,6 +18,21 @@ class Library::Php < Library
     reject_manifest(:invalid_composer_manifest)
   end
 
+  def test_command?(args, _framework)
+    args.shift if args.first == "php"
+    return false unless %w[vendor/bin/phpunit ./vendor/bin/phpunit].include?(args.shift)
+    until args.empty?
+      value = args.shift
+      if value.match?(/\A(?:--filter|--testsuite|--configuration|-c)(?:=|\z)/)
+        value = value.split("=", 2)[1] || args.shift
+        return false if value.blank? || value.start_with?("-")
+      elsif !value.match?(%r{\A[\w./-]+\z}) || value.start_with?("/", "-") || value.split("/").include?("..")
+        return false
+      end
+    end
+    true
+  end
+
   def selects_version_per_side?
     true
   end

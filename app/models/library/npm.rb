@@ -17,6 +17,15 @@ class Library::Npm < Library
     reject_manifest(:invalid_npm_manifest)
   end
 
+  def frameworks
+    %w[node jest vitest]
+  end
+
+  def test_command?(args, framework)
+    args.first(2) == %w[npm test] || (args.first(2) == %w[npm run] && args[2].to_s.match?(/\A[\w:-]+\z/)) ||
+      (framework == "node" && args.first(2) == %w[node --test])
+  end
+
   private
 
   def workspace_includes?(parent, relative)
