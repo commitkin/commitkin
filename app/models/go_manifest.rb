@@ -3,6 +3,8 @@ require "strscan"
 
 # Reads discovery metadata without resolving modules or executing repository code.
 class GoManifest
+  Invalid = Class.new(StandardError)
+
   attr_reader :name
 
   def self.module_path?(name)
@@ -15,7 +17,7 @@ class GoManifest
   def self.parse(contents, workspace: false)
     manifest = new(contents)
     manifest if workspace || manifest.name.present?
-  rescue ArgumentError
+  rescue Invalid
     nil
   end
 
@@ -30,13 +32,17 @@ class GoManifest
     end
   end
 
+  def self.workspace_paths(manifest)
+    (Pathname.new(manifest).dirname.ascend.to_a + [ Pathname.new(".") ]).uniq.map { |dir| dir.join("go.work").cleanpath.to_s }
+  end
+
   def initialize(contents)
     @requires = {}
     @replacements = []
     @uses = []
     block = nil
     text = contents.dup.force_encoding(Encoding::UTF_8)
-    raise ArgumentError unless text.valid_encoding?
+    raise Invalid unless text.valid_encoding?
     text.each_line do |line|
       scanner = StringScanner.new(line)
       words = []
@@ -44,41 +50,37 @@ class GoManifest
         next if scanner.scan(/\s+/)
         break if scanner.scan(%r{//})
         token = scanner.scan(%r{"(?:\\.|[^"\\])*"|[()]|(?:[^\s()"/]|/(?!/))+})
-        raise ArgumentError unless token
+        raise Invalid unless token
         words << unquote(token)
       end
       comment = scanner.rest
       next if words.empty?
       if words == [ ")" ]
-        raise ArgumentError unless block
+        raise Invalid unless block
         block = nil
         next
       end
       directive = block || words.shift
       if words == [ "(" ]
-        raise ArgumentError if block
+        raise Invalid if block
         block = directive
         next
       end
       case directive
       when "module"
-        raise ArgumentError unless words.one? && @name.nil?
+        raise Invalid unless words.one? && @name.nil?
         @name = words.first
       when "go" then @version = words.first
       when "require"
-        raise ArgumentError unless words.size == 2
+        raise Invalid unless words.size == 2
         @requires[words.first] = [ words.second, !comment.strip.match?(/\Aindirect\b/) ]
       when "replace" then @replacements << words.first
       when "use"
-        raise ArgumentError unless words.one?
+        raise Invalid unless words.one?
         @uses << words.first
       end
     end
-    raise ArgumentError if block
-  end
-
-  def self.workspace_paths(manifest)
-    (Pathname.new(manifest).dirname.ascend.to_a + [ Pathname.new(".") ]).uniq.map { |dir| dir.join("go.work").cleanpath.to_s }
+    raise Invalid if block
   end
 
   def includes_module?(workspace, manifest)
@@ -108,6 +110,6 @@ class GoManifest
     return token[1...-1] unless token.include?("\\")
     token.undump
   rescue RuntimeError
-    raise ArgumentError, "invalid quoted Go directive"
+    raise Invalid, "invalid quoted Go directive"
   end
 end

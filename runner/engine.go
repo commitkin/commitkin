@@ -153,11 +153,11 @@ func compare(ctx context.Context, c inputs, s settings, src sources) (e evidence
 	}
 	if c.Ecosystem == "go" {
 		r.suite = filepath.Join(work, "gosuite")
-		sources, err := fs.Sub(goSuite, "assets/gosuite")
+		files, err := fs.Sub(goSuite, "assets/gosuite")
 		if err != nil {
 			return e, err
 		}
-		if err := os.CopyFS(r.suite, sources); err != nil {
+		if err := os.CopyFS(r.suite, files); err != nil {
 			return e, err
 		}
 		for _, file := range []string{"go.mod", "go.sum"} {
@@ -397,13 +397,16 @@ func postgresArgs(name, label, network, password, image string) []string {
 		"-e", "POSTGRES_PASSWORD=" + password, "-e", "POSTGRES_DB=consumer_test", image}
 }
 
-func readSettings(lookup func(string) string, ecosystem string) (settings, error) {
-	env := lookup
-	if usesPackageAdapter(ecosystem) {
-		env = func(key string) string {
-			return lookup(strings.Replace(key, "CK_", "CK_"+strings.ToUpper(ecosystem)+"_", 1))
-		}
+// settingKey namespaces a workflow setting for a package adapter, so CK_IMAGE becomes CK_NPM_IMAGE.
+func settingKey(key, ecosystem string) string {
+	if !usesPackageAdapter(ecosystem) {
+		return key
 	}
+	return strings.Replace(key, "CK_", "CK_"+strings.ToUpper(ecosystem)+"_", 1)
+}
+
+func readSettings(lookup func(string) string, ecosystem string) (settings, error) {
+	env := func(key string) string { return lookup(settingKey(key, ecosystem)) }
 	s := settings{Image: env("CK_IMAGE"), Postgres: env("CK_POSTGRES"), Setup: env("CK_SETUP"), BuildSetup: env("CK_BUILD_SETUP")}
 	raw := env("CK_PREPARED")
 	if raw != "" {

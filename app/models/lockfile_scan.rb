@@ -3,6 +3,9 @@ require "base64"
 # Finds which registered packages a repository's default-branch lockfiles use, and records them as
 # consumers. The scan remembers what it last read so an unchanged branch is not parsed again.
 class LockfileScan < ApplicationRecord
+  # Discovery reads these lockfiles only beside the manifest that declares the app.
+  LOCKFILE_MANIFESTS = { "composer.lock" => "composer.json", "Cargo.lock" => "Cargo.toml", "package-lock.json" => "package.json", "uv.lock" => "pyproject.toml" }.freeze
+
   belongs_to :repository
 
   def refresh
@@ -24,7 +27,7 @@ class LockfileScan < ApplicationRecord
         names = libraries.flat_map(&:lockfile_names).uniq
         files = tree.select do |path, _|
           name = File.basename(path)
-          manifest = { "composer.lock" => "composer.json", "Cargo.lock" => "Cargo.toml", "package-lock.json" => "package.json", "uv.lock" => "pyproject.toml" }[name]
+          manifest = LOCKFILE_MANIFESTS[name]
           names.include?(name) && (!manifest || tree.key?(path.delete_suffix(name) + manifest))
         end.sort
         pip_manifests = files.filter_map do |path, _|
@@ -57,43 +60,19 @@ class LockfileScan < ApplicationRecord
             end
           end
           next if allowed.empty?
-          contents = Base64.decode64(api.blob(repository.full_name, blob).content)
-          lock = case filename
-          when "composer.lock"
-            manifest = Base64.decode64(api.blob(repository.full_name, composer_manifests.fetch(path)).content)
-            ComposerLockfile.parse(contents, manifest)
-          when "Cargo.lock"
-            parse_cargo_lockfile(api, path, contents, cargo_files, cargo_manifests)
-          when "go.mod" then GoManifest.parse(contents)
-          when "package-lock.json" then NpmLockfile.parse(contents)
-          when "uv.lock" then PythonLockfile.uv(contents)
-          when "requirements.txt"
-            manifest = Base64.decode64(api.blob(repository.full_name, pip_manifests[path]).content) if pip_manifests[path]
-            PythonLockfile.pip(contents, manifest:)
-          else parse_gemfile_lock(contents)
-          end
+          lock = parse_lockfile(api, tree, path, read_blob(api, blob), cargo_manifests)
           unless lock
             # An unreadable or unsupported lockfile keeps its consumers until it parses again.
             seen.concat(repository.consumers.where(library: allowed, lockfile: path).ids)
             next
           end
-          if filename == "go.mod"
-            member = GoManifest.workspace_paths(path).any? do |workspace|
-              next unless (work_sha = go_files[workspace])
-              work = workspaces.fetch(work_sha) do
-                workspaces[work_sha] = GoManifest.parse(Base64.decode64(api.blob(repository.full_name, work_sha).content), workspace: true)
-              end
-              work.nil? || work.includes_module?(workspace, path)
-            end
-            prefix = path.delete_suffix("go.mod")
-            go_context = { workspace: member, vendor: go_files.key?(prefix + "vendor"), checksum: go_files.key?(prefix + "go.sum") }
-          end
+          go_options = go_match_options(api, path, go_files, workspaces) if filename == "go.mod"
           allowed.each do |library|
             attributes = if library.rubygems?
               spec = lock.specs.find { |item| item.name == library.name }
               { locked_version: spec.version.to_s, direct: lock.dependencies.key?(library.name) } if spec
             elsif library.go?
-              lock.match(library.name, **go_context)
+              lock.match(library.name, **go_options)
             else
               lock.match(library.name)
             end
@@ -112,16 +91,45 @@ class LockfileScan < ApplicationRecord
 
   private
 
-  def parse_gemfile_lock(contents)
-    Bundler::LockfileParser.new(contents)
+  def read_blob(api, sha)
+    Base64.decode64(api.blob(repository.full_name, sha).content)
+  end
+
+  # Returns nil when the lockfile, or a manifest it depends on, can't be read.
+  def parse_lockfile(api, tree, path, contents, cargo_manifests)
+    filename = File.basename(path)
+    directory = path.delete_suffix(filename)
+    case filename
+    when "composer.lock" then ComposerLockfile.parse(contents, read_blob(api, tree.fetch(directory + "composer.json")))
+    when "Cargo.lock" then parse_cargo_lockfile(api, path, contents, tree, cargo_manifests)
+    when "go.mod" then GoManifest.parse(contents)
+    when "package-lock.json" then NpmLockfile.parse(contents)
+    when "uv.lock" then PythonLockfile.uv(contents)
+    when "requirements.txt"
+      manifest = tree[directory + "pyproject.toml"]
+      PythonLockfile.pip(contents, manifest: manifest && read_blob(api, manifest))
+    else
+      Bundler::LockfileParser.new(contents)
+    end
   rescue Bundler::LockfileError
     nil
+  end
+
+  # A go.work that uses the module, or one that can't be read, makes it a workspace module.
+  def go_match_options(api, path, go_files, workspaces)
+    member = GoManifest.workspace_paths(path).any? do |workspace|
+      next unless (work_sha = go_files[workspace])
+      work = workspaces.fetch(work_sha) { workspaces[work_sha] = GoManifest.parse(read_blob(api, work_sha), workspace: true) }
+      work.nil? || work.includes_module?(workspace, path)
+    end
+    directory = path.delete_suffix("go.mod")
+    { workspace: member, vendor: go_files.key?(directory + "vendor"), checksum: go_files.key?(directory + "go.sum") }
   end
 
   def parse_cargo_lockfile(api, path, contents, files, manifests)
     read = ->(file) do
       blob = files.fetch(file)
-      manifests[blob] ||= TomlRB.parse(Base64.decode64(api.blob(repository.full_name, blob).content))
+      manifests[blob] ||= TomlRB.parse(read_blob(api, blob))
     end
     ancestors = CargoLockfile.ancestor_paths(path).filter_map do |file, relative|
       [ read.call(file), relative ] if files.key?(file)

@@ -44,7 +44,8 @@ def main():
             path = producer / "src/Utils.php"
             text = path.read_text()
             method = "public static function streamFor("
-            assert text.count(method) == 1
+            if text.count(method) != 1:
+                raise ValueError("Expected one Utils::streamFor definition")
             path.write_text(text + "\n// Replay control.\n" if role == "control" else text.replace(method, "public static function removedStreamFor("))
             git("-c", "user.name=Replay", "-c", "user.email=replay@localhost", "commit", "-qam", name)
             changes.append(dict(pr=name, role=role, base=PSR7, candidate=git("rev-parse", "HEAD")))
@@ -53,8 +54,10 @@ def main():
                suite=dict(lockfile="composer.lock", command=["vendor/bin/phpunit", "--filter", "testAddsTransferEncodingWhenNoContentLength", TEST]),
                regression_consumer="guzzle")
         report = json.loads((work / "go-removed-stream-for/ci-reports.json").read_text())["guzzle"]
-        assert len(report["candidate"]) == 2
-        assert all("undefined method" in run["failure"] and "Utils::streamFor" in run["failure"] for run in report["candidate"])
+        if len(report["candidate"]) != 2:
+            raise ValueError("Expected two candidate attempts")
+        if not all("undefined method" in run["failure"] and "Utils::streamFor" in run["failure"] for run in report["candidate"]):
+            raise ValueError("The downstream test failed for a different reason")
 
         subprocess.run(["go", "test", "-count=1", "-v", "-run", "^TestPHPUnitEvidenceInDocker$"], cwd=ROOT / "runner",
                        env={**os.environ, "COMMITKIN_PHP_REPLAY_DIR": str(work / "go-comment"), "CK_PHP_IMAGE": IMAGE}, check=True)

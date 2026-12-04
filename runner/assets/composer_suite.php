@@ -115,7 +115,7 @@ function installArtifact(string $name): string {
     unset($package->source);
     // Give the offline solver only the revision under test and the app's locked packages.
     $root->repositories = [['type' => 'package', 'package' => [$package, ...array_values($others)]], ['packagist.org' => false]];
-    file_put_contents('composer.json', json_encode($root, JSON_THROW_ON_ERROR));
+    check(file_put_contents('composer.json', json_encode($root, JSON_THROW_ON_ERROR)) !== false, 'Could not write composer.json');
     composer('update', $name, '--no-install', '--no-audit', '--no-progress');
     composer('install', '--prefer-dist', '--no-progress');
     composer('check-platform-reqs');
@@ -170,10 +170,10 @@ function testApp(string $name): int {
     $path = installArtifact($name);
     // Each attempt starts in a new container. Keep the report outside the consumer checkout.
     $dir = '/tmp/phpunit-' . bin2hex(random_bytes(12));
-    mkdir($dir, 0700);
+    check(mkdir($dir, 0700), 'Could not create the PHPUnit report directory');
     putenv("CK_TARGET_PATH=$path/");
     putenv("CK_LOADED_FILE=$dir/loaded");
-    file_put_contents("$dir/observe.php", <<<'HOOK'
+    check(file_put_contents("$dir/observe.php", <<<'HOOK'
 <?php
 register_shutdown_function(static function () {
     foreach (get_included_files() as $file) {
@@ -183,7 +183,7 @@ register_shutdown_function(static function () {
         }
     }
 });
-HOOK);
+HOOK) !== false, 'Could not write the PHPUnit load observer');
     echo "CK_TEST_START\n";
     $status = command(['php', '-d', "auto_prepend_file=$dir/observe.php", 'vendor/bin/phpunit', '--log-junit', "$dir/results.xml", ...$args], false);
     check(is_file("$dir/loaded") && is_file("$dir/results.xml"), 'PHPUnit must load the target package and produce a fresh JUnit report');
@@ -236,6 +236,8 @@ try {
     composer('validate', '--no-check-publish', '--check-lock');
     exit(testApp($argv[3]));
 } catch (Throwable $error) {
+    // Prefix the trace like subprocess output so it cannot emit protocol markers.
+    fwrite(STDERR, preg_replace('/^/m', '| ', (string) $error) . "\n");
     echo 'CK_PHP_ERROR ', json_encode($error->getMessage(), JSON_INVALID_UTF8_SUBSTITUTE), "\n";
     exit(2);
 }

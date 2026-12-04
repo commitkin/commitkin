@@ -153,7 +153,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_000001) do
     t.string "gemspec_path", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
-    t.string "ecosystem", default: "rubygems", null: false
+    t.string "ecosystem", null: false
     t.index ["repository_id"], name: "index_libraries_on_repository_id", unique: true
   end
 

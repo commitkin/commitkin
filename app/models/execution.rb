@@ -29,8 +29,8 @@ class Execution < ApplicationRecord
     evidence.fetch(side, [])
   end
 
-  def selected_version
-    attempts("base").first&.fetch("selected_version", nil)
+  def selected_version(side = "base")
+    attempts(side).first&.fetch("selected_version", nil)
   end
 
   def failures(side)

@@ -148,7 +148,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     try {
       tests();
     } catch (error) {
-      console.error(error.message);
+      console.error(error);
       process.exitCode = 2;
     }
   }

@@ -95,7 +95,7 @@ class LockfileScanTest < ActiveSupport::TestCase
     internal = create(:library, ecosystem: "python", name: "billing", manifest_path: "pyproject.toml",
       repository: create(:repository, github_installation: @installation))
     external = create(:library, ecosystem: "python", name: "billing", manifest_path: "pyproject.toml",
-      repository: create(:repository, private: false))
+      repository: create(:repository))
     enrollment = create(:enrollment, producer: external.repository, app: @app, lockfile: "web/requirements.txt")
     stub_branch("a" * 40)
     stub_tree("a" * 40, "web/uv.lock" => "1" * 40, "web/pyproject.toml" => "2" * 40, "web/requirements.txt" => "3" * 40)
@@ -120,7 +120,7 @@ class LockfileScanTest < ActiveSupport::TestCase
 
   test "an enrolled Go module uses the consented path and rescans changes to its workspace" do
     name = "example.org/prices/v3"
-    library = create(:library, ecosystem: "go", name:, manifest_path: "v3/go.mod", repository: create(:repository, private: false))
+    library = create(:library, ecosystem: "go", name:, manifest_path: "v3/go.mod", repository: create(:repository))
     enrollment = create(:enrollment, producer: library.repository, app: @app, lockfile: "shop/go.mod")
     files = { "shop/go.mod" => "1" * 40, "shop/go.sum" => "2" * 40, "other/go.mod" => "3" * 40, "go.work" => "4" * 40 }
     stub_branch("a" * 40)
@@ -142,7 +142,7 @@ class LockfileScanTest < ActiveSupport::TestCase
   end
 
   test "Cargo discovery respects the enrolled lockfile and changes to sibling or ancestor manifests" do
-    lib = create(:library, ecosystem: "rust", name: "prices", manifest_path: "Cargo.toml", repository: create(:repository, private: false))
+    lib = create(:library, ecosystem: "rust", name: "prices", manifest_path: "Cargo.toml", repository: create(:repository))
     enrollment = create(:enrollment, producer: lib.repository, app: @app, lockfile: "api/Cargo.lock")
     files = { "api/Cargo.lock" => "1" * 40, "api/Cargo.toml" => "2" * 40, "other/Cargo.lock" => "3" * 40, "other/Cargo.toml" => "4" * 40 }
     stub_branch("a" * 40)
@@ -164,7 +164,7 @@ class LockfileScanTest < ActiveSupport::TestCase
   end
 
   test "Composer enrollment reads only its approved app and rescans a changed sibling manifest" do
-    lib = create(:library, ecosystem: "php", name: "acme/prices", manifest_path: "composer.json", repository: create(:repository, private: false))
+    lib = create(:library, ecosystem: "php", name: "acme/prices", manifest_path: "composer.json", repository: create(:repository))
     enrollment = create(:enrollment, producer: lib.repository, app: @app, lockfile: "shop/composer.lock")
     files = { "shop/composer.lock" => "1" * 40, "shop/composer.json" => "2" * 40, "other/composer.lock" => "3" * 40, "other/composer.json" => "4" * 40 }
     stub_branch("a" * 40)

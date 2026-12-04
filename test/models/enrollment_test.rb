@@ -70,9 +70,16 @@ class EnrollmentTest < ActiveSupport::TestCase
     end
   end
 
+  test "the default lockfile follows the producer's package ecosystem" do
+    assert_equal "Gemfile.lock", build(:enrollment).default_lockfile
+
+    create(:library, repository: repositories(:one), ecosystem: "npm", manifest_path: "package.json")
+    assert_equal "package-lock.json", build(:enrollment, producer: repositories(:one)).default_lockfile
+  end
+
   test "a lockfile consented before the package was registered does not block later updates" do
     enrollment = create(:enrollment, lockfile: "Gemfile.lock")
-    create(:library, repository: enrollment.producer, ecosystem: "npm", name: "prices", manifest_path: "package.json")
+    create(:library, repository: enrollment.producer, ecosystem: "npm", manifest_path: "package.json")
     enrollment.reload
 
     assert enrollment.update(producer_name: "renamed")

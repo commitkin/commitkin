@@ -162,9 +162,7 @@ func check(ctx context.Context, client *http.Client, r *result, selection string
 				f.Reason = err.Error()
 			} else {
 				f.Verdict, f.Reason = e.verdict()
-				if len(e.Base) > 0 {
-					f.SelectedVersion = e.Base[0].SelectedVersion
-				}
+				f.SelectedVersion = e.Base[0].SelectedVersion
 				for _, side := range [][]attempt{e.Candidate, e.Base} {
 					for _, a := range side {
 						if f.Failure == "" {

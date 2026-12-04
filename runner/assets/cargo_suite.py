@@ -17,6 +17,10 @@ TARGET = Path("/tmp/commitkin-crate")
 RECORDS = Path("/tmp/commitkin-rust-events")
 
 
+class SetupError(Exception):
+    """A setup or evidence problem reported to the app owner as CK_CARGO_ERROR."""
+
+
 def toml(path):
     with path.open("rb") as stream:
         return tomllib.load(stream)
@@ -40,7 +44,7 @@ def standalone():
     graph = metadata("--no-deps")
     if ("package" not in manifest or "workspace" in manifest["package"]
             or Path(graph["workspace_root"]) != Path.cwd() or len(graph["workspace_members"]) != 1):
-        raise ValueError("Select a standalone Cargo package outside a shared workspace")
+        raise SetupError("Select a standalone Cargo package outside a shared workspace")
     return manifest
 
 
@@ -53,7 +57,7 @@ def build(name):
     hook("CK_BUILD_SETUP")
     pkg = standalone()["package"]
     if pkg["name"] != name:
-        raise ValueError("Registered crate name differs from the package manifest")
+        raise SetupError("Registered crate name differs from the package manifest")
     # Consumers resolve this library with their own lockfile. Creating an unused
     # publisher lockfile would require unrelated, potentially uncached dev crates.
     cargo("package", "--offline", "--no-verify", "--allow-dirty", "--exclude-lockfile")
@@ -63,7 +67,7 @@ def build(name):
 
 def selection(args):
     if args[:2] != ["cargo", "test"]:
-        raise ValueError("Use cargo test")
+        raise SetupError("Use cargo test")
     tests, features, harness = [], [], []
     args = iter(args[2:])
     positional = False
@@ -71,13 +75,13 @@ def selection(args):
         if arg == "--":
             harness = list(args)
             if any(a not in {"--exact", "--ignored", "--include-ignored"} for a in harness):
-                raise ValueError("Unsupported libtest option")
+                raise SetupError("Unsupported libtest option")
             break
         flag, sep, val = arg.partition("=")
         if flag in {"--features", "-F", "--test"}:
             value = val if sep else next(args, "")
             if not value or value.startswith("-"):
-                raise ValueError("Missing Cargo flag value")
+                raise SetupError("Missing Cargo flag value")
             tests.extend([flag, value])
             if flag != "--test":
                 features.extend([flag, value])
@@ -90,7 +94,7 @@ def selection(args):
             positional = True
             tests.append(arg)
         else:
-            raise ValueError(f"Unsupported cargo test option: {arg}")
+            raise SetupError(f"Unsupported cargo test option: {arg}")
     return tests, features, harness
 
 
@@ -102,13 +106,13 @@ def unpack(name):
         for member in archive:
             path = Path(member.name)
             if path.is_absolute() or ".." in path.parts or not path.parts:
-                raise ValueError("Invalid path in crate")
+                raise SetupError("Invalid path in crate")
             roots.add(path.parts[0])
             relative = Path(*path.parts[1:])
             if member.isdir():
                 continue
             if not member.isfile() or relative in hashes:
-                raise ValueError("Invalid entry in crate")
+                raise SetupError("Invalid entry in crate")
             destination = TARGET / relative
             destination.parent.mkdir(parents=True, exist_ok=True)
             with archive.extractfile(member) as source, destination.open("xb") as output:
@@ -119,7 +123,7 @@ def unpack(name):
             hashes[relative] = checksum.hexdigest()
     pkg = toml(TARGET / "Cargo.toml")["package"]
     if pkg["name"] != name or roots != {f"{name}-{pkg['version']}"}:
-        raise ValueError("Packaged crate identity differs from registration")
+        raise SetupError("Packaged crate identity differs from registration")
     return hashes
 
 
@@ -127,7 +131,7 @@ def graph_evidence(graph, name, root):
     packages = {p["id"]: p for p in graph["packages"]}
     matches = [p for p in packages.values() if p["name"] == name]
     if len(matches) != 1 or Path(matches[0]["manifest_path"]).parent != TARGET:
-        raise ValueError("Cargo did not select the packaged crate")
+        raise SetupError("Cargo did not select the packaged crate")
     target = matches[0]["id"]
     lock = {(p["name"], p["version"], p.get("source")): p for p in toml(Path("Cargo.lock"))["package"]}
 
@@ -140,7 +144,7 @@ def graph_evidence(graph, name, root):
         key = pkg["name"], pkg["version"], pkg["source"]
         checksum = lock[key].get("checksum")
         if pkg["source"] == REGISTRY and not checksum:
-            raise ValueError("Missing Cargo registry checksum")
+            raise SetupError("Missing Cargo registry checksum")
         if pkg["source"] is None and node["id"] not in {root, target}:
             # Hash the contents of repository path dependencies, including generated
             # files that consumer setup may have changed.
@@ -157,19 +161,19 @@ def prepare_test(name, features):
     manifest = standalone()
     rows = [p for p in toml(Path("Cargo.lock"))["package"] if p["name"] == name]
     if len(rows) != 1 or rows[0].get("source") != REGISTRY or not rows[0].get("checksum"):
-        raise ValueError("A single checksummed crates.io dependency is required")
+        raise SetupError("A single checksummed crates.io dependency is required")
     tables = [patch for registry, patch in manifest.get("patch", {}).items()
               if registry in {"crates-io", REGISTRY.removeprefix("registry+"), "sparse+https://index.crates.io/"}]
     tables.append(manifest.get("replace", {}))
     if any(k.split(":")[0] == name or (isinstance(v, dict) and v.get("package") == name)
            for table in tables for k, v in table.items()):
-        raise ValueError("The app already overrides the target crate")
+        raise SetupError("The app already overrides the target crate")
     host = re.search(r"^host: (.+)$", subprocess.check_output(["rustc", "-vV"], text=True), re.M)[1]
     options = ["--filter-platform", host, *features]
     original = metadata("--frozen", *options)
     selected = [p for p in original["packages"] if p["name"] == name]
     if len(selected) != 1 or selected[0]["source"] != REGISTRY:
-        raise ValueError("The selected features do not resolve the registry target")
+        raise SetupError("The selected features do not resolve the registry target")
     files = unpack(name)
     config = Path("/tmp/commitkin-patch.toml")
     config.write_text(f'[patch.crates-io]\n{json.dumps(name)} = {{ path = "{TARGET}" }}\n')
@@ -181,13 +185,13 @@ def prepare_test(name, features):
             cargo("update", "--offline", *patch, "-p", f"{name}@{rows[0]['version']}", "--precise", version)
         metadata("--offline", *patch, *options)
     except subprocess.CalledProcessError as error:
-        raise ValueError("Cargo could not resolve this crate version against the app requirements and offline cache") from error
+        raise SetupError("Cargo could not resolve this crate version against the app requirements and offline cache") from error
     hook("CK_SETUP")
     graph = metadata("--frozen", *patch, *options)
     dependencies, version = graph_evidence(graph, name, graph["resolve"]["root"])
     installed = {p.relative_to(TARGET): digest(p) for p in TARGET.rglob("*") if p.is_file()}
     if installed != files:
-        raise ValueError("Installed source differs from the packaged crate")
+        raise SetupError("Installed source differs from the packaged crate")
     sha = digest(ARCHIVE)
     return patch, host, dict(artifact=sha, installed=sha, dependencies=dependencies, selected_version=version)
 
@@ -249,7 +253,7 @@ def evaluate(code):
     for key, e in compiles.items():
         if e["status"]:
             if key not in eligible or not e["errors"] or e["name"] == "build_script_build":
-                raise ValueError("Unconfirmed compiler or toolchain failure")
+                raise SetupError("Unconfirmed compiler or toolchain failure")
             # A dev dependency can also use the changed crate. Report only an
             # independently observed error in the downstream application's own source.
             if e["manifest"] != root:
@@ -259,32 +263,32 @@ def evaluate(code):
         key = e["binary"]
         unit = compiles.get(key)
         if not unit or not unit["test"] or unit["manifest"] != root:
-            raise ValueError("Unsupported test harness")
+            raise SetupError("Unsupported test harness")
         output = e["output"]
         summary = re.findall(r"^test result: (ok|FAILED)\. (\d+) passed; (\d+) failed; (\d+) ignored;", output, re.M)
         if len(summary) != 1:
-            raise ValueError("Missing standard Rust test summary")
+            raise SetupError("Missing standard Rust test summary")
         _, passed, failed, _ = summary[0]
         names = re.findall(r"^test (\S+) \.\.\. (ok|FAILED)$", output, re.M)
         if int(passed) != sum(s == "ok" for _, s in names) or int(failed) != sum(s == "FAILED" for _, s in names):
-            raise ValueError("Incomplete named test evidence")
+            raise SetupError("Incomplete named test evidence")
         if not e["status"] and not int(failed):
             if key in eligible:
                 passes += int(passed)
             continue
         if key not in eligible or not int(failed) or not e["status"]:
-            raise ValueError("Failure outside confirmed Rust coverage")
+            raise SetupError("Failure outside confirmed Rust coverage")
         for test, status in names:
             if status == "FAILED":
                 block = re.search(r"^---- " + re.escape(test) + r" stdout ----\n(.*?)(?=^---- |^failures:|\Z)", output, re.M | re.S)
                 if not block:
-                    raise ValueError("Missing named test failure")
+                    raise SetupError("Missing named test failure")
                 cause = re.sub(r"(thread '[^']+') \(\d+\)", r"\1", block[1].strip())
                 failures.append(f"{unit['name']}::{test} · {cause}")
     if bool(code) != bool(failures):
-        raise ValueError("Cargo did not produce a conclusive result")
+        raise SetupError("Cargo did not produce a conclusive result")
     if not failures and not passes:
-        raise ValueError("No named unit or integration test ran in a downstream target linked to the packaged crate")
+        raise SetupError("No named unit or integration test ran in a downstream target linked to the packaged crate")
     return dict(passed=passes, failures=failures)
 
 
@@ -293,10 +297,9 @@ def main():
     root = Path("/work")
     root.mkdir(exist_ok=True)
     subprocess.run(["tar", "xf", "/inputs/source.tar", "--strip-components=1", "-C", root], check=True)
-    source = root
-    directory = (source / Path(file).parent).resolve()
-    if not directory.is_relative_to(source.resolve()):
-        raise ValueError("Cargo directory lies outside the repository")
+    directory = (root / Path(file).parent).resolve()
+    if not directory.is_relative_to(root.resolve()):
+        raise SetupError("Cargo directory lies outside the repository")
     os.chdir(directory)
     os.environ.update(CARGO_HOME="/opt/commitkin/cargo", RUSTUP_AUTO_INSTALL="0", CARGO_TARGET_DIR="/tmp/ck-cargo-build")
     if mode == "prepare":
@@ -323,7 +326,7 @@ def main():
     result = subprocess.run(["cargo", "test", "--frozen", *patch, *tests, "--", *harness, "--format", "pretty", "--color", "never"],
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     if result.returncode not in (0, 101):
-        raise ValueError(f"Cargo exited with status {result.returncode}")
+        raise SetupError(f"Cargo exited with status {result.returncode}")
     if result.returncode:
         for line in result.stderr.decode(errors="replace").splitlines()[-30:]:
             print("cargo |", line, file=sys.stderr)
@@ -339,6 +342,6 @@ if __name__ == "__main__":
         sys.exit(run_binary(sys.argv[2:]))
     try:
         sys.exit(main())
-    except ValueError as error:
+    except SetupError as error:
         print("CK_CARGO_ERROR", json.dumps(str(error)), file=sys.stderr)
         sys.exit(2)

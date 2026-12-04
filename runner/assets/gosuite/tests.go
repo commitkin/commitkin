@@ -135,31 +135,34 @@ var diagnostic = regexp.MustCompile(`^(.+\.go):[0-9]+:[0-9]+: .+$`)
 //go:embed compiler.sh
 var compilerWrapper []byte
 
-func (s selection) compilerFailure(p pkg, lines []string) string {
+func (s selection) compilerFailure(p pkg, lines []string) (string, error) {
 	// vet also emits build-fail events. Require the compiler itself to reproduce a
 	// source diagnostic in this downstream package with the same build flags.
 	dir, err := os.MkdirTemp("", "ck-compiler-")
 	if err != nil {
-		return ""
+		return "", err
 	}
 	defer os.RemoveAll(dir)
 	wrapper := filepath.Join(dir, "tool")
 	if err := os.WriteFile(wrapper, compilerWrapper, 0700); err != nil {
-		return ""
+		return "", err
 	}
 	args := append([]string{"test", "-mod=readonly", "-c", "-vet=off", "-toolexec=" + wrapper, "-o", filepath.Join(dir, "test")}, s.build...)
 	cmd := exec.Command("go", append(args, p.ImportPath)...)
 	cmd.Env = append(os.Environ(), "CK_COMPILER_DIR="+dir)
 	if err := cmd.Run(); err == nil {
-		return ""
+		return "", nil
 	}
 	output, err := os.ReadFile(filepath.Join(dir, "diagnostics"))
+	if errors.Is(err, os.ErrNotExist) {
+		return "", nil
+	}
 	if err != nil {
-		return ""
+		return "", err
 	}
 	cwd, err := os.Getwd()
 	if err != nil {
-		return ""
+		return "", err
 	}
 	files := map[string]bool{}
 	for _, group := range [][]string{p.GoFiles, p.CgoFiles, p.TestGoFiles, p.XTestGoFiles} {
@@ -193,10 +196,10 @@ func (s selection) compilerFailure(p pkg, lines []string) string {
 		}
 	}
 	if len(messages) == 0 {
-		return ""
+		return "", nil
 	}
 	sort.Strings(messages)
-	return "Downstream build failed · " + p.ImportPath + " · " + strings.Join(messages, " | ")
+	return "Downstream build failed · " + p.ImportPath + " · " + strings.Join(messages, " | "), nil
 }
 
 func (s selection) run(eligible coverage) (results, error) {
@@ -280,14 +283,18 @@ func (s selection) run(eligible coverage) (results, error) {
 	}
 	var exited *exec.ExitError
 	if !errors.As(err, &exited) || exited.ExitCode() != 1 || len(packageFailures) == 0 {
-		return results{}, errors.New("go test did not complete")
+		return results{}, fmt.Errorf("go test did not complete: %w", err)
 	}
 	for name, build := range packageFailures {
 		if !eligible.roots[name] {
 			return results{}, fmt.Errorf("failure outside selected target coverage: %s", name)
 		}
 		if p, ok := eligible.builds[build]; ok && failedBuild[build] {
-			if cause := s.compilerFailure(p, buildLogs[build]); cause != "" {
+			cause, err := s.compilerFailure(p, buildLogs[build])
+			if err != nil {
+				return results{}, err
+			}
+			if cause != "" {
 				report.Failures = append(report.Failures, cause)
 				continue
 			}

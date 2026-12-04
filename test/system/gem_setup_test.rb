@@ -18,9 +18,14 @@ class GemSetupTest < ApplicationSystemTestCase
     sign_in_via_github(@user)
     click_link I18n.t("libraries.index.register"), match: :first
     select @producer.full_name, from: I18n.t("libraries.new.repository")
+    select "Rust (Cargo)", from: Library.human_attribute_name(:ecosystem)
+    assert_field Library.human_attribute_name(:manifest_path), with: "Cargo.toml"
     select "PHP (Composer)", from: Library.human_attribute_name(:ecosystem)
     assert_field Library.human_attribute_name(:manifest_path), with: "composer.json"
     fill_in Library.human_attribute_name(:manifest_path), with: "prices/composer.json"
+    select "Rust (Cargo)", from: Library.human_attribute_name(:ecosystem)
+    assert_field Library.human_attribute_name(:manifest_path), with: "prices/composer.json"
+    select "PHP (Composer)", from: Library.human_attribute_name(:ecosystem)
     click_button I18n.t("libraries.new.submit")
     assert_selector "h1", text: "acme/prices"
     consumer = create(:consumer, library: @producer.reload.library, repository: @app, lockfile: "shop/composer.lock")
@@ -103,7 +108,7 @@ class GemSetupTest < ApplicationSystemTestCase
     assert_no_field Library.human_attribute_name(:name)
     click_button I18n.t("libraries.new.submit")
     assert_selector "h1", text: "checkout-prices"
-    consumer = create(:consumer, library: @producer.reload.library, repository: @app, lockfile: "requirements.txt", direct: nil)
+    consumer = create(:consumer, library: @producer.reload.library, repository: @app, lockfile: "requirements.txt")
     visit consumer_path(consumer)
     assert_text "CK_PYTHON_IMAGE"
     select "unittest", from: Consumer.human_attribute_name(:framework)
@@ -143,6 +148,7 @@ class GemSetupTest < ApplicationSystemTestCase
     click_link I18n.t("libraries.index.register"), match: :first
 
     select @producer.full_name, from: I18n.t("libraries.new.repository")
+    select "RubyGems", from: Library.human_attribute_name(:ecosystem)
     fill_in Library.human_attribute_name(:name), with: "billing"
     fill_in Library.human_attribute_name(:manifest_path), with: "billing"
     click_button I18n.t("libraries.new.submit")

@@ -45,8 +45,9 @@
             <tr>
               <td data-label="<%= t(".consumers.app") %>"><%= link_to consumer.repository.name, consumer, class: "text-link" %></td>
               <td data-label="<%= t(".consumers.lockfile") %>"><code><%= consumer.lockfile %></code></td>
+              <% kind = { true => ".consumers.direct", false => ".consumers.transitive", nil => ".consumers.unknown" }.fetch(consumer.direct) %>
               <td data-label="<%= t(".consumers.version") %>">
-                <%= t(@library.go? ? ".consumers.required" : ".consumers.locked", version: consumer.locked_version, kind: t(consumer.direct.nil? ? ".consumers.unknown" : (consumer.direct? ? ".consumers.direct" : ".consumers.transitive"))) %>
+                <%= t(@library.go? ? ".consumers.required" : ".consumers.locked", version: consumer.locked_version, kind: t(kind)) %>
               </td>
               <td data-label="<%= t(".consumers.state") %>"><%= consumer_state_badge(consumer.state) %></td>
             </tr>

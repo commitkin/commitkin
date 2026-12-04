@@ -148,32 +148,19 @@ class Consumer < ApplicationRecord
 
   def test_command
     args = Shellwords.split(command)
-    if library&.php?
-      errors.add(:command, :invalid) unless phpunit_command?(args)
-      return
-    end
-    if library&.rust?
-      errors.add(:command, :invalid) unless cargo_test_command?(args)
-      return
-    end
-    if library&.go?
-      errors.add(:command, :invalid) unless go_test_command?(args)
-      return
-    end
-    if library&.python?
-      valid = (framework == "pytest" && args.first == "pytest") || args.first(3) == [ "python", "-m", framework ]
-      errors.add(:command, :invalid) unless valid
-      return
-    end
-    if library&.npm?
-      valid = args.first(2) == %w[npm test] || (args.first(2) == %w[npm run] && args[2].to_s.match?(/\A[\w:-]+\z/)) ||
+    valid = case library&.ecosystem
+    when "php" then phpunit_command?(args)
+    when "rust" then cargo_test_command?(args)
+    when "go" then go_test_command?(args)
+    when "python" then (framework == "pytest" && args.first == "pytest") || args.first(3) == [ "python", "-m", framework ]
+    when "npm"
+      args.first(2) == %w[npm test] || (args.first(2) == %w[npm run] && args[2].to_s.match?(/\A[\w:-]+\z/)) ||
         (framework == "node" && args.first(2) == %w[node --test])
-      errors.add(:command, :invalid) unless valid
-      return
+    else
+      (args.first(3) == %w[bundle exec rspec] || args.first(4) == %w[bundle exec rails test] ||
+        args.first(4) == %w[bundle exec rake test] || args.first(2) == %w[bin/rails test]) && args.exclude?("--dry-run")
     end
-    valid = args.first(3) == %w[bundle exec rspec] || args.first(4) == %w[bundle exec rails test] ||
-      args.first(4) == %w[bundle exec rake test] || args.first(2) == %w[bin/rails test]
-    errors.add(:command, :invalid) unless valid && args.exclude?("--dry-run")
+    errors.add(:command, :invalid) unless valid
   rescue ArgumentError
     errors.add(:command, :invalid)
   end

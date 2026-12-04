@@ -48,7 +48,11 @@ func manifest() (*modfile.File, error) {
 	if err != nil {
 		return nil, err
 	}
-	if real, err := filepath.EvalSymlinks(filepath.Join(dir, "go.mod")); err != nil || real != filepath.Join(dir, "go.mod") || !(dir == "/work" || strings.HasPrefix(dir, "/work/")) {
+	real, err := filepath.EvalSymlinks(filepath.Join(dir, "go.mod"))
+	if err != nil {
+		return nil, err
+	}
+	if real != filepath.Join(dir, "go.mod") || !(dir == "/work" || strings.HasPrefix(dir, "/work/")) {
 		return nil, errors.New("expected a regular module manifest inside the repository")
 	}
 	for ancestor := dir; ; ancestor = filepath.Dir(ancestor) {
@@ -94,7 +98,10 @@ func verifyDependencies() error {
 	}
 	for name, original := range map[string][]byte{"go.sum": before, "go.mod": mod} {
 		after, err := os.ReadFile(name)
-		if err != nil || !bytes.Equal(original, after) {
+		if err != nil {
+			return err
+		}
+		if !bytes.Equal(original, after) {
 			return fmt.Errorf("commit the complete %s before verification", name)
 		}
 	}
@@ -127,12 +134,20 @@ func build(target string) error {
 		return err
 	}
 	if dir != "/work" {
-		if _, err := os.Lstat("LICENSE"); errors.Is(err, os.ErrNotExist) {
-			if license, err := os.ReadFile("/work/LICENSE"); err == nil {
-				if err := os.WriteFile("LICENSE", license, 0644); err != nil {
-					return err
-				}
+		// The go command adds the repository-root LICENSE to a nested module's zip when the module has none.
+		_, err := os.Lstat("LICENSE")
+		if errors.Is(err, os.ErrNotExist) {
+			license, err := os.ReadFile("/work/LICENSE")
+			if err == nil {
+				err = os.WriteFile("LICENSE", license, 0644)
+			} else if errors.Is(err, os.ErrNotExist) {
+				err = nil
 			}
+			if err != nil {
+				return err
+			}
+		} else if err != nil {
+			return err
 		}
 	}
 	out, err := os.Create("/output/change.zip")
@@ -282,7 +297,10 @@ func install(target string) (map[string]string, error) {
 		return nil, err
 	}
 	expected, err := dirhash.HashZip(archive, dirhash.Hash1)
-	if err != nil || content != expected {
+	if err != nil {
+		return nil, err
+	}
+	if content != expected {
 		return nil, errors.New("installed module differs from the archive")
 	}
 	f, err := os.Open(archive)

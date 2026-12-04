@@ -7,7 +7,11 @@ class Library < ApplicationRecord
   has_many :comparisons, dependent: :destroy
   validates :repository_id, uniqueness: true
   alias_attribute :manifest_path, :gemspec_path
-  enum :ecosystem, %w[rubygems npm python go rust php].index_by(&:itself), validate: true
+  LOCKFILES = { "rubygems" => %w[Gemfile.lock], "npm" => %w[package-lock.json], "python" => %w[uv.lock requirements.txt],
+                "go" => %w[go.mod], "rust" => %w[Cargo.lock], "php" => %w[composer.lock] }.freeze
+  enum :ecosystem, LOCKFILES.keys.index_by(&:itself), validate: true
+  # Where each ecosystem's manifest usually sits; a gemspec is named after the gem.
+  DEFAULT_MANIFESTS = { "npm" => "package.json", "python" => "pyproject.toml", "go" => "go.mod", "rust" => "Cargo.toml", "php" => "composer.json" }.freeze
   NPM_NAME = %r{\A(?:@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*\z}
   validates :name, length: { maximum: 214 }, format: { with: NPM_NAME }, if: :npm?
   NPM_MANIFEST = %r{\A(?:(?!\.{1,2}/)[\w.-]+/)*package\.json\z}
@@ -28,36 +32,14 @@ class Library < ApplicationRecord
   validates :manifest_path, if: :rubygems?, format: { with: %r{\A(?:[\w-]+/)*[\w.-]+\.gemspec\z} }
 
   def register
-    return register_composer_package if php?
-    return register_crate if rust?
-    if go?
-      return register_go_module
+    case ecosystem
+    when "npm" then register_npm_package
+    when "python" then register_python_package
+    when "go" then register_go_module
+    when "rust" then register_crate
+    when "php" then register_composer_package
+    else save
     end
-    if npm? || python?
-      pattern = python? ? PYTHON_MANIFEST : NPM_MANIFEST
-      unless pattern.match?(manifest_path.to_s)
-        errors.add(:manifest_path, :invalid)
-        return false
-      end
-      manifest = repository.github_installation.with_rest_client do |api|
-        package = read_manifest(api, manifest_path)
-        next unless package.is_a?(Hash)
-        next if python? ? python_workspace(package) : package.key?("workspaces")
-        next if workspace_member?(api)
-        python? ? package["project"] : package
-      end
-      name = manifest["name"] if manifest.is_a?(Hash)
-      valid_name = name.is_a?(String) && (python? ? /\A#{PythonLockfile::NAME}\z/.match?(name) : NPM_NAME.match?(name) && name.size <= 214)
-      unless valid_name
-        errors.add(:manifest_path, python? ? :invalid_python_manifest : :invalid_npm_manifest)
-        return false
-      end
-      self.name = python? ? PythonLockfile.normalize(name) : name
-    end
-    save
-  rescue TomlRB::Error, JSON::ParserError, Octokit::NotFound
-    errors.add(:manifest_path, python? ? :invalid_python_manifest : :invalid_npm_manifest)
-    false
   end
 
   def runner_package
@@ -67,14 +49,17 @@ class Library < ApplicationRecord
   end
 
   def lockfile_names
-    case ecosystem
-    when "php" then %w[composer.lock]
-    when "rust" then %w[Cargo.lock]
-    when "go" then %w[go.mod]
-    when "python" then %w[uv.lock requirements.txt]
-    when "npm" then %w[package-lock.json]
-    else %w[Gemfile.lock]
-    end
+    LOCKFILES.fetch(ecosystem)
+  end
+
+  # The runner workflow reads Ruby settings as CK_* and every other ecosystem's as CK_<ECOSYSTEM>_*.
+  def workflow_variable(name)
+    rubygems? ? name : name.sub("CK_", "CK_#{ecosystem.upcase}_")
+  end
+
+  # The runner reports which version the package manager selected only for these ecosystems.
+  def reports_selected_version?
+    go? || rust? || php?
   end
 
   # Verified and discovered consumer counts for each library, in one query.
@@ -122,6 +107,44 @@ class Library < ApplicationRecord
     errors.add(:manifest_path, :invalid_go_manifest) unless GoManifest.module_path?(name)
   end
 
+  def register_npm_package
+    return reject_manifest(:invalid) unless NPM_MANIFEST.match?(manifest_path.to_s)
+    package = registrable_manifest { |manifest| manifest unless manifest.key?("workspaces") }
+    name = package["name"] if package
+    return reject_manifest(:invalid_npm_manifest) unless name.is_a?(String) && NPM_NAME.match?(name) && name.size <= 214
+    self.name = name
+    save
+  rescue JSON::ParserError, Octokit::NotFound
+    reject_manifest(:invalid_npm_manifest)
+  end
+
+  def register_python_package
+    return reject_manifest(:invalid) unless PYTHON_MANIFEST.match?(manifest_path.to_s)
+    project = registrable_manifest { |manifest| manifest["project"] unless python_workspace(manifest) }
+    name = project["name"] if project.is_a?(Hash)
+    return reject_manifest(:invalid_python_manifest) unless name.is_a?(String) && /\A#{PythonLockfile::NAME}\z/.match?(name)
+    self.name = PythonLockfile.normalize(name)
+    save
+  rescue TomlRB::Error, Octokit::NotFound
+    reject_manifest(:invalid_python_manifest)
+  end
+
+  # The block picks the package entry from the parsed manifest, or nil for a workspace root.
+  # A member of a workspace declared in a parent directory is not registrable either.
+  def registrable_manifest
+    repository.github_installation.with_rest_client do |api|
+      manifest = read_manifest(api, manifest_path)
+      next unless manifest.is_a?(Hash)
+      entry = yield manifest
+      entry unless entry.nil? || workspace_member?(api)
+    end
+  end
+
+  def reject_manifest(error)
+    errors.add(:manifest_path, error)
+    false
+  end
+
   def register_composer_package
     if COMPOSER_MANIFEST.match?(manifest_path.to_s)
       manifest = repository.github_installation.with_rest_client { |api| read_manifest(api, manifest_path) }
@@ -130,11 +153,9 @@ class Library < ApplicationRecord
         return save
       end
     end
-    errors.add(:manifest_path, :invalid_composer_manifest)
-    false
+    reject_manifest(:invalid_composer_manifest)
   rescue JSON::ParserError, Octokit::NotFound
-    errors.add(:manifest_path, :invalid_composer_manifest)
-    false
+    reject_manifest(:invalid_composer_manifest)
   end
 
   def register_crate
@@ -160,11 +181,9 @@ class Library < ApplicationRecord
       return save if CargoLockfile::NAME.match?(name.to_s)
       return false if errors.any?
     end
-    errors.add(:manifest_path, :invalid_cargo_manifest)
-    false
+    reject_manifest(:invalid_cargo_manifest)
   rescue TomlRB::Error, Octokit::NotFound
-    errors.add(:manifest_path, :invalid_cargo_manifest)
-    false
+    reject_manifest(:invalid_cargo_manifest)
   end
 
   def register_go_module
@@ -184,11 +203,9 @@ class Library < ApplicationRecord
       end
       return save if name.present?
     end
-    errors.add(:manifest_path, :invalid_go_manifest)
-    false
-  rescue Octokit::NotFound, ArgumentError
-    errors.add(:manifest_path, :invalid_go_manifest)
-    false
+    reject_manifest(:invalid_go_manifest)
+  rescue Octokit::NotFound, GoManifest::Invalid
+    reject_manifest(:invalid_go_manifest)
   end
 
   def manifest_contents(api, path)
@@ -232,7 +249,7 @@ end
 # Database name: primary
 #
 #  id            :uuid             not null, primary key
-#  ecosystem     :string           default("rubygems"), not null
+#  ecosystem     :string           not null
 #  gemspec_path  :string           not null
 #  name          :string           not null
 #  created_at    :datetime         not null

@@ -1,6 +1,7 @@
 """Build, install and test one Python distribution inside the runner's containers."""
 import base64
 import csv
+import fnmatch
 import hashlib
 import importlib.metadata as metadata
 import io
@@ -45,7 +46,6 @@ def manifest(directory):
 
 def glob_match(parts, patterns):
     # uv workspace globs match one path segment per wildcard, unlike fnmatch's "*".
-    import fnmatch
     if not patterns:
         return not parts
     if patterns[0] == "**":

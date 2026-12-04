@@ -58,10 +58,7 @@ func workflowSettings(data []byte, ecosystem string) (settings, error) {
 		env[k] = v
 	}
 	for _, key := range []string{"CK_IMAGE", "CK_PREPARED", "CK_POSTGRES", "CK_SETUP", "CK_BUILD_SETUP"} {
-		if usesPackageAdapter(ecosystem) {
-			key = strings.Replace(key, "CK_", "CK_"+strings.ToUpper(ecosystem)+"_", 1)
-		}
-		if strings.Contains(env[key], "${{") {
+		if strings.Contains(env[settingKey(key, ecosystem)], "${{") {
 			return settings{}, unsupported
 		}
 	}

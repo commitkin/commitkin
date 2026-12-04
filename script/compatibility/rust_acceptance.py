@@ -38,7 +38,8 @@ def main():
         for name, role in [("comment", "control"), ("removed-format", "incident")]:
             path = producer / "src/lib.rs"
             text = path.read_text()
-            assert "pub fn format<" in text
+            if "pub fn format<" not in text:
+                raise ValueError("The itoa producer no longer defines format")
             path.write_text(text + "\n// Replay control.\n" if role == "control" else text.replace("pub fn format<", "pub fn replay_format<"))
             git("-c", "user.name=Replay", "-c", "user.email=replay@localhost", "commit", "-qam", name)
             changes.append(dict(pr=name, role=role, base=ITOA, candidate=git("rev-parse", "HEAD")))
@@ -47,8 +48,10 @@ def main():
                suite=dict(lockfile="Cargo.lock", command=["cargo", "test", "--test", "test", "test_write_u64", "--", "--exact"]),
                regression_consumer="serde-json")
         report = json.loads((work / "go-removed-format/ci-reports.json").read_text())["serde-json"]
-        assert len(report["candidate"]) == 2
-        assert all("Downstream build failed" in a["failure"] and "E0599" in a["failure"] and "format" in a["failure"] for a in report["candidate"])
+        if len(report["candidate"]) != 2:
+            raise ValueError("Expected two candidate attempts")
+        if not all("Downstream build failed" in a["failure"] and "E0599" in a["failure"] and "format" in a["failure"] for a in report["candidate"]):
+            raise ValueError("The downstream build failed for a different reason")
 
 
 if __name__ == "__main__":

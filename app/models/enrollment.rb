@@ -20,7 +20,7 @@ class Enrollment < ApplicationRecord
 
   normalizes :lockfile, with: -> { it.strip }
 
-  validates :lockfile, format: { with: %r{\A(?:[\w.-]+/)*(?:Gemfile\.lock|package-lock\.json|uv\.lock|requirements\.txt|go\.mod|composer\.lock|Cargo\.lock)\z} }, allow_nil: true
+  validates :lockfile, format: { with: %r{\A(?:[\w.-]+/)*#{Regexp.union(Library::LOCKFILES.values.flatten)}\z} }, allow_nil: true
   validate do
     errors.add(:lockfile, :invalid) if lockfile.to_s.split("/").intersect?(%w[. ..])
     # Only a consent can fix the lockfile, so other updates such as producer approval keep it.
@@ -167,6 +167,11 @@ class Enrollment < ApplicationRecord
 
   def producer_full_name
     producer&.full_name || "#{producer_account.login}/#{producer_name}"
+  end
+
+  # The registered package's first lockfile name, or a Gemfile.lock before the package is known.
+  def default_lockfile
+    producer&.library&.lockfile_names&.first || DEFAULT_LOCKFILE
   end
 
   def public_app_name

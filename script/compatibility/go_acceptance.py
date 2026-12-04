@@ -36,7 +36,8 @@ def main():
             if role == "control":
                 file.write_text(text + "\n// Compatibility replay.\n")
             else:
-                assert "func Unmarshal(" in text
+                if "func Unmarshal(" not in text:
+                    raise ValueError("The YAML producer no longer defines Unmarshal")
                 file.write_text(text.replace("func Unmarshal(", "func replayUnmarshal("))
             git("-c", "user.name=Replay", "-c", "user.email=replay@localhost", "commit", "-qam", name)
             changes.append(dict(pr=name, role=role, base=YAML, candidate=git("rev-parse", "HEAD")))
@@ -45,9 +46,11 @@ def main():
                suite=dict(lockfile="runner/go.mod", command=["go", "test", "-run", "^TestWorkflowSettings$", "."]),
                regression_consumer="commitkin")
         report = json.loads((work / "go-removed-unmarshal/ci-reports.json").read_text())["commitkin"]
-        assert all("Downstream build failed" in a["failure"] and "undefined: yaml.Unmarshal" in a["failure"]
-                   for a in report["candidate"])
-        assert report["base"][0]["selected_version"] == "v3.0.4"
+        if not all("Downstream build failed" in a["failure"] and "undefined: yaml.Unmarshal" in a["failure"]
+                   for a in report["candidate"]):
+            raise ValueError("The downstream build failed for a different reason")
+        if report["base"][0]["selected_version"] != "v3.0.4":
+            raise ValueError("Go selected an unexpected YAML version")
 
 
 if __name__ == "__main__":

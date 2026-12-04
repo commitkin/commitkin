@@ -49,7 +49,7 @@ en:
       in_progress: In progress
     outcomes:
       failure: The app passed on the target branch and produced the same test or compiler failure twice on your change.
-      success: Every verified app passed on both revisions.
+      success: Every verified app's test command passed on both revisions. Changes those tests don't exercise are not checked.
       neutral: The target branch already failed, a test was flaky, or setup did not finish.
       cancelled: A newer revision or a closed PR replaced the comparison.
     sides:
@@ -65,7 +65,13 @@ en:
     neutral: Coverage is incomplete. Open the run for the reason.
     no_coverage: No verified consumer was enrolled when this check started.
     failure: A consumer passed on the base and produced a repeatable test or compiler failure on the proposed merge.
-    success: Every enabled consumer passed on both revisions.
+    success:
+      one: No new regression in 1 verified app.
+      other: No new regression in %{count} verified apps.
+    untested:
+      one: 1 more app uses this package without a verified test command and was not tested.
+      other: "%{count} more apps use this package without a verified test command and were not tested."
+    advisory_scope: Covers opted-in apps only, not every project that uses this package.
   coverage_states:
     discovered: Available
     verifying: Verifying

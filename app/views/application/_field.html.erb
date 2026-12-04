@@ -1,4 +1,4 @@
-<%# locals: (form:, attribute:, as: :text_field, label: nil, hint: nil, choices: nil, **control) %>
+<%# locals: (form:, attribute:, as: :text_field, label: nil, hint: nil, choices: nil, prompt: nil, **control) %>
 <% messages = form.object ? form.object.errors.full_messages_for(attribute) : [] %>
 <% hint_id = form.field_id(attribute, :hint) if hint %>
 <% error_id = form.field_id(attribute, :error) if messages.any? %>
@@ -11,7 +11,7 @@
   <% else %>
     <%= form.label attribute, label, class: "field__label" %>
     <% if choices %>
-      <%= form.select attribute, choices, {}, control %>
+      <%= form.select attribute, choices, { prompt: }, control %>
     <% else %>
       <%= form.public_send as, attribute, control %>
     <% end %>

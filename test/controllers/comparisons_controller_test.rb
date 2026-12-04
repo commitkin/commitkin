@@ -49,6 +49,17 @@ class ComparisonsControllerTest < ActionDispatch::IntegrationTest
     assert_nil comparison.reload.fork_approved_at
   end
 
+  test "a successful run states how many apps were and were not tested" do
+    comparison = create(:comparison, library: @library, status: "completed", conclusion: "success", completed_at: Time.current)
+    consumer = create(:consumer, :enabled, library: @library)
+    create(:execution, kind: "comparison", comparison:, consumer:, status: "pass", finished_at: Time.current, candidate_sha: comparison.merge_sha)
+    create(:consumer, library: @library)
+
+    get comparison_path(comparison)
+
+    assert_select "p", "#{I18n.t("checks.success", count: 1)} #{I18n.t("checks.untested", count: 1)}"
+  end
+
   test "a run of an invisible gem is not found" do
     get comparison_path(create(:comparison, library: create(:library, repository: repositories(:two))))
 

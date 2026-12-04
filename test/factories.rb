@@ -28,6 +28,7 @@ FactoryBot.define do
   factory :library do
     repository
     sequence(:name) { |n| "library-#{n}" }
+    ecosystem { "rubygems" }
     manifest_path { "#{name}.gemspec" }
   end
 

@@ -24,8 +24,8 @@ class LibrariesController < ApplicationController
 
   def create
     input = params.expect(library: [ :repository_id, :name, :manifest_path, :ecosystem, :gemspec_path ])
-    legacy_path = input.delete(:gemspec_path)
-    input[:manifest_path] ||= legacy_path if legacy_path && input.fetch(:ecosystem, "rubygems") == "rubygems"
+    # A form rendered before ecosystems existed sends only a gem's gemspec_path.
+    input[:ecosystem] ||= "rubygems" if input.key?(:gemspec_path)
     # Building a has_one replaces, and destroys, an existing gem, so a registered repository is not found.
     repository = access.repositories.where.missing(:library).find(input.fetch(:repository_id))
     access.require_admin!(repository.github_installation)

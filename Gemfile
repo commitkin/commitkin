@@ -11,6 +11,7 @@ gem "pg", "~> 1.1"
 # GitHub API client
 gem "faraday-retry"
 gem "octokit"
+# Parse Cargo, uv and pyproject TOML during discovery
 gem "toml-rb", ">= 6.0"
 # JWT helper for GitHub App authentication
 gem "jwt"

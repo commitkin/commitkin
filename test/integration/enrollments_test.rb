@@ -91,7 +91,7 @@ class EnrollmentsTest < ActionDispatch::IntegrationTest
     stub_request(:patch, repo_url(@producer, "check-runs/92")).with(body: hash_including(conclusion: "neutral")).to_return_json(body: {})
     advisory = stub_request(:patch, repo_url(@producer, "check-runs/91")).with do |req|
       check = JSON.parse(req.body)
-      check["conclusion"] == "neutral" && check.dig("output", "summary") == private_regression
+      check["conclusion"] == "neutral" && check.dig("output", "summary") == "#{private_regression}\n\n#{I18n.t("checks.advisory_scope")}"
     end.to_return_json(body: {})
     run.publish!
     assert_requested advisory

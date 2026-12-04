@@ -26,7 +26,7 @@
     <dl class="summary-list">
       <% %w[CK_IMAGE CK_PREPARED CK_POSTGRES CK_SETUP CK_BUILD_SETUP].each do |variable| %>
         <div>
-          <dt><code><%= @consumer.library.rubygems? ? variable : variable.sub("CK_", "CK_#{@consumer.library.ecosystem.upcase}_") %></code></dt>
+          <dt><code><%= @consumer.library.workflow_variable(variable) %></code></dt>
           <dd><%= t(".environment.#{@consumer.library.ecosystem}.#{variable.downcase}") %></dd>
         </div>
       <% end %>
@@ -38,7 +38,7 @@
       <h2 id="verify"><%= t(".verify.heading") %></h2>
       <p><%= t(".verify.description") %></p>
       <% if @consumer.discovery_issue? %>
-        <p role="alert"><%= t("activerecord.errors.models.consumer.attributes.base.#{@consumer.discovery_issue}") %></p>
+        <p class="flash flash--alert" role="alert"><%= t("activerecord.errors.models.consumer.attributes.base.#{@consumer.discovery_issue}") %></p>
       <% end %>
       <%= form_with model: @consumer, url: consumer_verification_path(@consumer), method: :post, class: "form" do |form| %>
         <% if @consumer.frameworks.any? %>
@@ -65,7 +65,7 @@
         <code><%= @verification.command %></code>
         <span class="meta"><%= time_ago(@verification.created_at) %></span>
       </div>
-      <% if %w[rust go php].include?(@consumer.library.ecosystem) && (version = @verification.selected_version) %>
+      <% if @consumer.library.reports_selected_version? && (version = @verification.selected_version) %>
         <p><%= t(".#{@consumer.library.ecosystem}_selected", version:) %></p>
       <% end %>
       <% @verification.failures("base").each do |failure| %>

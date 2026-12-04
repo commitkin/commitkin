@@ -33,4 +33,95 @@ class LibraryTest < ActiveSupport::TestCase
     consumer.update!(state: "enabled", configuration_key: SecureRandom.uuid, command: "bin/rails test")
     assert_equal({ install: true, discover: true, verify: true }, @library.setup_checklist)
   end
+
+  test "registering an npm package reads its name from the manifest" do
+    stub_manifest("package.json", { name: "@acme/prices" }.to_json)
+    @library.assign_attributes(ecosystem: "npm", manifest_path: "package.json")
+
+    assert @library.register
+    assert_equal "@acme/prices", @library.reload.name
+  end
+
+  test "an npm workspace root cannot be registered" do
+    stub_manifest("package.json", { name: "acme", workspaces: [ "packages/*" ] }.to_json)
+    @library.assign_attributes(ecosystem: "npm", manifest_path: "package.json")
+
+    assert_not @library.register
+    assert @library.errors.added?(:manifest_path, :invalid_npm_manifest)
+  end
+
+  test "registering a Python distribution normalizes its project name" do
+    stub_manifest("pyproject.toml", %([project]\nname = "Checkout_Prices"\n))
+    @library.assign_attributes(ecosystem: "python", manifest_path: "pyproject.toml")
+
+    assert @library.register
+    assert_equal "checkout-prices", @library.reload.name
+  end
+
+  test "a uv workspace root cannot be registered" do
+    stub_manifest("pyproject.toml", %([project]\nname = "shop"\n[tool.uv.workspace]\nmembers = ["packages/*"]\n))
+    @library.assign_attributes(ecosystem: "python", manifest_path: "pyproject.toml")
+
+    assert_not @library.register
+    assert @library.errors.added?(:manifest_path, :invalid_python_manifest)
+  end
+
+  test "a manifest path outside the ecosystem's pattern is rejected before reading GitHub" do
+    { "npm" => "../package.json", "python" => "setup.py" }.each do |ecosystem, path|
+      @library.assign_attributes(ecosystem:, manifest_path: path)
+
+      assert_not @library.register
+      assert @library.errors.added?(:manifest_path, :invalid), path
+    end
+  end
+
+  test "an unparseable manifest is rejected" do
+    stub_manifest("package.json", "{")
+    @library.assign_attributes(ecosystem: "npm", manifest_path: "package.json")
+
+    assert_not @library.register
+    assert @library.errors.added?(:manifest_path, :invalid_npm_manifest)
+  end
+
+  test "a Go module used by a go.work workspace cannot be registered" do
+    stub_manifest("prices/go.mod", "module example.org/prices\ngo 1.27\n")
+    stub_manifest("prices/go.work", nil)
+    stub_manifest("go.work", "go 1.27\nuse ./prices\n")
+    @library.assign_attributes(ecosystem: "go", manifest_path: "prices/go.mod")
+
+    assert_not @library.register
+    assert @library.errors.added?(:manifest_path, :invalid_go_manifest)
+  end
+
+  test "a malformed go.mod is rejected" do
+    stub_manifest("go.mod", "module example.org/prices\nrequire (\n")
+    stub_manifest("go.work", nil)
+    @library.assign_attributes(ecosystem: "go", manifest_path: "go.mod")
+
+    assert_not @library.register
+    assert @library.errors.added?(:manifest_path, :invalid_go_manifest)
+  end
+
+  test "only Ruby gems send the runner gem and gemspec fields" do
+    gem = build(:library)
+    package = build(:library, ecosystem: "npm")
+
+    assert_equal({ ecosystem: "rubygems", package: gem.name, manifest: gem.manifest_path, gem: gem.name, gemspec: gem.manifest_path }, gem.runner_package)
+    assert_equal({ ecosystem: "npm", package: package.name, manifest: package.manifest_path }, package.runner_package)
+  end
+
+  test "workflow variables are prefixed with the ecosystem except for Ruby" do
+    assert_equal "CK_IMAGE", build(:library).workflow_variable("CK_IMAGE")
+    assert_equal "CK_PYTHON_IMAGE", build(:library, ecosystem: "python").workflow_variable("CK_IMAGE")
+  end
+
+  private
+
+  # A nil body stubs a file that does not exist.
+  def stub_manifest(path, body)
+    repo = @library.repository
+    stub_github_installation_token(repo.github_installation)
+    request = stub_request(:get, "https://api.github.com/repos/#{repo.full_name}/contents/#{path}").with(query: { ref: repo.default_branch })
+    body ? request.to_return_json(body: { type: "file", content: Base64.strict_encode64(body) }) : request.to_return(status: 404)
+  end
 end

@@ -24,6 +24,7 @@ class LibrariesControllerTest < ActionDispatch::IntegrationTest
     get libraries_path
 
     assert_select "a[href=?]", library_path(library), text: "billing"
+    assert_select "td .meta", I18n.t("package_ecosystems.rubygems")
     assert_select "td", text: I18n.t("libraries.index.coverage", verified: 1, found: 1)
     assert_select ".badge--fail", I18n.t("checks.conclusions.failure")
   end
@@ -32,7 +33,7 @@ class LibrariesControllerTest < ActionDispatch::IntegrationTest
     stub_github_access(@user)
     stub_github_organization_membership(@user, @producer.owner, role: "admin")
 
-    post libraries_path, params: { library: { repository_id: @producer.id, name: "billing", manifest_path: "not a gemspec" } }
+    post libraries_path, params: { library: { repository_id: @producer.id, ecosystem: "rubygems", name: "billing", manifest_path: "not a gemspec" } }
 
     assert_response :unprocessable_content
     assert_select "input#library_manifest_path[aria-invalid=true]"
@@ -48,12 +49,35 @@ class LibrariesControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "rubygems", "billing.gemspec" ], [ library.ecosystem, library.manifest_path ]
   end
 
+  test "the registration form asks for an ecosystem instead of preselecting one" do
+    stub_github_access(@user)
+    stub_github_organization_membership(@user, @producer.owner, role: "admin")
+
+    get new_library_path
+
+    assert_select "select#library_ecosystem[required]" do
+      assert_select "option:first-child[value='']", I18n.t("libraries.new.ecosystem_prompt")
+      assert_select "option[selected]", false
+    end
+  end
+
+  test "registering without an ecosystem re-renders the form with an ecosystem error" do
+    stub_github_access(@user)
+    stub_github_organization_membership(@user, @producer.owner, role: "admin")
+
+    assert_no_difference "Library.count" do
+      post libraries_path, params: { library: { repository_id: @producer.id, name: "billing", manifest_path: "billing.gemspec" } }
+    end
+    assert_response :unprocessable_content
+    assert_select "select#library_ecosystem[aria-invalid=true]"
+  end
+
   test "registering a repository that already has a gem leaves the existing gem in place" do
     stub_github_access(@user)
     stub_github_organization_membership(@user, @producer.owner, role: "admin")
     library = create(:library, repository: @producer, name: "billing")
 
-    post libraries_path, params: { library: { repository_id: @producer.id, name: "other", manifest_path: "other.gemspec" } }
+    post libraries_path, params: { library: { repository_id: @producer.id, ecosystem: "rubygems", name: "other", manifest_path: "other.gemspec" } }
 
     assert_response :not_found
     assert_equal "billing", library.reload.name
@@ -75,6 +99,10 @@ class LibrariesControllerTest < ActionDispatch::IntegrationTest
     end
     assert_response :unprocessable_content
     assert_select "#library_manifest_path_error"
+    assert_select "[data-package-registration-target=rubyName][hidden]"
+    assert_select "form[data-controller=package-registration]" do |form|
+      assert_equal Library::DEFAULT_MANIFESTS, JSON.parse(form.first["data-package-registration-defaults-value"])
+    end
   end
 
   test "a gem in an invisible repository is not found" do
@@ -83,6 +111,29 @@ class LibrariesControllerTest < ActionDispatch::IntegrationTest
     get library_path(create(:library, repository: repositories(:two)))
 
     assert_response :not_found
+  end
+
+  test "a Python package page names its manifest and the lockfiles discovery reads" do
+    stub_github_access(@user)
+    stub_github_organization_membership(@user, @producer.owner, role: "member")
+    library = create(:library, repository: @producer, ecosystem: "python", manifest_path: "pyproject.toml")
+
+    get library_path(library)
+
+    assert_select ".page-header__description", I18n.t("libraries.show.manifest", ecosystem: I18n.t("package_ecosystems.python"), path: "pyproject.toml")
+    assert_select "#consumers + p", I18n.t("libraries.show.consumers.empty", gem: library.name, lockfile: "uv.lock or requirements.txt")
+  end
+
+  test "a Go module page lists the version each consumer requires" do
+    stub_github_access(@user)
+    stub_github_organization_membership(@user, @producer.owner, role: "member")
+    library = create(:library, repository: @producer, ecosystem: "go", name: "example.org/prices", manifest_path: "go.mod")
+    consumer = create(:consumer, library:, direct: nil)
+
+    get library_path(library)
+
+    kind = I18n.t("libraries.show.consumers.unknown")
+    assert_select "td", I18n.t("libraries.show.consumers.required", version: consumer.locked_version, kind:)
   end
 
   test "a member sees the gem without the invite action" do
