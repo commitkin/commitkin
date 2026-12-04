@@ -17,31 +17,31 @@ en:
         heading: 2. Match the app's environment
         description: Edit these values in the workflow before committing it. Credentials for private images belong in a registry login step before the runner, never in the image.
         php:
-          ck_image: Linux image with PHP CLI, DOM, ZIP and Composer 2. The default pins PHP 8.4.14 and Composer 2.8.12.
+          ck_image: Linux image with PHP CLI, DOM, ZIP and Composer 2. The downloaded workflow pins PHP 8.4.14 and Composer 2.8.12.
           ck_prepared: Set to "true" for an image containing the locked Composer archives in /opt/commitkin/composer-cache.
           ck_postgres: Optional PostgreSQL image for the consumer tests.
           ck_setup: Optional offline consumer setup before PHPUnit runs.
           ck_build_setup: Optional offline producer setup before composer archive.
         rust:
-          ck_image: Rust toolchain and Python 3.11+ image. The workflow defaults to Rust 1.100.1 on Debian Bookworm.
+          ck_image: Rust toolchain and Python 3.11+ image. The downloaded workflow sets Rust 1.100.1 on Debian Bookworm.
           ck_prepared: Set to "true" for an image containing the locked registry cache under /opt/commitkin/cargo.
           ck_postgres: Optional PostgreSQL image for the consumer tests.
           ck_setup: Optional offline consumer setup before testing.
           ck_build_setup: Optional offline producer setup before packaging the crate.
         go:
-          ck_image: Go toolchain image. The workflow defaults to Go 1.27.4 on Debian Bookworm.
+          ck_image: Go toolchain image. The downloaded workflow sets Go 1.27.4 on Debian Bookworm.
           ck_prepared: Set to "true" for an image with consumer modules in /opt/commitkin/go-mod and runner helper dependencies in /opt/commitkin/go-helper-mod.
           ck_postgres: Optional PostgreSQL image for the downstream tests.
           ck_setup: Optional offline consumer setup before testing.
           ck_build_setup: Optional offline producer setup before creating its module ZIP.
         python:
-          ck_image: Linux image with Python, pip and uv. The default uses Python 3.13.
+          ck_image: Linux image with Python, pip and uv. The downloaded workflow sets Python 3.13.
           ck_prepared: Set to "true" if the image already contains locked dependency wheels and offline build backends in /opt/commitkin/wheels.
           ck_postgres: Optional PostgreSQL image for tests that need their own database.
           ck_setup: Optional offline command to prepare the installed app before testing.
           ck_build_setup: Optional offline command before building the producer wheel.
         npm:
-          ck_image: Linux Node.js image containing npm. The workflow defaults to Node 24.
+          ck_image: Linux Node.js image containing npm. The downloaded workflow sets Node 24.
           ck_prepared: Set to "true" if the npm cache in your image already contains the locked dependencies.
           ck_postgres: Optional PostgreSQL image for tests that need their own database.
           ck_setup: Optional command to prepare the app before each test attempt.
