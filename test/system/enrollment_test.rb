@@ -27,6 +27,7 @@ class EnrollmentTest < ApplicationSystemTestCase
       sign_in_via_github(@owner)
       visit enrollment_path(invitation)
       select @app.full_name, from: I18n.t("enrollments.show.app.app")
+      fill_in Enrollment.human_attribute_name(:lockfile), with: "Gemfile.lock"
       check I18n.t("enrollments.form.forks")
       click_button I18n.t("enrollments.show.app.accept")
       assert_text I18n.t("enrollments.show.app_ready")
