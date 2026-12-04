@@ -393,11 +393,8 @@ func postgresArgs(name, label, network, password, image string) []string {
 		"-e", "POSTGRES_PASSWORD=" + password, "-e", "POSTGRES_DB=consumer_test", image}
 }
 
-// settingKey namespaces a workflow setting for a package adapter, so CK_IMAGE becomes CK_NPM_IMAGE.
+// settingKey namespaces a workflow setting by ecosystem, so CK_IMAGE becomes CK_NPM_IMAGE.
 func settingKey(key, ecosystem string) string {
-	if !usesPackageAdapter(ecosystem) {
-		return key
-	}
 	return strings.Replace(key, "CK_", "CK_"+strings.ToUpper(ecosystem)+"_", 1)
 }
 
@@ -408,12 +405,12 @@ func readSettings(lookup func(string) string, ecosystem string) (settings, error
 	if raw != "" {
 		v, err := strconv.ParseBool(raw)
 		if err != nil {
-			return s, errors.New("invalid CK_PREPARED")
+			return s, errors.New("invalid " + settingKey("CK_PREPARED", ecosystem))
 		}
 		s.Prepared = v
 	}
 	if s.Image == "" {
-		return s, errors.New("missing CK_IMAGE")
+		return s, errors.New("missing " + settingKey("CK_IMAGE", ecosystem))
 	}
 	return s, nil
 }

@@ -26,7 +26,7 @@ def verify(work, producer, consumers, changes, image, *, package=None, suite=Non
     package = package or dict(ecosystem="rubygems", package="concurrent-ruby", manifest="concurrent-ruby.gemspec")
     suite = suite or dict(lockfile="Gemfile.lock", command=["bundle", "exec", "rake", "test"])
     ecosystem = package["ecosystem"]
-    prefix = "CK_" if ecosystem == "rubygems" else "CK_" + ecosystem.upper() + "_"
+    prefix = "CK_" + ecosystem.upper() + "_"
     prepared = "true" if ecosystem == "rubygems" else "false"
     settings = {prefix + "IMAGE": image, prefix + "PREPARED": prepared,
                 prefix + "BUILD_SETUP": os.environ.get(prefix + "BUILD_SETUP", "")}
@@ -95,7 +95,7 @@ def main():
     cache = args.cache.resolve()
     manifest["platform"] = args.platform
     producer, image = prepare(manifest, cache)
-    os.environ["CK_BUILD_SETUP"] = "cp /opt/concurrent_ruby.jar lib/concurrent-ruby/concurrent/concurrent_ruby.jar"
+    os.environ["CK_RUBYGEMS_BUILD_SETUP"] = "cp /opt/concurrent_ruby.jar lib/concurrent-ruby/concurrent/concurrent_ruby.jar"
     with tempfile.TemporaryDirectory() as folder:
         work = Path(folder)
         consumers = []

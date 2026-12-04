@@ -108,8 +108,8 @@ class LibraryTest < ActiveSupport::TestCase
     assert_equal({ ecosystem: "npm", package: library.name, manifest: library.manifest_path }, library.runner_package)
   end
 
-  test "workflow variables are prefixed with the ecosystem except for Ruby" do
-    assert_equal "CK_IMAGE", build(:library).workflow_variable("CK_IMAGE")
+  test "workflow variables are prefixed with the ecosystem" do
+    assert_equal "CK_RUBYGEMS_IMAGE", build(:library).workflow_variable("CK_IMAGE")
     assert_equal "CK_PYTHON_IMAGE", build(:library, ecosystem: "python").workflow_variable("CK_IMAGE")
   end
 

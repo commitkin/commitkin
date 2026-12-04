@@ -50,9 +50,9 @@ class Library < ApplicationRecord
     LOCKFILES.fetch(ecosystem)
   end
 
-  # The runner workflow reads Ruby settings as CK_* and every other ecosystem's as CK_<ECOSYSTEM>_*.
+  # The runner workflow reads each ecosystem's settings as CK_<ECOSYSTEM>_*.
   def workflow_variable(name)
-    rubygems? ? name : name.sub("CK_", "CK_#{ecosystem.upcase}_")
+    name.sub("CK_", "CK_#{ecosystem.upcase}_")
   end
 
   # The runner reports which version the package manager selected only for these ecosystems.

@@ -90,7 +90,7 @@ en:
     timed_out: The workflow did not report before its deadline.
     workflow_not_started: The workflow was dispatched but never started. Check the repository's Actions runners and limits.
     runner_lost: The runner stopped reporting progress. The job may have been cancelled or lost its connection.
-    image_unavailable: The test image in CK_IMAGE or CK_POSTGRES could not be pulled.
+    image_unavailable: The test image in the workflow's CK_<ECOSYSTEM>_IMAGE or CK_<ECOSYSTEM>_POSTGRES setting could not be pulled.
     prepare_failed: Installing the app's dependencies failed before the package was tested.
     build_failed: The package could not be built from its manifest.
     setup_failed: Installing dependencies or preparing the tests failed.

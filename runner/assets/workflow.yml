@@ -17,11 +17,11 @@ jobs:
     env:
       COMMITKIN_URL: COMMITKIN_ORIGIN
       EXECUTION_ID: ${{ inputs.execution }}
-      CK_IMAGE: ruby:4.0.10-bookworm
-      CK_PREPARED: "false"
-      CK_POSTGRES: ""
-      CK_SETUP: ""
-      CK_BUILD_SETUP: ""
+      CK_RUBYGEMS_IMAGE: ruby:4.0.10-bookworm
+      CK_RUBYGEMS_PREPARED: "false"
+      CK_RUBYGEMS_POSTGRES: ""
+      CK_RUBYGEMS_SETUP: ""
+      CK_RUBYGEMS_BUILD_SETUP: ""
       CK_NPM_IMAGE: node:24-bookworm
       CK_NPM_PREPARED: "false"
       CK_NPM_POSTGRES: ""
