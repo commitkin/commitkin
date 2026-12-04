@@ -9,6 +9,7 @@ class Library < ApplicationRecord
   alias_attribute :manifest_path, :gemspec_path
   LOCKFILES = { "rubygems" => %w[Gemfile.lock], "npm" => %w[package-lock.json], "python" => %w[uv.lock requirements.txt],
                 "go" => %w[go.mod], "rust" => %w[Cargo.lock], "php" => %w[composer.lock] }.freeze
+  LOCKFILE_PATH = %r{\A(?:[\w.-]+/)*#{Regexp.union(LOCKFILES.values.flatten)}\z}
   enum :ecosystem, LOCKFILES.keys.index_by(&:itself), validate: true
   # Where each ecosystem's manifest usually sits; a gemspec is named after the gem.
   DEFAULT_MANIFESTS = { "npm" => "package.json", "python" => "pyproject.toml", "go" => "go.mod", "rust" => "Cargo.toml", "php" => "composer.json" }.freeze

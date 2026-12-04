@@ -20,7 +20,7 @@ class Enrollment < ApplicationRecord
 
   normalizes :lockfile, with: -> { it.strip }
 
-  validates :lockfile, format: { with: %r{\A(?:[\w.-]+/)*#{Regexp.union(Library::LOCKFILES.values.flatten)}\z} }, allow_nil: true
+  validates :lockfile, format: { with: Library::LOCKFILE_PATH }, allow_nil: true
   validate do
     errors.add(:lockfile, :invalid) if lockfile.to_s.split("/").intersect?(%w[. ..])
     # Only a consent can fix the lockfile, so other updates such as producer approval keep it.
