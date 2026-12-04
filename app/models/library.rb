@@ -10,6 +10,8 @@ class Library < ApplicationRecord
                 "go" => %w[go.mod], "rust" => %w[Cargo.lock], "php" => %w[composer.lock] }.freeze
   LOCKFILE_PATH = %r{\A(?:[\w.-]+/)*#{Regexp.union(LOCKFILES.values.flatten)}\z}
   enum :ecosystem, LOCKFILES.keys.index_by(&:itself), validate: true
+  MANIFEST_ERRORS = { "npm" => :invalid_npm_manifest, "python" => :invalid_python_manifest, "go" => :invalid_go_manifest,
+                      "rust" => :invalid_cargo_manifest, "php" => :invalid_composer_manifest }.freeze
   NPM_NAME = %r{\A(?:@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*\z}
   validates :name, length: { maximum: 214 }, format: { with: NPM_NAME }, if: :npm?
   NPM_MANIFEST = %r{\A(?:(?!\.{1,2}/)[\w.-]+/)*package\.json\z}
@@ -38,6 +40,9 @@ class Library < ApplicationRecord
     when "php" then register_composer_package
     else save
     end
+  rescue JSON::ParserError, TomlRB::Error, GoManifest::Invalid, Octokit::NotFound, TypeError, NoMethodError
+    # Manifests come from customer repositories, so one that doesn't have its tool's shape is rejected.
+    reject_manifest(MANIFEST_ERRORS.fetch(ecosystem))
   end
 
   def runner_package
@@ -93,10 +98,7 @@ class Library < ApplicationRecord
   private
 
   def python_workspace(manifest)
-    tool = manifest["tool"]
-    uv = tool["uv"] if tool.is_a?(Hash)
-    workspace = uv["workspace"] if uv.is_a?(Hash)
-    workspace if workspace.is_a?(Hash)
+    manifest.dig("tool", "uv", "workspace")
   end
 
   def go_module_name
@@ -107,22 +109,18 @@ class Library < ApplicationRecord
     return reject_manifest(:invalid) unless NPM_MANIFEST.match?(manifest_path.to_s)
     package = registrable_manifest { |manifest| manifest unless manifest.key?("workspaces") }
     name = package["name"] if package
-    return reject_manifest(:invalid_npm_manifest) unless name.is_a?(String) && NPM_NAME.match?(name) && name.size <= 214
+    return reject_manifest(:invalid_npm_manifest) unless NPM_NAME.match?(name) && name.size <= 214
     self.name = name
     save
-  rescue JSON::ParserError, Octokit::NotFound
-    reject_manifest(:invalid_npm_manifest)
   end
 
   def register_python_package
     return reject_manifest(:invalid) unless PYTHON_MANIFEST.match?(manifest_path.to_s)
     project = registrable_manifest { |manifest| manifest["project"] unless python_workspace(manifest) }
-    name = project["name"] if project.is_a?(Hash)
-    return reject_manifest(:invalid_python_manifest) unless name.is_a?(String) && /\A#{PythonLockfile::NAME}\z/.match?(name)
+    name = project["name"] if project
+    return reject_manifest(:invalid_python_manifest) unless /\A#{PythonLockfile::NAME}\z/.match?(name)
     self.name = PythonLockfile.normalize(name)
     save
-  rescue TomlRB::Error, Octokit::NotFound
-    reject_manifest(:invalid_python_manifest)
   end
 
   # The block picks the package entry from the parsed manifest, or nil for a workspace root.
@@ -130,7 +128,7 @@ class Library < ApplicationRecord
   def registrable_manifest
     repository.github_installation.with_rest_client do |api|
       manifest = read_manifest(api, manifest_path)
-      next unless manifest.is_a?(Hash)
+      next unless manifest
       entry = yield manifest
       entry unless entry.nil? || workspace_member?(api)
     end
@@ -144,13 +142,11 @@ class Library < ApplicationRecord
   def register_composer_package
     if COMPOSER_MANIFEST.match?(manifest_path.to_s)
       manifest = repository.github_installation.with_rest_client { |api| read_manifest(api, manifest_path) }
-      if manifest.is_a?(Hash) && manifest.fetch("type", "library") == "library" && ComposerLockfile::NAME.match?(manifest["name"].to_s)
-        self.name = manifest.fetch("name")
+      if manifest && manifest.fetch("type", "library") == "library" && ComposerLockfile::NAME.match?(manifest["name"])
+        self.name = manifest["name"]
         return save
       end
     end
-    reject_manifest(:invalid_composer_manifest)
-  rescue JSON::ParserError, Octokit::NotFound
     reject_manifest(:invalid_composer_manifest)
   end
 
@@ -178,8 +174,6 @@ class Library < ApplicationRecord
       return false if errors.any?
     end
     reject_manifest(:invalid_cargo_manifest)
-  rescue TomlRB::Error, Octokit::NotFound
-    reject_manifest(:invalid_cargo_manifest)
   end
 
   def register_go_module
@@ -200,14 +194,11 @@ class Library < ApplicationRecord
       return save if name.present?
     end
     reject_manifest(:invalid_go_manifest)
-  rescue Octokit::NotFound, GoManifest::Invalid
-    reject_manifest(:invalid_go_manifest)
   end
 
   def manifest_contents(api, path)
     file = api.contents(repository.full_name, path:, ref: repository.default_branch)
-    return unless file.respond_to?(:content) && file.type == "file" && file.content.is_a?(String)
-    Base64.decode64(file.content)
+    Base64.decode64(file.content) if file.type == "file"
   end
 
   def read_manifest(api, path)
@@ -225,16 +216,15 @@ class Library < ApplicationRecord
       rescue Octokit::NotFound
         next false
       end
-      next false unless parent.is_a?(Hash)
+      next false unless parent
       relative = directory.relative_path_from(ancestor).to_s
       workspace = python_workspace(parent) if python?
       flags = File::FNM_PATHNAME | File::FNM_EXTGLOB
-      next false if workspace && Array(workspace["exclude"]).any? { |glob| glob.is_a?(String) && File.fnmatch?(glob, relative, flags) }
+      next false if workspace&.fetch("exclude", [])&.any? { File.fnmatch?(it, relative, flags) }
       globs = python? ? workspace&.fetch("members", []) : parent["workspaces"]
+      # npm lists workspaces as an array; Yarn also accepts { packages: [...] }.
       globs = globs["packages"] if globs.is_a?(Hash)
-      Array(globs).any? do |glob|
-        glob.is_a?(String) && File.fnmatch?(glob.delete_suffix("/"), relative, flags)
-      end
+      Array(globs).any? { File.fnmatch?(it.delete_suffix("/"), relative, flags) }
     end
   end
 end

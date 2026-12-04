@@ -83,6 +83,14 @@ class LibraryTest < ActiveSupport::TestCase
     assert @library.errors.added?(:manifest_path, :invalid_npm_manifest)
   end
 
+  test "a manifest without its tool's shape is rejected" do
+    stub_manifest("package.json", { name: 42 }.to_json)
+    @library.assign_attributes(ecosystem: "npm", manifest_path: "package.json")
+
+    assert_not @library.register
+    assert @library.errors.added?(:manifest_path, :invalid_npm_manifest)
+  end
+
   test "a Go module used by a go.work workspace cannot be registered" do
     stub_manifest("prices/go.mod", "module example.org/prices\ngo 1.27\n")
     stub_manifest("prices/go.work", nil)
