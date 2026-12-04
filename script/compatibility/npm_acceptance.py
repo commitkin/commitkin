@@ -32,7 +32,8 @@ def main():
             add(out, "package-lock.json", (HERE / "wrap-ansi-lock.json").read_bytes())
         verify(work, producer, [("wrap-ansi", source)], [change], "node:24-bookworm",
                package=dict(ecosystem="npm", package="ansi-styles", manifest="package.json"),
-               suite=dict(lockfile="package-lock.json", framework="node", command=["node", "--test", "test.js"]))
+               suite=dict(lockfile="package-lock.json", framework="node", command=["node", "--test", "test.js"]),
+               regression_consumer="wrap-ansi")
 
 
 if __name__ == "__main__":

@@ -15,7 +15,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 
 
-def verify(work, producer, consumers, changes, image, *, package=None, suite=None, regression_consumer="activesupport-7.0.8.4"):
+def verify(work, producer, consumers, changes, image, *, package, suite, regression_consumer):
     binary = work / "commitkin"
     subprocess.run(["go", "build", "-o", binary, "."], cwd=ROOT / "runner", check=True)
     remotes = work / "remotes"
@@ -23,8 +23,6 @@ def verify(work, producer, consumers, changes, image, *, package=None, suite=Non
     author = {**os.environ, "GIT_AUTHOR_NAME": "Replay", "GIT_AUTHOR_EMAIL": "replay@localhost",
               "GIT_COMMITTER_NAME": "Replay", "GIT_COMMITTER_EMAIL": "replay@localhost"}
     entries = []
-    package = package or dict(ecosystem="rubygems", package="concurrent-ruby", manifest="concurrent-ruby.gemspec")
-    suite = suite or dict(lockfile="Gemfile.lock", command=["bundle", "exec", "rake", "test"])
     ecosystem = package["ecosystem"]
     prefix = "CK_" + ecosystem.upper() + "_"
     prepared = "true" if ecosystem == "rubygems" else "false"
@@ -117,7 +115,10 @@ def main():
                 add(out, "Gemfile.lock", lock)
             consumers.append((check["id"], archive))
 
-        verify(work, producer, consumers, manifest["changes"], image)
+        verify(work, producer, consumers, manifest["changes"], image,
+               package=dict(ecosystem="rubygems", package="concurrent-ruby", manifest="concurrent-ruby.gemspec"),
+               suite=dict(lockfile="Gemfile.lock", command=["bundle", "exec", "rake", "test"]),
+               regression_consumer="activesupport-7.0.8.4")
 
 
 if __name__ == "__main__":
