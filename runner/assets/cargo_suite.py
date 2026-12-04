@@ -269,7 +269,8 @@ def evaluate(code):
         if len(summary) != 1:
             raise SetupError("Missing standard Rust test summary")
         _, passed, failed, _ = summary[0]
-        names = re.findall(r"^test (\S+) \.\.\. (ok|FAILED)$", output, re.M)
+        # libtest marks #[should_panic] tests as "test name - should panic ... ok".
+        names = re.findall(r"^test (\S+)(?: - should panic)? \.\.\. (ok|FAILED)$", output, re.M)
         if int(passed) != sum(s == "ok" for _, s in names) or int(failed) != sum(s == "FAILED" for _, s in names):
             raise SetupError("Incomplete named test evidence")
         if not e["status"] and not int(failed):

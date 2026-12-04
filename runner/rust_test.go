@@ -32,6 +32,7 @@ checksum = "4a5f13b858c8d314ee3e8f639011f7ccefe71f97f96e50151fb991f267928e2c"
 `
 	const tests = `
 #[test] fn unrelated() {}
+#[test] #[should_panic] fn rejects() { panic!("no") }
 #[cfg(feature = "checkout")]
 #[test] fn checkout() { assert_eq!(prices::total(), 42); }
 #[cfg(feature = "checkout")]
@@ -61,6 +62,11 @@ checksum = "4a5f13b858c8d314ee3e8f639011f7ccefe71f97f96e50151fb991f267928e2c"
 	report.Candidate[1].Artifact, report.Candidate[1].Installed = failed.Artifact, failed.Artifact
 	if verdict, _ := report.verdict(); verdict != "flaky" {
 		t.Fatalf("failure followed by a pass: %s", verdict)
+	}
+	c.Command = []string{"cargo", "test", "--lib", "--features", "checkout", "rejects", "--", "--exact"}
+	c.Verify = true
+	if _, err := compare(t.Context(), c, settings, sources{base, base, consumer}); err != nil {
+		t.Fatalf("rejected a passing should-panic test: %v", err)
 	}
 	for _, test := range []struct {
 		name    string
