@@ -46,6 +46,19 @@ func TestInputsRequireAKnownEcosystem(t *testing.T) {
 	}
 }
 
+func TestInputsMustMatchTheEcosystemsFiles(t *testing.T) {
+	for _, pkg := range []struct{ ecosystem, manifest, lockfile, framework string }{
+		{"npm", "package.json", "Cargo.lock", "node"},
+		{"npm", "package.json", "package-lock.json", "pytest"},
+		{"rubygems", "package.json", "Gemfile.lock", ""},
+	} {
+		c := inputs{packageFields: packageFields{Ecosystem: pkg.ecosystem, Package: "g", Manifest: pkg.manifest}, Lockfile: pkg.lockfile, Framework: pkg.framework, Command: []string{"test"}}
+		if _, err := compare(t.Context(), c, settings{}, sources{}); errorCode(err) != "invalid_inputs" {
+			t.Fatalf("%v: %v", pkg, err)
+		}
+	}
+}
+
 func TestRequestsIdentifyTheRunnerVersion(t *testing.T) {
 	var agent string
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { agent = r.UserAgent() }))

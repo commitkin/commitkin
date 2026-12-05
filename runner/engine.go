@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -86,38 +85,16 @@ type runtime struct {
 	settings                           settings
 }
 
-func usesPackageAdapter(ecosystem string) bool {
-	return slices.Contains([]string{"npm", "python", "go", "rust", "php"}, ecosystem)
-}
-
 func compare(ctx context.Context, c inputs, s settings, src sources) (e evidence, err error) {
 	start := time.Now()
 	defer func() { e.Seconds = int(time.Since(start).Round(time.Second).Seconds()) }()
-	if c.Ecosystem != "rubygems" && !usesPackageAdapter(c.Ecosystem) {
+	eco, ok := ecosystems[c.Ecosystem]
+	if !ok {
 		return e, fail("invalid_inputs", errors.New("unknown package ecosystem"))
 	}
-	if c.Ecosystem == "npm" {
-		if filepath.Base(c.Manifest) != "package.json" || filepath.Base(c.Lockfile) != "package-lock.json" ||
-			(c.Framework != "node" && c.Framework != "jest" && c.Framework != "vitest") {
-			return e, fail("invalid_inputs", errors.New("invalid npm manifest, lockfile or test framework"))
-		}
-	} else if c.Ecosystem == "python" {
-		lock := filepath.Base(c.Lockfile)
-		if filepath.Base(c.Manifest) != "pyproject.toml" || (lock != "uv.lock" && lock != "requirements.txt") || (c.Framework != "pytest" && c.Framework != "unittest") {
-			return e, fail("invalid_inputs", errors.New("invalid Python manifest, dependency file or test framework"))
-		}
-	} else if c.Ecosystem == "php" {
-		if filepath.Base(c.Manifest) != "composer.json" || filepath.Base(c.Lockfile) != "composer.lock" {
-			return e, fail("invalid_inputs", errors.New("PHP packages require composer.json and composer.lock"))
-		}
-	} else if c.Ecosystem == "rust" {
-		if filepath.Base(c.Manifest) != "Cargo.toml" || filepath.Base(c.Lockfile) != "Cargo.lock" {
-			return e, fail("invalid_inputs", errors.New("Rust crates require Cargo.toml and Cargo.lock"))
-		}
-	} else if c.Ecosystem == "go" {
-		if filepath.Base(c.Manifest) != "go.mod" || filepath.Base(c.Lockfile) != "go.mod" {
-			return e, fail("invalid_inputs", errors.New("Go modules require a go.mod path"))
-		}
+	if matched, _ := filepath.Match(eco.manifest, filepath.Base(c.Manifest)); !matched || !slices.Contains(eco.lockfiles, filepath.Base(c.Lockfile)) ||
+		(len(eco.frameworks) > 0 && !slices.Contains(eco.frameworks, c.Framework)) {
+		return e, fail("invalid_inputs", fmt.Errorf("invalid %s manifest, lockfile or test framework", c.Ecosystem))
 	}
 	for _, p := range []string{c.Manifest, c.Lockfile} {
 		if !filepath.IsLocal(p) {
@@ -132,40 +109,8 @@ func compare(ctx context.Context, c inputs, s settings, src sources) (e evidence
 		return e, err
 	}
 	defer os.RemoveAll(work)
-	r := runtime{work: work, suite: filepath.Join(work, "suite.rb"), label: randomName(), config: c, settings: s}
-	script := RubySuite
-	if c.Ecosystem == "npm" {
-		script = NpmSuite
-		r.suite = filepath.Join(work, "suite.mjs")
-	} else if c.Ecosystem == "python" {
-		script = PythonSuite
-		r.suite = filepath.Join(work, "suite.py")
-	} else if c.Ecosystem == "php" {
-		script = ComposerSuite
-		r.suite = filepath.Join(work, "composer_suite.php")
-	} else if c.Ecosystem == "rust" {
-		script = RustSuite
-		r.suite = filepath.Join(work, "cargo_suite.py")
-	}
-	if c.Ecosystem == "go" {
-		r.suite = filepath.Join(work, "gosuite")
-		files, err := fs.Sub(goSuite, "assets/gosuite")
-		if err != nil {
-			return e, err
-		}
-		if err := os.CopyFS(r.suite, files); err != nil {
-			return e, err
-		}
-		for _, file := range []string{"go.mod", "go.sum"} {
-			data, err := goSuite.ReadFile(file)
-			if err != nil {
-				return e, err
-			}
-			if err := os.WriteFile(filepath.Join(r.suite, file), data, 0600); err != nil {
-				return e, err
-			}
-		}
-	} else if err = os.WriteFile(r.suite, script, 0600); err != nil {
+	r := runtime{work: work, label: randomName(), config: c, settings: s}
+	if r.suite, err = eco.install(work); err != nil {
 		return e, err
 	}
 	if r.image, err = resolveImage(ctx, s.Image); err != nil {
@@ -195,30 +140,8 @@ func compare(ctx context.Context, c inputs, s settings, src sources) (e evidence
 	return e, err
 }
 
-func (r runtime) toolchain() (interpreter, script, artifact string) {
-	if r.config.Ecosystem == "npm" {
-		return "node", "/suite.mjs", "change.tgz"
-	}
-	if r.config.Ecosystem == "python" {
-		return "python", "/suite.py", "change.whl"
-	}
-	if r.config.Ecosystem == "go" {
-		return "sh", "/suite/run.sh", "change.zip"
-	}
-	if r.config.Ecosystem == "php" {
-		return "php", "/composer_suite.php", "change.zip"
-	}
-	if r.config.Ecosystem == "rust" {
-		return "python3", "/cargo_suite.py", "change.crate"
-	}
-	return "ruby", "/suite.rb", "change.gem"
-}
-
-func (r runtime) suiteVolume(script string) string {
-	if r.config.Ecosystem == "go" {
-		script = filepath.Dir(script)
-	}
-	return r.suite + ":" + script + ":ro"
+func (r runtime) eco() ecosystem {
+	return ecosystems[r.config.Ecosystem]
 }
 
 func (r runtime) prepare(ctx context.Context, consumer, tag string) error {
@@ -228,11 +151,11 @@ func (r runtime) prepare(ctx context.Context, consumer, tag string) error {
 	defer cleanupDocker("rm", "-fv", name)
 	// The reviewed consumer can install its dependencies before either producer is mounted.
 	// Bind mounts are excluded from the resulting image.
-	interpreter, script, _ := r.toolchain()
+	eco := r.eco()
 	args := []string{"run", "--name", name, "--label", "commitkin.execution=" + r.label,
 		"--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=512", "--memory=4g",
-		"-v", r.suiteVolume(script), "-v", consumer + ":/inputs/source.tar:ro",
-		"--entrypoint", "sh", r.image, "-ec", `"$1" "$2" prepare "$3" && rm -rf /work`, "prepare", interpreter, script, r.config.Lockfile}
+		"-v", r.suite + ":" + eco.mount + ":ro", "-v", consumer + ":/inputs/source.tar:ro",
+		"--entrypoint", "sh", r.image, "-ec", `"$1" "$2" prepare "$3" && rm -rf /work`, "prepare", eco.interpreter, eco.script, r.config.Lockfile}
 	if err := docker(ctx, args...); err != nil {
 		return fail("prepare_failed", err)
 	}
@@ -240,8 +163,7 @@ func (r runtime) prepare(ctx context.Context, consumer, tag string) error {
 }
 
 func (r runtime) sandbox(name, network, memory string) []string {
-	_, script, _ := r.toolchain()
-	return []string{"run", "--rm", "--name", name, "--label", "commitkin.execution=" + r.label, "--network", network, "--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=512", "--memory=" + memory, "-v", r.suiteVolume(script)}
+	return []string{"run", "--rm", "--name", name, "--label", "commitkin.execution=" + r.label, "--network", network, "--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=512", "--memory=" + memory, "-v", r.suite + ":" + r.eco().mount + ":ro"}
 }
 
 func (r runtime) side(ctx context.Context, side, archive, consumer string) ([]attempt, error) {
@@ -251,15 +173,15 @@ func (r runtime) side(ctx context.Context, side, archive, consumer string) ([]at
 	}
 	name := r.label + "-build-" + side
 	defer cleanupDocker("rm", "-fv", name)
-	interpreter, script, artifact := r.toolchain()
-	args := append(r.sandbox(name, "none", "3g"), "-v", archive+":/inputs/source.tar:ro", "-v", dst+":/output", "-e", "CK_BUILD_SETUP="+r.settings.BuildSetup, "--entrypoint", interpreter, r.image, script, "build", r.config.Manifest, r.config.Package)
+	eco := r.eco()
+	args := append(r.sandbox(name, "none", "3g"), "-v", archive+":/inputs/source.tar:ro", "-v", dst+":/output", "-e", "CK_BUILD_SETUP="+r.settings.BuildSetup, "--entrypoint", eco.interpreter, r.image, eco.script, "build", r.config.Manifest, r.config.Package)
 	build, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	err := docker(build, args...)
 	cancel()
 	if err != nil {
 		return nil, fail("build_failed", fmt.Errorf("package build: %w", err))
 	}
-	path := filepath.Join(dst, artifact)
+	path := filepath.Join(dst, eco.artifact)
 	info, err := os.Lstat(path)
 	if err != nil || !info.Mode().IsRegular() {
 		return nil, fail("build_failed", errors.New("build did not produce a regular package"))
@@ -336,13 +258,12 @@ func (r runtime) test(ctx context.Context, artifact, digest, consumer string) (a
 	if err != nil {
 		return attempt{}, fail("invalid_inputs", err)
 	}
-	interpreter, script, filename := r.toolchain()
-	if usesPackageAdapter(r.config.Ecosystem) {
-		args = append(args, "-e", "CI=true", "-e", "CK_FRAMEWORK="+r.config.Framework)
-	} else {
-		args = append(args, "-e", "RAILS_ENV=test")
+	eco := r.eco()
+	for _, v := range eco.env {
+		args = append(args, "-e", v)
 	}
-	args = append(args, "-v", consumer+":/inputs/source.tar:ro", "-v", artifact+":/inputs/"+filename+":ro", "-e", "CK_COMMAND="+string(command), "-e", "CK_SETUP="+r.settings.Setup, "--entrypoint", interpreter, r.image, script, "test", r.config.Lockfile, r.config.Package)
+	args = append(args, "-e", "CK_FRAMEWORK="+r.config.Framework)
+	args = append(args, "-v", consumer+":/inputs/source.tar:ro", "-v", artifact+":/inputs/"+eco.artifact+":ro", "-e", "CK_COMMAND="+string(command), "-e", "CK_SETUP="+r.settings.Setup, "--entrypoint", eco.interpreter, r.image, eco.script, "test", r.config.Lockfile, r.config.Package)
 	defer cleanupDocker("rm", "-fv", name)
 	var log limitedLog
 	cmd := exec.CommandContext(ctx, "docker", args...)
@@ -364,13 +285,9 @@ func (r runtime) test(ctx context.Context, artifact, digest, consumer string) (a
 	if log.overflow {
 		return attempt{}, fail("output_limit", errors.New("test output exceeded 16 MiB"))
 	}
-	if (r.config.Ecosystem == "rust" || r.config.Ecosystem == "php") && code == 2 {
-		prefix := "CK_CARGO_ERROR "
-		if r.config.Ecosystem == "php" {
-			prefix = "CK_PHP_ERROR "
-		}
+	if eco.errorMarker != "" && code == 2 {
 		var reason string
-		if json.Unmarshal([]byte(marker(log.String(), prefix)), &reason) == nil && reason != "" {
+		if json.Unmarshal([]byte(marker(log.String(), eco.errorMarker)), &reason) == nil && reason != "" {
 			stage := "setup_failed"
 			if strings.Contains(log.String(), "CK_TEST_START\n") {
 				stage = "unrecognized_output"
@@ -378,10 +295,7 @@ func (r runtime) test(ctx context.Context, artifact, digest, consumer string) (a
 			return attempt{}, fail(stage, errors.New(reason))
 		}
 	}
-	if usesPackageAdapter(r.config.Ecosystem) {
-		return structuredResult(log.String(), code, digest)
-	}
-	return testResult(log.String(), code, digest)
+	return eco.result(log.String(), code, digest)
 }
 
 // postgresArgs runs the per-attempt database with only the privileges its entrypoint needs,
