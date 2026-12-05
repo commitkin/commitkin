@@ -199,6 +199,12 @@ def unowned_files(name):
     return hashlib.sha256(json.dumps(sorted(entries)).encode()).hexdigest()
 
 
+def installed_contents(dist):
+    # The files as they are now. RECORD holds what pip wrote at install time, which setup can change since.
+    paths = sorted((str(file), Path(dist.locate_file(file))) for file in dist.files or [] if "__pycache__" not in file.parts)
+    return [(file, digest(path) if path.is_file() else None) for file, path in paths]
+
+
 def verify(name):
     archive = Path("/inputs/change.whl")
     target = metadata.distribution(name)
@@ -237,7 +243,7 @@ def verify(name):
                 actual = hashlib.file_digest(source, algorithm).digest()
             if base64.urlsafe_b64encode(actual).decode().rstrip("=") != expected:
                 raise ValueError("Installed file differs from wheel: " + filename)
-    siblings = sorted((normalized(dist.metadata["Name"]), dist.version, dist.read_text("RECORD")) for dist in metadata.distributions()
+    siblings = sorted((normalized(dist.metadata["Name"]), dist.version, installed_contents(dist)) for dist in metadata.distributions()
                       if normalized(dist.metadata["Name"]) != name)
     dependencies = hashlib.sha256(json.dumps(siblings).encode()).hexdigest()
     print("COMMITKIN_PACKAGE " + json.dumps(dict(installed=installed, artifact=digest(archive), dependencies=dependencies)))

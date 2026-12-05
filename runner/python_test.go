@@ -137,6 +137,18 @@ py-modules = ["six"]
 			t.Fatalf("setup shadowed the installed target without failing verification: %s", verdict)
 		}
 	})
+	t.Run("setup edits a dependency differently each attempt", func(t *testing.T) {
+		c := config
+		c.Framework = "unittest"
+		c.Lockfile = "app/requirements.txt"
+		c.Command = []string{"python", "-m", "unittest", "discover"}
+		modified := settings
+		modified.Setup = `echo "# $(date +%s%N)" >> "$(python -c 'import os, pytest; print(os.path.dirname(pytest.__file__))')/__init__.py"`
+		e, err := compare(ctx, c, modified, sources{base, base, consumer})
+		if verdict, reason := e.verdict(); err != nil || verdict != "incomplete" || reason != "dependencies_changed" {
+			t.Fatalf("expected changed installed distributions, got %s (%s): %v", verdict, reason, err)
+		}
+	})
 	t.Run("dependency drift", func(t *testing.T) {
 		c := config
 		c.Framework = "unittest"
