@@ -20,7 +20,7 @@ func TestPHPUnitEvidenceInDocker(t *testing.T) {
 	if err := os.WriteFile(suite, ComposerSuite, 0600); err != nil {
 		t.Fatal(err)
 	}
-	image, err := resolveImage(t.Context(), os.Getenv("CK_PHP_IMAGE"))
+	image, err := resolveImage(t.Context(), os.Getenv("COMMITKIN_PHP_IMAGE"))
 	if err != nil {
 		t.Fatal(err)
 	}

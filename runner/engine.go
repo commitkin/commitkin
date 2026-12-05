@@ -174,7 +174,7 @@ func (r runtime) side(ctx context.Context, side, archive, consumer string) ([]at
 	name := r.label + "-build-" + side
 	defer cleanupDocker("rm", "-fv", name)
 	eco := r.eco()
-	args := append(r.sandbox(name, "none", "3g"), "-v", archive+":/inputs/source.tar:ro", "-v", dst+":/output", "-e", "CK_BUILD_SETUP="+r.settings.BuildSetup, "--entrypoint", eco.interpreter, r.image, eco.script, "build", r.config.Manifest, r.config.Package)
+	args := append(r.sandbox(name, "none", "3g"), "-v", archive+":/inputs/source.tar:ro", "-v", dst+":/output", "-e", "COMMITKIN_BUILD_SETUP="+r.settings.BuildSetup, "--entrypoint", eco.interpreter, r.image, eco.script, "build", r.config.Manifest, r.config.Package)
 	build, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	err := docker(build, args...)
 	cancel()
@@ -262,8 +262,8 @@ func (r runtime) test(ctx context.Context, artifact, digest, consumer string) (a
 	for _, v := range eco.env {
 		args = append(args, "-e", v)
 	}
-	args = append(args, "-e", "CK_FRAMEWORK="+r.config.Framework)
-	args = append(args, "-v", consumer+":/inputs/source.tar:ro", "-v", artifact+":/inputs/"+eco.artifact+":ro", "-e", "CK_COMMAND="+string(command), "-e", "CK_SETUP="+r.settings.Setup, "--entrypoint", eco.interpreter, r.image, eco.script, "test", r.config.Lockfile, r.config.Package)
+	args = append(args, "-e", "COMMITKIN_FRAMEWORK="+r.config.Framework)
+	args = append(args, "-v", consumer+":/inputs/source.tar:ro", "-v", artifact+":/inputs/"+eco.artifact+":ro", "-e", "COMMITKIN_COMMAND="+string(command), "-e", "COMMITKIN_SETUP="+r.settings.Setup, "--entrypoint", eco.interpreter, r.image, eco.script, "test", r.config.Lockfile, r.config.Package)
 	defer cleanupDocker("rm", "-fv", name)
 	var log limitedLog
 	cmd := exec.CommandContext(ctx, "docker", args...)
@@ -289,7 +289,7 @@ func (r runtime) test(ctx context.Context, artifact, digest, consumer string) (a
 		var reason string
 		if json.Unmarshal([]byte(marker(log.String(), eco.errorMarker)), &reason) == nil && reason != "" {
 			stage := "setup_failed"
-			if strings.Contains(log.String(), "CK_TEST_START\n") {
+			if strings.Contains(log.String(), "COMMITKIN_TEST_START\n") {
 				stage = "unrecognized_output"
 			}
 			return attempt{}, fail(stage, errors.New(reason))
@@ -307,24 +307,24 @@ func postgresArgs(name, label, network, password, image string) []string {
 		"-e", "POSTGRES_PASSWORD=" + password, "-e", "POSTGRES_DB=consumer_test", image}
 }
 
-// settingKey namespaces a workflow setting by ecosystem, so CK_IMAGE becomes CK_NPM_IMAGE.
+// settingKey namespaces a workflow setting by ecosystem, so COMMITKIN_IMAGE becomes COMMITKIN_NPM_IMAGE.
 func settingKey(key, ecosystem string) string {
-	return strings.Replace(key, "CK_", "CK_"+strings.ToUpper(ecosystem)+"_", 1)
+	return strings.Replace(key, "COMMITKIN_", "COMMITKIN_"+strings.ToUpper(ecosystem)+"_", 1)
 }
 
 func readSettings(lookup func(string) string, ecosystem string) (settings, error) {
 	env := func(key string) string { return lookup(settingKey(key, ecosystem)) }
-	s := settings{Image: env("CK_IMAGE"), Postgres: env("CK_POSTGRES"), Setup: env("CK_SETUP"), BuildSetup: env("CK_BUILD_SETUP")}
-	raw := env("CK_PREPARED")
+	s := settings{Image: env("COMMITKIN_IMAGE"), Postgres: env("COMMITKIN_POSTGRES"), Setup: env("COMMITKIN_SETUP"), BuildSetup: env("COMMITKIN_BUILD_SETUP")}
+	raw := env("COMMITKIN_PREPARED")
 	if raw != "" {
 		v, err := strconv.ParseBool(raw)
 		if err != nil {
-			return s, errors.New("invalid " + settingKey("CK_PREPARED", ecosystem))
+			return s, errors.New("invalid " + settingKey("COMMITKIN_PREPARED", ecosystem))
 		}
 		s.Prepared = v
 	}
 	if s.Image == "" {
-		return s, errors.New("missing " + settingKey("CK_IMAGE", ecosystem))
+		return s, errors.New("missing " + settingKey("COMMITKIN_IMAGE", ecosystem))
 	}
 	return s, nil
 }

@@ -43,13 +43,13 @@ func count(s string) int {
 
 func testResult(log string, code int, digest string) (attempt, error) {
 	var result attempt
-	setup, tests, ok := strings.Cut(ansi.ReplaceAllString(log, ""), "CK_TEST_START\n")
+	setup, tests, ok := strings.Cut(ansi.ReplaceAllString(log, ""), "COMMITKIN_TEST_START\n")
 	if !ok {
 		return result, fail("setup_failed", errors.New("bundle or test setup failed"))
 	}
 	var markers []string
 	for _, line := range strings.Split(setup, "\n") {
-		if s, ok := strings.CutPrefix(line, "CK_BUNDLE "); ok {
+		if s, ok := strings.CutPrefix(line, "COMMITKIN_BUNDLE "); ok {
 			markers = append(markers, s)
 		}
 	}

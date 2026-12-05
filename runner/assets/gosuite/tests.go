@@ -149,7 +149,7 @@ func (s selection) compilerFailure(p pkg, lines []string) (string, error) {
 	}
 	args := append([]string{"test", "-mod=readonly", "-c", "-vet=off", "-toolexec=" + wrapper, "-o", filepath.Join(dir, "test")}, s.build...)
 	cmd := exec.Command("go", append(args, p.ImportPath)...)
-	cmd.Env = append(os.Environ(), "CK_COMPILER_DIR="+dir)
+	cmd.Env = append(os.Environ(), "COMMITKIN_COMPILER_DIR="+dir)
 	if err := cmd.Run(); err == nil {
 		return "", nil
 	}
@@ -317,7 +317,7 @@ func execute() (int, error) {
 	case "test":
 		target := os.Args[3]
 		var args []string
-		if err := json.Unmarshal([]byte(os.Getenv("CK_COMMAND")), &args); err != nil {
+		if err := json.Unmarshal([]byte(os.Getenv("COMMITKIN_COMMAND")), &args); err != nil {
 			return 2, err
 		}
 		s, err := testSelection(args)
@@ -336,7 +336,7 @@ func execute() (int, error) {
 		if err != nil {
 			return 2, err
 		}
-		fmt.Printf("CK_PACKAGE %s\nCK_TEST_START\n", b)
+		fmt.Printf("COMMITKIN_PACKAGE %s\nCOMMITKIN_TEST_START\n", b)
 		results, err := s.run(eligible)
 		if err != nil {
 			return 2, err
@@ -345,7 +345,7 @@ func execute() (int, error) {
 		if err != nil {
 			return 2, err
 		}
-		fmt.Printf("CK_RESULTS %s\n", b)
+		fmt.Printf("COMMITKIN_RESULTS %s\n", b)
 		if len(results.Failures) > 0 {
 			return 1, nil
 		}

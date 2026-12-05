@@ -53,7 +53,7 @@ func TestSharedVerdicts(t *testing.T) {
 
 func TestTestOutput(t *testing.T) {
 	sum := strings.Repeat("a", 64)
-	marker := fmt.Sprintf("CK_BUNDLE {\"artifact\":%q,\"installed\":%q,\"dependencies\":%q}\nCK_TEST_START\n", sum, sum, sum)
+	marker := fmt.Sprintf("COMMITKIN_BUNDLE {\"artifact\":%q,\"installed\":%q,\"dependencies\":%q}\nCOMMITKIN_TEST_START\n", sum, sum, sum)
 	for _, s := range []string{"2 examples, 0 failures", "2 runs, 2 assertions, 0 failures, 0 errors, 0 skips"} {
 		if a, err := testResult(marker+s, 0, sum); err != nil || a.Status != "pass" {
 			t.Fatal(a, err)

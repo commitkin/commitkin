@@ -100,7 +100,7 @@ def prepare(lock):
 def build(name):
     if normalized(manifest(Path.cwd())["project"]["name"]) != name:
         raise ValueError("Producer manifest has a different distribution name")
-    if command := os.environ.get("CK_BUILD_SETUP"):
+    if command := os.environ.get("COMMITKIN_BUILD_SETUP"):
         run("sh", "-ec", command)
     with tempfile.TemporaryDirectory() as folder:
         run(sys.executable, "-m", "pip", "wheel", "--no-deps", "--no-index", "--find-links", WHEELS, "-w", folder, ".")
@@ -138,7 +138,7 @@ def install(lock, name):
         wheel = Path(folder) / wheel_identity(archive, name)
         wheel.symlink_to(archive)
         run(*pip, "--no-deps", "--force-reinstall", wheel)
-        if command := os.environ.get("CK_SETUP"):
+        if command := os.environ.get("COMMITKIN_SETUP"):
             run("sh", "-ec", command)
         run(PYTHON, "-m", "pip", "check")
         if lock == "uv.lock":
@@ -214,7 +214,7 @@ def verify(name):
     siblings = sorted((normalized(dist.metadata["Name"]), dist.version, dist.read_text("RECORD")) for dist in metadata.distributions()
                       if normalized(dist.metadata["Name"]) != name)
     dependencies = hashlib.sha256(json.dumps(siblings).encode()).hexdigest()
-    print("CK_PACKAGE " + json.dumps(dict(installed=installed, artifact=digest(archive), dependencies=dependencies)))
+    print("COMMITKIN_PACKAGE " + json.dumps(dict(installed=installed, artifact=digest(archive), dependencies=dependencies)))
 
 
 def cause(message):
@@ -266,8 +266,8 @@ class UnitResults(unittest.TextTestResult):
 
 
 def tests():
-    command = json.loads(os.environ["CK_COMMAND"])
-    framework = os.environ["CK_FRAMEWORK"]
+    command = json.loads(os.environ["COMMITKIN_COMMAND"])
+    framework = os.environ["COMMITKIN_FRAMEWORK"]
     # Match python -m's import path so consumer tests can import their checkout.
     sys.path.insert(0, os.getcwd())
     if framework == "pytest" and (command[:1] == ["pytest"] or command[:3] == ["python", "-m", "pytest"]):
@@ -283,7 +283,7 @@ def tests():
         code = 2 if result.incomplete else int(not result.wasSuccessful())
     else:
         raise ValueError("Test command does not match the selected Python framework")
-    print("CK_RESULTS " + json.dumps(dict(passed=passed, failures=failures)), flush=True)
+    print("COMMITKIN_RESULTS " + json.dumps(dict(passed=passed, failures=failures)), flush=True)
     return code
 
 
@@ -315,7 +315,7 @@ def main():
         build(names[0])
     else:
         install(Path(file).name, names[0])
-        print("CK_TEST_START", flush=True)
+        print("COMMITKIN_TEST_START", flush=True)
         return subprocess.run([PYTHON, "/suite.py", "run-tests"]).returncode
     return 0
 

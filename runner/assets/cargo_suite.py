@@ -18,7 +18,7 @@ RECORDS = Path("/tmp/commitkin-rust-events")
 
 
 class SetupError(Exception):
-    """A setup or evidence problem reported to the app owner as CK_CARGO_ERROR."""
+    """A setup or evidence problem reported to the app owner as COMMITKIN_CARGO_ERROR."""
 
 
 def toml(path):
@@ -54,7 +54,7 @@ def hook(variable):
 
 
 def build(name):
-    hook("CK_BUILD_SETUP")
+    hook("COMMITKIN_BUILD_SETUP")
     pkg = standalone()["package"]
     if pkg["name"] != name:
         raise SetupError("Registered crate name differs from the package manifest")
@@ -186,7 +186,7 @@ def prepare_test(name, features):
         metadata("--offline", *patch, *options)
     except subprocess.CalledProcessError as error:
         raise SetupError("Cargo could not resolve this crate version against the app requirements and offline cache") from error
-    hook("CK_SETUP")
+    hook("COMMITKIN_SETUP")
     graph = metadata("--frozen", *patch, *options)
     dependencies, version = graph_evidence(graph, name, graph["resolve"]["root"])
     installed = {p.relative_to(TARGET): digest(p) for p in TARGET.rglob("*") if p.is_file()}
@@ -311,7 +311,7 @@ def main():
     if mode == "build":
         build(names[0])
         return 0
-    tests, features, harness = selection(json.loads(os.environ["CK_COMMAND"]))
+    tests, features, harness = selection(json.loads(os.environ["COMMITKIN_COMMAND"]))
     patch, host, record = prepare_test(names[0], features)
     RECORDS.mkdir()
     suite = Path(__file__).resolve()
@@ -322,8 +322,8 @@ def main():
         os.environ[variable] = str(wrapper)
     # Setup hooks may have built uninstrumented artifacts.
     os.environ["CARGO_TARGET_DIR"] = tempfile.mkdtemp(prefix="ck-rust-tests-")
-    print("CK_PACKAGE", json.dumps(record), flush=True)
-    print("CK_TEST_START", flush=True)
+    print("COMMITKIN_PACKAGE", json.dumps(record), flush=True)
+    print("COMMITKIN_TEST_START", flush=True)
     result = subprocess.run(["cargo", "test", "--frozen", *patch, *tests, "--", *harness, "--format", "pretty", "--color", "never"],
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     if result.returncode not in (0, 101):
@@ -332,7 +332,7 @@ def main():
         for line in result.stderr.decode(errors="replace").splitlines()[-30:]:
             print("cargo |", line, file=sys.stderr)
     report = evaluate(result.returncode)
-    print("CK_RESULTS", json.dumps(report), flush=True)
+    print("COMMITKIN_RESULTS", json.dumps(report), flush=True)
     return 1 if report["failures"] else 0
 
 
@@ -344,5 +344,5 @@ if __name__ == "__main__":
     try:
         sys.exit(main())
     except SetupError as error:
-        print("CK_CARGO_ERROR", json.dumps(str(error)), file=sys.stderr)
+        print("COMMITKIN_CARGO_ERROR", json.dumps(str(error)), file=sys.stderr)
         sys.exit(2)

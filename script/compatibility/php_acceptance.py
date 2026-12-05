@@ -60,7 +60,7 @@ def main():
             raise ValueError("The downstream test failed for a different reason")
 
         subprocess.run(["go", "test", "-count=1", "-v", "-run", "^TestPHPUnitEvidenceInDocker$"], cwd=ROOT / "runner",
-                       env={**os.environ, "COMMITKIN_PHP_REPLAY_DIR": str(work / "go-comment"), "CK_PHP_IMAGE": IMAGE}, check=True)
+                       env={**os.environ, "COMMITKIN_PHP_REPLAY_DIR": str(work / "go-comment"), "COMMITKIN_PHP_IMAGE": IMAGE}, check=True)
 
 
 if __name__ == "__main__":

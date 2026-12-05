@@ -33,10 +33,10 @@ var ecosystems = map[string]ecosystem{
 	"go": {manifest: "go.mod", lockfiles: []string{"go.mod"}, interpreter: "sh", mount: "/suite", script: "/suite/run.sh",
 		artifact: "change.zip", env: []string{"CI=true"}, install: installGoSuite, result: structuredResult},
 	"rust": {manifest: "Cargo.toml", lockfiles: []string{"Cargo.lock"}, interpreter: "python3", mount: "/cargo_suite.py",
-		script: "/cargo_suite.py", artifact: "change.crate", env: []string{"CI=true"}, errorMarker: "CK_CARGO_ERROR ",
+		script: "/cargo_suite.py", artifact: "change.crate", env: []string{"CI=true"}, errorMarker: "COMMITKIN_CARGO_ERROR ",
 		install: writeSuite("cargo_suite.py", RustSuite), result: structuredResult},
 	"php": {manifest: "composer.json", lockfiles: []string{"composer.lock"}, interpreter: "php", mount: "/composer_suite.php",
-		script: "/composer_suite.php", artifact: "change.zip", env: []string{"CI=true"}, errorMarker: "CK_PHP_ERROR ",
+		script: "/composer_suite.php", artifact: "change.zip", env: []string{"CI=true"}, errorMarker: "COMMITKIN_PHP_ERROR ",
 		install: writeSuite("composer_suite.php", ComposerSuite), result: structuredResult},
 }
 

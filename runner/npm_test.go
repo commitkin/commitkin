@@ -13,7 +13,7 @@ import (
 func TestNpmEvidence(t *testing.T) {
 	digest := strings.Repeat("a", 64)
 	record, _ := json.Marshal(attempt{Artifact: digest, Installed: digest, Dependencies: digest})
-	setup := "CK_PACKAGE " + string(record) + "\nCK_TEST_START\n"
+	setup := "COMMITKIN_PACKAGE " + string(record) + "\nCOMMITKIN_TEST_START\n"
 	for _, tc := range []struct {
 		report string
 		code   int
@@ -23,19 +23,19 @@ func TestNpmEvidence(t *testing.T) {
 		{`{"passed":3,"failures":["checkout: wrong price"]}`, 0, ""},
 		{`{"passed":2,"failures":[]}`, 0, "pass"}, {`{"passed":0,"failures":["checkout: wrong price"]}`, 1, "fail"},
 	} {
-		a, err := structuredResult(setup+"CK_RESULTS "+tc.report, tc.code, digest)
+		a, err := structuredResult(setup+"COMMITKIN_RESULTS "+tc.report, tc.code, digest)
 		if a.Status != tc.status || (err == nil) != (tc.status != "") {
 			t.Fatalf("%s: %+v %v", tc.report, a, err)
 		}
 	}
-	if _, err := structuredResult(setup+"CK_RESULTS "+`{"passed":1}`, 0, strings.Repeat("b", 64)); err == nil {
+	if _, err := structuredResult(setup+"COMMITKIN_RESULTS "+`{"passed":1}`, 0, strings.Repeat("b", 64)); err == nil {
 		t.Fatal("accepted wrong artifact")
 	}
-	pass, err := structuredResult(setup+"CK_RESULTS "+`{"passed":1,"failures":[]}`, 0, digest)
+	pass, err := structuredResult(setup+"COMMITKIN_RESULTS "+`{"passed":1,"failures":[]}`, 0, digest)
 	if err != nil {
 		t.Fatal(err)
 	}
-	failed, err := structuredResult(setup+"CK_RESULTS "+`{"passed":0,"failures":["total: expected 42"]}`, 1, digest)
+	failed, err := structuredResult(setup+"COMMITKIN_RESULTS "+`{"passed":0,"failures":["total: expected 42"]}`, 1, digest)
 	if err != nil {
 		t.Fatal(err)
 	}

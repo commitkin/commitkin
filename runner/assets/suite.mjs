@@ -15,7 +15,7 @@ const run = (command, args) => execFileSync(command, args, {stdio: 'inherit'});
 function build(name) {
   const manifest = json('package.json');
   requireThat(manifest.name === name && !manifest.workspaces, 'Expected a standalone producer with the registered name');
-  if (process.env.CK_BUILD_SETUP) run('sh', ['-ec', process.env.CK_BUILD_SETUP]);
+  if (process.env.COMMITKIN_BUILD_SETUP) run('sh', ['-ec', process.env.COMMITKIN_BUILD_SETUP]);
   const output = fs.mkdtempSync('/tmp/commitkin-pack-');
   run('npm', ['pack', '--offline', '--pack-destination', output]);
   const files = fs.readdirSync(output);
@@ -72,7 +72,7 @@ function install(name) {
   const siblings = Object.entries(installed).filter(([where]) => where !== location)
     .map(([where, item]) => [where, item.version, item.resolved, item.integrity]).sort(([a], [b]) => a.localeCompare(b));
   const digest = hash('sha256', bytes);
-  console.log('CK_PACKAGE ' + JSON.stringify({artifact: digest, installed: digest, dependencies: hash('sha256', JSON.stringify(siblings))}));
+  console.log('COMMITKIN_PACKAGE ' + JSON.stringify({artifact: digest, installed: digest, dependencies: hash('sha256', JSON.stringify(siblings))}));
 }
 
 // Node loads this module as its reporter in a separate process.
@@ -93,8 +93,8 @@ export default async function* reporter(events) {
 }
 
 function tests() {
-  const args = JSON.parse(process.env.CK_COMMAND);
-  const framework = process.env.CK_FRAMEWORK;
+  const args = JSON.parse(process.env.COMMITKIN_COMMAND);
+  const framework = process.env.COMMITKIN_FRAMEWORK;
   const output = path.join(fs.mkdtempSync('/tmp/commitkin-results-'), 'report.json');
   if (framework === 'node') {
     process.env.NODE_OPTIONS = [process.env.NODE_OPTIONS, '--test-reporter=/suite.mjs', '--test-reporter-destination=' + output].filter(Boolean).join(' ');
@@ -102,7 +102,7 @@ function tests() {
     if (args[0] === 'npm' && !args.includes('--')) args.push('--');
     args.push(...(framework === 'jest' ? ['--json', '--runInBand'] : ['--run', '--reporter=json']), '--outputFile=' + output);
   }
-  console.log('CK_TEST_START');
+  console.log('COMMITKIN_TEST_START');
   const result = spawnSync(args[0], args.slice(1), {stdio: 'inherit'});
   requireThat([0, 1].includes(result.status) && fs.statSync(output).size <= 16 * 1024 * 1024, 'Test reporter did not complete');
   let report = json(output);
@@ -121,7 +121,7 @@ function tests() {
     requireThat(passed === report.numPassedTests && failures.length === report.numFailedTests, 'Incomplete test report');
     report = {passed, failures};
   }
-  console.log('CK_RESULTS ' + JSON.stringify(report));
+  console.log('COMMITKIN_RESULTS ' + JSON.stringify(report));
   process.exitCode = result.status;
 }
 
@@ -144,7 +144,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   else if (mode === 'prepare') run('npm', ['ci', '--ignore-scripts', '--include=dev', '--no-audit', '--no-fund']);
   else {
     install(name);
-    if (process.env.CK_SETUP) run('sh', ['-ec', process.env.CK_SETUP]);
+    if (process.env.COMMITKIN_SETUP) run('sh', ['-ec', process.env.COMMITKIN_SETUP]);
     try {
       tests();
     } catch (error) {

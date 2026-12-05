@@ -90,7 +90,7 @@ en:
     timed_out: The workflow did not report before its deadline.
     workflow_not_started: The workflow was dispatched but never started. Check the repository's Actions runners and limits.
     runner_lost: The runner stopped reporting progress. The job may have been cancelled or lost its connection.
-    image_unavailable: The test image in the workflow's CK_<ECOSYSTEM>_IMAGE or CK_<ECOSYSTEM>_POSTGRES setting could not be pulled.
+    image_unavailable: The test image in the workflow's COMMITKIN_<ECOSYSTEM>_IMAGE or COMMITKIN_<ECOSYSTEM>_POSTGRES setting could not be pulled.
     prepare_failed: Installing the app's dependencies failed before the package was tested.
     build_failed: The package could not be built from its manifest.
     setup_failed: Installing dependencies or preparing the tests failed.
@@ -99,7 +99,7 @@ en:
     output_limit: The test output exceeded 16 MiB.
     test_timeout: A test attempt ran longer than 15 minutes.
     archive_unavailable: The source archives could not be downloaded.
-    invalid_settings: The workflow's CK_ settings are invalid.
+    invalid_settings: The workflow's COMMITKIN_ settings are invalid.
     invalid_inputs: The manifest path, lockfile, or test command is invalid.
     database_unavailable: The test database did not start.
     runner_error: The runner failed unexpectedly. Inspect the workflow logs.

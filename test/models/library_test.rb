@@ -117,8 +117,8 @@ class LibraryTest < ActiveSupport::TestCase
   end
 
   test "workflow variables are prefixed with the ecosystem" do
-    assert_equal "CK_RUBYGEMS_IMAGE", build(:library).workflow_variable("CK_IMAGE")
-    assert_equal "CK_PYTHON_IMAGE", build(:library, ecosystem: "python").workflow_variable("CK_IMAGE")
+    assert_equal "COMMITKIN_RUBYGEMS_IMAGE", build(:library).workflow_variable("COMMITKIN_IMAGE")
+    assert_equal "COMMITKIN_PYTHON_IMAGE", build(:library, ecosystem: "python").workflow_variable("COMMITKIN_IMAGE")
   end
 
   private

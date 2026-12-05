@@ -11,11 +11,11 @@ import (
 
 func structuredResult(log string, code int, digest string) (attempt, error) {
 	var result attempt
-	before, after, ok := strings.Cut(log, "CK_TEST_START\n")
+	before, after, ok := strings.Cut(log, "COMMITKIN_TEST_START\n")
 	if !ok {
 		return result, fail("setup_failed", errors.New("package installation or test setup failed"))
 	}
-	bundle := marker(before, "CK_PACKAGE ")
+	bundle := marker(before, "COMMITKIN_PACKAGE ")
 	if json.Unmarshal([]byte(bundle), &result) != nil || result.Artifact != digest || result.Installed != digest || !digestPattern.MatchString(result.Dependencies) {
 		return attempt{}, fail("package_unverified", errors.New("installed package could not be verified"))
 	}
@@ -23,7 +23,7 @@ func structuredResult(log string, code int, digest string) (attempt, error) {
 		Passed   int
 		Failures []string
 	}
-	if json.Unmarshal([]byte(marker(after, "CK_RESULTS ")), &report) == nil {
+	if json.Unmarshal([]byte(marker(after, "COMMITKIN_RESULTS ")), &report) == nil {
 		if code == 0 && report.Passed > 0 && len(report.Failures) == 0 {
 			result.Status = "pass"
 			return result, nil

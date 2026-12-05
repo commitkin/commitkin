@@ -24,7 +24,7 @@ def verify(work, producer, consumers, changes, image, *, package, suite, regress
               "GIT_COMMITTER_NAME": "Replay", "GIT_COMMITTER_EMAIL": "replay@localhost"}
     entries = []
     ecosystem = package["ecosystem"]
-    prefix = "CK_" + ecosystem.upper() + "_"
+    prefix = "COMMITKIN_" + ecosystem.upper() + "_"
     prepared = "true" if ecosystem == "rubygems" else "false"
     settings = {prefix + "IMAGE": image, prefix + "PREPARED": prepared,
                 prefix + "BUILD_SETUP": os.environ.get(prefix + "BUILD_SETUP", "")}
@@ -93,7 +93,7 @@ def main():
     cache = args.cache.resolve()
     manifest["platform"] = args.platform
     producer, image = prepare(manifest, cache)
-    os.environ["CK_RUBYGEMS_BUILD_SETUP"] = "cp /opt/concurrent_ruby.jar lib/concurrent-ruby/concurrent/concurrent_ruby.jar"
+    os.environ["COMMITKIN_RUBYGEMS_BUILD_SETUP"] = "cp /opt/concurrent_ruby.jar lib/concurrent-ruby/concurrent/concurrent_ruby.jar"
     with tempfile.TemporaryDirectory() as folder:
         work = Path(folder)
         consumers = []

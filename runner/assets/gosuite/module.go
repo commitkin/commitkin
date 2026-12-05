@@ -119,7 +119,7 @@ func zipVersion(path string) module.Version {
 }
 
 func build(target string) error {
-	if err := hook("CK_BUILD_SETUP"); err != nil {
+	if err := hook("COMMITKIN_BUILD_SETUP"); err != nil {
 		return err
 	}
 	file, err := manifest()
@@ -275,7 +275,7 @@ func install(target string) (map[string]string, error) {
 	if _, err := command("go", "mod", "edit", "-replace="+target+"="+dest); err != nil {
 		return nil, err
 	}
-	if err := hook("CK_SETUP"); err != nil {
+	if err := hook("COMMITKIN_SETUP"); err != nil {
 		return nil, err
 	}
 	graph, err = modules()

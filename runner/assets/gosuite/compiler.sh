@@ -3,11 +3,11 @@
 # supplies source diagnostics for downstream build evidence.
 case "$1" in
   */compile)
-    log="$CK_COMPILER_DIR/$$"
+    log="$COMMITKIN_COMPILER_DIR/$$"
     "$@" >"$log" 2>&1
     status=$?
     cat "$log"
-    if [ "$status" != 0 ]; then cat "$log" >>"$CK_COMPILER_DIR/diagnostics"; fi
+    if [ "$status" != 0 ]; then cat "$log" >>"$COMMITKIN_COMPILER_DIR/diagnostics"; fi
     rm -f "$log"
     exit "$status"
     ;;

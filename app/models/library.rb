@@ -82,9 +82,9 @@ class Library < ApplicationRecord
     requires_minimum_version? || selects_version_per_side?
   end
 
-  # The runner workflow reads each ecosystem's settings as CK_<ECOSYSTEM>_*.
+  # The runner workflow reads each ecosystem's settings as COMMITKIN_<ECOSYSTEM>_*.
   def workflow_variable(name)
-    name.sub("CK_", "CK_#{ecosystem.upcase}_")
+    name.sub("COMMITKIN_", "COMMITKIN_#{ecosystem.upcase}_")
   end
 
   # Whether each setup step is done: the App reaches another repository, a lockfile there uses

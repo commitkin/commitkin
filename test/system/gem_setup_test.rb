@@ -26,7 +26,7 @@ class GemSetupTest < ApplicationSystemTestCase
     assert_selector "h1", text: "acme/prices"
     consumer = create(:consumer, library: @producer.reload.library, repository: @app, lockfile: "shop/composer.lock")
     visit consumer_path(consumer)
-    assert_text "CK_PHP_IMAGE"
+    assert_text "COMMITKIN_PHP_IMAGE"
     fill_in Consumer.human_attribute_name(:command), with: "php vendor/bin/phpunit --testsuite unit"
     stub_request(:get, "https://api.github.com/repos/#{@producer.full_name}/branches/#{@producer.default_branch}").to_return_json(body: { commit: { sha: "a" * 40 } })
     click_button I18n.t("consumers.show.verify.submit")
@@ -49,7 +49,7 @@ class GemSetupTest < ApplicationSystemTestCase
     assert_selector "h1", text: "prices"
     consumer = create(:consumer, library: @producer.reload.library, repository: @app, lockfile: "Cargo.lock")
     visit consumer_path(consumer)
-    assert_text "CK_RUST_IMAGE"
+    assert_text "COMMITKIN_RUST_IMAGE"
     fill_in Consumer.human_attribute_name(:command), with: "cargo test --test checkout total -- --exact"
     stub_request(:get, "https://api.github.com/repos/#{@producer.full_name}/branches/#{@producer.default_branch}").to_return_json(body: { commit: { sha: "a" * 40 } })
     click_button I18n.t("consumers.show.verify.submit")
@@ -77,7 +77,7 @@ class GemSetupTest < ApplicationSystemTestCase
     consumer = create(:consumer, library: @producer.reload.library, repository: @app, lockfile: "api/go.mod", locked_version: "v3.1.0")
     visit consumer_path(consumer)
     assert_text "requires v3.1.0"
-    assert_text "CK_GO_IMAGE"
+    assert_text "COMMITKIN_GO_IMAGE"
     fill_in Consumer.human_attribute_name(:command), with: "go test ./..."
     stub_request(:get, "https://api.github.com/repos/#{@producer.full_name}/branches/#{@producer.default_branch}").to_return_json(body: { commit: { sha: "a" * 40 } })
     click_button I18n.t("consumers.show.verify.submit")
@@ -104,7 +104,7 @@ class GemSetupTest < ApplicationSystemTestCase
     assert_selector "h1", text: "checkout-prices"
     consumer = create(:consumer, library: @producer.reload.library, repository: @app, lockfile: "requirements.txt")
     visit consumer_path(consumer)
-    assert_text "CK_PYTHON_IMAGE"
+    assert_text "COMMITKIN_PYTHON_IMAGE"
     select "unittest", from: Consumer.human_attribute_name(:framework)
     fill_in Consumer.human_attribute_name(:command), with: "python -m unittest discover"
     stub_request(:get, "https://api.github.com/repos/#{@producer.full_name}/branches/#{@producer.default_branch}").to_return_json(body: { commit: { sha: "a" * 40 } })
@@ -127,7 +127,7 @@ class GemSetupTest < ApplicationSystemTestCase
     assert_selector "h1", text: "@storefront/prices"
     consumer = create(:consumer, library: @producer.reload.library, repository: @app, lockfile: "package-lock.json")
     visit consumer_path(consumer)
-    assert_text "CK_NPM_IMAGE"
+    assert_text "COMMITKIN_NPM_IMAGE"
     select "Vitest", from: Consumer.human_attribute_name(:framework)
     fill_in Consumer.human_attribute_name(:command), with: "npm test"
     stub_request(:get, "https://api.github.com/repos/#{@producer.full_name}/branches/#{@producer.default_branch}").to_return_json(body: { commit: { sha: "a" * 40 } })

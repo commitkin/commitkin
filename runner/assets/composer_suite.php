@@ -119,7 +119,7 @@ function installArtifact(string $name): string {
     composer('update', $name, '--no-install', '--no-audit', '--no-progress');
     composer('install', '--prefer-dist', '--no-progress');
     composer('check-platform-reqs');
-    localSetup('CK_SETUP');
+    localSetup('COMMITKIN_SETUP');
 
     require 'vendor/composer/InstalledVersions.php';
     $graph = [];
@@ -141,13 +141,13 @@ function installArtifact(string $name): string {
     }
     check($installed && count($graph) === count($others), 'Composer changed the package selection');
     ksort($graph);
-    echo 'CK_PACKAGE ', json_encode(['artifact' => $digest, 'installed' => $digest, 'selected_version' => $version,
+    echo 'COMMITKIN_PACKAGE ', json_encode(['artifact' => $digest, 'installed' => $digest, 'selected_version' => $version,
         'dependencies' => hash('sha256', json_encode($graph, JSON_THROW_ON_ERROR))]), "\n";
     return $installed;
 }
 
 function phpunitArgs(): array {
-    $args = json_decode(getenv('CK_COMMAND'), true, flags: JSON_THROW_ON_ERROR);
+    $args = json_decode(getenv('COMMITKIN_COMMAND'), true, flags: JSON_THROW_ON_ERROR);
     if (($args[0] ?? null) === 'php') {
         array_shift($args);
     }
@@ -171,20 +171,20 @@ function testApp(string $name): int {
     // Each attempt starts in a new container. Keep the report outside the consumer checkout.
     $dir = '/tmp/phpunit-' . bin2hex(random_bytes(12));
     check(mkdir($dir, 0700), 'Could not create the PHPUnit report directory');
-    putenv("CK_TARGET_PATH=$path/");
-    putenv("CK_LOADED_FILE=$dir/loaded");
+    putenv("COMMITKIN_TARGET_PATH=$path/");
+    putenv("COMMITKIN_LOADED_FILE=$dir/loaded");
     check(file_put_contents("$dir/observe.php", <<<'HOOK'
 <?php
 register_shutdown_function(static function () {
     foreach (get_included_files() as $file) {
-        if (str_starts_with($file, getenv('CK_TARGET_PATH'))) {
-            file_put_contents(getenv('CK_LOADED_FILE'), 'yes');
+        if (str_starts_with($file, getenv('COMMITKIN_TARGET_PATH'))) {
+            file_put_contents(getenv('COMMITKIN_LOADED_FILE'), 'yes');
             break;
         }
     }
 });
 HOOK) !== false, 'Could not write the PHPUnit load observer');
-    echo "CK_TEST_START\n";
+    echo "COMMITKIN_TEST_START\n";
     $status = command(['php', '-d', "auto_prepend_file=$dir/observe.php", 'vendor/bin/phpunit', '--log-junit', "$dir/results.xml", ...$args], false);
     check(is_file("$dir/loaded") && is_file("$dir/results.xml"), 'PHPUnit must load the target package and produce a fresh JUnit report');
     $doc = new DOMDocument;
@@ -206,7 +206,7 @@ HOOK) !== false, 'Could not write the PHPUnit load observer');
         }
     }
     check(($status === 0 && $passed > 0 && !$failures) || (in_array($status, [1, 2], true) && $failures), 'No conclusive PHPUnit result');
-    echo 'CK_RESULTS ', json_encode(compact('passed', 'failures'), JSON_THROW_ON_ERROR), "\n";
+    echo 'COMMITKIN_RESULTS ', json_encode(compact('passed', 'failures'), JSON_THROW_ON_ERROR), "\n";
     return $failures ? 1 : 0;
 }
 
@@ -227,7 +227,7 @@ try {
     }
     putenv('COMPOSER_DISABLE_NETWORK=1');
     if ($mode === 'build') {
-        localSetup('CK_BUILD_SETUP');
+        localSetup('COMMITKIN_BUILD_SETUP');
         ordinaryLibrary(metadata('composer.json'), $argv[3]);
         composer('archive', '--format=zip', '--dir=/output', '--file=change');
         exit(0);
@@ -238,6 +238,6 @@ try {
 } catch (Throwable $error) {
     // Prefix the trace like subprocess output so it cannot emit protocol markers.
     fwrite(STDERR, preg_replace('/^/m', '| ', (string) $error) . "\n");
-    echo 'CK_PHP_ERROR ', json_encode($error->getMessage(), JSON_INVALID_UTF8_SUBSTITUTE), "\n";
+    echo 'COMMITKIN_PHP_ERROR ', json_encode($error->getMessage(), JSON_INVALID_UTF8_SUBSTITUTE), "\n";
     exit(2);
 }

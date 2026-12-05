@@ -32,7 +32,7 @@ class ConsumersControllerTest < ActionDispatch::IntegrationTest
     assert_select "p.flash--alert[role=alert]", text: I18n.t("activerecord.errors.models.consumer.attributes.base.npm_alias")
     assert_select "select[name=?] option", "consumer[framework]", count: Library::Npm.new.frameworks.size
     assert_select "input[type=submit][disabled]"
-    assert_select "dt code", text: "CK_NPM_IMAGE"
+    assert_select "dt code", text: "COMMITKIN_NPM_IMAGE"
   end
 
   test "a failed verification shows the base failure output" do

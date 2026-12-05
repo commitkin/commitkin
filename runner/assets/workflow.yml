@@ -17,44 +17,44 @@ jobs:
     env:
       COMMITKIN_URL: COMMITKIN_ORIGIN
       EXECUTION_ID: ${{ inputs.execution }}
-      CK_RUBYGEMS_IMAGE: ruby:4.0.10-bookworm
-      CK_RUBYGEMS_PREPARED: "false"
-      CK_RUBYGEMS_POSTGRES: ""
-      CK_RUBYGEMS_SETUP: ""
-      CK_RUBYGEMS_BUILD_SETUP: ""
-      CK_NPM_IMAGE: node:24-bookworm
-      CK_NPM_PREPARED: "false"
-      CK_NPM_POSTGRES: ""
-      CK_NPM_SETUP: ""
-      CK_NPM_BUILD_SETUP: ""
-      CK_PYTHON_IMAGE: ghcr.io/astral-sh/uv:python3.13-bookworm-slim
-      CK_PYTHON_PREPARED: "false"
-      CK_PYTHON_POSTGRES: ""
-      CK_PYTHON_SETUP: ""
-      CK_PYTHON_BUILD_SETUP: ""
-      CK_PHP_IMAGE: composer:2.8.12@sha256:5248900ab8b5f7f880c2d62180e40960cd87f60149ec9a1abfd62ac72a02577c
-      CK_PHP_PREPARED: "false"
-      CK_PHP_POSTGRES: ""
-      CK_PHP_SETUP: ""
-      CK_PHP_BUILD_SETUP: ""
-      CK_RUST_IMAGE: rust:1.100.1-bookworm
-      CK_RUST_PREPARED: "false"
-      CK_RUST_POSTGRES: ""
-      CK_RUST_SETUP: ""
-      CK_RUST_BUILD_SETUP: ""
-      CK_GO_IMAGE: golang:1.27.4-bookworm
-      CK_GO_PREPARED: "false"
-      CK_GO_POSTGRES: ""
-      CK_GO_SETUP: ""
-      CK_GO_BUILD_SETUP: ""
-      CK_BINARY_SHA256: BINARY_DIGEST
+      COMMITKIN_RUBYGEMS_IMAGE: ruby:4.0.10-bookworm
+      COMMITKIN_RUBYGEMS_PREPARED: "false"
+      COMMITKIN_RUBYGEMS_POSTGRES: ""
+      COMMITKIN_RUBYGEMS_SETUP: ""
+      COMMITKIN_RUBYGEMS_BUILD_SETUP: ""
+      COMMITKIN_NPM_IMAGE: node:24-bookworm
+      COMMITKIN_NPM_PREPARED: "false"
+      COMMITKIN_NPM_POSTGRES: ""
+      COMMITKIN_NPM_SETUP: ""
+      COMMITKIN_NPM_BUILD_SETUP: ""
+      COMMITKIN_PYTHON_IMAGE: ghcr.io/astral-sh/uv:python3.13-bookworm-slim
+      COMMITKIN_PYTHON_PREPARED: "false"
+      COMMITKIN_PYTHON_POSTGRES: ""
+      COMMITKIN_PYTHON_SETUP: ""
+      COMMITKIN_PYTHON_BUILD_SETUP: ""
+      COMMITKIN_PHP_IMAGE: composer:2.8.12@sha256:5248900ab8b5f7f880c2d62180e40960cd87f60149ec9a1abfd62ac72a02577c
+      COMMITKIN_PHP_PREPARED: "false"
+      COMMITKIN_PHP_POSTGRES: ""
+      COMMITKIN_PHP_SETUP: ""
+      COMMITKIN_PHP_BUILD_SETUP: ""
+      COMMITKIN_RUST_IMAGE: rust:1.100.1-bookworm
+      COMMITKIN_RUST_PREPARED: "false"
+      COMMITKIN_RUST_POSTGRES: ""
+      COMMITKIN_RUST_SETUP: ""
+      COMMITKIN_RUST_BUILD_SETUP: ""
+      COMMITKIN_GO_IMAGE: golang:1.27.4-bookworm
+      COMMITKIN_GO_PREPARED: "false"
+      COMMITKIN_GO_POSTGRES: ""
+      COMMITKIN_GO_SETUP: ""
+      COMMITKIN_GO_BUILD_SETUP: ""
+      COMMITKIN_BINARY_SHA256: BINARY_DIGEST
     steps:
       - name: Run downstream tests
         shell: bash
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP"
-          curl -fsS "$COMMITKIN_URL/runner/releases/$CK_BINARY_SHA256/commitkin-linux-amd64" -o commitkin
-          echo "$CK_BINARY_SHA256  commitkin" | sha256sum --check
+          curl -fsS "$COMMITKIN_URL/runner/releases/$COMMITKIN_BINARY_SHA256/commitkin-linux-amd64" -o commitkin
+          echo "$COMMITKIN_BINARY_SHA256  commitkin" | sha256sum --check
           chmod +x commitkin
           ./commitkin ci
