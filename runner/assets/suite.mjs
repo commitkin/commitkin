@@ -36,15 +36,20 @@ function verifyPackedFiles(archive, location) {
   }
 }
 
-// Every entry under the installed target, so setup cannot add, remove, or change a file unnoticed.
-function treeDigest(root) {
-  const entries = fs.readdirSync(root, {recursive: true, withFileTypes: true}).map(entry => {
+// Every entry under an installed package, so setup cannot add, remove, or change a file unnoticed.
+function treeDigest(root, skip = () => false) {
+  const entries = fs.readdirSync(root, {recursive: true, withFileTypes: true}).flatMap(entry => {
     const file = path.join(entry.parentPath, entry.name);
+    const relative = path.relative(root, file);
+    if (skip(relative)) return [];
     const content = entry.isSymbolicLink() ? fs.readlinkSync(file) : entry.isFile() ? hash('sha256', fs.readFileSync(file)) : '';
-    return [path.relative(root, file), entry.isSymbolicLink() ? 'link' : entry.isFile() ? 'file' : entry.isDirectory() ? 'dir' : 'other', content];
+    return [[relative, entry.isSymbolicLink() ? 'link' : entry.isFile() ? 'file' : entry.isDirectory() ? 'dir' : 'other', content]];
   });
   return hash('sha256', JSON.stringify(entries.sort(([a], [b]) => a.localeCompare(b))));
 }
+
+// Each nested package has its own lockfile entry, so a package's digest leaves them out.
+const nested = relative => relative.split(path.sep).includes('node_modules');
 
 function install(name) {
   const lock = json('package-lock.json');
@@ -84,8 +89,10 @@ function install(name) {
     json(path.join(location, 'package.json')).name === name &&
     json(path.join(location, 'package.json')).version === pkg.version, 'Installed target does not match the packed artifact');
   verifyPackedFiles(archive, location);
+  // Setup can edit another package's files without changing its lockfile entry, so their contents count too.
   const siblings = Object.entries(installed).filter(([where]) => where !== location)
-    .map(([where, item]) => [where, item.version, item.resolved, item.integrity]).sort(([a], [b]) => a.localeCompare(b));
+    .map(([where, item]) => [where, item.version, item.resolved, item.integrity, fs.existsSync(where) ? treeDigest(where, nested) : null])
+    .sort(([a], [b]) => a.localeCompare(b));
   const digest = hash('sha256', bytes);
   console.log('COMMITKIN_PACKAGE ' + JSON.stringify({artifact: digest, installed: digest, dependencies: hash('sha256', JSON.stringify(siblings))}));
 }

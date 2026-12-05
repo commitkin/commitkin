@@ -167,6 +167,14 @@ func TestNpmFrameworksInDocker(t *testing.T) {
 			t.Fatal("setup added a file to the installed target without failing verification")
 		}
 	})
+	t.Run("setup edits a dependency differently each attempt", func(t *testing.T) {
+		consumer := sourceArchive(t, map[string]string{"package.json": manifest, "package-lock.json": string(lock), "answer.test.js": "const test=require('node:test');test('answer',()=>{})"})
+		c := inputs{packageFields: packageFields{Ecosystem: "npm", Package: "is-number", Manifest: "package.json"}, Framework: "node", Lockfile: "package-lock.json", Command: []string{"npm", "test"}}
+		e, err := compare(ctx, c, settings{Image: strings.TrimSpace(string(id)), Prepared: true, Setup: "date +%s%N >> node_modules/jest/README.md"}, sources{base, base, consumer})
+		if verdict, reason := e.verdict(); err != nil || verdict != "incomplete" || reason != "dependencies_changed" {
+			t.Fatalf("expected changed dependencies; got %s (%s): %v", verdict, reason, err)
+		}
+	})
 	t.Run("skipped only", func(t *testing.T) {
 		consumer := sourceArchive(t, map[string]string{"package.json": manifest, "package-lock.json": string(lock), "answer.test.js": "require('node:test').skip('later',()=>{})"})
 		c := inputs{packageFields: packageFields{Ecosystem: "npm", Package: "is-number", Manifest: "package.json"}, Framework: "node", Lockfile: "package-lock.json", Command: []string{"npm", "test"}, Verify: true}
