@@ -36,6 +36,16 @@ function verifyPackedFiles(archive, location) {
   }
 }
 
+// Every entry under the installed target, so setup cannot add, remove, or change a file unnoticed.
+function treeDigest(root) {
+  const entries = fs.readdirSync(root, {recursive: true, withFileTypes: true}).map(entry => {
+    const file = path.join(entry.parentPath, entry.name);
+    const content = entry.isSymbolicLink() ? fs.readlinkSync(file) : entry.isFile() ? hash('sha256', fs.readFileSync(file)) : '';
+    return [path.relative(root, file), entry.isSymbolicLink() ? 'link' : entry.isFile() ? 'file' : entry.isDirectory() ? 'dir' : 'other', content];
+  });
+  return hash('sha256', JSON.stringify(entries.sort(([a], [b]) => a.localeCompare(b))));
+}
+
 function install(name) {
   const lock = json('package-lock.json');
   requireThat([2, 3].includes(lock.lockfileVersion), 'Expected npm lockfile version 2 or 3');
@@ -62,8 +72,11 @@ function install(name) {
   fs.writeFileSync('package-lock.json', JSON.stringify(lock));
   run('npm', ['ci', '--offline', '--include=dev', '--no-audit', '--no-fund']);
   execFileSync('npm', ['ls', '--all', '--offline'], {stdio: ['ignore', 'ignore', 'inherit']});
-  // Setup can change node_modules, so the target is verified after it.
+  // Setup can change node_modules, so the target is verified after it. Files the target's own
+  // install scripts generated are part of the revision under test and stay allowed.
+  const beforeSetup = treeDigest(location);
   if (process.env.COMMITKIN_SETUP) run('sh', ['-ec', process.env.COMMITKIN_SETUP]);
+  requireThat(treeDigest(location) === beforeSetup, 'Setup changed the installed target');
 
   const installed = json('node_modules/.package-lock.json').packages;
   const target = installed[location];

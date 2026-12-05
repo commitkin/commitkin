@@ -135,6 +135,14 @@ func TestNpmFrameworksInDocker(t *testing.T) {
 			t.Fatal("setup changed the installed target after verification")
 		}
 	})
+	t.Run("setup adds a file to the target", func(t *testing.T) {
+		consumer := sourceArchive(t, map[string]string{"package.json": manifest, "package-lock.json": string(lock), "answer.test.js": "const test=require('node:test');test('answer',()=>{})"})
+		c := inputs{packageFields: packageFields{Ecosystem: "npm", Package: "is-number", Manifest: "package.json"}, Framework: "node", Lockfile: "package-lock.json", Command: []string{"npm", "test"}, Verify: true}
+		_, err := compare(ctx, c, settings{Image: strings.TrimSpace(string(id)), Prepared: true, Setup: "touch node_modules/is-number/extra.js"}, sources{base, base, consumer})
+		if err == nil {
+			t.Fatal("setup added a file to the installed target without failing verification")
+		}
+	})
 	t.Run("skipped only", func(t *testing.T) {
 		consumer := sourceArchive(t, map[string]string{"package.json": manifest, "package-lock.json": string(lock), "answer.test.js": "require('node:test').skip('later',()=>{})"})
 		c := inputs{packageFields: packageFields{Ecosystem: "npm", Package: "is-number", Manifest: "package.json"}, Framework: "node", Lockfile: "package-lock.json", Command: []string{"npm", "test"}, Verify: true}
