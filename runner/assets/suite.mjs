@@ -90,14 +90,29 @@ function install(name) {
   console.log('COMMITKIN_PACKAGE ' + JSON.stringify({artifact: digest, installed: digest, dependencies: hash('sha256', JSON.stringify(siblings))}));
 }
 
+// The error line a test file printed before it exited, such as "TypeError: answer is not a function".
+const thrown = output => output?.split('\n').find(line => /^[\w$.]*(?:Error|Exception)(?: \[\w+\])?: /.test(line)) ?? 'test failed';
+// A failed suite's message, without terminal colors or layout.
+const plain = message => message.replace(/\u001b\[[0-9;]*m/g, '').replace(/\s+/g, ' ').trim();
+
 // Node loads this module as its reporter in a separate process.
 export default async function* reporter(events) {
   let passed = 0;
   const failures = [];
+  const stderr = new Map();
   for await (const {type, data} of events) {
+    if (type === 'test:stderr' && data.file) {
+      const file = path.resolve(data.file);
+      stderr.set(file, ((stderr.get(file) ?? '') + data.message).slice(0, 64 * 1024));
+      continue;
+    }
     if (!['test:pass', 'test:fail'].includes(type) || data.details.type === 'suite' || data.skip || data.todo) continue;
-    // Node also emits a result for a file containing no tests, or one that fails to load.
-    if (data.file && path.resolve(data.name) === path.resolve(data.file)) continue;
+    // Node also emits a result for each test file. A passing one holds no test of its own; a failing
+    // one could not load or exited early, for example because the target no longer exports a name.
+    if (data.file && path.resolve(data.name) === path.resolve(data.file)) {
+      if (type === 'test:fail') failures.push([data.file, 'failed to run', thrown(stderr.get(path.resolve(data.file)))].join(' '));
+      continue;
+    }
     if (type === 'test:pass') passed++;
     else if (data.details.error.failureType !== 'subtestsFailed') {
       const error = data.details.error.cause ?? data.details.error;
@@ -124,16 +139,25 @@ function tests() {
   if (framework !== 'node') {
     let passed = 0;
     const failures = [];
+    let suiteFailures = 0;
     for (const suite of report.testResults) {
+      let failed = 0;
       for (const test of suite.assertionResults) {
         if (test.status === 'passed') passed++;
         if (test.status === 'failed') {
           requireThat(test.fullName && test.failureMessages?.length, 'Missing failure evidence');
           failures.push([suite.name, test.fullName, ...test.failureMessages].join(' '));
+          failed++;
         }
       }
+      // A suite that failed without a failing test could not load or failed in a hook.
+      if (suite.status === 'failed' && failed === 0) {
+        requireThat(suite.message, 'Missing failure evidence');
+        failures.push([suite.name, 'failed to run', plain(suite.message)].join(' '));
+        suiteFailures++;
+      }
     }
-    requireThat(passed === report.numPassedTests && failures.length === report.numFailedTests, 'Incomplete test report');
+    requireThat(passed === report.numPassedTests && failures.length - suiteFailures === report.numFailedTests, 'Incomplete test report');
     report = {passed, failures};
   }
   console.log('COMMITKIN_RESULTS ' + JSON.stringify(report));

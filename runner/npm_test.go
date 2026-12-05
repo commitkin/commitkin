@@ -101,12 +101,14 @@ func TestNpmFrameworksInDocker(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pack := func(value string) string {
+	pack := func(source string) string {
 		return sourceArchive(t, map[string]string{
 			"package.json": `{"name":"is-number","version":"7.0.0","main":"index.js","files":["index.js"],"scripts":{"prepack":"tsc index.ts --module commonjs"}}`,
-			"index.ts":     "export function answer(): number {return " + value + "}"})
+			"index.ts":     source})
 	}
-	base, candidate := pack("42"), pack("17")
+	base, candidate := pack("export function answer(): number {return 42}"), pack("export function answer(): number {return 17}")
+	// Removing the export breaks consumer test files that call it while loading.
+	removed := pack("export function total(): number {return 42}")
 	for _, framework := range []string{"node", "jest", "vitest"} {
 		t.Run(framework, func(t *testing.T) {
 			command := []string{"npm", "run", framework}
@@ -123,6 +125,28 @@ func TestNpmFrameworksInDocker(t *testing.T) {
 			e, err := compare(ctx, c, settings{Image: strings.TrimSpace(string(id)), Prepared: true}, sources{base, candidate, consumer})
 			if verdict, why := e.verdict(); err != nil || verdict != "regression" {
 				t.Fatalf("expected a regression; got %s (%s): %v", verdict, why, err)
+			}
+		})
+	}
+	for _, framework := range []string{"node", "jest", "vitest"} {
+		t.Run(framework+" test file that cannot load", func(t *testing.T) {
+			command := []string{"npm", "run", framework}
+			test := "const {answer}=require('is-number');const value=answer();test('answer',()=>expect(value).toBe(42));"
+			if framework == "node" {
+				command = []string{"npm", "test"}
+				test = "const {answer}=require('is-number');const value=answer();const test=require('node:test');const assert=require('node:assert/strict');test('answer',()=>assert.equal(value,42));"
+			}
+			if framework == "vitest" {
+				test = "import {test,expect} from 'vitest'; import {answer} from 'is-number'; const value=answer(); test('answer',()=>expect(value).toBe(42));"
+			}
+			consumer := sourceArchive(t, map[string]string{"package.json": manifest, "package-lock.json": string(lock), "answer.test.js": test})
+			c := inputs{packageFields: packageFields{Ecosystem: "npm", Package: "is-number", Manifest: "package.json"}, Lockfile: "package-lock.json", Framework: framework, Command: command}
+			e, err := compare(ctx, c, settings{Image: strings.TrimSpace(string(id)), Prepared: true}, sources{base, removed, consumer})
+			if verdict, why := e.verdict(); err != nil || verdict != "regression" {
+				t.Fatalf("expected a regression; got %s (%s): %v", verdict, why, err)
+			}
+			if failure := e.Candidate[0].Failure; !strings.Contains(failure, "failed to run") || !strings.Contains(failure, "answer") {
+				t.Fatalf("load failure lacks its cause: %s", failure)
 			}
 		})
 	}
