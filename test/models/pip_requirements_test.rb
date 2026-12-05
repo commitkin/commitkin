@@ -20,4 +20,10 @@ class PipRequirementsTest < ActiveSupport::TestCase
 
     assert_equal "python_pins", PipRequirements.parse(text).match("acme-tools")[:discovery_issue]
   end
+
+  test "a pyproject.toml beside the requirements that isn't valid TOML makes them unreadable" do
+    text = %(acme-tools==2.1 --hash=sha256:#{"a" * 64}\n)
+
+    assert_raises(TomlRB::Error) { PipRequirements.parse(text, manifest: "[tool.uv.workspace\n") }
+  end
 end

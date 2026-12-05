@@ -41,8 +41,6 @@ class PipRequirements < PythonLockfile
       direct[normalize(name)] = true if name
     end
     [ direct, ("python_workspace" if project.dig("tool", "uv", "workspace")) ]
-  rescue TomlRB::Error
-    [ {}, nil ]
   end
   private_class_method :pip_metadata
 end
