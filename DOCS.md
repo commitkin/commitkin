@@ -19,7 +19,7 @@ Set `COMMITKIN_NPM_IMAGE` to the Node.js image for this app (the downloaded work
 
 Commitkin runs `npm pack` offline on each producer revision, including its packing lifecycle. For TypeScript packages, include the compiler or a populated producer cache in the image. Set `COMMITKIN_NPM_BUILD_SETUP` to `npm ci --offline` when packing needs the producer’s locked dev dependencies. Each app attempt installs the exact resulting tarball at the dependency’s locked location.
 
-Select **Node.js built-in test runner**, **Jest**, or **Vitest** and enter the app command, such as `node --test test.js`, `npm test` or `npm run test:unit`. Jest and Vitest scripts must forward npm’s extra arguments to the test runner so it can write a JSON report. Select **Verify command**. A single ordinary registry copy of the target is required, including when it is transitive. npm workspaces, aliases and multiple installed copies cannot be verified.
+Select **Node.js built-in test runner**, **Jest**, or **Vitest** and enter the app command, such as `node --test test.js`, `npm test` or `npm run test:unit`. Jest and Vitest scripts must forward npm’s extra arguments to the test runner so it can write a JSON report. Select **Verify command**. A single ordinary registry copy of the target is required, including when it is transitive. npm workspaces, aliases and multiple installed copies cannot be verified. A test file that fails to load, for example because the target no longer exports a name it uses, counts as a failure of that file.
 
 ### Configure a Python consumer
 
@@ -29,7 +29,7 @@ For uv, Commitkin exports the app's locked default dependency groups and checks 
 
 Set `COMMITKIN_PYTHON_IMAGE` to a reviewed image with any extra compiler or backend wheels your package needs. The default preparation downloads setuptools, wheel, hatchling, flit-core and uv-build. Additional backend wheels belong in `/opt/commitkin/wheels`. For private dependencies, prepopulate the entire wheelhouse without credentials and set `COMMITKIN_PYTHON_PREPARED` to `true`. Optional `COMMITKIN_PYTHON_POSTGRES`, `COMMITKIN_PYTHON_SETUP` and `COMMITKIN_PYTHON_BUILD_SETUP` apply only to Python.
 
-Choose **pytest** or **unittest** and verify the app's command, for example `pytest tests`, `python -m pytest tests/test_checkout.py` or `python -m unittest discover -s tests`.
+Choose **pytest** or **unittest** and verify the app's command, for example `pytest tests`, `python -m pytest tests/test_checkout.py` or `python -m unittest discover -s tests`. A test module that fails to import, for example because the target no longer defines a name it uses, counts as a failure of that module.
 
 ### Configure a Go consumer
 
@@ -37,7 +37,7 @@ Choose the app’s `go.mod` and enter its existing command, for example `go test
 
 The downloaded workflow sets `COMMITKIN_GO_IMAGE` to `golang:1.27.4-bookworm`. Preparation downloads the trusted consumer’s dependencies and verifies its committed checksums. Both producer revisions are packaged offline using the Go module ZIP rules. Each attempt extracts its ZIP into a fresh directory, adds a temporary local replacement, and verifies the selected copy against the ZIP. Commitkin compares the other selected modules and their checksums across attempts. A repeated downstream compiler error can establish a regression when the baseline passed. Missing dependencies, unconfirmed build errors and changes to other dependencies give an incomplete result.
 
-Use a standalone module outside `go.work` membership, with module resolution enabled and a published target dependency. An active vendor directory or an existing replacement for the target prevents verification. For private dependencies, populate `/opt/commitkin/go-mod` in a credential-free image with the consumer dependencies. Cache the helper’s pinned `golang.org/x/mod` dependency separately under `/opt/commitkin/go-helper-mod`, then set `COMMITKIN_GO_PREPARED` to `true`. Use a Go toolchain compatible with the runner helper’s go.mod. Toolchain downloads are disabled. The optional `COMMITKIN_GO_SETUP`, `COMMITKIN_GO_BUILD_SETUP` and `COMMITKIN_GO_POSTGRES` settings apply only to Go runs.
+Use a standalone module outside `go.work` membership, with module resolution enabled and a published target dependency. An active vendor directory or an existing replacement for the target prevents verification. For private dependencies, populate `/opt/commitkin/go-mod` in a credential-free image with the consumer dependencies. Cache the helper’s pinned `golang.org/x/mod` dependency separately under `/opt/commitkin/go-helper-mod`, then set `COMMITKIN_GO_PREPARED` to `true`. Use Go 1.26 or later, which the runner helper’s `golang.org/x/mod` dependency requires. Toolchain downloads are disabled. The optional `COMMITKIN_GO_SETUP`, `COMMITKIN_GO_BUILD_SETUP` and `COMMITKIN_GO_POSTGRES` settings apply only to Go runs.
 
 ### Configure a PHP consumer
 
