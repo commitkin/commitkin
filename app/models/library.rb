@@ -32,7 +32,7 @@ class Library < ApplicationRecord
   end
 
   def self.lockfile_path
-    @lockfile_path ||= %r{\A(?:[\w.-]+/)*#{Regexp.union(ECOSYSTEMS.flat_map { sti_class_for(it)::LOCKFILES })}\z}
+    @lockfile_path ||= %r{\A(?:[\w.-]+/)*#{Regexp.union(ECOSYSTEMS.flat_map { sti_class_for(it)::LOCKFILES.keys })}\z}
   end
 
   # Verified and discovered consumer counts for each library, in one query.
@@ -51,16 +51,17 @@ class Library < ApplicationRecord
     { ecosystem:, package: name, manifest: manifest_path }
   end
 
-  def lockfile_names
+  # Lockfile names this ecosystem's apps commit, each with the Lockfile class that reads it.
+  def lockfiles
     self.class::LOCKFILES
+  end
+
+  def lockfile_names
+    lockfiles.keys
   end
 
   def reads_name_from_manifest?
     true
-  end
-
-  def match_lockfile(lock, **)
-    lock.match(name)
   end
 
   def frameworks

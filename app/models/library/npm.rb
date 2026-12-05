@@ -1,5 +1,5 @@
 class Library::Npm < Library
-  LOCKFILES = %w[package-lock.json].freeze
+  LOCKFILES = { "package-lock.json" => NpmLockfile }.freeze
   NAME = %r{\A(?:@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*\z}
   MANIFEST = manifest_pattern("package.json")
 

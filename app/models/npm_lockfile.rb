@@ -1,4 +1,6 @@
-class NpmLockfile
+class NpmLockfile < Lockfile
+  MANIFEST = "package.json"
+
   def self.parse(contents)
     data = JSON.parse(contents)
     new(data["packages"]) if [ 2, 3 ].include?(data["lockfileVersion"])

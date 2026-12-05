@@ -1,10 +1,24 @@
 require "pathname"
 
-class CargoLockfile
+class CargoLockfile < Lockfile
+  MANIFEST = "Cargo.toml"
   REGISTRY = "registry+https://github.com/rust-lang/crates.io-index"
   REGISTRY_ALIASES = [ "crates-io", REGISTRY.delete_prefix("registry+"), "sparse+https://index.crates.io/" ].freeze
   NAME = /\A[A-Za-z0-9_-]{1,64}\z/
   DEPENDENCY_TABLES = %w[dependencies build-dependencies dev-dependencies]
+
+  # Its own manifest, and any ancestor that may declare a workspace around it.
+  def self.companions(path, files)
+    [ directory(path) + MANIFEST, *ancestor_paths(path).map(&:first) ].filter_map { [ it, files.sha(it) ] if files.include?(it) }.to_h
+  end
+
+  def self.read(path, contents, files)
+    ancestors = ancestor_paths(path).filter_map do |file, relative|
+      parent = files.read(file)
+      [ TomlRB.parse(parent), relative ] if parent
+    end
+    parse(contents, TomlRB.parse(files.read(directory(path) + MANIFEST)), ancestors:)
+  end
 
   def self.parse(lock, cargo, ancestors:)
     new(TomlRB.parse(lock)["package"], cargo, ancestors:)

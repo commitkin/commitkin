@@ -1,5 +1,5 @@
 class Library::Python < Library
-  LOCKFILES = %w[uv.lock requirements.txt].freeze
+  LOCKFILES = { "uv.lock" => UvLockfile, "requirements.txt" => PipRequirements }.freeze
   MANIFEST = manifest_pattern("pyproject.toml")
 
   validates :name, format: { with: /\A#{PythonLockfile::NAME}\z/ }

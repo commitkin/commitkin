@@ -2,7 +2,7 @@ require "pathname"
 require "strscan"
 
 # Reads discovery metadata without resolving modules or executing repository code.
-class GoManifest
+class GoManifest < Lockfile
   Invalid = Class.new(StandardError)
 
   attr_reader :name
@@ -21,15 +21,24 @@ class GoManifest
     nil
   end
 
-  def self.discovery_files(tree)
-    tree.each_with_object({}) do |(path, sha), files|
-      if %w[go.work go.sum].include?(File.basename(path))
-        files[path] = sha
-      end
-      if (vendor = path[%r{\A(?:.*/)?vendor(?=/)}])
-        files[vendor] = true
-      end
+  # go.work files that may use the module, its go.sum, and a vendor directory beside it.
+  def self.companions(path, files)
+    vendor = directory(path) + "vendor"
+    found = [ *workspace_paths(path), directory(path) + "go.sum" ].filter_map { [ it, files.sha(it) ] if files.include?(it) }.to_h
+    files.directory?(vendor) ? found.merge(vendor => true) : found
+  end
+
+  def self.read(path, contents, files)
+    manifest = parse(contents)
+    return unless manifest
+    workspace = workspace_paths(path).any? do |work|
+      next false unless files.include?(work)
+      used_by = parse(files.read(work), workspace: true)
+      # A go.work that can't be read is treated as one that uses the module.
+      used_by.nil? || used_by.includes_module?(work, path)
     end
+    dir = directory(path)
+    manifest.with_discovery(workspace:, vendor: files.directory?(dir + "vendor"), checksum: files.include?(dir + "go.sum"))
   end
 
   def self.workspace_paths(manifest)
@@ -37,6 +46,7 @@ class GoManifest
   end
 
   def initialize(contents)
+    @workspace, @vendor, @checksum = false, false, true
     @requires = {}
     @replacements = []
     @uses = []
@@ -88,7 +98,13 @@ class GoManifest
     @uses.any? { |path| root.join(path, "go.mod").cleanpath.to_s == manifest }
   end
 
-  def match(target, workspace: false, vendor: false, checksum: true)
+  # Records what the repository around this go.mod says about how it resolves modules.
+  def with_discovery(workspace:, vendor:, checksum:)
+    @workspace, @vendor, @checksum = workspace, vendor, checksum
+    self
+  end
+
+  def match(target, workspace: @workspace, vendor: @vendor, checksum: @checksum)
     version, direct = @requires[target]
     return unless version
     issue = if workspace

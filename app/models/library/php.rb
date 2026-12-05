@@ -1,5 +1,5 @@
 class Library::Php < Library
-  LOCKFILES = %w[composer.lock].freeze
+  LOCKFILES = { "composer.lock" => ComposerLockfile }.freeze
   MANIFEST = manifest_pattern("composer.json")
 
   validates :name, format: { with: ComposerLockfile::NAME }

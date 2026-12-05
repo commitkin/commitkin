@@ -1,7 +1,17 @@
-class ComposerLockfile
+class ComposerLockfile < Lockfile
+  MANIFEST = "composer.json"
   NAME = %r{\A[a-z0-9]([_.-]?[a-z0-9]+)*/[a-z0-9](([_.]|-{1,2})?[a-z0-9]+)*\z}
 
   REFERENCE = /\A(?:[0-9a-f]{40}|[0-9a-f]{64})\z/i
+
+  def self.companions(path, files)
+    manifest = directory(path) + MANIFEST
+    { manifest => files.sha(manifest) }
+  end
+
+  def self.read(path, contents, files)
+    parse(contents, files.read(directory(path) + MANIFEST))
+  end
 
   def self.parse(contents, manifest_contents)
     lock = JSON.parse(contents)

@@ -1,28 +1,8 @@
 require "test_helper"
 
-class PythonLockfileTest < ActiveSupport::TestCase
-  test "hashed pip pins keep normalized names, markers and unknown relationships" do
-    text = <<~PINS
-      Acme.Tools[fast]==2.1; python_version >= "3.11" \\
-        --hash=sha256:#{"a" * 64} \\
-        --hash=sha256:#{"b" * 64}
-      # via checkout
-    PINS
-    assert_equal({ locked_version: "2.1", direct: nil, discovery_issue: nil }, PythonLockfile.pip(text).match("acme-tools"))
-    manifest = %([project]\ndependencies = ["ACME-tools>=2"]\n)
-    assert PythonLockfile.pip(text, manifest:).match("acme-tools")[:direct]
-    assert_equal false, PythonLockfile.pip(text, manifest: %([project]\ndependencies = []\n)).match("acme-tools")[:direct]
-    assert_equal "python_pins", PythonLockfile.pip(text + "pytest>=8").match("acme-tools")[:discovery_issue]
-  end
-
-  test "pip markers the runner cannot install are reported as unpinned" do
-    text = %(acme-tools==2.1 ; extra == "a@b" --hash=sha256:#{"a" * 64}\n)
-
-    assert_equal "python_pins", PythonLockfile.pip(text).match("acme-tools")[:discovery_issue]
-  end
-
+class UvLockfileTest < ActiveSupport::TestCase
   test "uv resolves direct, grouped and transitive names and reports local sources" do
-    lock = PythonLockfile.uv(<<~TOML)
+    lock = UvLockfile.parse(<<~TOML)
       version = 1
       [[package]]
       name = "checkout"
@@ -50,7 +30,7 @@ class PythonLockfileTest < ActiveSupport::TestCase
   end
 
   test "a uv lock with only registry packages has no discovery issue" do
-    lock = PythonLockfile.uv(<<~TOML)
+    lock = UvLockfile.parse(<<~TOML)
       version = 1
       [[package]]
       name = "checkout"

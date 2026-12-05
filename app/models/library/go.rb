@@ -1,5 +1,5 @@
 class Library::Go < Library
-  LOCKFILES = %w[go.mod].freeze
+  LOCKFILES = { "go.mod" => GoManifest }.freeze
   MANIFEST = manifest_pattern("go.mod")
 
   validates :manifest_path, format: { with: MANIFEST }
@@ -42,10 +42,6 @@ class Library::Go < Library
       end
     end
     true
-  end
-
-  def match_lockfile(lock, **options)
-    lock.match(name, **options)
   end
 
   def requires_minimum_version?

@@ -1,5 +1,5 @@
 class Library::Rust < Library
-  LOCKFILES = %w[Cargo.lock].freeze
+  LOCKFILES = { "Cargo.lock" => CargoLockfile }.freeze
   MANIFEST = manifest_pattern("Cargo.toml")
 
   validates :name, format: { with: CargoLockfile::NAME }
