@@ -1,0 +1,8 @@
+#!/usr/bin/env ruby
+require "json"
+
+command, subcommand, name, *flags = ARGV
+abort unless [ command, subcommand ] == %w[secrets get] && flags == %w[--project commitkin --config prd --raw --json]
+exit 1 if name == ENV["MISSING_SECRET"]
+value = name == ENV["BLANK_SECRET"] ? "   " : "#{name}#{ENV.fetch("FIXTURE_SUFFIX")}"
+puts JSON.generate(name => { "raw" => value })

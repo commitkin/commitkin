@@ -4,6 +4,13 @@
 # and recreated between test runs. Don't rely on the data there!
 
 Rails.application.configure do
+  config.x.github_app.id = 0
+  config.x.github_app.client_id = "test-client"
+  config.x.github_app.slug = "commitkin"
+  config.x.github_app.client_secret = "test-client-secret"
+  config.x.github_app.webhook_secret = "test-webhook-secret"
+  config.x.github_app.private_key = OpenSSL::PKey::RSA.generate(2048).to_pem
+
   # Settings specified here will take precedence over those in config/application.rb.
 
   # While tests run files are not watched, reloading is not necessary.

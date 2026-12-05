@@ -1,0 +1,35 @@
+#!/usr/bin/env ruby
+require "fileutils"
+require "pathname"
+require "tempfile"
+require "bundler/setup"
+require "active_support"
+require "active_support/encrypted_configuration"
+
+Dir.chdir(File.expand_path("..", __dir__))
+target = Pathname("config/master.key")
+if target.exist? || target.symlink?
+  puts "Preserved existing #{target}"
+  exit
+end
+
+FileUtils.mkdir_p("tmp")
+Tempfile.create("commitkin-dev-key", "tmp") do |file|
+  abort "Could not retrieve commitkin/dev key" unless system("doppler", "secrets", "get", "RAILS_MASTER_KEY",
+    "--project", "commitkin", "--config", "dev", "--plain", out: file, err: File::NULL)
+  file.flush
+  credentials = ActiveSupport::EncryptedConfiguration.new(config_path: "config/credentials.yml.enc",
+    key_path: file.path, env_key: "RAILS_MASTER_KEY", raise_if_missing_key: true)
+  ENV.delete("RAILS_MASTER_KEY")
+  begin
+    abort "Empty development credentials" if credentials.config.empty?
+  rescue ActiveSupport::MessageEncryptor::InvalidMessage, ActiveSupport::EncryptedFile::MissingKeyError, ArgumentError
+    abort "Retrieved key cannot decrypt this checkout"
+  end
+  begin
+    File.link(file.path, target)
+    puts "Installed #{target} (0600)"
+  rescue Errno::EEXIST
+    puts "Preserved existing #{target}"
+  end
+end

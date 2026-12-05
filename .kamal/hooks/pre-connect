@@ -1,0 +1,10 @@
+#!/usr/bin/env ruby
+
+# Dotenv discards the exit status of commands in .kamal/secrets.
+require "bundler/setup"
+require "kamal"
+config = Kamal::Configuration.create_from(config_file: Pathname("config/deploy.yml"))
+keys = config.role("web").env(config.primary_host).secret_keys | config.accessory("db").env.secret_keys
+keys.each do |name|
+  abort "Missing deployment secret #{name}" if ENV[name].to_s.strip.empty?
+end

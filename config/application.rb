@@ -39,8 +39,8 @@ module Commitkin
       g.orm :active_record, primary_key_type: :uuid
     end
 
-    if Rails.env.local?
-      # Keep encrypted development tokens usable across restarts with this checkout's local Rails secret.
+    if Rails.env.local? && Rails.application.credentials.dig(:active_record_encryption, :primary_key).blank?
+      # Keyless demo checkouts and CI derive stable local keys.
       generator = ActiveSupport::KeyGenerator.new(config.secret_key_base)
       config.active_record.encryption.primary_key = generator.generate_key("commitkin primary", 32).unpack1("H*")
       config.active_record.encryption.deterministic_key = generator.generate_key("commitkin deterministic", 32).unpack1("H*")

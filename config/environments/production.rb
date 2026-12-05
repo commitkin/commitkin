@@ -1,7 +1,20 @@
 require "active_support/core_ext/integer/time"
+require "base64"
 
 Rails.application.configure do
-  # Settings specified here will take precedence over those in config/application.rb.
+  config.x.github_app.id = 2043789
+  config.x.github_app.client_id = "Iv23liCSgb03dLmleexp"
+  config.x.github_app.slug = "commitkin"
+
+  unless ENV.key?("SECRET_KEY_BASE_DUMMY")
+    config.x.github_app.client_secret = ENV.fetch("GITHUB_CLIENT_SECRET")
+    config.x.github_app.webhook_secret = ENV.fetch("GITHUB_WEBHOOK_SECRET")
+    config.x.github_app.private_key = Base64.strict_decode64(ENV.fetch("GITHUB_PRIVATE_KEY_BASE64"))
+
+    config.active_record.encryption.primary_key = ENV.fetch("ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY")
+    config.active_record.encryption.deterministic_key = ENV.fetch("ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY")
+    config.active_record.encryption.key_derivation_salt = ENV.fetch("ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT")
+  end
 
   # Code is not reloaded between requests.
   config.enable_reloading = false
@@ -39,7 +52,7 @@ Rails.application.configure do
   )
 
   # Change to "debug" to log everything (including potentially personally-identifiable information!).
-  config.log_level = ENV.fetch("RAILS_LOG_LEVEL", "info")
+  config.log_level = :info
 
   # Prevent health checks from clogging up the logs.
   config.silence_healthcheck_path = "/up"

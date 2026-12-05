@@ -11,7 +11,9 @@
 /.env*
 
 # Ignore all default key files.
-/config/master.key
+/config/*.key
+/config/credentials.yml.enc
+/config/credentials/*.enc
 /config/credentials/*.key
 
 # Ignore all logfiles and tempfiles.

@@ -20,6 +20,17 @@ mise exec -- bin/dev
 
 Setup builds the CLI for Linux and macOS, installs the binaries for download, and prepares the local databases. To explore the demo gems, consumers, enrollments and runs, run `mise exec -- bin/rails db:seed`. Open `/session/new` at the local URL printed by the server, choose **Sign in as demo**, and select **Sign In** with the prefilled login. The demo works without GitHub credentials. Configure a GitHub App to sign in with GitHub and use real repositories.
 
+### Development credentials
+
+Development and test share `config/credentials.yml.enc`. From the repository root, sign in to the Commitkin Doppler workplace and recover the key once:
+
+```sh
+doppler login --scope "$PWD"
+mise exec -- bin/recover-dev-key
+```
+
+The helper retrieves `RAILS_MASTER_KEY` from `--project commitkin --config dev`, verifies decryption, and installs a Git-ignored, mode-0600 `config/master.key`. It preserves any existing file or symlink. Normal development and test commands then use the local key. Edit the shared development credentials with `bin/rails credentials:edit`. Restrict dev access to operators trusted with historical production credentials because older Git revisions used the same key.
+
 ## Example
 
 Suppose your organization owns a `pricing` gem and a Rails application that lists it in its lockfile. Register the gem, add the generated workflow to the app, and verify its existing pricing test command. When a gem PR changes how discounts are rounded, Commitkin runs those tests against both packaged versions at the same app revision. A passing baseline followed by the same failure twice on the candidate produces a failing GitHub Check. Independent projects can use **Enrollments → Request testing for a public gem** or **Invite a consumer**. Both maintainers approve. Their separate advisory check names public apps and reports private apps only as counts, such as **1 private app · New regression**. Only the private app’s team sees its repository, command, and logs.
@@ -28,7 +39,7 @@ Suppose your organization owns a `pricing` gem and a Rails application that list
 
 Configure GitHub sign-in with callback `/auth/github/callback` and signed deliveries at `/webhooks/github`. Grant repository metadata, contents, and pull requests read access, Actions and Checks write access, and organization members read access to verify administrator privileges. Subscribe to installation and installation-repository updates, repository, push, pull request, workflow run, installation target, and GitHub App authorization events as applicable. Commitkin reads each user's installations and repositories live from GitHub, caching them for two minutes. Select only the producer and consumer repositories to be covered.
 
-Each environment's app ID, client ID and slug live in `config/github_app.yml`. Its client secret, private key and webhook secret live in Rails credentials under `github_app.<environment>`, alongside the PostgreSQL, encryption and session secrets. Runner OIDC credentials and installation tokens stay outside the test containers. Customer code executes on the customer’s runners.
+Each environment sets the GitHub App ID, client ID and slug in its Rails environment file. Development reads the private key and secrets from Rails credentials under `github_app.development`. Production receives them from Kamal during [deployment](DOCS.md#deploy-from-a-clean-checkout). Runner OIDC credentials and installation tokens stay outside the test containers. Customer code executes on the customer’s runners.
 
 ## Worktrees
 

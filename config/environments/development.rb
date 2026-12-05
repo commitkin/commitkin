@@ -1,6 +1,14 @@
 require "active_support/core_ext/integer/time"
 
 Rails.application.configure do
+  config.x.github_app.id = 2871207
+  config.x.github_app.client_id = "Iv23lifYsUyeQE2bmrHC"
+  config.x.github_app.slug = "commitkin-dev"
+  github = Rails.application.credentials.dig(:github_app, :development) || {}
+  config.x.github_app.client_secret = github[:client_secret]
+  config.x.github_app.webhook_secret = github[:webhook_secret]
+  config.x.github_app.private_key = github[:private_key]
+
   # Settings specified here will take precedence over those in config/application.rb.
 
   # Make code changes take effect immediately without server restart.
