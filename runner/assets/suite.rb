@@ -49,6 +49,8 @@ File.write(ENV.fetch("BUNDLE_GEMFILE"), <<~GEMFILE)
   gem #{name.dump}, path: #{source.dump}
 GEMFILE
 run!("bundle", "install", "--local")
+# Setup can change the bundle, so the bundle is verified after it.
+run!("sh", "-ec", ENV.fetch("COMMITKIN_SETUP")) unless ENV.fetch("COMMITKIN_SETUP", "").empty?
 verify = <<~'RUBY'
   require "bundler"
   require "digest"
@@ -63,7 +65,6 @@ RUBY
 output, status = Open3.capture2("bundle", "exec", "ruby", "-e", verify, name, source, File.join(install_dir, "cache", package.spec.file_name))
 abort "Could not verify the active bundle" unless status.success?
 puts "COMMITKIN_BUNDLE " + JSON.generate(JSON.parse(output).merge("artifact" => artifact))
-run!("sh", "-ec", ENV.fetch("COMMITKIN_SETUP")) unless ENV.fetch("COMMITKIN_SETUP", "").empty?
 puts "COMMITKIN_TEST_START"
 STDOUT.flush
 exec(*JSON.parse(ENV.fetch("COMMITKIN_COMMAND")))

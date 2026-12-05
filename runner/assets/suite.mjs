@@ -62,6 +62,8 @@ function install(name) {
   fs.writeFileSync('package-lock.json', JSON.stringify(lock));
   run('npm', ['ci', '--offline', '--include=dev', '--no-audit', '--no-fund']);
   execFileSync('npm', ['ls', '--all', '--offline'], {stdio: ['ignore', 'ignore', 'inherit']});
+  // Setup can change node_modules, so the target is verified after it.
+  if (process.env.COMMITKIN_SETUP) run('sh', ['-ec', process.env.COMMITKIN_SETUP]);
 
   const installed = json('node_modules/.package-lock.json').packages;
   const target = installed[location];
@@ -144,7 +146,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   else if (mode === 'prepare') run('npm', ['ci', '--ignore-scripts', '--include=dev', '--no-audit', '--no-fund']);
   else {
     install(name);
-    if (process.env.COMMITKIN_SETUP) run('sh', ['-ec', process.env.COMMITKIN_SETUP]);
     try {
       tests();
     } catch (error) {
