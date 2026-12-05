@@ -23,7 +23,7 @@ Select **Node.js built-in test runner**, **Jest**, or **Vitest** and enter the a
 
 ### Configure a Python consumer
 
-The downloaded workflow's `COMMITKIN_PYTHON_IMAGE` includes Python 3.13, pip and uv. Commitkin prefers `uv.lock` when the app commits both supported files. An externally enrolled app always uses the path its owner approved. For pip, Commitkin shows **direct** for dependencies named in a sibling project manifest and **locked** when the file alone cannot establish the relationship.
+The downloaded workflow's `COMMITKIN_PYTHON_IMAGE` includes Python 3.14, pip and uv. Commitkin prefers `uv.lock` when the app commits both supported files. An externally enrolled app always uses the path its owner approved. For pip, Commitkin shows **direct** for dependencies named in a sibling project manifest and **locked** when the file alone cannot establish the relationship.
 
 For uv, Commitkin exports the app's locked default dependency groups and checks that the lock is current. Include test dependencies in those groups. For pip, commit exact registry pins with SHA-256 hashes for the wheels for your platform. Shared uv workspaces, editable targets and source-only dependencies require a different setup. Commitkin fetches the trusted consumer’s wheels once, builds each producer revision offline, and installs the resulting wheel into a fresh environment for every attempt.
 
@@ -45,7 +45,7 @@ Commit the app’s `composer.json` and `composer.lock`, including PHPUnit in the
 
 Verify the app’s existing PHPUnit command, such as `vendor/bin/phpunit tests/CheckoutTest.php` or `php vendor/bin/phpunit --testsuite unit --filter calculatesTotal`. The selected tests must be present in the repository source archive and load PHP code from the installed target. Commitkin reads named test results from a fresh JUnit report. A skipped-only run, an unresolved install or a changed dependency graph gives an incomplete result.
 
-The downloaded workflow's `COMMITKIN_PHP_IMAGE` pins Composer 2.8.12 with PHP 8.4.14. The online preparation downloads the trusted app’s locked distributions, including development dependencies. Each producer revision is packaged offline with `composer archive`. In a disposable consumer checkout, Composer resolves that ZIP against the locked dependencies with scripts and plugins disabled. Packages with an explicit version use it. For tag-versioned packages the runner uses the consumer’s locked version. The runner checks the installed files against the ZIP before launching PHPUnit.
+The downloaded workflow's `COMMITKIN_PHP_IMAGE` pins Composer 2.11.3 with PHP 8.5.13. The online preparation downloads the trusted app’s locked distributions, including development dependencies. Each producer revision is packaged offline with `composer archive`. In a disposable consumer checkout, Composer resolves that ZIP against the locked dependencies with scripts and plugins disabled. Packages with an explicit version use it. For tag-versioned packages the runner uses the consumer’s locked version. The runner checks the installed files against the ZIP before launching PHPUnit.
 
 Set `COMMITKIN_PHP_PREPARED` for an image with the app’s locked distributions in `/opt/commitkin/composer-cache`. Custom images need PHP CLI with DOM and ZIP, Composer 2 and tar, plus the PHP extensions the app requires. Use `COMMITKIN_PHP_BUILD_SETUP` and `COMMITKIN_PHP_SETUP` for offline producer and consumer setup, and `COMMITKIN_PHP_POSTGRES` for an optional test database.
 
