@@ -30,10 +30,18 @@ func TestGoTestEvidence(t *testing.T) {
 	writeFixture(t, "consumer_test.go", `//go:build payments
 
 package app_test
-import ("testing"; lib "example.org/upstream/v2")
+import ("math/rand"; "testing"; lib "example.org/upstream/v2")
 func TestPass(t *testing.T){ if lib.Value != 1 { t.Fatal("price changed") } }
 func TestFail(t *testing.T){ t.Fatal("invalid total") }
 func TestSkip(t *testing.T){ t.Run("pending", func(t *testing.T){t.Skip("pending")}) }
+// Vary the heap and goroutine IDs between runs, as an ordinary suite's scheduling would.
+func TestPanic(t *testing.T){
+	for range rand.Intn(64) { go func(){}() }
+	_ = make([]byte, rand.Intn(1<<20))
+	explode(new([64]byte))
+}
+//go:noinline
+func explode(total *[64]byte){ panic("nil total") }
 `)
 	writeFixture(t, "other/other_test.go", `package other
 import "testing"
@@ -71,6 +79,27 @@ func TestPass(t *testing.T){}
 			t.Fatalf("accepted packages without active target import: %v", args)
 		}
 	}
+	t.Run("repeated panic", func(t *testing.T) {
+		s, err := testSelection([]string{"go", "test", "-run", "^TestPanic$", "-tags=payments", "."})
+		if err != nil {
+			t.Fatal(err)
+		}
+		c, err := s.eligible(target)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var signatures []string
+		for range 3 {
+			r, err := s.run(c)
+			if err != nil || len(r.Failures) != 1 || !strings.Contains(r.Failures[0], "nil total") || !strings.Contains(r.Failures[0], "consumer_test.go:") {
+				t.Fatalf("report %+v, err %v", r, err)
+			}
+			signatures = append(signatures, r.Failures[0])
+		}
+		if signatures[0] != signatures[1] || signatures[1] != signatures[2] {
+			t.Fatalf("the same panic produced different signatures:\n%s\n%s\n%s", signatures[0], signatures[1], signatures[2])
+		}
+	})
 	s, _ := testSelection([]string{"go", "test", "-tags=payments", "."})
 	writeFixture(t, "vet.go", "package app\nimport \"fmt\"\nfunc vet() { fmt.Printf(\"%d\", \"oops\") }\n")
 	c, err := s.eligible(target)

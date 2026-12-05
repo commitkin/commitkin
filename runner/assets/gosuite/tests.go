@@ -132,6 +132,20 @@ type results struct {
 
 var diagnostic = regexp.MustCompile(`^(.+\.go):[0-9]+:[0-9]+: .+$`)
 
+// Panic traces carry goroutine IDs, wait durations, and addresses that differ between runs of
+// the same failure. Files, lines, functions, and the panic message stay in the signature.
+var (
+	goroutineID = regexp.MustCompile(`\bgoroutine [0-9]+( \[[^,\]]+)(, [^\]]+)?\]`)
+	creatorID   = regexp.MustCompile(`\bin goroutine [0-9]+\b`)
+	address     = regexp.MustCompile(`\b0x[0-9a-f]+\??`)
+)
+
+func stableOutput(line string) string {
+	line = goroutineID.ReplaceAllString(line, "goroutine$1]")
+	line = creatorID.ReplaceAllString(line, "in goroutine")
+	return address.ReplaceAllString(line, "0x?")
+}
+
 //go:embed compiler.sh
 var compilerWrapper []byte
 
@@ -261,7 +275,7 @@ func (s selection) run(eligible coverage) (results, error) {
 		case "output":
 			line := strings.TrimSpace(e.Output)
 			if line != "" && !strings.HasPrefix(line, "===") && !strings.HasPrefix(line, "---") {
-				logs[id] = append(logs[id], line)
+				logs[id] = append(logs[id], stableOutput(line))
 			}
 		case "pass":
 			passed[id] = true
