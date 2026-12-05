@@ -13,7 +13,7 @@ func TestPythonFrameworksInDocker(t *testing.T) {
 		t.Skip("set COMMITKIN_PYTHON_DOCKER=1 to run wheel comparisons")
 	}
 	ctx := t.Context()
-	const image = "ghcr.io/astral-sh/uv:python3.13-bookworm-slim"
+	const image = "ghcr.io/astral-sh/uv:python3.14-bookworm-slim"
 	directory := t.TempDir()
 	manifest := `[project]
 name = "consumer"
