@@ -15,7 +15,7 @@ The reviewed workflow owns the build environment. Each ecosystem’s build setup
 
 ### Configure an npm consumer
 
-Set `COMMITKIN_NPM_IMAGE` to the Node.js image for this app (the downloaded workflow sets `node:24-bookworm`). For private registry dependencies, provide a credential-free image with the locked tarballs already in npm’s cache and set `COMMITKIN_NPM_PREPARED` to `true`. Each test attempt installs offline from the cache. The optional `COMMITKIN_NPM_POSTGRES`, `COMMITKIN_NPM_SETUP` and `COMMITKIN_NPM_BUILD_SETUP` settings apply only to npm checks.
+Set `COMMITKIN_NPM_IMAGE` to the Node.js image for this app (the downloaded workflow sets `node:26-bookworm`). For private registry dependencies, provide a credential-free image with the locked tarballs already in npm’s cache and set `COMMITKIN_NPM_PREPARED` to `true`. Each test attempt installs offline from the cache. The optional `COMMITKIN_NPM_POSTGRES`, `COMMITKIN_NPM_SETUP` and `COMMITKIN_NPM_BUILD_SETUP` settings apply only to npm checks.
 
 Commitkin runs `npm pack` offline on each producer revision, including its packing lifecycle. For TypeScript packages, include the compiler or a populated producer cache in the image. Set `COMMITKIN_NPM_BUILD_SETUP` to `npm ci --offline` when packing needs the producer’s locked dev dependencies. Each app attempt installs the exact resulting tarball at the dependency’s locked location.
 

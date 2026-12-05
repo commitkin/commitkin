@@ -12,6 +12,7 @@ Install mise, PostgreSQL 18 and Git. On macOS, `brew bundle install` installs th
 
 ```sh
 mise install
+mise exec -- npm install -g portless@0.15.11
 mise exec -- bundle install
 mise exec -- bin/setup --skip-server
 mise exec -- bin/rails test

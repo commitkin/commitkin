@@ -87,7 +87,7 @@ func TestNpmFrameworksInDocker(t *testing.T) {
 	dir := t.TempDir()
 	manifest := `{"name":"consumer","version":"1.0.0","dependencies":{"is-number":"7.0.0"},"devDependencies":{"jest":"30.2.0","vitest":"3.2.4"},"scripts":{"test":"node --test answer.test.js","jest":"jest","vitest":"vitest"}}`
 	image := randomName()
-	dockerfile := "FROM node:24-bookworm\nWORKDIR /fixture\nCOPY package.json .\nRUN npm install -g typescript@5.9.3 && npm install --lockfile-version=2 --include=dev --no-audit --no-fund && rm -rf node_modules\n"
+	dockerfile := "FROM node:26-bookworm\nWORKDIR /fixture\nCOPY package.json .\nRUN npm install -g typescript@5.9.3 && npm install --lockfile-version=2 --include=dev --no-audit --no-fund && rm -rf node_modules\n"
 	for name, data := range map[string]string{"Dockerfile": dockerfile, "package.json": manifest} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0600); err != nil {
 			t.Fatal(err)
