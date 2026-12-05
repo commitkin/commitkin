@@ -30,4 +30,10 @@ class CargoLockfileTest < ActiveSupport::TestCase
     assert_equal "rust_workspace", match(ancestors: [ [ parent, "apps/cart" ] ])[:discovery_issue]
     assert_nil match(ancestors: [ [ parent, "standalone" ] ])[:discovery_issue]
   end
+
+  test "a workspace exclude covers every crate below the excluded path" do
+    parent = { "workspace" => { "members" => [ "crates/*" ], "exclude" => [ "./crates/legacy/" ] } }
+    assert_nil match(ancestors: [ [ parent, "crates/legacy/prices" ] ])[:discovery_issue]
+    assert_equal "rust_workspace", match(ancestors: [ [ parent, "crates/legacy-tools" ] ])[:discovery_issue]
+  end
 end

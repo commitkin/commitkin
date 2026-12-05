@@ -37,10 +37,16 @@ class CargoLockfile < Lockfile
     return true if !manifest.key?("package") || manifest["package"].key?("workspace")
     return manifest["workspace"].fetch("members", []).any? { it != "." } if manifest.key?("workspace")
     ancestors.any? do |parent, relative|
-      parent.key?("workspace") &&
-        parent["workspace"].fetch("exclude", []).none? { File.fnmatch?(it, relative, File::FNM_PATHNAME | File::FNM_EXTGLOB) }
+      parent.key?("workspace") && parent["workspace"].fetch("exclude", []).none? { excluded?(it, relative) }
     end
   end
+
+  # Cargo excludes a path and everything below it; the entries aren't globs.
+  def self.excluded?(exclude, relative)
+    excluded = Pathname.new(exclude).cleanpath
+    Pathname.new(relative).ascend.include?(excluded)
+  end
+  private_class_method :excluded?
 
   def initialize(packages, manifest, ancestors:)
     @packages = packages.group_by { it["name"] }
