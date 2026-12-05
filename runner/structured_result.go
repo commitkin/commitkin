@@ -43,10 +43,13 @@ func structuredResult(log string, code int, digest string) (attempt, error) {
 	return attempt{}, fail("unrecognized_output", errors.New("missing or inconclusive test report"))
 }
 
+// marker returns the value after prefix on the one line that holds it. The suite writes the marker
+// to stdout, and stderr output without a trailing newline, such as unittest's progress dots, can
+// land just before it in the combined log.
 func marker(log, prefix string) string {
 	var found string
 	for _, line := range strings.Split(log, "\n") {
-		if value, ok := strings.CutPrefix(line, prefix); ok {
+		if _, value, ok := strings.Cut(line, prefix); ok {
 			if found != "" {
 				return ""
 			}

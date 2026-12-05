@@ -31,6 +31,10 @@ func TestNpmEvidence(t *testing.T) {
 	if _, err := structuredResult(setup+"COMMITKIN_RESULTS "+`{"passed":1}`, 0, strings.Repeat("b", 64)); err == nil {
 		t.Fatal("accepted wrong artifact")
 	}
+	// unittest writes progress dots to stderr, which can precede the stdout marker on its line.
+	if a, err := structuredResult(setup+"F"+"COMMITKIN_RESULTS "+`{"passed":0,"failures":["total: expected 42"]}`, 1, digest); err != nil || a.Status != "fail" {
+		t.Fatalf("marker after stderr output: %+v %v", a, err)
+	}
 	pass, err := structuredResult(setup+"COMMITKIN_RESULTS "+`{"passed":1,"failures":[]}`, 0, digest)
 	if err != nil {
 		t.Fatal(err)
