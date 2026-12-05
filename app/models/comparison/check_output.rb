@@ -11,7 +11,11 @@ class Comparison::CheckOutput
     return I18n.t("checks.conflict") if @comparison.conflict?
     return I18n.t("checks.no_coverage") if conclusion == "neutral" && !@comparison.executions.internal.exists?
 
-    I18n.t("checks.#{conclusion}")
+    case conclusion
+    when "success" then with_untested(I18n.t("checks.success", count: @comparison.executions.internal.count))
+    when "neutral" then with_untested(I18n.t("checks.neutral"))
+    else I18n.t("checks.#{conclusion}")
+    end
   end
 
   def advisory_summary
@@ -25,11 +29,18 @@ class Comparison::CheckOutput
     entries += @advisory.private_counts.map do |status, count|
       Entry.new(I18n.t("checks.private_apps", count:, outcome: I18n.t("coverage_states.#{status}")), nil)
     end
-    entries = [ Entry.new(I18n.t("checks.no_coverage"), nil) ] if entries.empty?
-    entries.sort_by(&:text)
+    return [ Entry.new(I18n.t("checks.no_coverage"), nil) ] if entries.empty?
+
+    entries.sort_by(&:text) << Entry.new(I18n.t("checks.advisory_scope"), nil)
   end
 
   private
+
+  # Counts only: the producer's PR may be public while the untested apps are private.
+  def with_untested(summary)
+    untested = @comparison.library.consumers.authorized.where(enrollment_id: nil).where.not(state: :enabled).count
+    untested.zero? ? summary : "#{summary} #{I18n.t("checks.untested", count: untested)}"
+  end
 
   def public_entry(result)
     repository, execution = result.repository, result.execution

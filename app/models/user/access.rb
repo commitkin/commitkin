@@ -43,6 +43,7 @@ class User::Access
     raise Denied unless administrator?(installation, fresh: true)
   end
 
+  # These IDs belong to the fictional installations and repositories in db/seeds.rb. Keep them in sync.
   def prime_demo
     installations = GitHubInstallation.where(github_id: [ 9_200_001, 9_200_002 ])
     repositories = Repository.where(github_installation: installations, github_id: [ 9_300_001, 9_300_002, 9_300_003, 9_300_004, 9_300_010 ])

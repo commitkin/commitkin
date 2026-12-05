@@ -5,7 +5,7 @@
 <div class="stack stack--loose">
   <% back = @consumer.enrollment ? [ t("navigation.enrollments"), enrollment_path(@consumer.enrollment) ] : [ @consumer.library.name, library_path(@consumer.library) ] %>
   <%= render "page_header", title: repository.full_name, eyebrow: t(".eyebrow", gem: @consumer.library.name), back:,
-    description: t(".lockfile", lockfile: @consumer.lockfile, version: @consumer.locked_version), actions: consumer_state_badge(@consumer.state) %>
+    description: t(@consumer.library.requires_minimum_version? ? ".go_required" : ".lockfile", lockfile: @consumer.lockfile, version: @consumer.locked_version), actions: consumer_state_badge(@consumer.state) %>
 
   <section class="card stack" aria-labelledby="workflow">
     <h2 id="workflow"><%= t(".workflow.heading") %></h2>
@@ -24,10 +24,10 @@
     <h2 id="environment"><%= t(".environment.heading") %></h2>
     <p><%= t(".environment.description") %></p>
     <dl class="summary-list">
-      <% %w[CK_IMAGE CK_PREPARED CK_POSTGRES CK_SETUP CK_BUILD_SETUP].each do |variable| %>
+      <% %w[COMMITKIN_IMAGE COMMITKIN_PREPARED COMMITKIN_POSTGRES COMMITKIN_SETUP COMMITKIN_BUILD_SETUP].each do |variable| %>
         <div>
-          <dt><code><%= variable %></code></dt>
-          <dd><%= t(".environment.variables.#{variable.downcase}") %></dd>
+          <dt><code><%= @consumer.library.workflow_variable(variable) %></code></dt>
+          <dd><%= t(".environment.#{@consumer.library.ecosystem}.#{variable.downcase}") %></dd>
         </div>
       <% end %>
     </dl>
@@ -37,11 +37,17 @@
     <section class="card stack" aria-labelledby="verify">
       <h2 id="verify"><%= t(".verify.heading") %></h2>
       <p><%= t(".verify.description") %></p>
+      <% if @consumer.discovery_issue? %>
+        <p class="flash flash--alert" role="alert"><%= t("activerecord.errors.models.consumer.attributes.base.#{@consumer.discovery_issue}") %></p>
+      <% end %>
       <%= form_with model: @consumer, url: consumer_verification_path(@consumer), method: :post, class: "form" do |form| %>
-        <%= render "field", form:, attribute: :command, hint: t(".verify.hint"), required: true,
-          placeholder: t(".verify.placeholder"), autocomplete: "off", spellcheck: false %>
+        <% if @consumer.frameworks.any? %>
+          <%= render "field", form:, attribute: :framework, choices: @consumer.frameworks.map { |key| [ t(".verify.frameworks.#{key}"), key ] } %>
+        <% end %>
+        <%= render "field", form:, attribute: :command, hint: t(".verify.#{@consumer.library.ecosystem}_hint"), required: true,
+          placeholder: t(".verify.#{@consumer.library.ecosystem}_placeholder"), autocomplete: "off", spellcheck: false %>
         <div class="form__actions">
-          <%= form.submit t(".verify.submit"), class: "btn btn--primary" %>
+          <%= form.submit t(".verify.submit"), disabled: @consumer.discovery_issue?, class: "btn btn--primary" %>
         </div>
       <% end %>
       <% unless @consumer.discovered? %>
@@ -59,6 +65,12 @@
         <code><%= @verification.command %></code>
         <span class="meta"><%= time_ago(@verification.created_at) %></span>
       </div>
+      <% if @consumer.library.reports_selected_version? && (version = @verification.selected_version) %>
+        <p><%= t(".#{@consumer.library.ecosystem}_selected", version:) %></p>
+      <% end %>
+      <% @verification.failures("base").each do |failure| %>
+        <%= render "code_block", code: failure %>
+      <% end %>
       <%= render "execution_outcome", execution: @verification, repository: %>
     </section>
   <% end %>

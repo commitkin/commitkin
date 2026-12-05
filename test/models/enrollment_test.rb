@@ -70,6 +70,13 @@ class EnrollmentTest < ActiveSupport::TestCase
     end
   end
 
+  test "the lockfile must belong to the producer's package ecosystem" do
+    create(:library, repository: repositories(:one), ecosystem: "npm", manifest_path: "package.json")
+
+    assert_not build(:enrollment, producer: repositories(:one), lockfile: "app/Gemfile.lock").valid?
+    assert build(:enrollment, producer: repositories(:one), lockfile: "app/package-lock.json").valid?
+  end
+
   test "a consumer can only use the lockfile its app consented to" do
     enrollment = create(:enrollment, producer: repositories(:one), app: create(:repository), lockfile: "Gemfile.lock")
     library = create(:library, repository: enrollment.producer)

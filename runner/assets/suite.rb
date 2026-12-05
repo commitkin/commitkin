@@ -17,7 +17,7 @@ if mode == "build"
   run!("git", "init", "-q")
   run!("git", "add", "-f", ".")
   Dir.chdir(File.dirname(path))
-  run!("sh", "-ec", ENV.fetch("CK_BUILD_SETUP")) unless ENV.fetch("CK_BUILD_SETUP", "").empty?
+  run!("sh", "-ec", ENV.fetch("COMMITKIN_BUILD_SETUP")) unless ENV.fetch("COMMITKIN_BUILD_SETUP", "").empty?
   run!("gem", "build", File.basename(path), "--output", "/output/change.gem")
   exit
 end
@@ -49,6 +49,8 @@ File.write(ENV.fetch("BUNDLE_GEMFILE"), <<~GEMFILE)
   gem #{name.dump}, path: #{source.dump}
 GEMFILE
 run!("bundle", "install", "--local")
+# Setup can change the bundle, so the bundle is verified after it.
+run!("sh", "-ec", ENV.fetch("COMMITKIN_SETUP")) unless ENV.fetch("COMMITKIN_SETUP", "").empty?
 verify = <<~'RUBY'
   require "bundler"
   require "digest"
@@ -62,8 +64,7 @@ verify = <<~'RUBY'
 RUBY
 output, status = Open3.capture2("bundle", "exec", "ruby", "-e", verify, name, source, File.join(install_dir, "cache", package.spec.file_name))
 abort "Could not verify the active bundle" unless status.success?
-puts "CK_BUNDLE " + JSON.generate(JSON.parse(output).merge("artifact" => artifact))
-run!("sh", "-ec", ENV.fetch("CK_SETUP")) unless ENV.fetch("CK_SETUP", "").empty?
-puts "CK_TEST_START"
+puts "COMMITKIN_BUNDLE " + JSON.generate(JSON.parse(output).merge("artifact" => artifact))
+puts "COMMITKIN_TEST_START"
 STDOUT.flush
-exec(*JSON.parse(ENV.fetch("CK_COMMAND")))
+exec(*JSON.parse(ENV.fetch("COMMITKIN_COMMAND")))

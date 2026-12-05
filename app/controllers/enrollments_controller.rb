@@ -12,7 +12,7 @@ class EnrollmentsController < ApplicationController
   end
 
   def new
-    @enrollment = Enrollment.new(lockfile: Enrollment::DEFAULT_LOCKFILE)
+    @enrollment = Enrollment.new
     load_form
   end
 

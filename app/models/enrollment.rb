@@ -3,8 +3,6 @@
 # app, lockfile and visibility. GitHub ids identify each side because either may not have
 # installed Commitkin yet.
 class Enrollment < ApplicationRecord
-  DEFAULT_LOCKFILE = "Gemfile.lock"
-
   belongs_to :producer, class_name: "Repository", primary_key: :github_id, foreign_key: :producer_github_id, optional: true
   belongs_to :app, class_name: "Repository", primary_key: :github_id, foreign_key: :consumer_github_id, optional: true
   belongs_to :producer_account, class_name: "GitHubAccount"
@@ -20,9 +18,12 @@ class Enrollment < ApplicationRecord
 
   normalizes :lockfile, with: -> { it.strip }
 
-  validates :lockfile, format: { with: %r{\A(?:[\w.-]+/)*Gemfile\.lock\z} }, allow_nil: true
+  validates :lockfile, format: { with: -> { Library.lockfile_path } }, allow_nil: true
   validate do
     errors.add(:lockfile, :invalid) if lockfile.to_s.split("/").intersect?(%w[. ..])
+    if lockfile.present? && producer&.library && producer.library.lockfile_names.exclude?(File.basename(lockfile))
+      errors.add(:lockfile, :invalid)
+    end
     errors.add(:app, :invalid) if consumer_account_id == producer_account_id
   end
 

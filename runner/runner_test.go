@@ -53,7 +53,7 @@ func TestSharedVerdicts(t *testing.T) {
 
 func TestTestOutput(t *testing.T) {
 	sum := strings.Repeat("a", 64)
-	marker := fmt.Sprintf("CK_BUNDLE {\"artifact\":%q,\"installed\":%q,\"dependencies\":%q}\nCK_TEST_START\n", sum, sum, sum)
+	marker := fmt.Sprintf("COMMITKIN_BUNDLE {\"artifact\":%q,\"installed\":%q,\"dependencies\":%q}\nCOMMITKIN_TEST_START\n", sum, sum, sum)
 	for _, s := range []string{"2 examples, 0 failures", "2 runs, 2 assertions, 0 failures, 0 errors, 0 skips"} {
 		if a, err := testResult(marker+s, 0, sum); err != nil || a.Status != "pass" {
 			t.Fatal(a, err)
@@ -154,12 +154,12 @@ func TestSnapshotPreservesWorktreeAndIndex(t *testing.T) {
 }
 
 func TestWorkflowSettings(t *testing.T) {
-	s, err := workflowSettings(Workflow)
+	s, err := workflowSettings(Workflow, "rubygems")
 	if err != nil || s.Image == "" {
 		t.Fatal(s, err)
 	}
 	for _, w := range []string{strings.Replace(string(Workflow), "ruby:4.0.10-bookworm", "${{ secrets.IMAGE }}", 1), strings.Replace(string(Workflow), "    steps:", "    steps:\n      - run: custom", 1), strings.Replace(string(Workflow), "./commitkin ci", "customize && ./commitkin ci", 1)} {
-		if _, err := workflowSettings([]byte(w)); err == nil {
+		if _, err := workflowSettings([]byte(w), "rubygems"); err == nil {
 			t.Fatal("unsupported workflow accepted")
 		}
 	}

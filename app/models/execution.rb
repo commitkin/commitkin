@@ -3,7 +3,7 @@ require "shellwords"
 class Execution < ApplicationRecord
   WORKFLOW = "commitkin-compatibility.yml"
   # Causes the runner reports with a failed run. Anything else is recorded as runner_error.
-  RUNNER_ERRORS = %w[image_unavailable prepare_failed build_failed setup_failed bundle_unverified unrecognized_output
+  RUNNER_ERRORS = %w[image_unavailable prepare_failed build_failed setup_failed package_unverified unrecognized_output
     output_limit test_timeout archive_unavailable invalid_settings invalid_inputs database_unavailable timed_out runner_error]
   belongs_to :consumer, optional: true
   belongs_to :comparison, optional: true
@@ -27,6 +27,10 @@ class Execution < ApplicationRecord
   # The runner reports each side's test attempts, and the failure output of any that failed.
   def attempts(side)
     evidence.fetch(side, [])
+  end
+
+  def selected_version(side = "base")
+    attempts(side).first&.fetch("selected_version", nil)
   end
 
   def failures(side)
@@ -82,7 +86,7 @@ class Execution < ApplicationRecord
       [ base_sha, candidate_sha ].map { |sha| api.archive_link(library.repository.full_name, ref: sha) }
     end
     archive = repo.github_installation.with_rest_client { |api| api.archive_link(repo.full_name, ref: consumer_sha) }
-    { base: base, candidate: candidate, consumer: archive, gem: library.name, gemspec: library.gemspec_path,
+    { **library.runner_package, base:, candidate:, consumer: archive, framework: consumer.framework,
       lockfile: consumer.lockfile, command: Shellwords.split(command), setup: verification? }
   end
 

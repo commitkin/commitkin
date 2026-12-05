@@ -3,6 +3,10 @@ en:
     show:
       eyebrow: "Consumer of %{gem}"
       lockfile: "%{lockfile} · locked at %{version}"
+      go_required: "%{lockfile} · requires %{version}"
+      php_selected: "Composer selected the packaged library at %{version}."
+      rust_selected: "Cargo selected the packaged crate at %{version} during this verification."
+      go_selected: "Go selected %{version} during this verification."
       workflow:
         heading: 1. Commit the workflow
         description: Review the workflow and commit it to this app's default branch. It downloads the Commitkin runner, checks its pinned SHA-256 digest, and runs the tests in this app's own GitHub Actions.
@@ -12,17 +16,63 @@ en:
       environment:
         heading: 2. Match the app's environment
         description: Edit these values in the workflow before committing it. Credentials for private images belong in a registry login step before the runner, never in the image.
-        variables:
-          ck_image: The Linux Ruby image the tests run in. Use the image your CI already uses.
-          ck_prepared: Set to "true" when the image already has the locked bundle installed, for example with private gems.
-          ck_postgres: A PostgreSQL image for Rails tests. Each attempt gets its own database on a private network.
-          ck_setup: A command to run before the tests, such as bundle exec rails db:prepare.
-          ck_build_setup: A command to run while building the gem, for files its gemspec needs.
+        php:
+          commitkin_image: Linux image with PHP CLI, DOM, ZIP and Composer 2. The downloaded workflow pins PHP 8.4.14 and Composer 2.8.12.
+          commitkin_prepared: Set to "true" for an image containing the locked Composer archives in /opt/commitkin/composer-cache.
+          commitkin_postgres: Optional PostgreSQL image for the consumer tests.
+          commitkin_setup: Optional offline consumer setup before PHPUnit runs.
+          commitkin_build_setup: Optional offline producer setup before composer archive.
+        rust:
+          commitkin_image: Rust toolchain and Python 3.11+ image. The downloaded workflow sets Rust 1.100.1 on Debian Bookworm.
+          commitkin_prepared: Set to "true" for an image containing the locked registry cache under /opt/commitkin/cargo.
+          commitkin_postgres: Optional PostgreSQL image for the consumer tests.
+          commitkin_setup: Optional offline consumer setup before testing.
+          commitkin_build_setup: Optional offline producer setup before packaging the crate.
+        go:
+          commitkin_image: Go toolchain image. The downloaded workflow sets Go 1.27.4 on Debian Bookworm.
+          commitkin_prepared: Set to "true" for an image with consumer modules in /opt/commitkin/go-mod and runner helper dependencies in /opt/commitkin/go-helper-mod.
+          commitkin_postgres: Optional PostgreSQL image for the downstream tests.
+          commitkin_setup: Optional offline consumer setup before testing.
+          commitkin_build_setup: Optional offline producer setup before creating its module ZIP.
+        python:
+          commitkin_image: Linux image with Python, pip and uv. The downloaded workflow sets Python 3.13.
+          commitkin_prepared: Set to "true" if the image already contains locked dependency wheels and offline build backends in /opt/commitkin/wheels.
+          commitkin_postgres: Optional PostgreSQL image for tests that need their own database.
+          commitkin_setup: Optional offline command to prepare the installed app before testing.
+          commitkin_build_setup: Optional offline command before building the producer wheel.
+        npm:
+          commitkin_image: Linux Node.js image containing npm. The downloaded workflow sets Node 24.
+          commitkin_prepared: Set to "true" if the npm cache in your image already contains the locked dependencies.
+          commitkin_postgres: Optional PostgreSQL image for tests that need their own database.
+          commitkin_setup: Optional command to prepare the app before each test attempt.
+          commitkin_build_setup: Optional offline preparation before npm pack, such as npm ci --offline in an image with a populated producer cache.
+        rubygems:
+          commitkin_image: The Linux Ruby image the tests run in. Use the image your CI already uses.
+          commitkin_prepared: Set to "true" when the image already has the locked bundle installed, for example with private packages.
+          commitkin_postgres: A PostgreSQL image for Rails tests. Each attempt gets its own database on a private network.
+          commitkin_setup: A command to run before the tests, such as bundle exec rails db:prepare.
+          commitkin_build_setup: A command to run while building the package, for files its gemspec needs.
       verify:
         heading: 3. Verify the test command
-        description: Commitkin runs the command once with the current gem. When a nonempty suite passes, this app tests every pull request.
-        hint: Start with bundle exec rspec, bin/rails test, bundle exec rails test, or bundle exec rake test.
-        placeholder: bundle exec rspec spec/billing
+        description: Commitkin runs the command once with the current package. When a nonempty suite passes, this app tests every pull request.
+        frameworks:
+          pytest: pytest
+          unittest: unittest
+          node: Node.js built-in test runner
+          jest: Jest
+          vitest: Vitest
+        php_hint: Run vendor/bin/phpunit with a test path, --filter, --testsuite or --configuration.
+        php_placeholder: vendor/bin/phpunit tests
+        rust_hint: Use cargo test with optional --lib, --tests, --test NAME, feature flags, or a named test filter.
+        rust_placeholder: cargo test
+        go_hint: Use go test with package paths and optional -run, -tags, -short, -race, -v or -timeout flags.
+        go_placeholder: go test ./...
+        python_hint: Start with pytest, python -m pytest, or python -m unittest. You can include test paths or discovery options.
+        python_placeholder: python -m pytest tests
+        npm_hint: Use node --test, npm test, or npm run with the name of your existing test script.
+        npm_placeholder: npm test
+        rubygems_hint: Start with bundle exec rspec, bin/rails test, bundle exec rails test, or bundle exec rake test.
+        rubygems_placeholder: bundle exec rspec spec/billing
         submit: Verify command
         disable: Stop testing this app
         disable_confirm: Stop testing this app? Running checks for it are cancelled.

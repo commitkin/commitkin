@@ -3,6 +3,7 @@ import argparse
 import io
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import tarfile
@@ -14,7 +15,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 
 
-def verify(work, producer, consumers, changes, image):
+def verify(work, producer, consumers, changes, image, *, package, suite, regression_consumer):
     binary = work / "commitkin"
     subprocess.run(["go", "build", "-o", binary, "."], cwd=ROOT / "runner", check=True)
     remotes = work / "remotes"
@@ -22,9 +23,14 @@ def verify(work, producer, consumers, changes, image):
     author = {**os.environ, "GIT_AUTHOR_NAME": "Replay", "GIT_AUTHOR_EMAIL": "replay@localhost",
               "GIT_COMMITTER_NAME": "Replay", "GIT_COMMITTER_EMAIL": "replay@localhost"}
     entries = []
-    workflow = (ROOT / "runner/assets/workflow.yml").read_text().replace("ruby:4.0.10-bookworm", image)
-    workflow = workflow.replace('CK_PREPARED: "false"', 'CK_PREPARED: "true"')
-    workflow = workflow.replace('CK_BUILD_SETUP: ""', "CK_BUILD_SETUP: " + json.dumps(os.environ["CK_BUILD_SETUP"]))
+    ecosystem = package["ecosystem"]
+    prefix = "COMMITKIN_" + ecosystem.upper() + "_"
+    prepared = "true" if ecosystem == "rubygems" else "false"
+    settings = {prefix + "IMAGE": image, prefix + "PREPARED": prepared,
+                prefix + "BUILD_SETUP": os.environ.get(prefix + "BUILD_SETUP", "")}
+    workflow = (ROOT / "runner/assets/workflow.yml").read_text()
+    for key, value in settings.items():
+        workflow = re.sub(r"(?m)^(      " + key + r": ).*$", lambda match: match[1] + json.dumps(value), workflow)
     for name, source in consumers:
         repo = remotes / (name + ".git")
         subprocess.run(["git", "init", "-q", "-b", "main", repo], check=True)
@@ -34,8 +40,7 @@ def verify(work, producer, consumers, changes, image):
         config.write_text(workflow)
         subprocess.run(["git", "add", "-f", "."], cwd=repo, check=True)
         subprocess.run(["git", "commit", "-qm", "Frozen consumer"], cwd=repo, env=author, check=True)
-        entries.append(dict(repository="replay/" + name, default_branch="main", lockfile="Gemfile.lock",
-                            command=["bundle", "exec", "rake", "test"]))
+        entries.append(dict(repository="replay/" + name, default_branch="main", **suite))
 
     for change in changes:
         directory = work / f"go-{change['pr']}"
@@ -53,13 +58,12 @@ def verify(work, producer, consumers, changes, image):
         expected = {}
         for name, _ in consumers:
             archive_git(remotes / (name + ".git"), "HEAD", directory / (name + ".tar"))
-            expected[name] = "regression" if change["role"] == "incident" and name == "activesupport-7.0.8.4" else "pass"
-        (directory / "discovery.json").write_text(json.dumps(dict(gem="concurrent-ruby", gemspec="concurrent-ruby.gemspec",
-                                                                    default_branch="replay-target", consumers=entries)))
+            expected[name] = "regression" if change["role"] == "incident" and name == regression_consumer else "pass"
+        (directory / "discovery.json").write_text(json.dumps(dict(**package, default_branch="replay-target", consumers=entries)))
         (directory / "expected.json").write_text(json.dumps(expected))
         env = {**author, "GIT_CONFIG_GLOBAL": str(gitconfig), "COMMITKIN_REPLAY_DIR": str(directory),
-               "COMMITKIN_REPLAY_BINARY": str(binary), "CK_IMAGE": image, "CK_PREPARED": "true"}
-        tests = "^Test(HistoricalCommands|DockerLifecycle)$" if change == changes[0] else "^TestHistoricalCommands$"
+               "COMMITKIN_REPLAY_BINARY": str(binary), **settings}
+        tests = "^Test(HistoricalCommands|DockerLifecycle)$" if ecosystem == "rubygems" and change == changes[0] else "^TestHistoricalCommands$"
         subprocess.run(["go", "test", "-v", "-count=1", "-run", tests], cwd=ROOT / "runner", env=env, check=True)
         verdicts = subprocess.check_output(["bin/rails", "runner",
             "puts JSON.parse(STDIN.read).transform_values { |v| CompatibilityEvidence.new(v).verdict.first }.to_json"],
@@ -89,7 +93,7 @@ def main():
     cache = args.cache.resolve()
     manifest["platform"] = args.platform
     producer, image = prepare(manifest, cache)
-    os.environ["CK_BUILD_SETUP"] = "cp /opt/concurrent_ruby.jar lib/concurrent-ruby/concurrent/concurrent_ruby.jar"
+    os.environ["COMMITKIN_RUBYGEMS_BUILD_SETUP"] = "cp /opt/concurrent_ruby.jar lib/concurrent-ruby/concurrent/concurrent_ruby.jar"
     with tempfile.TemporaryDirectory() as folder:
         work = Path(folder)
         consumers = []
@@ -111,7 +115,10 @@ def main():
                 add(out, "Gemfile.lock", lock)
             consumers.append((check["id"], archive))
 
-        verify(work, producer, consumers, manifest["changes"], image)
+        verify(work, producer, consumers, manifest["changes"], image,
+               package=dict(ecosystem="rubygems", package="concurrent-ruby", manifest="concurrent-ruby.gemspec"),
+               suite=dict(lockfile="Gemfile.lock", command=["bundle", "exec", "rake", "test"]),
+               regression_consumer="activesupport-7.0.8.4")
 
 
 if __name__ == "__main__":

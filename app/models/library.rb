@@ -1,16 +1,90 @@
+require "base64"
+require "pathname"
+
 class Library < ApplicationRecord
+  self.inheritance_column = :ecosystem
+  ECOSYSTEMS = %w[rubygems npm python go rust php].freeze
+  # Manifests come from customer repositories, so one that doesn't have its tool's shape is rejected.
+  MALFORMED_MANIFEST = [ JSON::ParserError, TomlRB::Error, GoManifest::Invalid, Octokit::NotFound, TypeError, NoMethodError ].freeze
+  WORKSPACE_GLOB = File::FNM_PATHNAME | File::FNM_EXTGLOB
+
   belongs_to :repository
   has_many :consumers, dependent: :destroy
   has_many :comparisons, dependent: :destroy
   validates :repository_id, uniqueness: true
-  validates :name, format: { with: /\A[a-zA-Z0-9][a-zA-Z0-9_.-]*\z/ }
-  validates :gemspec_path, format: { with: %r{\A(?:[\w-]+/)*[\w.-]+\.gemspec\z} }
+  validates :ecosystem, inclusion: { in: ECOSYSTEMS }
+
+  def self.sti_name = name.demodulize.underscore
+
+  # Every ecosystem shares Library's routes, form parameters and translations.
+  def self.model_name
+    @model_name ||= ActiveModel::Name.new(Library)
+  end
+
+  # An unknown ecosystem from the form builds a plain Library, which the inclusion validation rejects.
+  def self.sti_class_for(type_name)
+    ECOSYSTEMS.include?(type_name) ? "Library::#{type_name.camelize}".constantize : self
+  end
+
+  # Where a manifest may sit: any directory below the repository root, without . or .. segments.
+  def self.manifest_pattern(filename)
+    %r{\A(?:(?!\.{1,2}/)[\w.-]+/)*#{Regexp.escape(filename)}\z}
+  end
+
+  def self.lockfile_path
+    @lockfile_path ||= %r{\A(?:[\w.-]+/)*#{Regexp.union(ECOSYSTEMS.flat_map { sti_class_for(it)::LOCKFILES.keys })}\z}
+  end
 
   # Verified and discovered consumer counts for each library, in one query.
   def self.coverage(libraries)
     Consumer.where(library: libraries).group(:library_id)
       .pluck(:library_id, Arel.sql("COUNT(*) FILTER (WHERE consumers.state = 'enabled')"), Arel.sql("COUNT(*)"))
       .to_h { |id, verified, found| [ id, { verified:, found: } ] }
+  end
+
+  # Ecosystems that read the package name from the manifest override this; the base just saves.
+  def register
+    save
+  end
+
+  def runner_package
+    { ecosystem:, package: name, manifest: manifest_path }
+  end
+
+  # Lockfile names this ecosystem's apps commit, each with the Lockfile class that reads it.
+  def lockfiles
+    self.class::LOCKFILES
+  end
+
+  def lockfile_names
+    lockfiles.keys
+  end
+
+  def reads_name_from_manifest?
+    true
+  end
+
+  def frameworks
+    []
+  end
+
+  # Go lists the minimum version each module requires rather than a locked one.
+  def requires_minimum_version?
+    false
+  end
+
+  # The runner reports the version the package manager selected for each side of a comparison.
+  def selects_version_per_side?
+    false
+  end
+
+  def reports_selected_version?
+    requires_minimum_version? || selects_version_per_side?
+  end
+
+  # The runner workflow reads each ecosystem's settings as COMMITKIN_<ECOSYSTEM>_*.
+  def workflow_variable(name)
+    name.sub("COMMITKIN_", "COMMITKIN_#{ecosystem.upcase}_")
   end
 
   # Whether each setup step is done: the App reaches another repository, a lockfile there uses
@@ -37,6 +111,55 @@ class Library < ApplicationRecord
       .includes(:enrollment, repository: { github_installation: :account }).order(:repository_id, :lockfile)
       .select { |consumer| !consumer.enrollment_id? || consumer.repository.github_visibility_matches? }
   end
+
+  private
+
+  def reject_manifest(error)
+    errors.add(:manifest_path, error)
+    false
+  end
+
+  def manifest_contents(api, path)
+    file = api.contents(repository.full_name, path:, ref: repository.default_branch)
+    Base64.decode64(file.content) if file.type == "file"
+  end
+
+  def read_manifest(api, path)
+    contents = manifest_contents(api, path)
+    parse_manifest(contents) if contents
+  end
+
+  def parse_manifest(contents)
+    JSON.parse(contents)
+  end
+
+  # The block picks the package entry from the parsed manifest, or nil for a workspace root.
+  # A member of a workspace declared in a parent directory is not registrable either.
+  def registrable_manifest
+    repository.github_installation.with_rest_client do |api|
+      manifest = read_manifest(api, manifest_path)
+      next unless manifest
+      entry = yield manifest
+      entry unless entry.nil? || workspace_member?(api)
+    end
+  end
+
+  def workspace_member?(api)
+    directory = Pathname.new(manifest_path).dirname
+    return false if directory.to_s == "."
+    (directory.ascend.drop(1) + [ Pathname.new(".") ]).any? do |ancestor|
+      begin
+        parent = read_manifest(api, ancestor.join(File.basename(manifest_path)).cleanpath.to_s)
+      rescue Octokit::NotFound
+        next false
+      end
+      parent && workspace_includes?(parent, directory.relative_path_from(ancestor).to_s)
+    end
+  end
+
+  def workspace_includes?(_parent, _relative)
+    false
+  end
 end
 
 # == Schema Information
@@ -45,7 +168,8 @@ end
 # Database name: primary
 #
 #  id            :uuid             not null, primary key
-#  gemspec_path  :string           not null
+#  ecosystem     :string           not null
+#  manifest_path :string           not null
 #  name          :string           not null
 #  created_at    :datetime         not null
 #  updated_at    :datetime         not null

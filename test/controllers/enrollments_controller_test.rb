@@ -43,6 +43,16 @@ class EnrollmentsControllerTest < ActionDispatch::IntegrationTest
     assert_no_match enrollment.app.name, response.body
   end
 
+  test "an app owner consenting to an npm package enters the lockfile path themselves" do
+    library = create(:library, ecosystem: "npm", manifest_path: "package.json")
+    enrollment = create(:enrollment, :invitation, producer: library.repository, consumer_account: @producer.github_installation.account)
+
+    get enrollment_path(enrollment)
+
+    assert_response :success
+    assert_select "input[name=lockfile]:not([value])"
+  end
+
   test "the gem maintainer approves through the producer approval" do
     create(:library, repository: @producer)
     enrollment = create(:enrollment, producer: @producer, app: create(:repository), producer_approved_at: nil)

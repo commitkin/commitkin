@@ -26,9 +26,11 @@ FactoryBot.define do
   end
 
   factory :library do
+    initialize_with { new(attributes) }
     repository
     sequence(:name) { |n| "library-#{n}" }
-    gemspec_path { "#{name}.gemspec" }
+    ecosystem { "rubygems" }
+    manifest_path { "#{name}.gemspec" }
   end
 
   factory :consumer do

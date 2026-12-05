@@ -21,6 +21,41 @@ class ConsumersControllerTest < ActionDispatch::IntegrationTest
     assert_select "turbo-cable-stream-source"
   end
 
+  test "an npm consumer with a discovery issue explains it and cannot be submitted" do
+    stub_github_organization_membership(@user, @producer.owner, role: "admin")
+    @consumer.library.becomes!(Library::Npm).update!(name: "@acme/tool", manifest_path: "package.json")
+    @consumer.update!(lockfile: "package-lock.json", discovery_issue: "npm_alias")
+
+    get consumer_path(@consumer)
+
+    assert_response :success
+    assert_select "p.flash--alert[role=alert]", text: I18n.t("activerecord.errors.models.consumer.attributes.base.npm_alias")
+    assert_select "select[name=?] option", "consumer[framework]", count: Library::Npm.new.frameworks.size
+    assert_select "input[type=submit][disabled]"
+    assert_select "dt code", text: "COMMITKIN_NPM_IMAGE"
+  end
+
+  test "a failed verification shows the base failure output" do
+    stub_github_organization_membership(@user, @producer.owner, role: "admin")
+    @consumer.update!(state: "setup_failed", configuration_key: SecureRandom.uuid, command: "bundle exec rspec")
+    create(:execution, consumer: @consumer, status: "baseline_failure", finished_at: Time.current, evidence: { "base" => [ { "status" => "fail", "failure" => "undefined method total" } ] })
+
+    get consumer_path(@consumer)
+
+    assert_select "#attempt ~ .code-block pre", text: "undefined method total"
+  end
+
+  test "a Rust verification shows the crate version Cargo selected" do
+    stub_github_organization_membership(@user, @producer.owner, role: "admin")
+    @consumer.library.becomes!(Library::Rust).update!(manifest_path: "Cargo.toml")
+    @consumer.reload.update!(state: "enabled", configuration_key: SecureRandom.uuid, command: "cargo test")
+    create(:execution, consumer: @consumer, evidence: { "base" => [ { "status" => "pass", "selected_version" => "1.2.0" } ] })
+
+    get consumer_path(@consumer)
+
+    assert_select "#attempt ~ p", text: I18n.t("consumers.show.rust_selected", version: "1.2.0")
+  end
+
   test "a member sees the consumer but cannot verify it" do
     stub_github_organization_membership(@user, @producer.owner, role: "member")
 

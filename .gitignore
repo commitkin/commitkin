@@ -56,3 +56,6 @@
 # Ignore key files for decrypting credentials and more.
 /config/*.key
 
+
+# Python bytecode from local runner script checks
+__pycache__/

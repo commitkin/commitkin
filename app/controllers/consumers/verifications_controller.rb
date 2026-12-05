@@ -5,7 +5,8 @@ class Consumers::VerificationsController < ApplicationController
   before_action { access.require_admin!(@consumer.repository.github_installation) }
 
   def create
-    @consumer.verify!(params.expect(consumer: [ :command ]).fetch(:command))
+    input = params.expect(consumer: [ :command, :framework ])
+    @consumer.verify!(input.fetch(:command), framework: input[:framework])
     redirect_to @consumer, notice: t(".started")
   rescue ActiveRecord::RecordInvalid => error
     raise unless error.record == @consumer

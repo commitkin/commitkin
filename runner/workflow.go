@@ -20,7 +20,7 @@ type workflow struct {
 	}
 }
 
-func workflowSettings(data []byte) (settings, error) {
+func workflowSettings(data []byte, ecosystem string) (settings, error) {
 	var w workflow
 	if err := yaml.Unmarshal(data, &w); err != nil {
 		return settings{}, err
@@ -57,10 +57,10 @@ func workflowSettings(data []byte) (settings, error) {
 	for k, v := range job.Env {
 		env[k] = v
 	}
-	for _, key := range []string{"CK_IMAGE", "CK_PREPARED", "CK_POSTGRES", "CK_SETUP", "CK_BUILD_SETUP"} {
-		if strings.Contains(env[key], "${{") {
+	for _, key := range []string{"COMMITKIN_IMAGE", "COMMITKIN_PREPARED", "COMMITKIN_POSTGRES", "COMMITKIN_SETUP", "COMMITKIN_BUILD_SETUP"} {
+		if strings.Contains(env[settingKey(key, ecosystem)], "${{") {
 			return settings{}, unsupported
 		}
 	}
-	return readSettings(func(k string) string { return env[k] })
+	return readSettings(func(k string) string { return env[k] }, ecosystem)
 }

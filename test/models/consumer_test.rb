@@ -1,6 +1,76 @@
 require "test_helper"
 
 class ConsumerTest < ActiveSupport::TestCase
+  test "Go verification accepts package and test selection and rejects driver overrides" do
+    library = build(:library, ecosystem: "go", name: "example.org/prices/v2", manifest_path: "go.mod")
+    consumer = build(:consumer, library:, command: "go test ./... -tags smoke -race -short -timeout=20s -run '^TestCost$'")
+    assert_predicate consumer, :valid?
+    %w[-exec=sh -count=0 -list=. -mod=vendor ../other].each do |arg|
+      consumer.command = "go test #{arg}"
+      assert_not consumer.valid?
+      assert_includes consumer.errors[:command], I18n.t("errors.messages.invalid")
+    end
+  end
+
+  test "PHP verification accepts PHPUnit selection and rejects scripts and report overrides" do
+    library = build(:library, ecosystem: "php", name: "acme/prices", manifest_path: "composer.json")
+    consumer = build(:consumer, library:)
+    [ "vendor/bin/phpunit", "php ./vendor/bin/phpunit --filter=total --testsuite unit -c phpunit.xml tests/PricesTest.php" ].each do |command|
+      consumer.command = command
+      assert_predicate consumer, :valid?
+    end
+    [ "composer test", "vendor/bin/pest", "vendor/bin/phpunit --log-junit stale.xml", "vendor/bin/phpunit --filter", "vendor/bin/phpunit ../other" ].each do |command|
+      consumer.command = command
+      assert_not consumer.valid?, command
+    end
+  end
+
+  test "Rust verification accepts cargo test selection and rejects other Cargo options" do
+    consumer = build(:consumer, library: build(:library, ecosystem: "rust"))
+    [ "cargo test", "cargo test --lib --features=json total -- --exact" ].each do |command|
+      consumer.command = command
+      assert consumer.valid?, command
+    end
+    [ "cargo test --release", "cargo test -- --nocapture", "cargo test one two", "cargo bench" ].each do |command|
+      consumer.command = command
+      assert_not consumer.valid?, command
+      assert consumer.errors.added?(:command, :invalid)
+    end
+  end
+
+  test "npm verification accepts package scripts and node --test only with the node framework" do
+    consumer = build(:consumer, library: build(:library, ecosystem: "npm"), framework: "jest")
+    [ "npm test", "npm run test:unit" ].each do |command|
+      consumer.command = command
+      assert consumer.valid?, command
+    end
+    [ "node --test", "npx jest", "npm run ../test" ].each do |command|
+      consumer.command = command
+      assert_not consumer.valid?, command
+      assert consumer.errors.added?(:command, :invalid)
+    end
+
+    consumer.assign_attributes(framework: "node", command: "node --test")
+    assert_predicate consumer, :valid?
+  end
+
+  test "Python verification runs pytest directly only with the pytest framework" do
+    consumer = build(:consumer, library: build(:library, ecosystem: "python"), framework: "pytest")
+    [ "pytest tests", "python -m pytest" ].each do |command|
+      consumer.command = command
+      assert consumer.valid?, command
+    end
+
+    consumer.framework = "unittest"
+    consumer.command = "python -m unittest discover"
+    assert_predicate consumer, :valid?
+    [ "pytest", "python -m pytest", "tox" ].each do |command|
+      consumer.command = command
+      assert_not consumer.valid?, command
+      assert consumer.errors.added?(:command, :invalid)
+    end
+  end
+
   setup do
     @producer = repositories(:one)
     @library = create(:library, repository: @producer)

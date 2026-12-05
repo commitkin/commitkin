@@ -17,9 +17,9 @@ class SharedPartialsTest < ActionView::TestCase
   end
 
   test "field leaves a valid control unmarked" do
-    render partial: "application/field", locals: { form: form_for(Library.new), attribute: :gemspec_path }
+    render partial: "application/field", locals: { form: form_for(Library.new), attribute: :manifest_path }
 
-    assert_select "input#library_gemspec_path:not([aria-invalid]):not([aria-describedby])"
+    assert_select "input#library_manifest_path:not([aria-invalid]):not([aria-describedby])"
     assert_select ".field__error", count: 0
   end
 
