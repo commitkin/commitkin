@@ -32,6 +32,6 @@ class Library::Npm < Library
     globs = parent["workspaces"]
     # npm lists workspaces as an array; Yarn also accepts { packages: [...] }.
     globs = globs["packages"] if globs.is_a?(Hash)
-    Array(globs).any? { File.fnmatch?(it.delete_suffix("/"), relative, WORKSPACE_GLOB) }
+    Array(globs).any? { workspace_glob?(it, relative) }
   end
 end

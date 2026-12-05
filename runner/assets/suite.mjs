@@ -152,7 +152,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     if (!fs.existsSync(manifest)) continue;
     const workspaces = json(manifest).workspaces;
     const patterns = Array.isArray(workspaces) ? workspaces : workspaces?.packages ?? [];
-    requireThat(!patterns.some(pattern => path.matchesGlob(path.relative(parent, directory), pattern)), 'Shared npm workspaces are unsupported');
+    // path.normalize drops a leading ./, which matchesGlob would otherwise compare literally.
+    requireThat(!patterns.some(pattern => path.matchesGlob(path.relative(parent, directory), path.normalize(pattern).replace(/\/$/, ''))), 'Shared npm workspaces are unsupported');
   }
   process.chdir(directory);
   if (mode === 'build') build(name);

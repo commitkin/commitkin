@@ -50,6 +50,35 @@ class LibraryTest < ActiveSupport::TestCase
     assert @library.errors.added?(:manifest_path, :invalid_npm_manifest)
   end
 
+  test "an npm workspace member is recognized when its glob starts with ./" do
+    stub_manifest("packages/prices/package.json", { name: "@acme/prices" }.to_json)
+    stub_manifest("packages/package.json", nil)
+    stub_manifest("package.json", { name: "acme", workspaces: [ "./packages/*" ] }.to_json)
+    @library = registration("npm", "packages/prices/package.json")
+
+    assert_not @library.register
+    assert @library.errors.added?(:manifest_path, :invalid_npm_manifest)
+  end
+
+  test "a uv workspace member is recognized when its glob starts with ./" do
+    stub_manifest("packages/prices/pyproject.toml", %([project]\nname = "prices"\n))
+    stub_manifest("packages/pyproject.toml", nil)
+    stub_manifest("pyproject.toml", %([project]\nname = "shop"\n[tool.uv.workspace]\nmembers = ["./packages/*"]\nexclude = ["./packages/legacy"]\n))
+    @library = registration("python", "packages/prices/pyproject.toml")
+
+    assert_not @library.register
+    assert @library.errors.added?(:manifest_path, :invalid_python_manifest)
+  end
+
+  test "a uv workspace exclude starting with ./ keeps the project standalone" do
+    stub_manifest("packages/legacy/pyproject.toml", %([project]\nname = "legacy"\n))
+    stub_manifest("packages/pyproject.toml", nil)
+    stub_manifest("pyproject.toml", %([project]\nname = "shop"\n[tool.uv.workspace]\nmembers = ["packages/*"]\nexclude = ["./packages/legacy"]\n))
+    @library = registration("python", "packages/legacy/pyproject.toml")
+
+    assert @library.register
+  end
+
   test "registering a Python distribution normalizes its project name" do
     stub_manifest("pyproject.toml", %([project]\nname = "Checkout_Prices"\n))
     @library = registration("python", "pyproject.toml")

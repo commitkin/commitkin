@@ -36,7 +36,7 @@ class Library::Python < Library
 
   def workspace_includes?(parent, relative)
     workspace = uv_workspace(parent)
-    return false if !workspace || workspace.fetch("exclude", []).any? { File.fnmatch?(it, relative, WORKSPACE_GLOB) }
-    workspace.fetch("members", []).any? { File.fnmatch?(it.delete_suffix("/"), relative, WORKSPACE_GLOB) }
+    return false if !workspace || workspace.fetch("exclude", []).any? { workspace_glob?(it, relative) }
+    workspace.fetch("members", []).any? { workspace_glob?(it, relative) }
   end
 end

@@ -53,6 +53,11 @@ def glob_match(parts, patterns):
     return bool(parts) and fnmatch.fnmatchcase(parts[0], patterns[0]) and glob_match(parts[1:], patterns[1:])
 
 
+def glob_parts(pattern):
+    # A workspace glob may start with ./ or end with /.
+    return [part for part in pattern.split("/") if part not in ("", ".")]
+
+
 def standalone(directory):
     if "workspace" in manifest(directory).get("tool", {}).get("uv", {}):
         raise ValueError("Choose a standalone project; uv workspaces share their lockfile")
@@ -61,8 +66,8 @@ def standalone(directory):
             break
         workspace = manifest(parent).get("tool", {}).get("uv", {}).get("workspace", {})
         relative = directory.relative_to(parent).parts
-        if any(glob_match(relative, pattern.rstrip("/").split("/")) for pattern in workspace.get("members", [])) and not any(
-            glob_match(relative, pattern.rstrip("/").split("/")) for pattern in workspace.get("exclude", [])
+        if any(glob_match(relative, glob_parts(pattern)) for pattern in workspace.get("members", [])) and not any(
+            glob_match(relative, glob_parts(pattern)) for pattern in workspace.get("exclude", [])
         ):
             raise ValueError("This project is a uv workspace member")
 

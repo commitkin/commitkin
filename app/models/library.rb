@@ -166,6 +166,11 @@ class Library < ApplicationRecord
   def workspace_includes?(_parent, _relative)
     false
   end
+
+  # Workspace globs may start with ./ or end with /, which File.fnmatch? would match literally.
+  def workspace_glob?(pattern, relative)
+    File.fnmatch?(Pathname.new(pattern).cleanpath.to_s, relative, WORKSPACE_GLOB)
+  end
 end
 
 # == Schema Information
