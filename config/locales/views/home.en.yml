@@ -2,9 +2,9 @@ en:
   home:
     show:
       title: Downstream testing for Ruby gems, npm packages, Python packages, Go modules, Rust crates and PHP Composer packages
-      meta_description: Test changes to Ruby gems, npm packages, Python wheels, Go modules, Rust crates and PHP Composer packages against downstream apps. Run checks locally or on a GitHub pull request.
+      meta_description: Test changes to Ruby gems, npm packages, Python packages, Go modules, Rust crates and PHP Composer packages against downstream apps. Run checks locally or on a GitHub pull request.
       heading: Test your package changes against the apps that use them.
-      description: Commitkin builds your Ruby gem, npm package, Python wheel, Go module, Rust crate or PHP Composer package and runs the same app tests against the base and your change. Check while you code, then see the result on your pull request.
+      description: Commitkin builds your Ruby gem, npm package, Python package, Go module, Rust crate or PHP Composer package and runs the same app tests against the base and your change. Check while you code, then see the result on your pull request.
       connect: Set up coverage
       download: Download the CLI
       steps:
@@ -23,8 +23,7 @@ en:
         description: A check fails only when Commitkin can attribute a break to your change.
         rust_example_html: In our Rust replay, serde_json’s integer serialization test passed with the original itoa crate. When we removed %{method} from itoa, serde_json failed to compile on both attempts.
         php_example_html: Guzzle’s middleware test passed with the original PSR-7 library. Removing %{method} made the same PHPUnit test fail on both attempts.
-        php_setup: Set up downstream tests for a Composer package
-        rust_setup: Set up downstream tests for a Cargo crate
+        setup: Setup guides
       local:
         heading: Before you open a PR
         description: Run the CLI from your package checkout. It fetches verified apps with your Git credentials and tests your uncommitted changes locally in Docker.

@@ -93,7 +93,7 @@ class GemSetupTest < ApplicationSystemTestCase
       .with(query: { ref: @producer.default_branch })
       .to_return_json(body: { type: "file", content: Base64.strict_encode64(%([project]\nname = "Checkout_Prices"\n)) })
     visit root_path
-    assert_text "Python wheel"
+    assert_text "Python package"
     sign_in_via_github(@user)
     click_link I18n.t("libraries.index.register"), match: :first
     select @producer.full_name, from: I18n.t("libraries.new.repository")
