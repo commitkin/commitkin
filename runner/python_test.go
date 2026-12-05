@@ -103,6 +103,18 @@ py-modules = ["six"]
 			}
 		})
 	}
+	t.Run("setup shadows the target", func(t *testing.T) {
+		shadowed := c
+		shadowed.Lockfile = "app/requirements.txt"
+		modified := settings
+		// A package directory wins over the packaged six.py in the same sys.path entry.
+		modified.Setup = `site=$(python -c 'import sysconfig; print(sysconfig.get_path("purelib"))') && mkdir "$site/six" && echo 'answer = 42' > "$site/six/__init__.py"`
+		e, err := compare(ctx, shadowed, modified, sources{base, candidate, consumer})
+		if err == nil {
+			verdict, _ := e.verdict()
+			t.Fatalf("setup shadowed the installed target without failing verification: %s", verdict)
+		}
+	})
 	t.Run("dependency drift", func(t *testing.T) {
 		c := config
 		c.Framework = "unittest"

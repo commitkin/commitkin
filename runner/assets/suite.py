@@ -138,8 +138,12 @@ def install(lock, name):
         wheel = Path(folder) / wheel_identity(archive, name)
         wheel.symlink_to(archive)
         run(*pip, "--no-deps", "--force-reinstall", wheel)
+        snapshot = [PYTHON, "-I", "/suite.py", "snapshot", name]
+        before = subprocess.check_output(snapshot)
         if command := os.environ.get("COMMITKIN_SETUP"):
             run("sh", "-ec", command)
+        if subprocess.check_output(snapshot) != before:
+            raise ValueError("Setup changed files the target's imports resolve against")
         run(PYTHON, "-m", "pip", "check")
         if lock == "uv.lock":
             check_project_requirements(project)
@@ -171,6 +175,23 @@ def check_project_requirements(project):
         run(PYTHON, "-m", "pip", "install", "--dry-run", "--report", report, "--no-index", "--only-binary=:all:", *requirements)
         if json.loads(report.read_text())["install"]:
             raise ValueError("The tested wheel or its dependencies do not satisfy the app's declared requirements")
+
+
+def unowned_files(name):
+    # Files no other distribution records: the target's own, plus any a setup step added that could
+    # shadow them. Packages setup installs are recorded and show up in the dependency evidence instead.
+    def real(path):
+        return Path(path).parent.resolve() / Path(path).name
+    owned = {real(dist.locate_file(file)) for dist in metadata.distributions()
+             if normalized(dist.metadata["Name"]) != name for file in dist.files or []}
+    roots = {Path(sysconfig.get_path(scheme)).resolve(): Path(sysconfig.get_path(scheme)) for scheme in ("platlib", "purelib")}
+    entries = []
+    for root in roots.values():
+        for path in root.rglob("*"):
+            if "__pycache__" in path.relative_to(root).parts or (path.is_dir() and not path.is_symlink()) or real(path) in owned:
+                continue
+            entries.append((str(path.relative_to(root)), os.readlink(path) if path.is_symlink() else digest(path)))
+    return hashlib.sha256(json.dumps(sorted(entries)).encode()).hexdigest()
 
 
 def verify(name):
@@ -291,6 +312,9 @@ def main():
     mode, *args = sys.argv[1:]
     if mode == "verify":
         verify(args[0])
+        return 0
+    if mode == "snapshot":
+        print(unowned_files(args[0]))
         return 0
     if mode == "run-tests":
         return tests()
