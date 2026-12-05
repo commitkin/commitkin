@@ -67,7 +67,21 @@ verify = <<~'RUBY'
   specs = Bundler.load.specs
   gem = specs.find { |s| s.name == name } or abort "Test bundle excludes target gem"
   abort "Wrong gem selected" unless File.realpath(gem.full_gem_path) == File.realpath(root)
-  deps = specs.reject { |s| s.name == name }.map { |s| [s.full_name, s.source.to_s, (s.source.revision if s.source.respond_to?(:revision))] }.sort
+  # Setup can edit an installed gem's files without changing its spec, so their contents count too.
+  # Path gems are the app's own code, and their directory also holds the per-attempt Gemfile.
+  contents = lambda do |spec|
+    next unless spec.source.is_a?(Bundler::Source::Rubygems) || spec.source.is_a?(Bundler::Source::Git)
+    [ spec.full_gem_path, spec.extension_dir ].uniq.select { File.directory?(_1) }.flat_map do |dir|
+      Dir.glob("**/*", File::FNM_DOTMATCH, base: dir).sort.filter_map do |entry|
+        next if entry.split("/").include?(".git")
+        file = File.join(dir, entry)
+        if File.symlink?(file) then [ file, File.readlink(file) ]
+        elsif File.file?(file) then [ file, Digest::SHA256.file(file).hexdigest ]
+        end
+      end
+    end
+  end
+  deps = specs.reject { |s| s.name == name }.map { |s| [s.full_name, s.source.to_s, (s.source.revision if s.source.respond_to?(:revision)), contents.call(s)] }.sort_by(&:first)
   puts JSON.generate(installed: Digest::SHA256.file(installed_archive).hexdigest, dependencies: Digest::SHA256.hexdigest(JSON.generate(deps)))
 RUBY
 output, status = Open3.capture2("bundle", "exec", "ruby", "-e", verify, name, source, File.join(install_dir, "cache", package.spec.file_name))

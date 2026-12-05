@@ -170,6 +170,16 @@ func TestDockerLifecycle(t *testing.T) {
 		verdict, _ := report.verdict()
 		t.Fatalf("setup added a file to the installed gem without failing verification: %s", verdict)
 	}
+	drifting := preparation
+	drifting.Setup = `date +%s%N >> "$(bundle info --path i18n)/README.md"`
+	// A verification runs one side once, so only a comparison has attempts to compare.
+	comparison := config
+	comparison.Verify = false
+	if report, err := compare(t.Context(), comparison, drifting, src); err != nil {
+		t.Fatal(err)
+	} else if verdict, reason := report.verdict(); verdict != "incomplete" || reason != "dependencies_changed" {
+		t.Fatalf("setup edited a dependency differently each attempt: %s (%s)", verdict, reason)
+	}
 	type running struct {
 		name   string
 		cancel context.CancelFunc
