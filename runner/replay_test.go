@@ -164,6 +164,12 @@ func TestDockerLifecycle(t *testing.T) {
 	if verdict, _ := report.verdict(); err != nil || verdict != "pass" || len(report.Base) != 1 || report.Base[0] != report.Candidate[0] {
 		t.Fatalf("consumer verification with bundle preparation and PostgreSQL: %s, %v", verdict, err)
 	}
+	tampered := preparation
+	tampered.Setup = `touch "$(bundle info --path concurrent-ruby)/lib/extra.rb"`
+	if report, err := compare(t.Context(), config, tampered, src); err == nil {
+		verdict, _ := report.verdict()
+		t.Fatalf("setup added a file to the installed gem without failing verification: %s", verdict)
+	}
 	type running struct {
 		name   string
 		cancel context.CancelFunc

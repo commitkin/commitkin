@@ -49,8 +49,16 @@ File.write(ENV.fetch("BUNDLE_GEMFILE"), <<~GEMFILE)
   gem #{name.dump}, path: #{source.dump}
 GEMFILE
 run!("bundle", "install", "--local")
-# Setup can change the bundle, so the bundle is verified after it.
+# Setup can change the bundle, so the bundle is verified after it. The installed gem must stay as installed.
+installed_tree = lambda do
+  Dir.glob("**/*", File::FNM_DOTMATCH, base: install_dir).sort.map do |entry|
+    file = File.join(install_dir, entry)
+    [ entry, File.ftype(file), File.symlink?(file) ? File.readlink(file) : (Digest::SHA256.file(file).hexdigest if File.file?(file)) ]
+  end
+end
+before_setup = installed_tree.call
 run!("sh", "-ec", ENV.fetch("COMMITKIN_SETUP")) unless ENV.fetch("COMMITKIN_SETUP", "").empty?
+abort "Setup changed the installed target" unless installed_tree.call == before_setup
 verify = <<~'RUBY'
   require "bundler"
   require "digest"
