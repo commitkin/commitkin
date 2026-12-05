@@ -24,7 +24,7 @@ class LibrariesController < ApplicationController
 
   def create
     input = params.expect(library: [ :repository_id, :name, :manifest_path, :ecosystem ])
-    # Building a has_one replaces, and destroys, an existing gem, so a registered repository is not found.
+    # Building a has_one replaces, and destroys, an existing package, so a registered repository is not found.
     repository = access.repositories.where.missing(:library).find(input.fetch(:repository_id))
     access.require_admin!(repository.github_installation)
     @library = repository.build_library(input.except(:repository_id))

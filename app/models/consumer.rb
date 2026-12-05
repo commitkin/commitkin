@@ -32,7 +32,7 @@ class Consumer < ApplicationRecord
   before_destroy :refresh_public_checks, if: :enrollment_id?, prepend: true
   before_destroy :withdraw_pending, prepend: true
 
-  # Consumers in repositories the viewer can see, whose gem the viewer can also see unless an
+  # Consumers in repositories the viewer can see, whose package the viewer can also see unless an
   # enrollment brought them in.
   def self.visible_to(repositories)
     in_view = where(repository: repositories)

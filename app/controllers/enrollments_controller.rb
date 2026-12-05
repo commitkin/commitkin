@@ -50,7 +50,7 @@ class EnrollmentsController < ApplicationController
 
   private
 
-  # The gem side invites from a registered public gem; the app side requests a public gem. A
+  # The package side invites from a registered public package; the app side requests a public package. A
   # re-rendered form keeps what was submitted.
   def load_form
     @target = params[:target]

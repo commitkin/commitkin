@@ -1,3 +1,5 @@
+require "pathname"
+
 # A lockfile format discovery can read from a repository's default branch. Each subclass names
 # the manifest that must sit beside its lockfile, the other files it reads, and how it parses
 # them. Instances answer match(name) with the attributes a consumer records.

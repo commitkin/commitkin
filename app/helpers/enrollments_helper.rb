@@ -1,5 +1,5 @@
 module EnrollmentsHelper
-  # Names the app side as far as the gem maintainer may know it: a public app by name, a private
+  # Names the app side as far as the package maintainer may know it: a public app by name, a private
   # app only by its owner, and an unanswered invitation by the owner it was sent to.
   def enrollment_app_label(enrollment)
     owner = enrollment.consumer_account.login

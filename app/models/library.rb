@@ -88,7 +88,7 @@ class Library < ApplicationRecord
   end
 
   # Whether each setup step is done: the App reaches another repository, a lockfile there uses
-  # the gem, and a consumer's test command has been verified.
+  # the package, and a consumer's test command has been verified.
   def setup_checklist
     { install: repository.github_installation.repositories.active.where.not(id: repository_id).exists?,
       discover: consumers.exists?, verify: consumers.enabled.exists? }

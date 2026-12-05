@@ -1,4 +1,4 @@
-# An opt-in between a public gem and an app owned by someone else. Both owners approve: the gem
+# An opt-in between a public package and an app owned by someone else. Both owners approve: the package
 # maintainer through the producer repository, and the app maintainer by consenting with a specific
 # app, lockfile and visibility. GitHub ids identify each side because either may not have
 # installed Commitkin yet.
@@ -43,7 +43,7 @@ class Enrollment < ApplicationRecord
     SQL
   }
 
-  # The gem maintainer invites a named public app, or an owner who later picks their own app.
+  # The package maintainer invites a named public app, or an owner who later picks their own app.
   # Targets are resolved with the maintainer's own GitHub token.
   def self.invite!(library, target, by:)
     target = target.strip
@@ -70,7 +70,7 @@ class Enrollment < ApplicationRecord
     end
   end
 
-  # The app maintainer asks to test their app against a public gem.
+  # The app maintainer asks to test their app against a public package.
   def self.request!(app, target, by:, **options)
     remote = public_repository(by.github_client, target.strip)
     producer_account = GitHubAccount.upsert_from_payload!(remote.owner.to_h)
