@@ -19,4 +19,6 @@ ActiveSupport::Inflector.inflections(:en) do |inflect|
   inflect.acronym "CLI"
   inflect.acronym "REST"
   inflect.acronym "HTTP"
+  inflect.acronym "PHP"
+  inflect.acronym "RubyGems"
 end

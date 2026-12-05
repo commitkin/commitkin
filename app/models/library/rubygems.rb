@@ -1,4 +1,4 @@
-class Library::Rubygems < Library
+class Library::RubyGems < Library
   LOCKFILES = { "Gemfile.lock" => GemLockfile }.freeze
 
   validates :name, format: { with: /\A[a-zA-Z0-9][a-zA-Z0-9_.-]*\z/ }

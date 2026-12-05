@@ -1,4 +1,4 @@
-class Library::Php < Library
+class Library::PHP < Library
   LOCKFILES = { "composer.lock" => ComposerLockfile }.freeze
   MANIFEST = manifest_pattern("composer.json")
 
