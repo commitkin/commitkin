@@ -4,7 +4,13 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+
+	"golang.org/x/mod/modfile"
 )
+
+// goSuiteVersion is the go directive the Go adapter's module declares. The adapter is built with
+// the app's own toolchain, so it asks only for what golang.org/x/mod requires, not the runner's Go.
+const goSuiteVersion = "1.26.0"
 
 // ecosystem describes how the runner builds and tests one package manager's packages.
 type ecosystem struct {
@@ -57,14 +63,27 @@ func installGoSuite(work string) (string, error) {
 	if err := os.CopyFS(dir, files); err != nil {
 		return "", err
 	}
-	for _, file := range []string{"go.mod", "go.sum"} {
-		data, err := goSuite.ReadFile(file)
-		if err != nil {
-			return "", err
-		}
-		if err := os.WriteFile(filepath.Join(dir, file), data, 0600); err != nil {
-			return "", err
-		}
+	sum, err := goSuite.ReadFile("go.sum")
+	if err != nil {
+		return "", err
 	}
-	return dir, nil
+	data, err := goSuite.ReadFile("go.mod")
+	if err != nil {
+		return "", err
+	}
+	mod, err := modfile.Parse("go.mod", data, nil)
+	if err != nil {
+		return "", err
+	}
+	if err := mod.AddGoStmt(goSuiteVersion); err != nil {
+		return "", err
+	}
+	mod.DropToolchainStmt()
+	if data, err = mod.Format(); err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(filepath.Join(dir, "go.mod"), data, 0600); err != nil {
+		return "", err
+	}
+	return dir, os.WriteFile(filepath.Join(dir, "go.sum"), sum, 0600)
 }
