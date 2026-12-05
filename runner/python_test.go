@@ -38,7 +38,7 @@ dev = ["pytest==8.3.5"]
 		files["app/"+file] = string(data)
 	}
 	consumer := sourceArchive(t, files)
-	pack := func(value string) string {
+	pack := func(source string) string {
 		return sourceArchive(t, map[string]string{"pkg/pyproject.toml": `[build-system]
 requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
@@ -47,9 +47,11 @@ name = "six"
 version = "1.17.0"
 [tool.setuptools]
 py-modules = ["six"]
-`, "pkg/six.py": "answer = " + value + "\n"})
+`, "pkg/six.py": source})
 	}
-	base, candidate := pack("42"), pack("17")
+	base, candidate := pack("answer = 42\n"), pack("answer = 17\n")
+	// Removing the name breaks consumer test modules that import it.
+	removed := pack("total = 42\n")
 	config := inputs{packageFields: packageFields{Ecosystem: "python", Package: "six", Manifest: "pkg/pyproject.toml"}, Lockfile: "app/uv.lock"}
 	script := filepath.Join(directory, "suite.py")
 	if err := os.WriteFile(script, PythonSuite, 0600); err != nil {
@@ -100,6 +102,26 @@ py-modules = ["six"]
 			_, err := compare(ctx, c, settings, sources{base, base, sourceArchive(t, copyFiles)})
 			if err == nil || errorCode(err) != fixture.reason {
 				t.Fatalf("expected %s, got %v", fixture.reason, err)
+			}
+		})
+	}
+	importing := map[string]string{}
+	for key, value := range files {
+		importing[key] = value
+	}
+	importing["app/test_six.py"] = "import unittest\nfrom six import answer\nclass Answers(unittest.TestCase):\n def test_answer(self): self.assertEqual(answer,42)\n"
+	for _, framework := range []string{"pytest", "unittest"} {
+		t.Run(framework+" test module that cannot import", func(t *testing.T) {
+			c := config
+			c.Lockfile = "app/requirements.txt"
+			c.Framework = framework
+			c.Command = []string{"python", "-m", framework, "test_six.py"}
+			e, err := compare(ctx, c, settings, sources{base, removed, sourceArchive(t, importing)})
+			if verdict, reason := e.verdict(); err != nil || verdict != "regression" {
+				t.Fatalf("%s %s: %v; %+v", verdict, reason, err, e)
+			}
+			if failure := e.Candidate[0].Failure; !strings.Contains(failure, "ImportError") || !strings.Contains(failure, "answer") {
+				t.Fatalf("import failure lacks its cause: %s", failure)
 			}
 		})
 	}

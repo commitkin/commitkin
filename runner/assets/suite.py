@@ -251,6 +251,15 @@ class PytestResults:
     def __init__(self):
         self.passed = 0
         self.failures = []
+        self.uncollected = False
+
+    # A test module that cannot be imported, for example because the target no longer defines a name.
+    def pytest_collectreport(self, report):
+        if report.failed:
+            self.uncollected = True
+            text = str(report.longrepr).strip()
+            raised = [line[1:].strip() for line in text.splitlines() if line.startswith("E ")]
+            self.failures.append((report.nodeid or "collection") + " collect " + cause(" ".join(raised) or text.splitlines()[-1]))
 
     def pytest_runtest_logreport(self, report):
         if report.when == "call" and report.passed and not hasattr(report, "wasxfail"):
@@ -276,7 +285,10 @@ class UnitResults(unittest.TextTestResult):
 
     def addError(self, test, err):
         super().addError(test, err)
-        if isinstance(test, unittest.loader._FailedTest) or not isinstance(test, unittest.TestCase):
+        if isinstance(test, unittest.loader._FailedTest):
+            # A test module that cannot be imported. The loader's message ends with the import's own error.
+            self.causes.append(test.id() + " " + cause(str(err[1]).strip().splitlines()[-1]))
+        elif not isinstance(test, unittest.TestCase):
             self.incomplete = True
         else:
             self.record(test, err)
@@ -300,6 +312,9 @@ def tests():
         import pytest
         plugin = PytestResults()
         code = pytest.main(command[1:] if command[0] == "pytest" else command[3:], plugins=[plugin])
+        # pytest stops before running any test when a module fails to import.
+        if code == pytest.ExitCode.INTERRUPTED and plugin.uncollected:
+            code = pytest.ExitCode.TESTS_FAILED
         passed, failures = plugin.passed, plugin.failures
     elif framework == "unittest" and command[:3] == ["python", "-m", "unittest"]:
         class Runner(unittest.TextTestRunner):
