@@ -12,8 +12,8 @@ class Library::Python < Library
     return reject_manifest(:invalid_python_manifest) unless /\A#{PythonLockfile::NAME}\z/.match?(name)
     self.name = PythonLockfile.normalize(name)
     super
-  rescue *MALFORMED_MANIFEST
-    reject_manifest(:invalid_python_manifest)
+  rescue *MALFORMED_MANIFEST => exception
+    reject_malformed_manifest(:invalid_python_manifest, exception)
   end
 
   def frameworks

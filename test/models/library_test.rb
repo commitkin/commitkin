@@ -79,7 +79,7 @@ class LibraryTest < ActiveSupport::TestCase
     stub_manifest("package.json", "{")
     @library = registration("npm", "package.json")
 
-    assert_not @library.register
+    assert_no_error_reported { assert_not @library.register }
     assert @library.errors.added?(:manifest_path, :invalid_npm_manifest)
   end
 
@@ -87,7 +87,7 @@ class LibraryTest < ActiveSupport::TestCase
     stub_manifest("package.json", { name: 42 }.to_json)
     @library = registration("npm", "package.json")
 
-    assert_not @library.register
+    assert_error_reported(TypeError) { assert_not @library.register }
     assert @library.errors.added?(:manifest_path, :invalid_npm_manifest)
   end
 

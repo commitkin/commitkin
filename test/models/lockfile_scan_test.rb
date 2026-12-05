@@ -70,14 +70,14 @@ class LockfileScanTest < ActiveSupport::TestCase
     stub_branch("b" * 40)
     stub_tree("b" * 40, "package-lock.json" => "3" * 40, "package.json" => "2" * 40)
     stub_request(:get, "https://api.github.com/repos/#{@app.full_name}/git/blobs/#{"3" * 40}").to_return_json(body: { content: Base64.strict_encode64("<<<<<<< HEAD\n{}") })
-    @app.reload.scan_lockfiles
+    assert_no_error_reported { @app.reload.scan_lockfiles }
 
     assert_equal "enabled", match.reload.state
 
     stub_branch("c" * 40)
     stub_tree("c" * 40, "package-lock.json" => "4" * 40, "package.json" => "2" * 40)
     stub_request(:get, "https://api.github.com/repos/#{@app.full_name}/git/blobs/#{"4" * 40}").to_return_json(body: { content: Base64.strict_encode64({ lockfileVersion: 3, packages: [ "billing" ] }.to_json) })
-    @app.reload.scan_lockfiles
+    assert_error_reported(TypeError) { @app.reload.scan_lockfiles }
 
     assert_equal "enabled", match.reload.state
   end

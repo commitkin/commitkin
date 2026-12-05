@@ -119,6 +119,12 @@ class Library < ApplicationRecord
     false
   end
 
+  # A manifest of the wrong shape and a bug in its reader both raise these, so they're reported.
+  def reject_malformed_manifest(error, exception)
+    Rails.error.report(exception, handled: true, severity: :warning) if exception.is_a?(TypeError) || exception.is_a?(NoMethodError)
+    reject_manifest(error)
+  end
+
   def manifest_contents(api, path)
     file = api.contents(repository.full_name, path:, ref: repository.default_branch)
     Base64.decode64(file.content) if file.type == "file"

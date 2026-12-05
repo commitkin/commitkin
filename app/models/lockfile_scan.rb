@@ -45,7 +45,10 @@ class LockfileScan < ApplicationRecord
           found = begin
             lock = reader.read(path, files.read(path), files)
             lock && allowed.index_with { lock.match(it.name) }
-          rescue *UNREADABLE
+          rescue *UNREADABLE => error
+            # A lockfile of the wrong shape and a bug in its reader both raise these, so they're reported.
+            Rails.error.report(error, handled: true, severity: :warning) if error.is_a?(TypeError) || error.is_a?(NoMethodError)
+            nil
           end
           unless found
             # An unreadable or unsupported lockfile keeps its consumers until it parses again.

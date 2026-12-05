@@ -23,8 +23,8 @@ class Library::Go < Library
       return super if name.present?
     end
     reject_manifest(:invalid_go_manifest)
-  rescue *MALFORMED_MANIFEST
-    reject_manifest(:invalid_go_manifest)
+  rescue *MALFORMED_MANIFEST => exception
+    reject_malformed_manifest(:invalid_go_manifest, exception)
   end
 
   def test_command?(args, _framework)

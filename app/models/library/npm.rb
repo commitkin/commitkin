@@ -13,8 +13,8 @@ class Library::Npm < Library
     return reject_manifest(:invalid_npm_manifest) unless NAME.match?(name) && name.size <= 214
     self.name = name
     super
-  rescue *MALFORMED_MANIFEST
-    reject_manifest(:invalid_npm_manifest)
+  rescue *MALFORMED_MANIFEST => exception
+    reject_malformed_manifest(:invalid_npm_manifest, exception)
   end
 
   def frameworks

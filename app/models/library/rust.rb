@@ -29,8 +29,8 @@ class Library::Rust < Library
       return false if errors.any?
     end
     reject_manifest(:invalid_cargo_manifest)
-  rescue *MALFORMED_MANIFEST
-    reject_manifest(:invalid_cargo_manifest)
+  rescue *MALFORMED_MANIFEST => exception
+    reject_malformed_manifest(:invalid_cargo_manifest, exception)
   end
 
   def test_command?(args, _framework)
