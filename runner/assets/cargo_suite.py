@@ -145,11 +145,13 @@ def graph_evidence(graph, name, root):
         checksum = lock[key].get("checksum")
         if pkg["source"] == REGISTRY and not checksum:
             raise SetupError("Missing Cargo registry checksum")
-        if pkg["source"] is None and node["id"] not in {root, target}:
-            # Hash the contents of repository path dependencies, including generated
-            # files that consumer setup may have changed.
+        if node["id"] not in {root, target}:
+            # Hash each dependency's files, including generated ones, because consumer setup may have
+            # changed them. Cargo doesn't check extracted registry or Git sources again.
             base = Path(pkg["manifest_path"]).parent
-            checksum = sorted((str(f.relative_to(base)), digest(f)) for f in base.rglob("*") if f.is_file())
+            files = sorted((str(f.relative_to(base)), digest(f)) for f in base.rglob("*")
+                           if f.is_file() and ".git" not in f.relative_to(base).parts)
+            checksum = files if pkg["source"] is None else [checksum, files]
         edges = sorted((dep["name"], identity(dep["pkg"]), json.dumps(dep["dep_kinds"], sort_keys=True))
                        for dep in node["deps"])
         entries.append([identity(node["id"]), checksum, sorted(node["features"]), edges])

@@ -68,6 +68,35 @@ checksum = "4a5f13b858c8d314ee3e8f639011f7ccefe71f97f96e50151fb991f267928e2c"
 	if _, err := compare(t.Context(), c, settings, sources{base, base, consumer}); err != nil {
 		t.Fatalf("rejected a passing should-panic test: %v", err)
 	}
+	t.Run("setup edits a dependency differently each attempt", func(t *testing.T) {
+		const manifest = "[package]\nname = \"shop\"\nversion = \"0.1.0\"\nedition = \"2021\"\n[dependencies]\nprices = { package = \"itoa\", version = \"1\" }\ncfg-if = \"=1.0.0\"\n"
+		const lock = `version = 4
+[[package]]
+name = "cfg-if"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "baf1de4339761588bc0619e3cbc0120ee582ebb74b53b4efbf79117bd2da40fd"
+[[package]]
+name = "itoa"
+version = "1.0.15"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4a5f13b858c8d314ee3e8f639011f7ccefe71f97f96e50151fb991f267928e2c"
+[[package]]
+name = "shop"
+version = "0.1.0"
+dependencies = ["cfg-if", "itoa"]
+`
+		consumer := sourceArchive(t, map[string]string{"app/Cargo.toml": manifest, "app/Cargo.lock": lock, "app/src/lib.rs": "#[test] fn checkout() { assert_eq!(prices::total(), 42); }\n"})
+		drifting := settings
+		drifting.Setup = `for crate in /opt/commitkin/cargo/registry/src/*/cfg-if-1.0.0; do date +%s%N >> "$crate/README.md"; done`
+		c := c
+		c.Verify = false
+		c.Command = []string{"cargo", "test", "--lib", "checkout"}
+		report, err := compare(t.Context(), c, drifting, sources{base, base, consumer})
+		if verdict, reason := report.verdict(); err != nil || verdict != "incomplete" || reason != "dependencies_changed" {
+			t.Fatalf("expected changed dependencies; got %s (%s): %v", verdict, reason, err)
+		}
+	})
 	for _, test := range []struct {
 		name    string
 		command []string
