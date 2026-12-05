@@ -65,7 +65,9 @@ aliases:
   shell: app exec --interactive --reuse "bash"
   logs: app logs -f
   dbc: app exec --interactive --reuse "bin/rails dbconsole --include-password"
-  query: app exec --reuse --raw "bin/rails query"
+  # Rails only rejects writes by a statement's leading keyword, so `SELECT 1; DELETE ...` or a
+  # data-modifying CTE gets through. Also start every Postgres transaction read-only.
+  query: app exec --reuse --raw "env PGOPTIONS='-c default_transaction_read_only=on' bin/rails query"
 
 # Persist installed runner releases so committed workflows can keep downloading their pinned digest.
 volumes:
