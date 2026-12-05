@@ -5,55 +5,55 @@ en:
       invited: "Invitation to %{owner}"
       entry: "%{app} tests %{gem}"
     form:
-      lockfile_hint: The Gemfile.lock in your app that uses the gem, such as Gemfile.lock or apps/web/Gemfile.lock.
+      lockfile_hint: Use the path to the Gemfile.lock, package-lock.json, uv.lock, pinned requirements.txt, go.mod, Cargo.lock or composer.lock in the app that uses this package.
       forks: Allow fork pull requests
-      forks_hint: A gem maintainer must approve each fork revision before your app runs it.
+      forks_hint: A package maintainer must approve each fork revision before your app runs it.
       disclosure_summary: What each side can see
-      disclosure: Your app pays for its own GitHub Actions minutes. For a public app, the pull request shows its name, tested revision, verdict and workflow link, and the gem maintainer's CLI can read its verified test command. For a private app, the gem maintainer sees your GitHub owner and the pull request shows only counts by outcome. Your repository name, revision, command, failure text and logs stay with your team. If yours is the only private app, a maintainer might infer its result.
+      disclosure: Your app pays for its own GitHub Actions minutes. For a public app, the pull request shows its name, tested revision, verdict and workflow link, and the package maintainer's CLI can read its verified test command. For a private app, the package maintainer sees your GitHub owner and the pull request shows only counts by outcome. Your repository name, revision, command, failure text and logs stay with your team. If yours is the only private app, a maintainer might infer its result.
     index:
       title: Enrollments
-      description: Two-party agreements that let apps you don't own test a public gem, or let your apps test someone else's.
-      request: Request testing for a public gem
+      description: Two-party agreements that let apps you don't own test a public package, or let your apps test someone else's.
+      request: Request testing for a public package
       invite: Invite a consumer
-      gems: Apps testing your gems
-      apps: Your apps testing public gems
+      gems: Apps testing your packages
+      apps: Your apps testing public packages
       empty:
         title: No enrollments yet
-        body: An app maintainer can request testing against a public gem, or a gem maintainer can invite an app or its owner. Both approve before anything runs, and each private app's details stay with its team.
+        body: An app maintainer can request testing against a public package, or a package maintainer can invite an app or its owner. Both approve before anything runs, and each private app's details stay with its team.
     new:
       app:
-        title: Request testing for a public gem
-        description: Test your app against pull requests to a public gem you don't maintain. The gem's maintainer approves the request.
+        title: Request testing for a public package
+        description: Test your app against pull requests to a public package you don't maintain. The package's maintainer approves the request.
         app: Your app
-        target: Public gem repository
-        target_hint: The gem's GitHub repository as owner/repository.
-        target_placeholder: owner/gem
+        target: Public package repository
+        target_hint: The package's GitHub repository as owner/repository.
+        target_placeholder: owner/package
         submit: Send request
         unavailable:
           title: No app available
           body: You need administrator access to an app repository in a Commitkin installation.
       producer:
         title: Invite a consumer
-        description: Invite an app you don't own to test pull requests to your public gem. The app's maintainer approves and chooses the app and lockfile.
-        gem: Gem
+        description: Invite an app you don't own to test pull requests to your public package. The app's maintainer approves and chooses the app and lockfile.
+        gem: Package
         target: App or owner
         target_hint: A public app as owner/repository, or a GitHub user or organization that will choose one of its own apps.
         submit: Send invitation
         unavailable:
-          title: No public gem available
-          body: Register a gem in a public repository you administer first.
+          title: No public package available
+          body: Register a package in a public repository you administer first.
     show:
       title: Enrollment
       share: Share this link with the other maintainer. They sign in, install Commitkin on their repository, and approve.
       share_label: Enrollment link
-      producer_ready: Gem maintainer approved
-      producer_waiting: Waiting for the gem maintainer to approve
+      producer_ready: Package maintainer approved
+      producer_waiting: Waiting for the package maintainer to approve
       app_ready: App maintainer approved
       app_waiting: Waiting for the app maintainer to choose an app and accept
       disconnect: Disconnect
       disconnect_confirm: Disconnect this enrollment? Its running checks are cancelled and both sides must approve again to reconnect.
       producer:
-        heading: Your gem
+        heading: Your package
         owner: App owner
         app: App
         approve: Approve this consumer
@@ -63,7 +63,7 @@ en:
         accept: Save and approve
       next:
         heading: Next, verify the test command
-        waiting_lock: Commitkin is reading the selected lockfile. The app appears here when the gem is found in it.
+        waiting_lock: Commitkin is reading the selected lockfile. The app appears here when the package is found in it.
         verify: "%{app} (%{lockfile})"
       install:
         title: Install Commitkin to continue

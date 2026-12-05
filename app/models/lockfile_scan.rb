@@ -1,8 +1,11 @@
 require "base64"
 
-# Finds which registered gems a repository's default-branch lockfiles use, and records them as
+# Finds which registered packages a repository's default-branch lockfiles use, and records them as
 # consumers. The scan remembers what it last read so an unchanged branch is not parsed again.
 class LockfileScan < ApplicationRecord
+  # Lockfiles come from customer repositories, so one that doesn't have its tool's shape is unreadable.
+  UNREADABLE = [ JSON::ParserError, TomlRB::Error, Bundler::LockfileError, TypeError, NoMethodError ].freeze
+
   belongs_to :repository
 
   def refresh
@@ -20,23 +23,43 @@ class LockfileScan < ApplicationRecord
         sha = api.branch(repository.full_name, repository.default_branch).commit.sha
         scope = Digest::SHA256.hexdigest([ libraries.map(&:id).sort, enrollments.map { |e| [ e.id, e.lockfile, e.updated_at.to_f ] }.sort ].to_json)
         return if revision == sha && scope_digest == scope
-        files = entries(api, sha).select { |path, _blob| File.basename(path) == "Gemfile.lock" }.sort
-        digest = Digest::SHA256.hexdigest(files.to_json)
+        files = Lockfile::Files.new(entries(api, sha).to_h) { read_blob(api, it) }
+        readers = libraries.map(&:lockfiles).reduce({}, :merge)
+        lockfiles = files.paths.filter_map do |path|
+          reader = readers[File.basename(path)]
+          [ path, reader ] if reader&.discoverable?(path, files)
+        end
+        digest = Digest::SHA256.hexdigest(lockfiles.map { |path, reader| [ path, files.sha(path), reader.companions(path, files) ] }.to_json)
         if lockfiles_digest == digest && scope_digest == scope
           update!(revision: sha)
           return
         end
         seen = []
-        files.each do |path, blob|
-          allowed = libraries.reject { |library| external[library.id] && external[library.id].lockfile != path }
-          next if allowed.empty?
-          lock = Bundler::LockfileParser.new(Base64.decode64(api.blob(repository.full_name, blob).content))
-          allowed.each do |library|
+        lockfiles.each do |path, reader|
+          allowed = libraries.select do |library|
+            next false unless library.lockfiles.key?(File.basename(path))
             enrollment = external[library.id]
-            spec = lock.specs.find { |item| item.name == library.name }
-            next unless spec
-            match = repository.consumers.find_or_initialize_by(library: library, lockfile: path)
-            match.update!(enrollment: enrollment, locked_version: spec.version.to_s, direct: lock.dependencies.key?(library.name))
+            enrollment ? enrollment.lockfile == path : !reader.superseded?(path, files)
+          end
+          next if allowed.empty?
+          found = begin
+            lock = reader.read(path, files.read(path), files)
+            lock && allowed.index_with { lock.match(it.name) }
+          rescue *UNREADABLE => error
+            # A lockfile of the wrong shape and a bug in its reader both raise these, so they're reported.
+            Rails.error.report(error, handled: true, severity: :warning) if error.is_a?(TypeError) || error.is_a?(NoMethodError)
+            nil
+          end
+          unless found
+            # An unreadable or unsupported lockfile keeps its consumers until it parses again.
+            seen.concat(repository.consumers.where(library: allowed, lockfile: path).ids)
+            next
+          end
+          found.each do |library, attributes|
+            next unless attributes
+            match = repository.consumers.lock.find_or_initialize_by(library:, lockfile: path)
+            match.disable! if attributes[:discovery_issue] && match.configuration_key?
+            match.update!(**attributes, enrollment: external[library.id])
             seen << match.id
           end
         end
@@ -47,6 +70,10 @@ class LockfileScan < ApplicationRecord
   end
 
   private
+
+  def read_blob(api, sha)
+    Base64.decode64(api.blob(repository.full_name, sha).content)
+  end
 
   def entries(api, sha)
     tree = api.tree(repository.full_name, sha, recursive: true)

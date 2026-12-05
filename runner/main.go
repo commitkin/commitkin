@@ -16,6 +16,7 @@ import (
 )
 
 type consumer struct {
+	Framework  string   `json:"framework"`
 	Repository string   `json:"repository"`
 	Branch     string   `json:"default_branch"`
 	Lockfile   string   `json:"lockfile"`
@@ -23,19 +24,19 @@ type consumer struct {
 }
 
 type discovery struct {
-	Gem       string     `json:"gem"`
-	Gemspec   string     `json:"gemspec"`
+	packageFields
 	Branch    string     `json:"default_branch"`
 	Consumers []consumer `json:"consumers"`
 }
 
 type finding struct {
-	Repository string `json:"repository"`
-	Revision   string `json:"revision,omitempty"`
-	Lockfile   string `json:"lockfile"`
-	Verdict    string `json:"verdict"`
-	Reason     string `json:"reason,omitempty"`
-	Failure    string `json:"failure,omitempty"`
+	SelectedVersion string `json:"selected_version,omitempty"`
+	Repository      string `json:"repository"`
+	Revision        string `json:"revision,omitempty"`
+	Lockfile        string `json:"lockfile"`
+	Verdict         string `json:"verdict"`
+	Reason          string `json:"reason,omitempty"`
+	Failure         string `json:"failure,omitempty"`
 }
 
 type result struct {
@@ -140,7 +141,7 @@ func check(ctx context.Context, client *http.Client, r *result, selection string
 			var workflow []byte
 			snap.revision, snap.archive, workflow, snap.err = fetchConsumer(ctx, dir, c.Repository, c.Branch, ssh)
 			if snap.err == nil {
-				snap.settings, snap.err = workflowSettings(workflow)
+				snap.settings, snap.err = workflowSettings(workflow, d.Ecosystem)
 			}
 			fetched[c.Repository] = snap
 		}
@@ -150,7 +151,7 @@ func check(ctx context.Context, client *http.Client, r *result, selection string
 			f.Reason = snap.err.Error()
 		} else {
 			src.Consumer = snap.archive
-			e, err := compare(ctx, inputs{Gem: d.Gem, Gemspec: d.Gemspec, Lockfile: c.Lockfile, Command: c.Command}, snap.settings, src)
+			e, err := compare(ctx, inputs{packageFields: d.packageFields, Framework: c.Framework, Lockfile: c.Lockfile, Command: c.Command}, snap.settings, src)
 			if err != nil {
 				f.Verdict = "incomplete"
 				if errors.Is(err, errImageUnavailable) {
@@ -159,6 +160,7 @@ func check(ctx context.Context, client *http.Client, r *result, selection string
 				f.Reason = err.Error()
 			} else {
 				f.Verdict, f.Reason = e.verdict()
+				f.SelectedVersion = e.Base[0].SelectedVersion
 				for _, side := range [][]attempt{e.Candidate, e.Base} {
 					for _, a := range side {
 						if f.Failure == "" {

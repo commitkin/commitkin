@@ -12,11 +12,12 @@ import (
 )
 
 type attempt struct {
-	Artifact     string `json:"artifact"`
-	Installed    string `json:"installed"`
-	Dependencies string `json:"dependencies"`
-	Status       string `json:"status"`
-	Failure      string `json:"failure,omitempty"`
+	SelectedVersion string `json:"selected_version,omitempty"`
+	Artifact        string `json:"artifact"`
+	Installed       string `json:"installed"`
+	Dependencies    string `json:"dependencies"`
+	Status          string `json:"status"`
+	Failure         string `json:"failure,omitempty"`
 }
 
 type evidence struct {
@@ -42,18 +43,18 @@ func count(s string) int {
 
 func testResult(log string, code int, digest string) (attempt, error) {
 	var result attempt
-	setup, tests, ok := strings.Cut(ansi.ReplaceAllString(log, ""), "CK_TEST_START\n")
+	setup, tests, ok := strings.Cut(ansi.ReplaceAllString(log, ""), "COMMITKIN_TEST_START\n")
 	if !ok {
 		return result, fail("setup_failed", errors.New("bundle or test setup failed"))
 	}
 	var markers []string
 	for _, line := range strings.Split(setup, "\n") {
-		if s, ok := strings.CutPrefix(line, "CK_BUNDLE "); ok {
+		if s, ok := strings.CutPrefix(line, "COMMITKIN_BUNDLE "); ok {
 			markers = append(markers, s)
 		}
 	}
 	if len(markers) != 1 || json.Unmarshal([]byte(markers[0]), &result) != nil || result.Installed != digest || result.Artifact != digest || !digestPattern.MatchString(result.Dependencies) {
-		return attempt{}, fail("bundle_unverified", errors.New("installed bundle or artifact could not be verified"))
+		return attempt{}, fail("package_unverified", errors.New("installed bundle or artifact could not be verified"))
 	}
 	passed, failed := false, false
 	for _, m := range rspecSummary.FindAllStringSubmatch(tests, -1) {

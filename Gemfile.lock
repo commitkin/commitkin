@@ -428,6 +428,7 @@ GEM
     thruster (0.1.28-arm64-darwin)
     thruster (0.1.28-x86_64-linux)
     timeout (0.6.1)
+    toml-rb (6.0.0)
     tsort (0.2.0)
     turbo-rails (2.0.23)
       actionpack (>= 7.1.0)
@@ -501,6 +502,7 @@ DEPENDENCIES
   stimulus-rails
   strong_migrations
   thruster
+  toml-rb (>= 6.0)
   turbo-rails
   tzinfo-data
   web-console

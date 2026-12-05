@@ -28,7 +28,7 @@
       <tbody>
         <% @libraries.each do |library| %>
           <tr>
-            <td data-label="<%= t(".columns.gem") %>"><%= link_to library.name, library, class: "text-link" %></td>
+            <td data-label="<%= t(".columns.gem") %>"><%= link_to library.name, library, class: "text-link" %> <span class="meta"><%= t("package_ecosystems.#{library.ecosystem}") %></span></td>
             <td data-label="<%= t(".columns.repository") %>"><%= library.repository.full_name %></td>
             <td data-label="<%= t(".columns.coverage") %>">
               <%= t(".coverage", **@coverage.fetch(library.id, { verified: 0, found: 0 })) %>

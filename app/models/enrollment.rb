@@ -1,10 +1,8 @@
-# An opt-in between a public gem and an app owned by someone else. Both owners approve: the gem
+# An opt-in between a public package and an app owned by someone else. Both owners approve: the package
 # maintainer through the producer repository, and the app maintainer by consenting with a specific
 # app, lockfile and visibility. GitHub ids identify each side because either may not have
 # installed Commitkin yet.
 class Enrollment < ApplicationRecord
-  DEFAULT_LOCKFILE = "Gemfile.lock"
-
   belongs_to :producer, class_name: "Repository", primary_key: :github_id, foreign_key: :producer_github_id, optional: true
   belongs_to :app, class_name: "Repository", primary_key: :github_id, foreign_key: :consumer_github_id, optional: true
   belongs_to :producer_account, class_name: "GitHubAccount"
@@ -20,9 +18,12 @@ class Enrollment < ApplicationRecord
 
   normalizes :lockfile, with: -> { it.strip }
 
-  validates :lockfile, format: { with: %r{\A(?:[\w.-]+/)*Gemfile\.lock\z} }, allow_nil: true
+  validates :lockfile, format: { with: -> { Library.lockfile_path } }, allow_nil: true
   validate do
     errors.add(:lockfile, :invalid) if lockfile.to_s.split("/").intersect?(%w[. ..])
+    if lockfile.present? && producer&.library && producer.library.lockfile_names.exclude?(File.basename(lockfile))
+      errors.add(:lockfile, :invalid)
+    end
     errors.add(:app, :invalid) if consumer_account_id == producer_account_id
   end
 
@@ -42,7 +43,7 @@ class Enrollment < ApplicationRecord
     SQL
   }
 
-  # The gem maintainer invites a named public app, or an owner who later picks their own app.
+  # The package maintainer invites a named public app, or an owner who later picks their own app.
   # Targets are resolved with the maintainer's own GitHub token.
   def self.invite!(library, target, by:)
     target = target.strip
@@ -69,7 +70,7 @@ class Enrollment < ApplicationRecord
     end
   end
 
-  # The app maintainer asks to test their app against a public gem.
+  # The app maintainer asks to test their app against a public package.
   def self.request!(app, target, by:, **options)
     remote = public_repository(by.github_client, target.strip)
     producer_account = GitHubAccount.upsert_from_payload!(remote.owner.to_h)

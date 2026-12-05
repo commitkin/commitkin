@@ -1,4 +1,4 @@
-# Loads an authorized consumer the viewer may see. Internal consumers need the gem's repository to
+# Loads an authorized consumer the viewer may see. Internal consumers need the package's repository to
 # be visible too; enrolled consumers are reached through their own app.
 module ConsumerScoped
   extend ActiveSupport::Concern

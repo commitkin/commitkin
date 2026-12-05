@@ -71,7 +71,13 @@ func TestHistoricalCommands(t *testing.T) {
 			id := parts[1]
 			switch parts[2] {
 			case "inputs":
-				json.NewEncoder(w).Encode(map[string]any{"gem": d.Gem, "gemspec": d.Gemspec, "lockfile": "Gemfile.lock", "command": []string{"bundle", "exec", "rake", "test"}, "base": "https://codeload.github.com/base.tar", "candidate": "https://codeload.github.com/candidate.tar", "consumer": "https://codeload.github.com/" + id + ".tar"})
+				for _, consumer := range d.Consumers {
+					if consumer.Repository == "replay/"+id {
+						json.NewEncoder(w).Encode(map[string]any{"ecosystem": d.Ecosystem, "package": d.Package, "manifest": d.Manifest, "lockfile": consumer.Lockfile, "command": consumer.Command, "framework": consumer.Framework, "base": "https://codeload.github.com/base.tar", "candidate": "https://codeload.github.com/candidate.tar", "consumer": "https://codeload.github.com/" + id + ".tar"})
+						return
+					}
+				}
+				http.NotFound(w, r)
 			case "heartbeat":
 				w.WriteHeader(204)
 			case "result":
@@ -150,13 +156,29 @@ func TestDockerLifecycle(t *testing.T) {
 	if dir == "" {
 		t.Skip("use script/compatibility/acceptance.py")
 	}
-	image := os.Getenv("CK_IMAGE")
+	image := os.Getenv("COMMITKIN_RUBYGEMS_IMAGE")
 	src := sources{filepath.Join(dir, "base.tar"), filepath.Join(dir, "candidate.tar"), filepath.Join(dir, "activesupport-7.0.8.4.tar")}
-	config := inputs{Gem: "concurrent-ruby", Gemspec: "concurrent-ruby.gemspec", Lockfile: "Gemfile.lock", Command: []string{"bundle", "exec", "rake", "test"}, Verify: true}
-	preparation := settings{Image: image, Postgres: "postgres:18", BuildSetup: os.Getenv("CK_BUILD_SETUP"), Setup: `ruby -rsocket -e 'TCPSocket.new("db", 5432).close'`}
+	config := inputs{packageFields: packageFields{Ecosystem: "rubygems", Package: "concurrent-ruby", Manifest: "concurrent-ruby.gemspec"}, Lockfile: "Gemfile.lock", Command: []string{"bundle", "exec", "rake", "test"}, Verify: true}
+	preparation := settings{Image: image, Postgres: "postgres:18", BuildSetup: os.Getenv("COMMITKIN_RUBYGEMS_BUILD_SETUP"), Setup: `ruby -rsocket -e 'TCPSocket.new("db", 5432).close'`}
 	report, err := compare(t.Context(), config, preparation, src)
 	if verdict, _ := report.verdict(); err != nil || verdict != "pass" || len(report.Base) != 1 || report.Base[0] != report.Candidate[0] {
 		t.Fatalf("consumer verification with bundle preparation and PostgreSQL: %s, %v", verdict, err)
+	}
+	tampered := preparation
+	tampered.Setup = `touch "$(bundle info --path concurrent-ruby)/lib/extra.rb"`
+	if report, err := compare(t.Context(), config, tampered, src); err == nil {
+		verdict, _ := report.verdict()
+		t.Fatalf("setup added a file to the installed gem without failing verification: %s", verdict)
+	}
+	drifting := preparation
+	drifting.Setup = `date +%s%N >> "$(bundle info --path i18n)/README.md"`
+	// A verification runs one side once, so only a comparison has attempts to compare.
+	comparison := config
+	comparison.Verify = false
+	if report, err := compare(t.Context(), comparison, drifting, src); err != nil {
+		t.Fatal(err)
+	} else if verdict, reason := report.verdict(); verdict != "incomplete" || reason != "dependencies_changed" {
+		t.Fatalf("setup edited a dependency differently each attempt: %s (%s)", verdict, reason)
 	}
 	type running struct {
 		name   string

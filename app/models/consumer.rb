@@ -23,6 +23,8 @@ class Consumer < ApplicationRecord
       OR consumers.enrollment_id IN (?)
     SQL
   }
+  delegate :frameworks, to: :library
+  validates :framework, inclusion: { in: ->(consumer) { consumer.frameworks } }, if: -> { frameworks.any? && command? }
   validates :command, length: { maximum: 512 }, allow_nil: true
   validates :command, presence: true, if: :configuration_key?
   validate :same_installation, if: -> { new_record? || will_save_change_to_library_id? || will_save_change_to_repository_id? || will_save_change_to_enrollment_id? }
@@ -30,7 +32,7 @@ class Consumer < ApplicationRecord
   before_destroy :refresh_public_checks, if: :enrollment_id?, prepend: true
   before_destroy :withdraw_pending, prepend: true
 
-  # Consumers in repositories the viewer can see, whose gem the viewer can also see unless an
+  # Consumers in repositories the viewer can see, whose package the viewer can also see unless an
   # enrollment brought them in.
   def self.visible_to(repositories)
     in_view = where(repository: repositories)
@@ -45,11 +47,15 @@ class Consumer < ApplicationRecord
     executions.verification.order(created_at: :desc).first
   end
 
-  def verify!(command)
+  def verify!(command, framework: nil)
     with_lock do
       raise ActiveRecord::RecordNotFound unless authorized?
+      if discovery_issue?
+        errors.add(:base, discovery_issue.to_sym)
+        raise ActiveRecord::RecordInvalid, self
+      end
       withdraw_pending
-      update!(command: command, state: :verifying, configuration_key: SecureRandom.uuid)
+      update!(framework: frameworks.any? ? framework : nil, command: command, state: :verifying, configuration_key: SecureRandom.uuid)
       producer = library.repository
       sha = producer.github_installation.with_rest_client { |api| api.branch(producer.full_name, producer.default_branch).commit.sha }
       execution = executions.create!(kind: :verification, configuration_key:, base_sha: sha, candidate_sha: sha, locked_version:, command: self.command)
@@ -60,7 +66,7 @@ class Consumer < ApplicationRecord
   def disable!
     with_lock do
       withdraw_pending
-      update!(state: :discovered, configuration_key: nil, command: nil)
+      update!(state: :discovered, configuration_key: nil, command: nil, framework: nil)
     end
   end
 
@@ -86,10 +92,7 @@ class Consumer < ApplicationRecord
   end
 
   def test_command
-    args = Shellwords.split(command)
-    valid = args.first(3) == %w[bundle exec rspec] || args.first(4) == %w[bundle exec rails test] ||
-      args.first(4) == %w[bundle exec rake test] || args.first(2) == %w[bin/rails test]
-    errors.add(:command, :invalid) unless valid && args.exclude?("--dry-run")
+    errors.add(:command, :invalid) unless library.test_command?(Shellwords.split(command), framework)
   rescue ArgumentError
     errors.add(:command, :invalid)
   end
@@ -103,7 +106,9 @@ end
 #  id                :uuid             not null, primary key
 #  command           :string(512)
 #  configuration_key :uuid
-#  direct            :boolean          not null
+#  direct            :boolean
+#  discovery_issue   :string
+#  framework         :string
 #  locked_version    :string           not null
 #  lockfile          :string           not null
 #  state             :enum             default("discovered"), not null

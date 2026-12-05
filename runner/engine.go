@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -23,12 +24,18 @@ type settings struct {
 	Prepared                           bool
 }
 
+type packageFields struct {
+	Ecosystem string `json:"ecosystem"`
+	Package   string `json:"package"`
+	Manifest  string `json:"manifest"`
+}
+
 type inputs struct {
-	Gem      string   `json:"gem"`
-	Gemspec  string   `json:"gemspec"`
-	Lockfile string   `json:"lockfile"`
-	Command  []string `json:"command"`
-	Verify   bool     `json:"setup"`
+	packageFields
+	Framework string   `json:"framework"`
+	Lockfile  string   `json:"lockfile"`
+	Command   []string `json:"command"`
+	Verify    bool     `json:"setup"`
 }
 
 type sources struct{ Base, Candidate, Consumer string }
@@ -81,21 +88,29 @@ type runtime struct {
 func compare(ctx context.Context, c inputs, s settings, src sources) (e evidence, err error) {
 	start := time.Now()
 	defer func() { e.Seconds = int(time.Since(start).Round(time.Second).Seconds()) }()
-	for _, p := range []string{c.Gemspec, c.Lockfile} {
+	eco, ok := ecosystems[c.Ecosystem]
+	if !ok {
+		return e, fail("invalid_inputs", errors.New("unknown package ecosystem"))
+	}
+	if matched, _ := filepath.Match(eco.manifest, filepath.Base(c.Manifest)); !matched || !slices.Contains(eco.lockfiles, filepath.Base(c.Lockfile)) ||
+		(len(eco.frameworks) > 0 && !slices.Contains(eco.frameworks, c.Framework)) {
+		return e, fail("invalid_inputs", fmt.Errorf("invalid %s manifest, lockfile or test framework", c.Ecosystem))
+	}
+	for _, p := range []string{c.Manifest, c.Lockfile} {
 		if !filepath.IsLocal(p) {
 			return e, fail("invalid_inputs", errors.New("invalid package or lockfile path"))
 		}
 	}
-	if c.Gem == "" || len(c.Command) == 0 {
-		return e, fail("invalid_inputs", errors.New("missing verified test command or gem"))
+	if c.Package == "" || len(c.Command) == 0 {
+		return e, fail("invalid_inputs", errors.New("missing verified test command or package"))
 	}
 	work, err := os.MkdirTemp("", "commitkin-run-")
 	if err != nil {
 		return e, err
 	}
 	defer os.RemoveAll(work)
-	r := runtime{work: work, suite: filepath.Join(work, "suite.rb"), label: randomName(), config: c, settings: s}
-	if err = os.WriteFile(r.suite, RubySuite, 0600); err != nil {
+	r := runtime{work: work, label: randomName(), config: c, settings: s}
+	if r.suite, err = eco.install(work); err != nil {
 		return e, err
 	}
 	if r.image, err = resolveImage(ctx, s.Image); err != nil {
@@ -125,6 +140,10 @@ func compare(ctx context.Context, c inputs, s settings, src sources) (e evidence
 	return e, err
 }
 
+func (r runtime) eco() ecosystem {
+	return ecosystems[r.config.Ecosystem]
+}
+
 func (r runtime) prepare(ctx context.Context, consumer, tag string) error {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Minute)
 	defer cancel()
@@ -132,10 +151,11 @@ func (r runtime) prepare(ctx context.Context, consumer, tag string) error {
 	defer cleanupDocker("rm", "-fv", name)
 	// The reviewed consumer can install its dependencies before either producer is mounted.
 	// Bind mounts are excluded from the resulting image.
+	eco := r.eco()
 	args := []string{"run", "--name", name, "--label", "commitkin.execution=" + r.label,
 		"--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=512", "--memory=4g",
-		"-v", r.suite + ":/suite.rb:ro", "-v", consumer + ":/inputs/source.tar:ro",
-		"--entrypoint", "sh", r.image, "-ec", `ruby /suite.rb prepare "$1" && rm -rf /work`, "prepare", r.config.Lockfile}
+		"-v", r.suite + ":" + eco.mount + ":ro", "-v", consumer + ":/inputs/source.tar:ro",
+		"--entrypoint", "sh", r.image, "-ec", `"$1" "$2" prepare "$3" && rm -rf /work`, "prepare", eco.interpreter, eco.script, r.config.Lockfile}
 	if err := docker(ctx, args...); err != nil {
 		return fail("prepare_failed", err)
 	}
@@ -143,7 +163,7 @@ func (r runtime) prepare(ctx context.Context, consumer, tag string) error {
 }
 
 func (r runtime) sandbox(name, network, memory string) []string {
-	return []string{"run", "--rm", "--name", name, "--label", "commitkin.execution=" + r.label, "--network", network, "--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=512", "--memory=" + memory, "-v", r.suite + ":/suite.rb:ro"}
+	return []string{"run", "--rm", "--name", name, "--label", "commitkin.execution=" + r.label, "--network", network, "--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=512", "--memory=" + memory, "-v", r.suite + ":" + r.eco().mount + ":ro"}
 }
 
 func (r runtime) side(ctx context.Context, side, archive, consumer string) ([]attempt, error) {
@@ -153,17 +173,18 @@ func (r runtime) side(ctx context.Context, side, archive, consumer string) ([]at
 	}
 	name := r.label + "-build-" + side
 	defer cleanupDocker("rm", "-fv", name)
-	args := append(r.sandbox(name, "none", "3g"), "-v", archive+":/inputs/source.tar:ro", "-v", dst+":/output", "-e", "CK_BUILD_SETUP="+r.settings.BuildSetup, "--entrypoint", "ruby", r.image, "/suite.rb", "build", r.config.Gemspec)
+	eco := r.eco()
+	args := append(r.sandbox(name, "none", "3g"), "-v", archive+":/inputs/source.tar:ro", "-v", dst+":/output", "-e", "COMMITKIN_BUILD_SETUP="+r.settings.BuildSetup, "--entrypoint", eco.interpreter, r.image, eco.script, "build", r.config.Manifest, r.config.Package)
 	build, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	err := docker(build, args...)
 	cancel()
 	if err != nil {
-		return nil, fail("build_failed", fmt.Errorf("gem build: %w", err))
+		return nil, fail("build_failed", fmt.Errorf("package build: %w", err))
 	}
-	path := filepath.Join(dst, "change.gem")
+	path := filepath.Join(dst, eco.artifact)
 	info, err := os.Lstat(path)
 	if err != nil || !info.Mode().IsRegular() {
-		return nil, fail("build_failed", errors.New("build did not produce a regular gem"))
+		return nil, fail("build_failed", errors.New("build did not produce a regular package"))
 	}
 	f, err := os.Open(path)
 	if err != nil {
@@ -237,7 +258,12 @@ func (r runtime) test(ctx context.Context, artifact, digest, consumer string) (a
 	if err != nil {
 		return attempt{}, fail("invalid_inputs", err)
 	}
-	args = append(args, "-v", consumer+":/inputs/source.tar:ro", "-v", artifact+":/inputs/change.gem:ro", "-e", "RAILS_ENV=test", "-e", "CK_COMMAND="+string(command), "-e", "CK_SETUP="+r.settings.Setup, "--entrypoint", "ruby", r.image, "/suite.rb", "test", r.config.Lockfile, r.config.Gem)
+	eco := r.eco()
+	for _, v := range eco.env {
+		args = append(args, "-e", v)
+	}
+	args = append(args, "-e", "COMMITKIN_FRAMEWORK="+r.config.Framework)
+	args = append(args, "-v", consumer+":/inputs/source.tar:ro", "-v", artifact+":/inputs/"+eco.artifact+":ro", "-e", "COMMITKIN_COMMAND="+string(command), "-e", "COMMITKIN_SETUP="+r.settings.Setup, "--entrypoint", eco.interpreter, r.image, eco.script, "test", r.config.Lockfile, r.config.Package)
 	defer cleanupDocker("rm", "-fv", name)
 	var log limitedLog
 	cmd := exec.CommandContext(ctx, "docker", args...)
@@ -259,7 +285,17 @@ func (r runtime) test(ctx context.Context, artifact, digest, consumer string) (a
 	if log.overflow {
 		return attempt{}, fail("output_limit", errors.New("test output exceeded 16 MiB"))
 	}
-	return testResult(log.String(), code, digest)
+	if eco.errorMarker != "" && code == 2 {
+		var reason string
+		if json.Unmarshal([]byte(marker(log.String(), eco.errorMarker)), &reason) == nil && reason != "" {
+			stage := "setup_failed"
+			if strings.Contains(log.String(), "COMMITKIN_TEST_START\n") {
+				stage = "unrecognized_output"
+			}
+			return attempt{}, fail(stage, errors.New(reason))
+		}
+	}
+	return eco.result(log.String(), code, digest)
 }
 
 // postgresArgs runs the per-attempt database with only the privileges its entrypoint needs,
@@ -271,18 +307,24 @@ func postgresArgs(name, label, network, password, image string) []string {
 		"-e", "POSTGRES_PASSWORD=" + password, "-e", "POSTGRES_DB=consumer_test", image}
 }
 
-func readSettings(env func(string) string) (settings, error) {
-	s := settings{Image: env("CK_IMAGE"), Postgres: env("CK_POSTGRES"), Setup: env("CK_SETUP"), BuildSetup: env("CK_BUILD_SETUP")}
-	raw := env("CK_PREPARED")
+// settingKey namespaces a workflow setting by ecosystem, so COMMITKIN_IMAGE becomes COMMITKIN_NPM_IMAGE.
+func settingKey(key, ecosystem string) string {
+	return strings.Replace(key, "COMMITKIN_", "COMMITKIN_"+strings.ToUpper(ecosystem)+"_", 1)
+}
+
+func readSettings(lookup func(string) string, ecosystem string) (settings, error) {
+	env := func(key string) string { return lookup(settingKey(key, ecosystem)) }
+	s := settings{Image: env("COMMITKIN_IMAGE"), Postgres: env("COMMITKIN_POSTGRES"), Setup: env("COMMITKIN_SETUP"), BuildSetup: env("COMMITKIN_BUILD_SETUP")}
+	raw := env("COMMITKIN_PREPARED")
 	if raw != "" {
 		v, err := strconv.ParseBool(raw)
 		if err != nil {
-			return s, errors.New("invalid CK_PREPARED")
+			return s, errors.New("invalid " + settingKey("COMMITKIN_PREPARED", ecosystem))
 		}
 		s.Prepared = v
 	}
 	if s.Image == "" {
-		return s, errors.New("missing CK_IMAGE")
+		return s, errors.New("missing " + settingKey("COMMITKIN_IMAGE", ecosystem))
 	}
 	return s, nil
 }

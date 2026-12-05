@@ -4,7 +4,7 @@
   <% header_actions = capture do %>
     <% if @admin && !repository.private? %><%= link_to t(".invite"), new_enrollment_path(library_id: @library.id), class: "btn btn--secondary" %><% end %>
   <% end %>
-  <%= render "page_header", title: @library.name, eyebrow: repository.full_name, description: t(".gemspec", path: @library.gemspec_path),
+  <%= render "page_header", title: @library.name, eyebrow: repository.full_name, description: t(".manifest", ecosystem: t("package_ecosystems.#{@library.ecosystem}"), path: @library.manifest_path),
     back: [ t("navigation.gems"), libraries_path ], actions: header_actions.presence %>
 
   <% if repository.github_installation.suspended? %>
@@ -29,7 +29,7 @@
   <section class="stack" aria-labelledby="consumers">
     <h2 id="consumers"><%= t(".consumers.heading") %></h2>
     <% if @consumers.empty? %>
-      <p><%= t(".consumers.empty", gem: @library.name) %></p>
+      <p><%= t(".consumers.empty", gem: @library.name, lockfile: @library.lockfile_names.to_sentence(two_words_connector: t(".consumers.lockfile_or"), last_word_connector: t(".consumers.lockfile_or"))) %></p>
     <% else %>
       <table class="data-table">
         <thead>
@@ -45,8 +45,9 @@
             <tr>
               <td data-label="<%= t(".consumers.app") %>"><%= link_to consumer.repository.name, consumer, class: "text-link" %></td>
               <td data-label="<%= t(".consumers.lockfile") %>"><code><%= consumer.lockfile %></code></td>
+              <% kind = { true => ".consumers.direct", false => ".consumers.transitive", nil => ".consumers.unknown" }.fetch(consumer.direct) %>
               <td data-label="<%= t(".consumers.version") %>">
-                <%= t(".consumers.locked", version: consumer.locked_version, kind: t(consumer.direct? ? ".consumers.direct" : ".consumers.transitive")) %>
+                <%= t(@library.requires_minimum_version? ? ".consumers.required" : ".consumers.locked", version: consumer.locked_version, kind: t(kind)) %>
               </td>
               <td data-label="<%= t(".consumers.state") %>"><%= consumer_state_badge(consumer.state) %></td>
             </tr>
