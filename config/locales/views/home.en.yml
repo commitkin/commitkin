@@ -33,10 +33,6 @@ en:
         heading: Apps you don't own
         description: Public and private apps can opt in to a public package. Both maintainers approve, and the app chooses its test command and pays for its own Actions minutes.
         privacy: The separate advisory check names public apps and counts private ones, such as “1 private app · New regression.” A private app's name, command, and logs stay with its team.
-      self_host:
-        heading: Run it yourself
-        description: Commitkin is MIT licensed. Deploy it to your own server with Kamal, register your own GitHub App, and keep every check inside your infrastructure.
-        link: Read the self-hosting guide
       replay:
         heading: Historical replay
         change: 'concurrent-ruby #1062'

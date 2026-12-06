@@ -7,7 +7,6 @@ en:
       label: Footer
       docs: Documentation
       cli: CLI
-      self_host: Self-hosting
       source: Source code
   navigation:
     label: Main

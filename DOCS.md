@@ -6,7 +6,7 @@ Commitkin runs a consumer’s existing tests twice for a pull request that chang
 
 1. Sign in with GitHub and install the Commitkin GitHub App on the organization’s producer and consumer repositories. An active organization admin chooses **Packages → Register a package** and selects the repository and ecosystem. For npm, select the standalone package’s `package.json`. Commitkin reads its name, including any scope. For Python, select a standalone `pyproject.toml` with a distribution name in `[project].name`. For PHP, select the library’s `composer.json`. Its `name` supplies the published vendor and package name. For Go, select the module’s `go.mod`. Its `module` directive supplies the identity, including a major-version suffix such as `/v3`. For Rust, select the standalone crate’s `Cargo.toml`. Commitkin reads `[package].name`. For RubyGems, enter the published name and gemspec path.
 2. Open the package page. A setup checklist shows what is left to do. Commitkin reads default-branch lockfiles in installed repositories and lists the resolved version, lockfile path, and direct or transitive relationship. npm apps use a committed v2 or v3 `package-lock.json` and sibling `package.json`. Python apps use a committed `uv.lock` with a sibling `pyproject.toml`, or a fully pinned and hashed `requirements.txt`. PHP consumers commit a `composer.lock` beside their `composer.json`. Both production and development requirements count as direct dependencies. Go apps use a `go.mod` requirement and a committed sibling `go.sum`. Discovery records the required version and the `// indirect` annotation. Verification reports the version Go actually selects. Rust consumers commit a `Cargo.lock` beside their `Cargo.toml`; discovery checks renamed, development, build and target-specific dependencies. Ruby apps use a committed `Gemfile.lock` and sibling `Gemfile`. Nested standalone apps are supported. An installation or default-branch push updates the inventory.
-3. Open a consumer and download its workflow. Commit it through normal review at `.github/workflows/commitkin-compatibility.yml` on each selected consumer’s default branch. It downloads the Go executable from your Commitkin installation, checks its pinned SHA-256 digest, and runs `commitkin ci`. A consumer that committed the workflow before multi-ecosystem support must download it again and move any customized values from the older `CK_*` settings to the matching `COMMITKIN_<ECOSYSTEM>_*` names, for example `CK_IMAGE` to `COMMITKIN_RUBYGEMS_IMAGE`.
+3. Open a consumer and download its workflow. Commit it through normal review at `.github/workflows/commitkin-compatibility.yml` on each selected consumer’s default branch. It downloads the Go executable from Commitkin, checks its pinned SHA-256 digest, and runs `commitkin ci`. A consumer that committed the workflow before multi-ecosystem support must download it again and move any customized values from the older `CK_*` settings to the matching `COMMITKIN_<ECOSYSTEM>_*` names, for example `CK_IMAGE` to `COMMITKIN_RUBYGEMS_IMAGE`.
 4. For npm, Python, PHP, Go or Rust setup, follow the ecosystem instructions below. For Ruby, set `COMMITKIN_RUBYGEMS_IMAGE` to the consumer’s Linux Ruby image. The default preparation installs dependencies from the trusted consumer snapshot once, before the producer code is available. For private dependencies, supply a test image with the locked bundle installed and set `COMMITKIN_RUBYGEMS_PREPARED: "true"`. Use a customer-owned registry login step before the runner for private images. Credentials must stay out of image layers and test containers.
 5. For Ruby apps whose Rails tests use PostgreSQL, set `COMMITKIN_RUBYGEMS_POSTGRES` to the PostgreSQL image and `COMMITKIN_RUBYGEMS_SETUP` to the application’s test database preparation command, for example `bundle exec rails db:prepare`. Every ecosystem’s settings carry its prefix, such as `COMMITKIN_NPM_POSTGRES` and `COMMITKIN_NPM_SETUP`. Each attempt gets its own database and internal-only Docker network. With no database configured, tests run with networking disabled. Commands needing external services require local equivalents in the test image.
 6. Enter the existing command and choose **Verify command**. For Ruby, that might be `bundle exec rspec spec/billing`, `bin/rails test test/models`, or `bundle exec rake test`. The ecosystem sections below give other examples. Commitkin enables the consumer after the app’s package manager selects the current packaged build and a nonempty suite passes. Setup failures show the cause and link to the consumer workflow, and the page updates when the workflow reports. Reverify after editing the command. **Stop testing this app** removes it from future checks.
@@ -85,9 +85,9 @@ The public check contains a generic summary with counts but no repository names.
 
 ## Check a working tree locally
 
-On macOS and Linux, `curl -fsSL https://app.commitkin.com/install.sh | sh` installs the latest public CLI in `~/.local/bin` after verifying its SHA-256 checksum. Run it again to upgrade. For a self-hosted installation, download the matching binary from its **CLI** page, verify the displayed digest, and put it on your PATH as `commitkin`. The machine needs Git 2.38 or later, Docker with Linux containers, and Git credentials that can fetch the repositories. The package toolchain runs inside Docker.
+On macOS and Linux, `curl -fsSL https://app.commitkin.com/install.sh | sh` installs the latest public CLI in `~/.local/bin` after verifying its SHA-256 checksum. Run it again to upgrade. The machine needs Git 2.38 or later, Docker with Linux containers, and Git credentials that can fetch the repositories. The package toolchain runs inside Docker.
 
-Choose **Create token** on the CLI page. Set `COMMITKIN_TOKEN` in your shell or agent's secret store. Replacing or revoking it takes effect on the next discovery request. Set `COMMITKIN_URL` to your installation's HTTPS origin if you self-host.
+Choose **Create token** on the [Commitkin CLI page](https://app.commitkin.com/cli). Set `COMMITKIN_TOKEN` in your shell or agent's secret store. Replacing or revoking it takes effect on the next discovery request.
 
 ```sh
 commitkin check
@@ -101,7 +101,7 @@ The local runner reads literal `COMMITKIN_<ECOSYSTEM>_*` settings from the consu
 
 With `--json`, stdout contains a single versioned result with the base commit, candidate tree, consumer revisions, verdicts, and failure details. Progress and test logs go to stderr. Exit status 0 means all selected checks passed, 1 means at least one confirmed regression, and 2 means coverage was empty or inconclusive.
 
-## Verify and deploy
+## Verification
 
 Run the Go and Rails suites, browser tests, the npm, Python and Rust Docker tests, and all six acceptance replays. The replay exercises the packaged local command and the hosted command using frozen GitHub inputs, runs the consumer tests in Docker, and checks the reported evidence with Rails.
 
@@ -122,9 +122,9 @@ mise exec -- python3 script/compatibility/acceptance.py --cache tmp/downstream-a
 
 The Ruby replay builds a `linux/amd64` image to match GitHub Actions runners. On Apple silicon, add `--platform linux/arm64` to `acceptance.py` for a faster native run. Its frozen image uses Ruby 3.2.5 on purpose: that was the current release when the incident happened, so the historical gems resolve as they did then.
 
-For local development, `mise exec -- bin/build-runner` builds all four platforms and their checksum manifest. `mise exec -- bin/install-runner` installs them in the application's persistent storage. `bin/setup` runs both steps. Production builds the artifacts in a separate Docker build stage and adds each new digest to the installation's storage volume on startup.
+For local development, `mise exec -- bin/build-runner` builds all four platforms and their checksum manifest. `mise exec -- bin/install-runner` installs them in the application's persistent storage. `bin/setup` runs both steps.
 
-To release the public CLI, set `runner/VERSION` to the new stable version and push the matching `vX.Y.Z` tag on the reviewed commit. The release workflow tests the installer, then publishes four binaries and `checksums.txt` to GitHub Releases. Deployment builds continue to supply the digest-pinned runner for each installation.
+To release the public CLI, set `runner/VERSION` to the new stable version and push the matching `vX.Y.Z` tag on the reviewed commit. The release workflow tests the installer, then publishes four binaries and `checksums.txt` to GitHub Releases.
 
 The PHP replay runs Guzzle 7.9.2’s original `testAddsTransferEncodingWhenNoContentLength` against guzzlehttp/psr7 2.7.0. The fixture supplies a lockfile and restores the upstream test excluded from the Guzzle distribution archive. The control changes a comment. The regression removes `Utils::streamFor()`.
 
@@ -137,35 +137,3 @@ The Python replay builds HTTPX 0.27.2 and 0.28.0 and runs Starlette 0.36.3’s o
 The npm replay runs wrap-ansi 10.0.2’s existing Node tests against the parent and proposed change that added underline styles to ansi-styles. Both revisions pass. Its frozen lockfile contains the runtime and test dependencies used by that suite.
 
 The expected Ruby result across three changes and three downstream consumers is one new regression in Active Support 7.0.8.4 on concurrent-ruby PR 1062. Active Support 7.1.3.4, i18n, and both control changes pass. [Pinned replay inputs](script/compatibility/manifest.json) · [Upstream change](https://github.com/ruby-concurrency/concurrent-ruby/pull/1062)
-
-### Deploy from a clean checkout
-
-Install the repository's Ruby version and bundle, Docker with Buildx, and the Doppler CLI. The deploying computer needs SSH access to `root@128.140.123.211` and read access to the Commitkin workplace's `commitkin/prd`. Verify the server's SSH fingerprint. From the checkout:
-
-```sh
-mise install
-mise exec -- bundle install
-doppler login --scope "$PWD"
-mise exec -- bin/kamal deploy
-```
-
-With mise activated, the deployment command is `bin/kamal deploy`. A scoped Doppler login selects the workplace when a computer belongs to multiple workplaces. The deployment explicitly selects the project and config. Kamal builds the runner and precompiles assets without secrets, then supplies the web role (Puma and Solid Queue) with the session signing secret, three Active Record Encryption values, PostgreSQL password and GitHub App credentials. The database accessory receives only the existing PostgreSQL password. The GitHub private key is stored as strict, single-line Base64 of the full PEM, including its final newline. Secrets are literal values in Doppler. Keep them out of command arguments and shell traces.
-
-To enable optional AppSignal monitoring, store `APPSIGNAL_PUSH_API_KEY` in `commitkin/prd` and enable its entries in `.kamal/secrets` and `config/deploy.yml`. The post-deploy hook checks `https://app.commitkin.com/up` and the GitHub sign-in form. The same proxy serves the marketing homepage at `www.commitkin.com` and redirects the bare domain there.
-
-For a rollback across the credentials cutover, use a separate checkout of `830d355aa5b6ab88a37c24a04a780e789a1e6d58`, its locked bundle, and its original mode-0600 `config/master.key`. The provisioning computer retains that checkout under `~/.local/share/commitkin/recovery/830d355/checkout`. Run `mise exec -- bin/kamal rollback 830d355aa5b6ab88a37c24a04a780e789a1e6d58` there while the matching container is retained. If pruned, deploy that checkout with the original image or rebuild it. Leave the database accessory and persistent volumes in place. Confirm sign-in, encrypted-token access and queue operation. A restricted pre-cutover cluster dump is under `/var/backups/commitkin/` on the host.
-
-Register the GitHub App with its OAuth callback at `/auth/github/callback` and its webhook at `/webhooks/github` on `app.commitkin.com`. The app can start with zero enrolled repositories. Follow **Connect a library** when you’re ready to register the first package. Commitkin learns about installations from webhooks. If deliveries were missed, for example while the app was down for longer than GitHub retries, run `bin/kamal app exec bin/rails commitkin:github:sync` to re-read every installation and its repositories.
-
-[rails-query-command](https://github.com/lazaronixon/rails-query-command) backports Rails 8.2's `bin/rails query`, which runs read-only queries in any environment and prints JSON:
-
-```sh
-mise exec -- bin/rails query "Library.count"
-mise exec -- bin/rails query "Repository.order(created_at: :desc).limit(5)" | jq
-mise exec -- bin/rails query --sql "SELECT id, name FROM libraries LIMIT 5"
-mise exec -- bin/rails query schema               # tables; `schema repositories` for columns, indexes, associations
-mise exec -- bin/rails query models
-RAILS_ENV=test mise exec -- bin/rails query schema
-```
-
-Queries run inside `while_preventing_writes`, which rejects a statement by its leading keyword only. A multi-statement string such as `SELECT 1; DELETE FROM libraries; SELECT 1` or a data-modifying `WITH` query still writes, even with `--sql`. Expressions are evaluated as Ruby, so nothing stops arbitrary code. Query production with `mise exec -- bin/kamal query`, which runs the command in the live container with `PGOPTIONS` starting every Postgres transaction read-only. That stops accidental writes, but a query can still `SET transaction_read_only = off`, so only a read-only database role makes it safe against a hostile query. Kamal prints only the JSON on success. On failure, it reports an `SSHKit::Command::Failed` error with the JSON in its `docker stderr` line, and stdout stays empty. Kamal passes the arguments through the remote shell, so quote an expression twice: `mise exec -- bin/kamal query "'Library.count'" | jq`. Remove the gem when upgrading to Rails 8.2, which includes the command.

@@ -175,8 +175,7 @@ Use `Minitest::Mock` with `stub` when the test needs to inspect arguments.
   against accidental writes, not deliberate ones: send one plain `SELECT` or a side-effect-free
   expression, never multiple statements or a data-modifying `WITH`. Scope the query to the
   question and quote the expression for the remote shell, for example
-  `mise exec -- bin/kamal query "'Library.count'" | jq`. See
-  [Verify and deploy](DOCS.md#verify-and-deploy).
+  `mise exec -- bin/kamal query "'Library.count'" | jq`.
 
 ## Pull Request Media
 

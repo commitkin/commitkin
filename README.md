@@ -2,7 +2,7 @@
 
 Commitkin tests pull requests for npm packages, Python distributions, PHP Composer packages, Go modules, Rust crates and Ruby gems against the apps that use them. It finds consumers in your organization’s lockfiles and lets independently owned public or private apps opt in to public packages. Each app runs its existing tests in its own GitHub Actions account.
 
-Register a package and verify the test command in a consuming app to run your first check. Each package's page shows which apps use it and which have verified test commands. The PR check distinguishes a reproducible new break from an existing failure, a flaky test, or incomplete coverage. [Setup, result interpretation, and deployment](DOCS.md)
+[Sign in to Commitkin](https://app.commitkin.com/session/new), register a package, and verify the test command in a consuming app to run your first check. Each package's page shows which apps use it and which have verified test commands. The PR check distinguishes a reproducible new break from an existing failure, a flaky test, or incomplete coverage. [Setup and check results](DOCS.md)
 
 Install the CLI on macOS or Linux:
 
@@ -12,7 +12,7 @@ curl -fsSL https://app.commitkin.com/install.sh | sh
 
 Run `commitkin check` from a package checkout to test uncommitted edits against verified consumers. [Configure and run the CLI](DOCS.md#check-a-working-tree-locally)
 
-## Run it locally
+## Local development
 
 Install mise, PostgreSQL 18 and Git. On macOS, `brew bundle install` installs the system dependencies. Start PostgreSQL with a local user that can create databases. Install Firefox for the browser tests and Docker for running downstream checks.
 
@@ -25,18 +25,7 @@ mise exec -- bin/rails test
 mise exec -- bin/dev
 ```
 
-Setup builds the CLI for Linux and macOS, installs the binaries for download, and prepares the local databases. To explore the demo gems, consumers, enrollments and runs, run `mise exec -- bin/rails db:seed`. Open `/session/new` at the local URL printed by the server, choose **Sign in as demo**, and select **Sign In** with the prefilled login. The demo works without GitHub credentials. Configure a GitHub App to sign in with GitHub and use real repositories.
-
-### Development credentials
-
-Development and test share `config/credentials.yml.enc`. From the repository root, sign in to the Commitkin Doppler workplace and recover the key once:
-
-```sh
-doppler login --scope "$PWD"
-mise exec -- bin/recover-dev-key
-```
-
-The helper retrieves `RAILS_MASTER_KEY` from `--project commitkin --config dev`, verifies decryption, and installs a Git-ignored, mode-0600 `config/master.key`. It preserves any existing file or symlink. Normal development and test commands then use the local key. Edit the shared development credentials with `bin/rails credentials:edit`. Restrict dev access to operators trusted with historical production credentials because older Git revisions used the same key.
+Setup builds the CLI for Linux and macOS, installs the binaries for download, and prepares the local databases. To explore the demo gems, consumers, enrollments and runs, run `mise exec -- bin/rails db:seed`. Open `/session/new` at the local URL printed by the server, choose **Sign in as demo**, and select **Sign In** with the prefilled login. The demo works without GitHub credentials.
 
 ## Example
 
@@ -44,9 +33,7 @@ Suppose your organization owns a `pricing` gem and a Rails application that list
 
 ## GitHub App
 
-Configure GitHub sign-in with callback `/auth/github/callback` and signed deliveries at `/webhooks/github`. Grant repository metadata, contents, and pull requests read access, Actions and Checks write access, and organization members read access to verify administrator privileges. Subscribe to installation and installation-repository updates, repository, push, pull request, workflow run, installation target, and GitHub App authorization events as applicable. Commitkin reads each user's installations and repositories live from GitHub, caching them for two minutes. Select only the producer and consumer repositories to be covered.
-
-Each environment sets the GitHub App ID, client ID and slug in its Rails environment file. Development reads the private key and secrets from Rails credentials under `github_app.development`. Production receives them from Kamal during [deployment](DOCS.md#deploy-from-a-clean-checkout). Runner OIDC credentials and installation tokens stay outside the test containers. Customer code executes on the customer’s runners.
+Install the Commitkin GitHub App on the repositories you want to check. It reads repository metadata, contents, pull requests and organization membership, and uses write access to Actions and Checks to run tests and report results. Customer code runs on the consumer’s GitHub Actions runners.
 
 ## Worktrees
 
@@ -62,7 +49,7 @@ mise exec -- bin/rubocop
 mise exec -- bin/brakeman --quiet --no-pager
 ```
 
-Run the [historical acceptance test](DOCS.md#verify-and-deploy) to exercise package builds and real downstream tests in Docker. UI pull requests use the repository’s [PR media workflow](.agents/skills/pr-media/SKILL.md).
+Run the [historical acceptance test](DOCS.md#verification) to exercise package builds and real downstream tests in Docker. UI pull requests use the repository’s [PR media workflow](.agents/skills/pr-media/SKILL.md).
 
 
 ## Contributing

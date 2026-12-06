@@ -18,7 +18,6 @@ class HomeControllerTest < ActionDispatch::IntegrationTest
       assert_select "div:has(.badge--pass) > dd", "Active Support 7.1.3.4 and i18n 1.14.5"
       assert_select "a[href=?]", "https://github.com/ruby-concurrency/concurrent-ruby/pull/1062"
     end
-    assert_select "a[href=?]", "#{Rails.configuration.x.docs_url}#verify-and-deploy"
   end
 
   test "pages enforce a content security policy with a nonce for the import map" do
@@ -64,7 +63,10 @@ class HomeControllerTest < ActionDispatch::IntegrationTest
       assert_select "#{section} a[href=?]", "https://app.commitkin.com/session/new"
       assert_select "#{section} a[href=?]", "https://app.commitkin.com/cli"
     end
+    assert_select "footer nav a", count: 3
+    assert_select "footer a[href=?]", Rails.configuration.x.docs_url
     assert_select "footer a[href=?]", "https://app.commitkin.com/cli"
+    assert_select "footer a[href=?]", Rails.configuration.x.source_url
     assert_select "a[href='/session/new'], a[href='/cli']", count: 0
     get "/icon.svg"
     assert_response :success
