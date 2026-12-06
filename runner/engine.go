@@ -110,7 +110,7 @@ func compare(ctx context.Context, c inputs, s settings, src sources) (e evidence
 	}
 	defer os.RemoveAll(work)
 	r := runtime{work: work, label: randomName(), config: c, settings: s}
-	if r.suite, err = eco.install(work); err != nil {
+	if r.suite, err = eco.installSuite(work); err != nil {
 		return e, err
 	}
 	if r.image, err = resolveImage(ctx, s.Image); err != nil {
@@ -163,7 +163,7 @@ func (r runtime) prepare(ctx context.Context, consumer, tag string) error {
 }
 
 func (r runtime) sandbox(name, network, memory string) []string {
-	return []string{"run", "--rm", "--name", name, "--label", "commitkin.execution=" + r.label, "--network", network, "--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=512", "--memory=" + memory, "-v", r.suite + ":" + r.eco().mount + ":ro"}
+	return []string{"run", "--name", name, "--label", "commitkin.execution=" + r.label, "--network", network, "--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=512", "--memory=" + memory, "-v", r.suite + ":" + r.eco().mount + ":ro"}
 }
 
 func (r runtime) side(ctx context.Context, side, archive, consumer string) ([]attempt, error) {
@@ -174,17 +174,24 @@ func (r runtime) side(ctx context.Context, side, archive, consumer string) ([]at
 	name := r.label + "-build-" + side
 	defer cleanupDocker("rm", "-fv", name)
 	eco := r.eco()
-	args := append(r.sandbox(name, "none", "3g"), "-v", archive+":/inputs/source.tar:ro", "-v", dst+":/output", "-e", "COMMITKIN_BUILD_SETUP="+r.settings.BuildSetup, "--entrypoint", eco.interpreter, r.image, eco.script, "build", r.config.Manifest, r.config.Package)
+	args := append(r.sandbox(name, "none", "3g"), "-v", archive+":/inputs/source.tar:ro", "--volume", "/output", "-e", "COMMITKIN_BUILD_SETUP="+r.settings.BuildSetup, "--entrypoint", eco.interpreter, r.image, eco.script, "build", r.config.Manifest, r.config.Package)
 	build, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	err := docker(build, args...)
 	cancel()
 	if err != nil {
 		return nil, fail("build_failed", fmt.Errorf("package build: %w", err))
 	}
+	// Copy the artifact out of the stopped build container as the runner's host user.
 	path := filepath.Join(dst, eco.artifact)
+	if err := docker(ctx, "cp", name+":/output/"+eco.artifact, path); err != nil {
+		return nil, fail("build_failed", err)
+	}
 	info, err := os.Lstat(path)
 	if err != nil || !info.Mode().IsRegular() {
 		return nil, fail("build_failed", errors.New("build did not produce a regular package"))
+	}
+	if err := os.Chmod(path, 0444); err != nil {
+		return nil, err
 	}
 	f, err := os.Open(path)
 	if err != nil {
@@ -250,7 +257,7 @@ func (r runtime) test(ctx context.Context, artifact, digest, consumer string) (a
 			return attempt{}, fail("database_unavailable", err)
 		}
 	}
-	args := r.sandbox(name, net, "4g")
+	args := append(r.sandbox(name, net, "4g"), "--rm")
 	if net != "none" {
 		args = append(args, "-e", "DATABASE_URL=postgres://postgres:"+password+"@db/consumer_test")
 	}

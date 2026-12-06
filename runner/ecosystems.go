@@ -46,10 +46,28 @@ var ecosystems = map[string]ecosystem{
 		install: writeSuite("composer_suite.php", ComposerSuite), result: structuredResult},
 }
 
+// The container reads its bind mount with a different UID and no DAC override.
+func (e ecosystem) installSuite(work string) (string, error) {
+	path, err := e.install(work)
+	if err != nil {
+		return "", err
+	}
+	err = filepath.WalkDir(path, func(name string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() {
+			return os.Chmod(name, 0755)
+		}
+		return os.Chmod(name, 0444)
+	})
+	return path, err
+}
+
 func writeSuite(name string, data []byte) func(work string) (string, error) {
 	return func(work string) (string, error) {
 		path := filepath.Join(work, name)
-		return path, os.WriteFile(path, data, 0600)
+		return path, os.WriteFile(path, data, 0644)
 	}
 }
 

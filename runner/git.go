@@ -73,7 +73,10 @@ func repoURL(name string, ssh bool) string {
 
 func archive(ctx context.Context, gitdir, rev, path string) error {
 	_, err := git(ctx, gitdir, nil, "archive", "--prefix=source/", "--output", path, rev)
-	return err
+	if err != nil {
+		return err
+	}
+	return os.Chmod(path, 0444)
 }
 
 func producerSnapshot(ctx context.Context, root, work, branch string) (sources, string, string, error) {

@@ -187,10 +187,11 @@ func TestDockerLifecycle(t *testing.T) {
 	}
 	start := func() running {
 		work := t.TempDir()
-		r := runtime{work: work, suite: filepath.Join(work, "suite.rb"), image: image, label: randomName(), config: config, settings: settings{BuildSetup: "sleep 120"}}
-		if err := os.WriteFile(r.suite, RubySuite, 0600); err != nil {
+		suite, err := ecosystems[config.Ecosystem].installSuite(work)
+		if err != nil {
 			t.Fatal(err)
 		}
+		r := runtime{work: work, suite: suite, image: image, label: randomName(), config: config, settings: settings{BuildSetup: "sleep 120"}}
 		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan error, 1)
 		t.Cleanup(cancel)
