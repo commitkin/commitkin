@@ -4,9 +4,10 @@ en:
       title: Downstream testing for npm packages, Python packages, PHP Composer packages, Go modules, Rust crates and Ruby gems
       meta_description: Test changes to npm packages, Python packages, PHP Composer packages, Go modules, Rust crates and Ruby gems against downstream apps. Run checks locally or on a GitHub pull request.
       heading: Test your package changes against the apps that use them.
-      description: Commitkin builds your npm package, Python package, PHP Composer package, Go module, Rust crate or Ruby gem and runs the same app tests against the base and your change. Check while you code, then see the result on your pull request.
+      description: Take on the refactor you’ve been putting off. Run connected apps’ existing tests against your change while you code, then see the results on your pull request.
       connect: Set up coverage
       download: Download the CLI
+      supported_packages: Supports npm packages, Python packages, PHP Composer packages, Go modules, Rust crates and Ruby gems.
       steps:
         heading: How it works
         register:
@@ -17,10 +18,10 @@ en:
           body: Commit the reviewed workflow to an app and confirm its existing test command. The tests run in that app's own GitHub Actions.
         check:
           title: Get a check on every PR
-          body: Each pull request builds the package twice, from the target branch and from the proposed merge, and runs both against the same app revision.
+          body: When you change a shared package, reviewers can see how each tested app in your organization handled the change, right on the package PR.
       outcomes:
         heading: What a check tells you
-        description: A check fails only when Commitkin can attribute a break to your change.
+        description: Commitkin runs the same app tests against both versions of your package. It reports a new regression when the original passes and the same failure happens twice with your change.
         rust_example_html: In our Rust replay, serde_json’s integer serialization test passed with the original itoa crate. When we removed %{method} from itoa, serde_json failed to compile on both attempts.
         php_example_html: Guzzle’s middleware test passed with the original PSR-7 library. Removing %{method} made the same PHPUnit test fail on both attempts.
         setup: Setup guides
@@ -39,6 +40,7 @@ en:
       replay:
         heading: Historical replay
         change: 'concurrent-ruby #1062'
+        question_html: When concurrent-ruby stopped loading %{library}, would apps that depended on it still start?
         failed: Failed to load
         affected: Active Support 7.0.8.4
         unaffected: Active Support 7.1.3.4 and i18n 1.14.5

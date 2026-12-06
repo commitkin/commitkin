@@ -12,7 +12,12 @@ class HomeControllerTest < ActionDispatch::IntegrationTest
     assert_select "code", text: /\Acommitkin check\z/
     assert_select "#how-it-works + ol li", 3
     assert_select "#outcomes ~ dl .badge", 4
-    assert_select "a[href=?]", "https://github.com/ruby-concurrency/concurrent-ruby/pull/1062"
+    assert_select ".replay" do
+      assert_select "code", "logger"
+      assert_select "div:has(.badge--fail) > dd", "Active Support 7.0.8.4"
+      assert_select "div:has(.badge--pass) > dd", "Active Support 7.1.3.4 and i18n 1.14.5"
+      assert_select "a[href=?]", "https://github.com/ruby-concurrency/concurrent-ruby/pull/1062"
+    end
     assert_select "a[href=?]", "#{Rails.configuration.x.docs_url}#verify-and-deploy"
   end
 
@@ -40,8 +45,11 @@ class HomeControllerTest < ActionDispatch::IntegrationTest
     get "/"
 
     assert_response :success
-    assert_select ".compatibility-home__lead" do |lead|
-      [ "npm package", "Python package", "PHP Composer package", "Go module", "Rust crate", "Ruby gem" ].each { |package| assert_includes lead.text, package }
+    assert_select ".compatibility-home__lead", I18n.t("home.show.description")
+    assert_select "main header .cluster + p" do |support|
+      [ "npm packages", "Python packages", "PHP Composer packages", "Go modules", "Rust crates", "Ruby gems" ].each do |ecosystem|
+        assert_includes support.text, ecosystem
+      end
     end
     assert_select "meta[name=description][content*='Rust crates']"
     assert_select "meta[name=description][content*='PHP Composer packages']"

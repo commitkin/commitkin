@@ -9,11 +9,13 @@
         <%= link_to t(".connect"), app_link(new_session_path), class: "btn btn--primary" %>
         <%= link_to t(".download"), app_link(cli_path), class: "btn btn--secondary" %>
       </div>
+      <p><%= t(".supported_packages") %></p>
     </header>
 
     <section class="card replay stack">
       <h2 class="replay__heading"><%= t(".replay.heading") %></h2>
       <p class="replay__change"><%= t(".replay.change") %></p>
+      <p><%= t(".replay.question_html", library: tag.code("logger")) %></p>
       <dl class="replay__results">
         <div>
           <dt><%= render "badge", tone: "fail", label: t(".replay.failed") %></dt>
