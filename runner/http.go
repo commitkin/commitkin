@@ -110,6 +110,9 @@ func downloadArchive(ctx context.Context, client *http.Client, addr, path string
 		return err
 	}
 	_, err = io.Copy(f, resp.Body)
+	if err == nil {
+		err = f.Chmod(0444)
+	}
 	return errors.Join(err, f.Close())
 }
 

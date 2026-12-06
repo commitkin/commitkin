@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -124,6 +125,33 @@ func fakeDocker(t *testing.T) string {
 	return log
 }
 
+func TestMountedSuitesAreReadableByContainerUsers(t *testing.T) {
+	for name, eco := range ecosystems {
+		t.Run(name, func(t *testing.T) {
+			path, err := eco.installSuite(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = filepath.WalkDir(path, func(path string, entry fs.DirEntry, err error) error {
+				if err != nil {
+					return err
+				}
+				info, err := entry.Info()
+				if err != nil {
+					return err
+				}
+				if info.Mode()&0004 == 0 || (entry.IsDir() && info.Mode()&0001 == 0) {
+					t.Errorf("%s is inaccessible to the container: %v", path, info.Mode())
+				}
+				return nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
 func TestGemBuildRunsSandboxedAndReportsBuildFailure(t *testing.T) {
 	log := fakeDocker(t)
 	r := runtime{work: t.TempDir(), suite: "/suite.rb", image: "sha256:image", label: "ck-test", config: inputs{packageFields: packageFields{Ecosystem: "rubygems", Package: "g", Manifest: "g.gemspec"}}}
@@ -134,7 +162,7 @@ func TestGemBuildRunsSandboxedAndReportsBuildFailure(t *testing.T) {
 		t.Fatalf("code %q from %v", errorCode(err), err)
 	}
 	calls, _ := os.ReadFile(log)
-	for _, flag := range []string{"--network none", "--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=512", "--memory=3g"} {
+	for _, flag := range []string{"--network none", "--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=512", "--memory=3g", "--volume /output"} {
 		if !strings.Contains(string(calls), flag) {
 			t.Fatalf("build missing %s: %s", flag, calls)
 		}
