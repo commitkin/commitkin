@@ -34,6 +34,7 @@ var (
 	rspecSummary  = regexp.MustCompile(`(?m)^\s*(\d+) examples?, (\d+) failures?(?:, (\d+) pending)?\s*$`)
 	miniSummary   = regexp.MustCompile(`(?m)^\s*(\d+) runs?, \d+ assertions?, (\d+) failures?, (\d+) errors?, (\d+) skips?\s*$`)
 	numbered      = regexp.MustCompile(`^\s*\d+\) (.*)$`)
+	railsTestName = regexp.MustCompile(`^[^\s#]+#[^:]+(?: \[[^\n]+:\d+\])?:$`)
 )
 
 func count(s string) int {
@@ -80,7 +81,13 @@ func testResult(log string, code int, digest string) (attempt, error) {
 			block = nil
 		}
 	}
-	for _, line := range strings.Split(tests, "\n") {
+	lines := strings.Split(tests, "\n")
+	for i, line := range lines {
+		if (line == "Failure:" || line == "Error:") && i+1 < len(lines) && railsTestName.MatchString(lines[i+1]) {
+			flush()
+			block = []string{line}
+			continue
+		}
 		if m := numbered.FindStringSubmatch(line); m != nil {
 			flush()
 			block = []string{m[1]}
@@ -89,7 +96,7 @@ func testResult(log string, code int, digest string) (attempt, error) {
 		if len(block) == 0 {
 			continue
 		}
-		if strings.HasPrefix(strings.TrimSpace(line), "# ") || strings.HasPrefix(line, "Finished in") || miniSummary.MatchString(line) || rspecSummary.MatchString(line) {
+		if strings.HasPrefix(strings.TrimSpace(line), "# ") || strings.HasPrefix(line, "bin/rails test ") || strings.HasPrefix(line, "Finished in") || miniSummary.MatchString(line) || rspecSummary.MatchString(line) {
 			flush()
 			continue
 		}

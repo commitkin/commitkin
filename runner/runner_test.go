@@ -72,6 +72,31 @@ func TestTestOutput(t *testing.T) {
 	}
 }
 
+func TestRailsInlineFailures(t *testing.T) {
+	sum := strings.Repeat("a", 64)
+	marker := fmt.Sprintf("COMMITKIN_BUNDLE {\"artifact\":%q,\"installed\":%q,\"dependencies\":%q}\nCOMMITKIN_TEST_START\n", sum, sum, sum)
+	blocks := []string{
+		"Failure:\nSessionsTest#test_cookie [test/sessions_test.rb:41]:\nexpected cookie\n\nbin/rails test test/sessions_test.rb:33\n",
+		"Error:\nSessionsTest#test_name:\nArgumentError: invalid name\n\nbin/rails test test/sessions_test.rb:10\n",
+	}
+	result := func(body string) attempt {
+		t.Helper()
+		a, err := testResult(marker+body+"\n7 runs, 41 assertions, 1 failures, 1 errors, 0 skips", 1, sum)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a
+	}
+	first := result("F\n" + blocks[0] + ".E\n" + blocks[1])
+	retry := result("E\n" + blocks[1] + "..F\n" + blocks[0])
+	if first.Status != "fail" || first.Failure != retry.Failure || !strings.Contains(first.Failure, "expected cookie") || !strings.Contains(first.Failure, "invalid name") {
+		t.Fatalf("unexpected failure signatures: %+v, %+v", first, retry)
+	}
+	if first.Failure == result(blocks[0]+strings.Replace(blocks[1], "invalid name", "missing id", 1)).Failure {
+		t.Fatal("different errors received the same signature")
+	}
+}
+
 func TestSnapshotPreservesWorktreeAndIndex(t *testing.T) {
 	root := t.TempDir()
 	g := func(args ...string) string {

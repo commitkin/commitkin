@@ -38,6 +38,7 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
     end
 
     cookie_jar = ActionDispatch::Cookies::CookieJar.build(request, cookies.to_hash)
+    assert_includes cookies.to_hash.keys, "commitkin_session"
     assert_equal user.sessions.sole.id, cookie_jar.signed[:commitkin_session]
     assert_redirected_to libraries_path
   end
