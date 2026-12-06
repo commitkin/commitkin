@@ -41,7 +41,7 @@ class HomeControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select ".compatibility-home__lead" do |lead|
-      [ "Ruby gem", "npm package", "Python package", "Go module", "Rust crate", "PHP Composer package" ].each { |package| assert_includes lead.text, package }
+      [ "npm package", "Python package", "PHP Composer package", "Go module", "Rust crate", "Ruby gem" ].each { |package| assert_includes lead.text, package }
     end
     assert_select "meta[name=description][content*='Rust crates']"
     assert_select "meta[name=description][content*='PHP Composer packages']"

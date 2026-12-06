@@ -1,6 +1,6 @@
 # AGENTS
 
-Commitkin checks pull requests for Ruby gems, npm packages, Python distributions, Go modules, Rust crates and PHP Composer packages against the existing tests of confirmed downstream applications. Rails coordinates installations, discovery and GitHub Checks. Customer GitHub Actions runners build and test repository code.
+Commitkin checks pull requests for npm packages, Python distributions, PHP Composer packages, Go modules, Rust crates and Ruby gems against the existing tests of confirmed downstream applications. Rails coordinates installations, discovery and GitHub Checks. Customer GitHub Actions runners build and test repository code.
 
 ## Ruby and Rails practices
 
@@ -82,6 +82,8 @@ Commitkin checks pull requests for Ruby gems, npm packages, Python distributions
 
 ### Views and user-facing text
 
+- List ecosystems by popularity: npm, Python, PHP, Go, Rust, Ruby. This applies to
+  copy, docs, form options, links, and workflow settings.
 - Pass partials explicit inputs declared with strict locals. Load, filter, and sort
   records before rendering. Keep simple formatting near the markup, extract coherent
   UI into partials, and put repeated presentation in a focused helper or presenter.

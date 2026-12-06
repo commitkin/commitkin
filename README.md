@@ -1,6 +1,6 @@
 # Commitkin
 
-Commitkin tests pull requests for Ruby gems, npm packages, Python distributions, Go modules, Rust crates and PHP Composer packages against the apps that use them. It finds consumers in your organization’s lockfiles and lets independently owned public or private apps opt in to public packages. Each app runs its existing tests in its own GitHub Actions account.
+Commitkin tests pull requests for npm packages, Python distributions, PHP Composer packages, Go modules, Rust crates and Ruby gems against the apps that use them. It finds consumers in your organization’s lockfiles and lets independently owned public or private apps opt in to public packages. Each app runs its existing tests in its own GitHub Actions account.
 
 Register a package and verify the test command in a consuming app to run your first check. Each package's page shows which apps use it and which have verified test commands. The PR check distinguishes a reproducible new break from an existing failure, a flaky test, or incomplete coverage. [Setup, result interpretation, and deployment](DOCS.md)
 

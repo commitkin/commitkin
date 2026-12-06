@@ -25,7 +25,7 @@ en:
       repository_hint: Repositories you administer that are not registered yet.
       ecosystem_prompt: Choose a package ecosystem
       name_hint: The name published on RubyGems and used in Gemfile.lock.
-      manifest_hint: Use the path from the repository root, such as pricing.gemspec, package.json, pyproject.toml, go.mod, Cargo.toml or composer.json.
+      manifest_hint: Use the path from the repository root, such as package.json, pyproject.toml, composer.json, go.mod, Cargo.toml or pricing.gemspec.
       submit: Register package
       unavailable:
         title: No repository available

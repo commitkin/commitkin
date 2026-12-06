@@ -1,10 +1,10 @@
 en:
   home:
     show:
-      title: Downstream testing for Ruby gems, npm packages, Python packages, Go modules, Rust crates and PHP Composer packages
-      meta_description: Test changes to Ruby gems, npm packages, Python packages, Go modules, Rust crates and PHP Composer packages against downstream apps. Run checks locally or on a GitHub pull request.
+      title: Downstream testing for npm packages, Python packages, PHP Composer packages, Go modules, Rust crates and Ruby gems
+      meta_description: Test changes to npm packages, Python packages, PHP Composer packages, Go modules, Rust crates and Ruby gems against downstream apps. Run checks locally or on a GitHub pull request.
       heading: Test your package changes against the apps that use them.
-      description: Commitkin builds your Ruby gem, npm package, Python package, Go module, Rust crate or PHP Composer package and runs the same app tests against the base and your change. Check while you code, then see the result on your pull request.
+      description: Commitkin builds your npm package, Python package, PHP Composer package, Go module, Rust crate or Ruby gem and runs the same app tests against the base and your change. Check while you code, then see the result on your pull request.
       connect: Set up coverage
       download: Download the CLI
       steps:

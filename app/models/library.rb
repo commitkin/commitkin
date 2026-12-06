@@ -3,7 +3,7 @@ require "pathname"
 
 class Library < ApplicationRecord
   self.inheritance_column = :ecosystem
-  ECOSYSTEMS = %w[rubygems npm python go rust php].freeze
+  ECOSYSTEMS = %w[npm python php go rust rubygems].freeze
   # Manifests come from customer repositories, so one that doesn't have its tool's shape is rejected.
   MALFORMED_MANIFEST = [ JSON::ParserError, TomlRB::Error, GoManifest::Invalid, Octokit::NotFound, TypeError, NoMethodError ].freeze
   WORKSPACE_GLOB = File::FNM_PATHNAME | File::FNM_EXTGLOB

@@ -5,7 +5,7 @@ en:
       invited: "Invitation to %{owner}"
       entry: "%{app} tests %{gem}"
     form:
-      lockfile_hint: Use the path to the Gemfile.lock, package-lock.json, uv.lock, pinned requirements.txt, go.mod, Cargo.lock or composer.lock in the app that uses this package.
+      lockfile_hint: Use the path to the package-lock.json, uv.lock, pinned requirements.txt, composer.lock, go.mod, Cargo.lock or Gemfile.lock in the app that uses this package.
       forks: Allow fork pull requests
       forks_hint: A package maintainer must approve each fork revision before your app runs it.
       disclosure_summary: What each side can see
