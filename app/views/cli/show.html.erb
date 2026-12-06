@@ -5,6 +5,9 @@
 
   <section class="stack" aria-labelledby="cli-download">
     <h2 id="cli-download"><%= t(".download.heading") %></h2>
+    <% if request.host == PublicHosts::APP %>
+      <%= render "code_block", code: "curl -fsSL #{cli_installer_url(protocol: "https")} | sh" %>
+    <% end %>
     <% if @digests.empty? %>
       <%= render "empty_state", title: t(".download.unavailable"), body: t(".download.unavailable_body") %>
     <% else %>

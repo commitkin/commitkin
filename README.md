@@ -4,7 +4,13 @@ Commitkin tests pull requests for npm packages, Python distributions, PHP Compos
 
 Register a package and verify the test command in a consuming app to run your first check. Each package's page shows which apps use it and which have verified test commands. The PR check distinguishes a reproducible new break from an existing failure, a flaky test, or incomplete coverage. [Setup, result interpretation, and deployment](DOCS.md)
 
-Run `commitkin check` from a package checkout to test uncommitted edits against verified consumers. The CLI fetches the consumer repositories automatically and uses the same Go runner as the current GitHub Actions workflow. [Install and run the CLI](DOCS.md#check-a-working-tree-locally)
+Install the CLI on macOS or Linux:
+
+```sh
+curl -fsSL https://app.commitkin.com/install.sh | sh
+```
+
+Run `commitkin check` from a package checkout to test uncommitted edits against verified consumers. [Configure and run the CLI](DOCS.md#check-a-working-tree-locally)
 
 ## Run it locally
 

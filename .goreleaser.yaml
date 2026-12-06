@@ -1,0 +1,17 @@
+version: 2
+project_name: commitkin
+dist: tmp/cli-release
+builds:
+  - dir: runner
+    binary: commitkin
+    env: [CGO_ENABLED=0]
+    goos: [darwin, linux]
+    goarch: [amd64, arm64]
+    flags: [-trimpath, -buildvcs=false]
+    ldflags:
+      - -X main.version={{ .Version }}
+archives:
+  - formats: [binary]
+    name_template: 'commitkin-{{ .Os }}-{{ .Arch }}'
+checksum:
+  name_template: checksums.txt

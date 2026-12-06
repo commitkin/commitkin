@@ -85,7 +85,7 @@ The public check contains a generic summary with counts but no repository names.
 
 ## Check a working tree locally
 
-From **CLI**, download the binary for your OS and CPU. Compare its SHA-256 digest with the one shown beside it, make it executable, and put it on your PATH as `commitkin`. The machine needs Git 2.38 or later, Docker with Linux containers, and Git credentials that can fetch the repositories. The package toolchain runs inside Docker.
+On macOS and Linux, `curl -fsSL https://app.commitkin.com/install.sh | sh` installs the latest public CLI in `~/.local/bin` after verifying its SHA-256 checksum. Run it again to upgrade. For a self-hosted installation, download the matching binary from its **CLI** page, verify the displayed digest, and put it on your PATH as `commitkin`. The machine needs Git 2.38 or later, Docker with Linux containers, and Git credentials that can fetch the repositories. The package toolchain runs inside Docker.
 
 Choose **Create token** on the CLI page. Set `COMMITKIN_TOKEN` in your shell or agent's secret store. Replacing or revoking it takes effect on the next discovery request. Set `COMMITKIN_URL` to your installation's HTTPS origin if you self-host.
 
@@ -123,6 +123,8 @@ mise exec -- python3 script/compatibility/acceptance.py --cache tmp/downstream-a
 The Ruby replay builds a `linux/amd64` image to match GitHub Actions runners. On Apple silicon, add `--platform linux/arm64` to `acceptance.py` for a faster native run. Its frozen image uses Ruby 3.2.5 on purpose: that was the current release when the incident happened, so the historical gems resolve as they did then.
 
 For local development, `mise exec -- bin/build-runner` builds all four platforms and their checksum manifest. `mise exec -- bin/install-runner` installs them in the application's persistent storage. `bin/setup` runs both steps. Production builds the artifacts in a separate Docker build stage and adds each new digest to the installation's storage volume on startup.
+
+To release the public CLI, set `runner/VERSION` to the new stable version and push the matching `vX.Y.Z` tag on the reviewed commit. The release workflow tests the installer, then publishes four binaries and `checksums.txt` to GitHub Releases. Deployment builds continue to supply the digest-pinned runner for each installation.
 
 The PHP replay runs Guzzle 7.9.2’s original `testAddsTransferEncodingWhenNoContentLength` against guzzlehttp/psr7 2.7.0. The fixture supplies a lockfile and restores the upstream test excluded from the Guzzle distribution archive. The control changes a comment. The regression removes `Utils::streamFor()`.
 

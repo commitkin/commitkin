@@ -23,6 +23,7 @@ Rails.application.routes.draw do
   end
 
   get "/cli", to: "cli#show", as: :cli
+  get "/install.sh", to: "cli#install", as: :cli_installer, format: false
   resource :cli_token, only: %i[create destroy]
 
   # Machine endpoints: GitHub webhooks, the CLI, and the runner in GitHub Actions.
