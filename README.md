@@ -29,6 +29,8 @@ Setup builds the CLI for Linux and macOS, installs the binaries for download, an
 
 ## Example
 
+A change to `rails_worktree` broke Commitkin’s sign-in test. [See the passing baseline, confirmed regression, and passing revert.](https://github.com/justinko/rails_worktree/pull/1)
+
 Suppose your organization owns a `pricing` gem and a Rails application that lists it in its lockfile. Register the gem, add the generated workflow to the app, and verify its existing pricing test command. When a gem PR changes how discounts are rounded, Commitkin runs those tests against both packaged versions at the same app revision. A passing baseline followed by the same failure twice on the candidate produces a failing GitHub Check. Independent projects can use **Enrollments → Request testing for a public gem** or **Invite a consumer**. Both maintainers approve. Their separate advisory check names public apps and reports private apps only as counts, such as **1 private app · New regression**. Only the private app’s team sees its repository, command, and logs.
 
 ## GitHub App
