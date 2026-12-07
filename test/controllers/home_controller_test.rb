@@ -12,6 +12,8 @@ class HomeControllerTest < ActionDispatch::IntegrationTest
     assert_select "code", text: /\Acommitkin check\z/
     assert_select "#how-it-works + ol li", 3
     assert_select "#outcomes ~ dl .badge", 4
+    assert_select "section[aria-labelledby=outcomes] a[href=?]", "https://github.com/justinko/rails_worktree/pull/1",
+      text: I18n.t("home.show.outcomes.sign_in_regression")
     assert_select ".replay" do
       assert_select "code", "logger"
       assert_select "div:has(.badge--fail) > dd", "Active Support 7.0.8.4"

@@ -8,53 +8,54 @@ en:
       rust_selected: "Cargo selected the packaged crate at %{version} during this verification."
       go_selected: "Go selected %{version} during this verification."
       workflow:
-        heading: 1. Commit the workflow
-        description: Review the workflow and commit it to this app's default branch. It downloads the Commitkin runner, checks its pinned SHA-256 digest, and runs the tests in this app's own GitHub Actions.
+        heading: 2. Commit the workflow
+        description: Review the configured workflow and commit it to this app's default branch.
         path: Commit it at
-        download: Download workflow
         view: View it on GitHub
       environment:
-        heading: 2. Match the app's environment
-        description: Edit these values in the workflow before committing it. Credentials for private images belong in a registry login step before the runner, never in the image.
+        heading: 1. Download and configure the workflow
+        download: Download workflow
+        default_image_html: Defaults to %{image}.
+        description: Match these settings to your app’s CI. For private images, add a registry login step before the runner.
         php:
-          commitkin_image: Linux image with PHP CLI, DOM, ZIP and Composer 2. The downloaded workflow pins PHP 8.4.14 and Composer 2.8.12.
+          commitkin_image: Use a Linux image with PHP CLI, DOM, ZIP and Composer 2.
           commitkin_prepared: Set to "true" for an image containing the locked Composer archives in /opt/commitkin/composer-cache.
           commitkin_postgres: Optional PostgreSQL image for the consumer tests.
           commitkin_setup: Optional offline consumer setup before PHPUnit runs.
           commitkin_build_setup: Optional offline producer setup before composer archive.
         rust:
-          commitkin_image: Rust toolchain and Python 3.11+ image. The downloaded workflow sets Rust 1.100.1 on Debian Bookworm.
+          commitkin_image: Include Rust, Cargo, tar and Python 3.11 or later.
           commitkin_prepared: Set to "true" for an image containing the locked registry cache under /opt/commitkin/cargo.
           commitkin_postgres: Optional PostgreSQL image for the consumer tests.
           commitkin_setup: Optional offline consumer setup before testing.
           commitkin_build_setup: Optional offline producer setup before packaging the crate.
         go:
-          commitkin_image: Go toolchain image. The downloaded workflow sets Go 1.27.4 on Debian Bookworm.
+          commitkin_image: Use an image with the Go toolchain.
           commitkin_prepared: Set to "true" for an image with consumer modules in /opt/commitkin/go-mod and runner helper dependencies in /opt/commitkin/go-helper-mod.
           commitkin_postgres: Optional PostgreSQL image for the downstream tests.
           commitkin_setup: Optional offline consumer setup before testing.
           commitkin_build_setup: Optional offline producer setup before creating its module ZIP.
         python:
-          commitkin_image: Linux image with Python, pip and uv. The downloaded workflow sets Python 3.13.
+          commitkin_image: Include Python, pip and uv.
           commitkin_prepared: Set to "true" if the image already contains locked dependency wheels and offline build backends in /opt/commitkin/wheels.
           commitkin_postgres: Optional PostgreSQL image for tests that need their own database.
           commitkin_setup: Optional offline command to prepare the installed app before testing.
           commitkin_build_setup: Optional offline command before building the producer wheel.
         npm:
-          commitkin_image: Linux Node.js image containing npm. The downloaded workflow sets Node 24.
+          commitkin_image: Use a Linux image with Node.js and npm.
           commitkin_prepared: Set to "true" if the npm cache in your image already contains the locked dependencies.
           commitkin_postgres: Optional PostgreSQL image for tests that need their own database.
           commitkin_setup: Optional command to prepare the app before each test attempt.
           commitkin_build_setup: Optional offline preparation before npm pack, such as npm ci --offline in an image with a populated producer cache.
         rubygems:
-          commitkin_image: The Linux Ruby image the tests run in. Use the image your CI already uses.
+          commitkin_image: Use a Linux image with Ruby and Bundler.
           commitkin_prepared: Set to "true" when the image already has the locked bundle installed, for example with private packages.
           commitkin_postgres: A PostgreSQL image for Rails tests. Each attempt gets its own database on a private network.
           commitkin_setup: A command to run before the tests, such as bundle exec rails db:prepare.
           commitkin_build_setup: A command to run while building the package, for files its gemspec needs.
       verify:
         heading: 3. Verify the test command
-        description: Commitkin runs the command once with the current package. When a nonempty suite passes, this app tests every pull request.
+        description: Run your existing tests against the current package. A passing, nonempty suite enables coverage.
         frameworks:
           pytest: pytest
           unittest: unittest

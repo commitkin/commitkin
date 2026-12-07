@@ -7,30 +7,34 @@
   <%= render "page_header", title: repository.full_name, eyebrow: t(".eyebrow", gem: @consumer.library.name), back:,
     description: t(@consumer.library.requires_minimum_version? ? ".go_required" : ".lockfile", lockfile: @consumer.lockfile, version: @consumer.locked_version), actions: consumer_state_badge(@consumer.state) %>
 
-  <section class="card stack" aria-labelledby="workflow">
-    <h2 id="workflow"><%= t(".workflow.heading") %></h2>
-    <p><%= t(".workflow.description") %></p>
-    <%= render "copy_field", value: ".github/workflows/#{Execution::WORKFLOW}", label: t(".workflow.path"), id: "workflow-path" %>
+  <section class="stack" aria-labelledby="environment">
+    <h2 id="environment"><%= t(".environment.heading") %></h2>
     <div class="cluster">
       <%= link_to runner_workflow_path, class: "btn btn--secondary", data: { turbo: false } do %>
         <%= icon "download", "aria-hidden": true %>
-        <span><%= t(".workflow.download") %></span>
+        <span><%= t(".environment.download") %></span>
       <% end %>
-      <%= link_to t(".workflow.view"), github_workflow_file_url(repository), class: "text-link" %>
     </div>
-  </section>
-
-  <section class="stack" aria-labelledby="environment">
-    <h2 id="environment"><%= t(".environment.heading") %></h2>
     <p><%= t(".environment.description") %></p>
-    <dl class="summary-list">
-      <% %w[COMMITKIN_IMAGE COMMITKIN_PREPARED COMMITKIN_POSTGRES COMMITKIN_SETUP COMMITKIN_BUILD_SETUP].each do |variable| %>
+    <dl class="summary-list summary-list--workflow">
+      <div>
+        <dt><code><%= @consumer.library.workflow_variable("COMMITKIN_IMAGE") %></code></dt>
+        <dd><%= t(".environment.default_image_html", image: tag.code(@default_image)) %> <%= t(".environment.#{@consumer.library.ecosystem}.commitkin_image") %></dd>
+      </div>
+      <% %w[COMMITKIN_PREPARED COMMITKIN_POSTGRES COMMITKIN_SETUP COMMITKIN_BUILD_SETUP].each do |variable| %>
         <div>
           <dt><code><%= @consumer.library.workflow_variable(variable) %></code></dt>
           <dd><%= t(".environment.#{@consumer.library.ecosystem}.#{variable.downcase}") %></dd>
         </div>
       <% end %>
     </dl>
+  </section>
+
+  <section class="card stack" aria-labelledby="workflow">
+    <h2 id="workflow"><%= t(".workflow.heading") %></h2>
+    <p><%= t(".workflow.description") %></p>
+    <%= render "copy_field", value: ".github/workflows/#{Execution::WORKFLOW}", label: t(".workflow.path"), id: "workflow-path" %>
+    <p><%= link_to t(".workflow.view"), github_workflow_file_url(repository), class: "text-link" %></p>
   </section>
 
   <% if @admin %>

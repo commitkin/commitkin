@@ -1,5 +1,13 @@
+require "yaml"
+
 class RunnerRelease
   MANIFEST = Rails.root.join("vendor/runner-release/manifest.json")
+  WORKFLOW_TEMPLATE = Rails.root.join("runner/assets/workflow.yml")
+
+  def self.default_image(library)
+    environment = YAML.safe_load_file(WORKFLOW_TEMPLATE).fetch("jobs").fetch("downstream").fetch("env")
+    environment.fetch(library.workflow_variable("COMMITKIN_IMAGE"))
+  end
 
   # Digests by platform for the binaries built into this deployment. Local environments reread
   # the manifest so a rebuild shows up without a restart.

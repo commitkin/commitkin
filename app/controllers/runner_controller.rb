@@ -8,7 +8,7 @@ class RunnerController < ActionController::API
 
   def workflow
     digest = RunnerRelease.digests["linux-amd64"] or return head :service_unavailable
-    body = Rails.root.join("runner/assets/workflow.yml").read
+    body = RunnerRelease::WORKFLOW_TEMPLATE.read
       .gsub("COMMITKIN_ORIGIN", Rails.configuration.x.compatibility_origin)
       .gsub("BINARY_DIGEST", digest)
     send_data body, filename: Execution::WORKFLOW, type: "text/yaml", disposition: "attachment"

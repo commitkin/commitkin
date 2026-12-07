@@ -13,6 +13,7 @@ module ConsumerScoped
   end
 
   def load_consumer_page
+    @default_image = RunnerRelease.default_image(@consumer.library)
     @verification = @consumer.latest_verification
   end
 end
