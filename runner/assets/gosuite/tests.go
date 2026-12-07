@@ -152,7 +152,7 @@ var compilerWrapper []byte
 func (s selection) compilerFailure(p pkg, lines []string) (string, error) {
 	// vet also emits build-fail events. Require the compiler itself to reproduce a
 	// source diagnostic in this downstream package with the same build flags.
-	dir, err := os.MkdirTemp("", "ck-compiler-")
+	dir, err := os.MkdirTemp("", "commitkin-compiler-")
 	if err != nil {
 		return "", err
 	}

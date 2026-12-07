@@ -154,7 +154,7 @@ func TestMountedSuitesAreReadableByContainerUsers(t *testing.T) {
 
 func TestGemBuildRunsSandboxedAndReportsBuildFailure(t *testing.T) {
 	log := fakeDocker(t)
-	r := runtime{work: t.TempDir(), suite: "/suite.rb", image: "sha256:image", label: "ck-test", config: inputs{packageFields: packageFields{Ecosystem: "rubygems", Package: "g", Manifest: "g.gemspec"}}}
+	r := runtime{work: t.TempDir(), suite: "/suite.rb", image: "sha256:image", label: "commitkin-test", config: inputs{packageFields: packageFields{Ecosystem: "rubygems", Package: "g", Manifest: "g.gemspec"}}}
 
 	_, err := r.side(t.Context(), "base", "/base.tar", "/consumer.tar")
 

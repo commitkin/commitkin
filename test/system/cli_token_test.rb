@@ -14,7 +14,7 @@ class CLITokenTest < ApplicationSystemTestCase
 
       click_button I18n.t("cli.token.create")
       token = find("#cli-token-value").value
-      assert_match(/\Ack_[0-9a-f]{64}\z/, token)
+      assert_match(/\Acommitkin_[0-9a-f]{64}\z/, token)
       click_button I18n.t("shared.copy")
       assert_selector "[data-clipboard-target=status]", text: I18n.t("shared.copied"), visible: :all
 

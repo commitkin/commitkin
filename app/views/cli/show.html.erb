@@ -34,7 +34,7 @@
     <h2 id="cli-usage"><%= t(".usage.heading") %></h2>
     <p><%= t(".usage.description") %></p>
     <%= render "code_block", code: <<~SH.chomp %>
-      export COMMITKIN_TOKEN=ck_…
+      export COMMITKIN_TOKEN=commitkin_…
       export COMMITKIN_URL=#{Rails.configuration.x.compatibility_origin}
       commitkin check
       commitkin check --consumer owner/app

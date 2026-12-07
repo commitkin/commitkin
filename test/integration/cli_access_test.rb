@@ -48,7 +48,7 @@ class CLIAccessTest < ActionDispatch::IntegrationTest
     assert_response :created
     assert_equal "no-store", response.headers["Cache-Control"]
     next_token = css_select("input#cli-token-value").first["value"]
-    assert_match(/\Ack_[0-9a-f]{64}\z/, next_token)
+    assert_match(/\Acommitkin_[0-9a-f]{64}\z/, next_token)
     discover
     assert_response :unauthorized
     @token = next_token

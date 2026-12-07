@@ -6,13 +6,13 @@ class User < ApplicationRecord
   encrypts :github_refresh_token
 
   def self.for_cli_token(token)
-    return unless /\Ack_[0-9a-f]{64}\z/.match?(token)
+    return unless /\Acommitkin_[0-9a-f]{64}\z/.match?(token)
 
     find_by(cli_token_digest: Digest::SHA256.hexdigest(token))
   end
 
   def rotate_cli_token!
-    token = "ck_#{SecureRandom.hex(32)}"
+    token = "commitkin_#{SecureRandom.hex(32)}"
     update!(cli_token_digest: Digest::SHA256.hexdigest(token))
     token
   end

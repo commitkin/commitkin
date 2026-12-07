@@ -7,6 +7,7 @@ class CLIControllerTest < ActionDispatch::IntegrationTest
     RunnerRelease.stub(:digests, @digests) { get cli_path }
 
     assert_response :success
+    assert_select "code", text: /export COMMITKIN_TOKEN=commitkin_…/
     assert_select "code", text: /curl -fsSL .*install\.sh/, count: 0
     @digests.each do |platform, digest|
       assert_select "h3", I18n.t("cli.platforms.#{platform}")

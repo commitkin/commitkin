@@ -304,7 +304,7 @@ def main():
     if not directory.is_relative_to(root.resolve()):
         raise SetupError("Cargo directory lies outside the repository")
     os.chdir(directory)
-    os.environ.update(CARGO_HOME="/opt/commitkin/cargo", RUSTUP_AUTO_INSTALL="0", CARGO_TARGET_DIR="/tmp/ck-cargo-build")
+    os.environ.update(CARGO_HOME="/opt/commitkin/cargo", RUSTUP_AUTO_INSTALL="0", CARGO_TARGET_DIR="/tmp/commitkin-cargo-build")
     if mode == "prepare":
         standalone()
         cargo("fetch", "--locked")
@@ -318,12 +318,12 @@ def main():
     RECORDS.mkdir()
     suite = Path(__file__).resolve()
     for operation, variable in [("rustc", "RUSTC_WRAPPER"), ("binary", "CARGO_TARGET_" + host.upper().replace("-", "_") + "_RUNNER")]:
-        wrapper = Path("/tmp") / ("ck-" + operation)
+        wrapper = Path("/tmp") / ("commitkin-" + operation)
         wrapper.write_text(f'#!/bin/sh\nexec python3 "{suite}" {operation} "$@"\n')
         wrapper.chmod(0o755)
         os.environ[variable] = str(wrapper)
     # Setup hooks may have built uninstrumented artifacts.
-    os.environ["CARGO_TARGET_DIR"] = tempfile.mkdtemp(prefix="ck-rust-tests-")
+    os.environ["CARGO_TARGET_DIR"] = tempfile.mkdtemp(prefix="commitkin-rust-tests-")
     print("COMMITKIN_PACKAGE", json.dumps(record), flush=True)
     print("COMMITKIN_TEST_START", flush=True)
     result = subprocess.run(["cargo", "test", "--frozen", *patch, *tests, "--", *harness, "--format", "pretty", "--color", "never"],

@@ -267,7 +267,7 @@ func install(target string) (map[string]string, error) {
 		return nil, errors.New("consumer does not select the target")
 	}
 	const archive = "/inputs/change.zip"
-	const dest = "/tmp/ck-go-target"
+	const dest = "/tmp/commitkin-go-target"
 	version := zipVersion(target)
 	if err := modzip.Unzip(dest, version, archive); err != nil {
 		return nil, err

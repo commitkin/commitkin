@@ -45,7 +45,7 @@ func randomName() string {
 	if _, err := rand.Read(b[:]); err != nil {
 		panic(err)
 	}
-	return "ck-" + hex.EncodeToString(b[:])
+	return "commitkin-" + hex.EncodeToString(b[:])
 }
 
 func docker(ctx context.Context, args ...string) error {

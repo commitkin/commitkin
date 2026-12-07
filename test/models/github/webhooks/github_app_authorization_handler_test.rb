@@ -4,7 +4,7 @@ class GitHub::Webhooks::GitHubAppAuthorizationHandlerTest < ActiveSupport::TestC
   setup do
     @user = users(:one)
     create(:session, user: @user)
-    @user.update!(cli_token_digest: Digest::SHA256.hexdigest("ck_#{"a" * 64}"))
+    @user.rotate_cli_token!
     @payload = { action: "revoked", sender: { id: @user.github_id } }
   end
 
