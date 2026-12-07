@@ -5,9 +5,12 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
   include GitHubSignInTestHelper
 
   test "new renders the GitHub sign-in form" do
+    host! "app.commitkin.com"
     get new_session_path
 
     assert_response :success
+    assert_select "main p", text: /Commitkin is free/
+    assert_select "main a[href=?]", "https://www.commitkin.com/privacy"
     assert_select "svg[aria-label=?] #commitkin-mark", I18n.t("layouts.app_name")
     assert_select "form[action='/auth/github'][method='post']"
     assert_select "form[action='/auth/developer']", count: 0

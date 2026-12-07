@@ -47,7 +47,7 @@ class HomeControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select ".compatibility-home__lead", I18n.t("home.show.description")
-    assert_select "main header .cluster + p" do |support|
+    assert_select "main header > p:last-child" do |support|
       [ "npm packages", "Python packages", "PHP Composer packages", "Go modules", "Rust crates", "Ruby gems" ].each do |ecosystem|
         assert_includes support.text, ecosystem
       end
@@ -65,7 +65,10 @@ class HomeControllerTest < ActionDispatch::IntegrationTest
       assert_select "#{section} a[href=?]", "https://app.commitkin.com/session/new"
       assert_select "#{section} a[href=?]", "https://app.commitkin.com/cli"
     end
-    assert_select "footer nav a", count: 3
+    assert_select "main header p", text: /Commitkin is free/
+    assert_select "main header a[href=?]", "/privacy"
+    assert_select "footer a[href=?]", "/privacy"
+    assert_select "footer a[href=?]", "#{Rails.configuration.x.source_url}/issues"
     assert_select "footer a[href=?]", Rails.configuration.x.docs_url
     assert_select "footer a[href=?]", "https://app.commitkin.com/cli"
     assert_select "footer a[href=?]", Rails.configuration.x.source_url

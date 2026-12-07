@@ -1,7 +1,7 @@
 class PublicHosts
   MARKETING = "www.commitkin.com"
   APP = "app.commitkin.com"
-  MARKETING_FILES = %w[/favicon.ico /icon.png /icon.svg /robots.txt]
+  MARKETING_PATHS = %w[/ /privacy /favicon.ico /icon.png /icon.svg /robots.txt]
 
   def initialize(app)
     @app = app
@@ -13,7 +13,7 @@ class PublicHosts
     when "commitkin.com"
       return [ 301, { "location" => "https://#{MARKETING}#{request.fullpath}" }, [] ]
     when MARKETING
-      public_page = request.path == "/" || request.path.start_with?("/assets/") || MARKETING_FILES.include?(request.path)
+      public_page = MARKETING_PATHS.include?(request.path) || request.path.start_with?("/assets/")
       return [ 404, {}, [] ] unless (request.get? || request.head?) && public_page
     end
 

@@ -1,0 +1,6 @@
+@layer pages {
+	.privacy {
+		max-width: 68ch;
+		margin-inline: auto;
+	}
+}

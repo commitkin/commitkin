@@ -9,6 +9,7 @@
         <%= link_to t(".connect"), app_link(new_session_path), class: "btn btn--primary" %>
         <%= link_to t(".download"), app_link(cli_path), class: "btn btn--secondary" %>
       </div>
+      <p><%= t("shared.hosted_cost") %> <%= link_to t("shared.privacy"), marketing_link(privacy_path), class: "text-link" %></p>
       <p><%= t(".supported_packages") %></p>
     </header>
 
