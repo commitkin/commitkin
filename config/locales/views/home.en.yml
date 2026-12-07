@@ -20,6 +20,7 @@ en:
           title: Get a check on every PR
           body: When you change a shared package, reviewers can see how each tested app in your organization handled the change, right on the package PR.
       outcomes:
+        sign_in_regression: See how Commitkin caught a simulated regression in its own sign-in tests.
         heading: What a check tells you
         description: Commitkin runs the same app tests against both versions of your package. It reports a new regression when the original passes and the same failure happens twice with your change.
         rust_example_html: In our Rust replay, serde_json’s integer serialization test passed with the original itoa crate. When we removed %{method} from itoa, serde_json failed to compile on both attempts.

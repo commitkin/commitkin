@@ -46,6 +46,7 @@
     <h2 id="outcomes"><%= t(".outcomes.heading") %></h2>
     <p><%= t(".outcomes.description") %></p>
     <%= render "check_legend", list_class: "compatibility-home__outcomes" %>
+    <p><%= link_to t(".outcomes.sign_in_regression"), "https://github.com/justinko/rails_worktree/pull/1", class: "text-link" %></p>
     <p><%= t(".outcomes.php_example_html", method: tag.code("Utils::streamFor()")) %></p>
     <p><%= t(".outcomes.rust_example_html", method: tag.code("Buffer::format")) %></p>
     <h3><%= t(".outcomes.setup") %></h3>

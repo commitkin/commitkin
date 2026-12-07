@@ -405,6 +405,14 @@
 		}
 	}
 
+	.summary-list--workflow {
+		overflow-wrap: anywhere;
+
+		@media (width < 40rem) {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+
 	.disclosure {
 		& > summary {
 			cursor: pointer;

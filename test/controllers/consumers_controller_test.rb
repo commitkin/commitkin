@@ -16,8 +16,9 @@ class ConsumersControllerTest < ActionDispatch::IntegrationTest
     get consumer_path(@consumer)
 
     assert_response :success
-    assert_select "input#workflow-path[value=?]", ".github/workflows/#{Execution::WORKFLOW}"
-    assert_select "form[action=?]", consumer_verification_path(@consumer)
+    assert_select "section[aria-labelledby=environment] a[href=?]", runner_workflow_path
+    assert_select "section[aria-labelledby=environment] + section[aria-labelledby=workflow] input#workflow-path[value=?]", ".github/workflows/#{Execution::WORKFLOW}"
+    assert_select "section[aria-labelledby=workflow] + section[aria-labelledby=verify] form[action=?]", consumer_verification_path(@consumer)
     assert_select "turbo-cable-stream-source"
   end
 
@@ -25,6 +26,9 @@ class ConsumersControllerTest < ActionDispatch::IntegrationTest
     stub_github_organization_membership(@user, @producer.owner, role: "admin")
     @consumer.library.becomes!(Library::Npm).update!(name: "@acme/tool", manifest_path: "package.json")
     @consumer.update!(lockfile: "package-lock.json", discovery_issue: "npm_alias")
+    RunnerRelease.stub(:digests, { "linux-amd64" => "a" * 64 }) { get runner_workflow_path }
+    assert_response :success
+    default_image = YAML.safe_load(response.body).dig("jobs", "downstream", "env").fetch("COMMITKIN_NPM_IMAGE")
 
     get consumer_path(@consumer)
 
@@ -33,6 +37,7 @@ class ConsumersControllerTest < ActionDispatch::IntegrationTest
     assert_select "select[name=?] option", "consumer[framework]", count: Library::Npm.new.frameworks.size
     assert_select "input[type=submit][disabled]"
     assert_select "dt code", text: "COMMITKIN_NPM_IMAGE"
+    assert_select "section[aria-labelledby=environment] dd code", text: default_image
   end
 
   test "a failed verification shows the base failure output" do
