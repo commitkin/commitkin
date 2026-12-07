@@ -24,6 +24,17 @@ class PublicPagesTest < ApplicationSystemTestCase
     end
   end
 
+  test "a visitor can read the privacy page before setup on a phone" do
+    visit root_path
+    within "main" do
+      click_link I18n.t("shared.privacy")
+    end
+    assert_current_path privacy_path
+    assert_selector "h1", text: I18n.t("privacy.show.title")
+    assert_link I18n.t("privacy.show.contact.issues"), href: "#{Rails.configuration.x.source_url}/issues"
+    assert_no_horizontal_overflow
+  end
+
   private
 
   def assert_no_horizontal_overflow

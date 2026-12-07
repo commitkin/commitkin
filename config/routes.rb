@@ -1,6 +1,7 @@
 Rails.application.routes.draw do
   get "up" => "rails/health#show", as: :rails_health_check
   root "home#show"
+  get "privacy", to: "privacy#show"
 
   resource :session, only: %i[new destroy]
   match "/auth/github/callback", to: "sessions#create", via: %i[get post]

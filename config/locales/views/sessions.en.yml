@@ -3,7 +3,7 @@ en:
     new:
       title: Sign in
       heading: Sign in to Commitkin
-      explanation: Commitkin uses your GitHub account to see which repositories and organizations you can access. It never runs your code; each app's tests run in that app's own GitHub Actions.
+      explanation: Commitkin uses your GitHub account to see which repositories and organizations you can access.
       return: After signing in, you'll return to the page you opened.
       button: Sign in with GitHub
       demo_button: Sign in as demo

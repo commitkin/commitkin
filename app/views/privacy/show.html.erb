@@ -1,0 +1,22 @@
+<% content_for :title, t(".title") %>
+<% content_for :description, t(".summary") %>
+<article class="privacy stack stack--loose">
+  <header class="stack">
+    <h1><%= t(".title") %></h1>
+    <p><%= t(".summary") %></p>
+  </header>
+
+  <% %w[permissions accounts results retention].each do |section| %>
+    <section class="stack">
+      <h2><%= t(".#{section}.heading") %></h2>
+      <p><%= t(".#{section}.body") %></p>
+      <p><%= t(".#{section}.details") %></p>
+    </section>
+  <% end %>
+
+  <section class="stack">
+    <h2><%= t(".contact.heading") %></h2>
+    <p><%= t(".contact.support_html", issues: link_to(t(".contact.issues"), "#{Rails.configuration.x.source_url}/issues", class: "text-link")) %></p>
+    <p><%= t(".contact.follow_up") %></p>
+  </section>
+</article>

@@ -8,6 +8,7 @@ en:
       docs: Documentation
       cli: CLI
       source: Source code
+      help: Setup help
   navigation:
     label: Main
     gems: Packages
@@ -22,6 +23,8 @@ en:
   access:
     denied: You need administrator access to this repository's GitHub account to do that.
   shared:
+    privacy: Privacy
+    hosted_cost: Commitkin is free. PR checks run on the consuming app’s GitHub Actions runners and use its Actions minutes.
     copy: Copy
     copied: Copied
   time_ago: "%{time} ago"

@@ -1,0 +1,26 @@
+en:
+  privacy:
+    show:
+      title: Privacy
+      summary: Commitkin uses GitHub data to find apps that depend on your package and report how your changes affect their tests.
+      permissions:
+        heading: What the GitHub App can access
+        body: You choose which repositories to connect. Commitkin reads repository metadata and contents to find packages and lockfiles. It reads pull requests to identify the revisions to compare and organization membership to check who can manage coverage.
+        details: Actions write access lets Commitkin start the workflow your team adds to the consuming app. Checks write access lets it publish the result on the package pull request. Builds and tests run on the consuming app’s GitHub Actions runners. Local CLI checks run in Docker on your machine.
+      accounts:
+        heading: Your account and session
+        body: When you sign in, Commitkin stores your GitHub ID, username, profile name and avatar URL. It encrypts GitHub access and refresh tokens. If you create a CLI token, Commitkin stores its digest.
+        details: A signed cookie identifies your session. The session record includes your IP address and browser user agent. Signing out ends that session. Revoking your GitHub authorization clears your GitHub tokens, CLI token and active sessions. Your account record remains.
+      results:
+        heading: Test results and visibility
+        body: Commitkin records connected repositories, lockfile paths, package versions, enrollment approvals and test commands. Check history includes commit IDs, workflow run IDs, verdicts and evidence such as failing test names or diagnostic messages. Full workflow logs are hosted by GitHub under the consuming repository’s access settings.
+        details: When an independently owned private app opts in, the package maintainer sees the enrolling owner. The PR check reports private apps as counts by result. Only people with access to the private app can see its repository name, command and failure details. A count of one can reveal that app’s result.
+      retention:
+        heading: How long records are kept
+        body: GitHub sends event payloads when installations, repositories, pull requests and workflows change. Commitkin stores these payloads to process events and retry failures. A daily job deletes deliveries processed more than 14 days ago. Unprocessed deliveries remain until processed or removed.
+        details: Account, configuration and check records have no fixed expiration. When GitHub reports an uninstall, Commitkin removes the installation and its repository records. GitHub manages retention of its own checks and workflow logs.
+      contact:
+        heading: Contact and deletion requests
+        support_html: For setup help or to request deletion of your data, open an issue in %{issues}.
+        issues: the Commitkin repository
+        follow_up: Issues are public. If your request involves a private repository or account details, ask for a private follow-up. Omit private names, logs and credentials from the issue.

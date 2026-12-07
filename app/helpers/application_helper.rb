@@ -3,8 +3,8 @@ module ApplicationHelper
     request.host == PublicHosts::MARKETING ? "https://#{PublicHosts::APP}#{path}" : path
   end
 
-  def marketing_home_link
-    request.host == PublicHosts::APP ? root_url(host: PublicHosts::MARKETING, protocol: "https") : root_path
+  def marketing_link(path)
+    request.host == PublicHosts::APP ? "https://#{PublicHosts::MARKETING}#{path}" : path
   end
 
   def page_title

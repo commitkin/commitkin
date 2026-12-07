@@ -5,6 +5,8 @@
       <%= link_to t("layouts.footer.docs"), docs_url %>
       <%= link_to t("layouts.footer.cli"), app_link(cli_path) %>
       <%= link_to t("layouts.footer.source"), Rails.configuration.x.source_url %>
+      <%= link_to t("shared.privacy"), marketing_link(privacy_path) %>
+      <%= link_to t("layouts.footer.help"), "#{Rails.configuration.x.source_url}/issues" %>
     </nav>
   </div>
 </footer>
