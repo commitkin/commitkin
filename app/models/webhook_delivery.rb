@@ -81,12 +81,47 @@ class WebhookDelivery < ApplicationRecord
     where(processed_at: ...14.days.ago).or(where(processed_at: nil, created_at: ...14.days.ago)).in_batches.delete_all
   end
 
+  def process!(&handler)
+    owner = github_owner_id
+    if owner
+      Erasure.with_owner(owner) { process_once!(&handler) }
+    elsif payload.dig("installation", "id")
+      # The installation was never imported or has already been removed.
+      process_once!
+    else
+      process_once!(&handler)
+    end
+  end
+
   def processed?
     processed_at.present?
   end
 
   def mark_processed!
     update!(processed_at: Time.current, payload: {})
+  end
+
+  private
+
+  def github_owner_id
+    case event
+    when "github_app_authorization" then return payload.dig("sender", "id")
+    when "installation_target" then return payload.dig("account", "id")
+    when "installation"
+      owner_id = payload.dig("installation", "account", "id")
+      return owner_id if owner_id
+    end
+
+    installation_id = payload.dig("installation", "id")
+    GitHubInstallation.joins(:account).where(github_id: installation_id).pick("github_accounts.github_id") if installation_id
+  end
+
+  def process_once!
+    with_lock do
+      return if processed?
+      yield payload.deep_symbolize_keys if block_given?
+      mark_processed!
+    end
   end
 end
 

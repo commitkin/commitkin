@@ -15,12 +15,7 @@ module GitHub
     }.freeze
 
     def perform(delivery)
-      delivery.with_lock do
-        return if delivery.processed?
-
-        HANDLERS.fetch(delivery.event).handle(delivery.payload.deep_symbolize_keys)
-        delivery.mark_processed!
-      end
+      delivery.process! { |payload| HANDLERS.fetch(delivery.event).handle(payload) }
     end
   end
 end
