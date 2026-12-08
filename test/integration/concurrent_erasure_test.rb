@@ -44,6 +44,28 @@ class ConcurrentErasureTest < ActionDispatch::IntegrationTest
     assert User.exists?(@user.id)
   end
 
+  test "two verified browsers deleting the same account get one receipt and both sign out" do
+    first, second = Array.new(2) do
+      open_session do |browser|
+        browser.sign_in_as(@user)
+        Current.session.update!(erasure_verified_at: Time.current)
+      end
+    end
+    Current.reset
+    stub_request(:get, "https://api.github.com/users/#{@user.login}/installation")
+      .to_return_json(body: { id: @installation.github_id, account: { id: @user.github_id, type: "User" } })
+    params = { scope: "personal", target: @installation.signed_id(purpose: :erase_installation) }
+    overlap(waiting: -> { second.post erasures_path, params: }) do
+      first.post erasures_path, params:
+    end
+
+    receipt = Erasure.where(owner_key: Erasure.key(:owner, @user.github_id)).sole
+    first.assert_redirected_to erasure_path(receipt.signed_id(purpose: :erasure_receipt))
+    second.assert_redirected_to new_session_path
+    assert_empty @user.sessions.reload
+    assert_not User.exists?(@user.id)
+  end
+
   private
 
   def installation_event(action, include_account: true)

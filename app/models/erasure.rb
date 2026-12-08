@@ -12,10 +12,14 @@ class Erasure < ApplicationRecord
   end
 
   # Serialize sign-ins, installation imports and erasures even when no local account exists yet.
-  def self.with_owner(number)
+  def self.with_owner(number, *other_owners)
     transaction do
-      lock_id = Integer(key(:owner, number).first(15), 16)
-      connection_pool.with_connection { |db| db.execute("SELECT pg_advisory_xact_lock(#{lock_id})") }
+      connection_pool.with_connection do |db|
+        [ number, *other_owners ].uniq.sort.each do |owner|
+          lock_id = Integer(key(:owner, owner).first(15), 16)
+          db.execute("SELECT pg_advisory_xact_lock(#{lock_id})")
+        end
+      end
       yield
     end
   end
