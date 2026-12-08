@@ -27,9 +27,12 @@ class GitHub::Webhooks::InstallationHandlerTest < ActiveSupport::TestCase
   end
 
   test "a reinstall replaces the stale installation for the same account" do
+    stub_request(:get, "https://api.github.com/orgs/#{@account.login}/installation")
+      .to_return_json(body: { id: 55555555, account: { id: @account.github_id } })
     handle "created", id: 55555555, account: { id: @account.github_id, login: @account.login, type: "Organization" }
 
     assert_not GitHubInstallation.exists?(@installation.id)
+    handle "created", id: @installation.github_id, account: { id: @account.github_id, login: @account.login, type: "Organization" }
     assert_equal 55555555, @account.reload.installation.github_id
   end
 

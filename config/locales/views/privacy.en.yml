@@ -17,10 +17,13 @@ en:
         details: When an independently owned private app opts in, the package maintainer sees the enrolling owner. The PR check reports private apps as counts by result. Only people with access to the private app can see its repository name, command and failure details. A count of one can reveal that app’s result.
       retention:
         heading: How long records are kept
-        body: GitHub sends event payloads when installations, repositories, pull requests and workflows change. Commitkin stores these payloads to process events and retry failures. A daily job deletes deliveries processed more than 14 days ago. Unprocessed deliveries remain until processed or removed.
-        details: Account, configuration and check records have no fixed expiration. When GitHub reports an uninstall, Commitkin removes the installation and its repository records. GitHub manages retention of its own checks and workflow logs.
+        body: GitHub sends event payloads when installations, repositories, pull requests and workflows change. Commitkin keeps the fields needed to handle each event, clears them after processing, and prunes delivery records after 14 days. Failed deliveries also expire.
+        details: Deleting your account removes your profile, credentials and sessions, uninstalls your personal installation and removes its repository data. Team approvals retain their decision and date with your identity removed. GitHub keeps its own copies of checks and workflow logs.
       contact:
         heading: Contact and deletion requests
-        support_html: For setup help or to request deletion of your data, open an issue in %{issues}.
+        delete_html: Open %{settings} to delete your account or remove an organization installation you administer. You can track completion after signing out.
+        settings: account settings
+        copies: Operational logs rotate by size. Older backups may contain deleted data. Commitkin keeps pseudonymous deletion records separately to reapply deletions when restoring a backup.
+        support_html: For public setup questions, open an issue in %{issues}.
         issues: the Commitkin repository
         follow_up: Issues are public. If your request involves a private repository or account details, ask for a private follow-up. Omit private names, logs and credentials from the issue.

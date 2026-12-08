@@ -30,21 +30,25 @@ class User < ApplicationRecord
     end
   end
 
-  def self.from_omniauth!(auth_hash)
+  def self.from_omniauth!(auth_hash, started_at: nil)
     auth = auth_hash.with_indifferent_access
     info = auth.fetch(:info)
     credentials = auth.fetch(:credentials)
 
-    user = find_or_initialize_by(github_id: auth[:uid].to_i)
-    user.update!(
-      login: info[:nickname],
-      name: info[:name],
-      avatar_url: info[:image],
-      github_access_token: credentials[:token],
-      github_refresh_token: credentials[:refresh_token],
-      github_token_expires_at: credentials[:expires_at] ? Time.at(credentials[:expires_at]) : nil
-    )
-    user
+    Erasure.with_owner(auth[:uid].to_i) do
+      deletions = Erasure.where(owner_key: Erasure.key(:owner, auth[:uid].to_i)).where.not(user_record_id: nil)
+      raise Erasure::Pending if deletions.where("completed_at IS NULL OR completed_at >= ?", Time.at(started_at.to_f)).exists?
+      user = find_or_initialize_by(github_id: auth[:uid].to_i)
+      user.update!(
+        login: info[:nickname],
+        name: info[:name],
+        avatar_url: info[:image],
+        github_access_token: credentials[:token],
+        github_refresh_token: credentials[:refresh_token],
+        github_token_expires_at: credentials[:expires_at] ? Time.at(credentials[:expires_at]) : nil
+      )
+      user
+    end
   end
 
   def github_client

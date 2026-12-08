@@ -55,7 +55,7 @@ Rails.application.configure do
   config.log_level = :info
 
   # Prevent health checks from clogging up the logs.
-  config.silence_healthcheck_path = "/up"
+  config.silence_healthcheck_path = %r{\A/(?:up|webhooks/github|erasures(?:/[^/]+)?)\z}
 
   # Don't log any deprecations.
   config.active_support.report_deprecations = false

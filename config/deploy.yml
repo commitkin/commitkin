@@ -80,6 +80,7 @@ aliases:
 # Persist installed runner releases so committed workflows can keep downloading their pinned digest.
 volumes:
   - /mnt/commitkin/rails_storage:/rails/storage
+  - /var/backups/commitkin/erasures:/rails/erasure-backup
 
 # Bridge fingerprinted assets, like JS and CSS, between versions to avoid
 # hitting 404 on in-flight requests. Combines all files from new and old

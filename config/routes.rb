@@ -3,6 +3,8 @@ Rails.application.routes.draw do
   root "home#show"
   get "privacy", to: "privacy#show"
 
+  resource :account, only: :show
+  resources :erasures, only: %i[create show]
   resource :session, only: %i[new destroy]
   match "/auth/github/callback", to: "sessions#create", via: %i[get post]
   if Rails.env.development?

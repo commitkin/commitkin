@@ -27,7 +27,6 @@ module GitHub
 
         @payload.fetch(:repositories_added).each do |repository_payload|
           Repository.upsert_from_payload!(repository_payload, installation)
-          Rails.logger.info "Added repository: #{repository_payload[:full_name]} to installation #{installation.github_id}"
         end
         RepositorySyncJob.perform_later(installation) if installation.active?
       end
@@ -37,10 +36,7 @@ module GitHub
 
         @payload.fetch(:repositories_removed).each do |repository_payload|
           repository = installation.repositories.find_by(github_id: repository_payload[:id])
-          if repository
-            repository.destroy!
-            Rails.logger.info "Removed repository: #{repository_payload[:full_name]} from installation #{installation.github_id}"
-          end
+          repository&.destroy!
         end
       end
     end

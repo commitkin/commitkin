@@ -18,6 +18,26 @@ class UserTest < ActiveSupport::TestCase
     }
   end
 
+  test "only a sign-in initiated after a completed personal deletion creates a new profile" do
+    user = users(:one)
+    @auth_hash[:uid] = user.github_id.to_s
+    started_at = 1.minute.ago.to_f
+    request = Erasure.remove!(owner_id: user.github_id, installation_number: nil, user:)
+    assert_raises(Erasure::Pending) { User.from_omniauth!(@auth_hash, started_at:) }
+    stub_request(:delete, %r{/applications/test-client/grant$}).to_return(status: 204)
+    request.finish!
+    assert_raises(Erasure::Pending) { User.from_omniauth!(@auth_hash, started_at:) }
+    assert_raises(Erasure::Pending) { User.from_omniauth!(@auth_hash) }
+    travel 1.second do
+      replacement = User.from_omniauth!(@auth_hash, started_at: Time.current.to_f)
+      assert_not_equal user.id, replacement.id
+      assert_empty replacement.sessions
+      stub_request(:post, %r{/applications/test-client/token$}).to_return_json(body: { id: 42 })
+      GitHub::Webhooks::GitHubAppAuthorizationHandler.handle(action: "revoked", sender: { id: replacement.github_id })
+      assert_equal @auth_hash[:credentials][:token], replacement.reload.github_access_token
+    end
+  end
+
   test "from_omniauth creates user" do
     assert_difference "User.count", 1 do
       User.from_omniauth!(@auth_hash)

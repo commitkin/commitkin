@@ -1,0 +1,39 @@
+<% content_for :title, t(".title") %>
+<article class="privacy stack stack--loose">
+  <header class="stack">
+    <h1><%= t(".title") %></h1>
+    <p><%= t(".signed_in", login: Current.user.login) %></p>
+  </header>
+
+  <section class="card stack">
+    <h2><%= t(".personal") %></h2>
+    <p><%= t(".consequences") %></p>
+    <% if @personal %>
+      <%= render "installation", names: @repository_names.fetch(@personal.id) %>
+    <% end %>
+    <% if @verified %>
+      <%= button_to t(".delete"), erasures_path, params: { scope: "personal", target: @personal&.signed_id(purpose: :erase_installation) }, class: "btn btn--primary" %>
+    <% end %>
+  </section>
+
+  <% @organizations.each do |organization| %>
+    <section class="card stack">
+      <h2><%= t(".organization", owner: organization.account.login) %></h2>
+      <p><%= t(".organization_consequences") %></p>
+      <%= render "installation", names: @repository_names.fetch(organization.id) %>
+      <% if @verified %>
+        <%= button_to t(".uninstall", owner: organization.account.login), erasures_path, params: { scope: "organization", target: organization.signed_id(purpose: :erase_installation) }, class: "btn btn--primary" %>
+      <% end %>
+    </section>
+  <% end %>
+
+  <% unless @verified %>
+    <section class="stack">
+      <p><%= t(".verify_hint") %></p>
+      <%= form_tag("/auth/github", method: :post, data: { turbo: false }) do %>
+        <%= hidden_field_tag :erasure_session, Current.session.signed_id(purpose: :verify_erasure, expires_in: 10.minutes) %>
+        <%= button_tag t(".verify"), class: "btn btn--secondary" %>
+      <% end %>
+    </section>
+  <% end %>
+</article>

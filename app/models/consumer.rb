@@ -29,6 +29,7 @@ class Consumer < ApplicationRecord
   validates :command, presence: true, if: :configuration_key?
   validate :same_installation, if: -> { new_record? || will_save_change_to_library_id? || will_save_change_to_repository_id? || will_save_change_to_enrollment_id? }
   validate :test_command, if: :command?
+  before_destroy :erase_execution_details, prepend: true
   before_destroy :refresh_public_checks, if: :enrollment_id?, prepend: true
   before_destroy :withdraw_pending, prepend: true
 
@@ -95,6 +96,10 @@ class Consumer < ApplicationRecord
     errors.add(:command, :invalid) unless library.test_command?(Shellwords.split(command), framework)
   rescue ArgumentError
     errors.add(:command, :invalid)
+  end
+
+  def erase_execution_details
+    Execution.erase_consumer_details!(executions)
   end
 end
 

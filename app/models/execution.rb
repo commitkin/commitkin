@@ -16,6 +16,14 @@ class Execution < ApplicationRecord
   scope :internal, -> { where(advisory: false) }
   scope :advisory, -> { where(advisory: true) }
 
+  def self.erase_consumer_details!(records)
+    records.verification.delete_all
+    history = records.comparison
+    history.pending.update_all(status: "incomplete", reason: "coverage_changed", finished_at: Time.current)
+    history.update_all(command: "", locked_version: "", consumer_sha: nil, workflow_run_id: nil,
+      runner_version: nil, runner_seconds: nil, evidence: {}, configuration_key: Arel.sql("gen_random_uuid()"))
+  end
+
   # Settles executions whose runner cannot report anymore.
   def self.expire_overdue
     pending.where(dispatched_at: nil, created_at: ...15.minutes.ago).find_each { it.finish!("incomplete", "workflow_unavailable") }

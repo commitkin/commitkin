@@ -138,3 +138,13 @@ The Python replay builds HTTPX 0.27.2 and 0.28.0 and runs Starlette 0.36.3’s o
 The npm replay runs wrap-ansi 10.0.2’s existing Node tests against the parent and proposed change that added underline styles to ansi-styles. Both revisions pass. Its frozen lockfile contains the runtime and test dependencies used by that suite.
 
 The expected Ruby result across three changes and three downstream consumers is one new regression in Active Support 7.0.8.4 on concurrent-ruby PR 1062. Active Support 7.1.3.4, i18n, and both control changes pass. [Pinned replay inputs](script/compatibility/manifest.json) · [Upstream change](https://github.com/ruby-concurrency/concurrent-ruby/pull/1062)
+
+## Delete your data
+
+Open **Account settings**, verify your GitHub identity, then confirm the account or organization you want to remove. Personal deletion removes your personal installation and ends your sessions. An organization administrator can separately uninstall the organization’s installation. Save the receipt link to check progress after signing out. GitHub controls retention of checks and Actions logs on GitHub.
+
+### Restoring production
+
+For the first deployment of self-service deletion, create `/mnt/commitkin/rails_storage/erasures/` and `/var/backups/commitkin/erasures/` with the same owner and permissions as the Rails storage directory and create an empty `.initialized` file inside each directory. The application writes and syncs both copies before marking a receipt complete. Include the backup directory and marker in off-host backups. On a restore, recover that file with the current journal. Startup stops if the marker or a journal entry for a completed database receipt is missing.
+
+Keep the current `storage/erasures/` journal on persistent storage and retain its independent copy under `/var/backups/commitkin/erasures/`. Journal files contain keyed owner and installation fingerprints and local record IDs. Preserve the key material for the environment. Before restoring, stop web and job processes, recover the latest journal from outside the restore set, and restore the database. Never replace the current journal with an older snapshot. If its completeness cannot be verified, keep traffic and workers offline. Start the current release with its normal entrypoint, which migrates, reapplies completed erasures, and scrubs legacy deliveries and detached evidence before starting Rails. Restore the cache, queue and cable databases empty so stale access entries and jobs cannot be replayed.

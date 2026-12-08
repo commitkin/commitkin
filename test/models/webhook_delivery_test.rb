@@ -10,6 +10,33 @@ class WebhookDeliveryTest < ActiveSupport::TestCase
     end
   end
 
+  test "signed push deliveries store only routing data and clear it after processing" do
+    raw = { "ref" => "refs/heads/main", "installation" => { "id" => 8 }, "repository" => { "id" => 9, "name" => "private" },
+      "commits" => [ { "message" => "private", "author" => { "email" => "example@example.com" } } ] }
+    delivery = WebhookDelivery.receive!(delivery_id: "new", event: "push", action: nil, payload: raw)
+    assert_equal({ "ref" => "refs/heads/main", "repository" => { "id" => 9 }, "installation" => { "id" => 8 } }, delivery.payload)
+    GitHub::WebhookJob.perform_now(delivery)
+    assert_empty delivery.reload.payload
+    legacy = create(:webhook_delivery, event: "push", payload: raw)
+    processed = create(:webhook_delivery, event: "push", payload: raw, processed_at: 1.day.ago)
+    WebhookDelivery.minimize_stored!
+    assert_empty processed.reload.payload
+    assert_equal({ "id" => 9 }, legacy.reload.payload.fetch("repository"))
+    assert_not legacy.payload.key?("commits")
+  end
+
+  test "a late creation event for an erased installation cannot reimport the repository or owner" do
+    installation = github_installations(:one)
+    owner = installation.account
+    Erasure.remove!(owner_id: owner.github_id, installation_number: installation.github_id, remote_removed: true)
+    payload = { "action" => "created", "installation" => { "id" => installation.github_id, "account" => { "id" => owner.github_id, "login" => owner.login, "type" => "Organization" } } }
+    assert_no_enqueued_jobs do
+      assert_nil WebhookDelivery.receive!(delivery_id: "late", event: "installation", action: "created", payload:)
+    end
+    assert_empty WebhookDelivery.find_by!(delivery_id: "late").payload
+    assert_not GitHubAccount.exists?(owner.id)
+  end
+
   test "unprocessed deliveries from the last day are retried" do
     stale = create(:webhook_delivery, created_at: 1.hour.ago)
     create(:webhook_delivery)

@@ -8,10 +8,16 @@ class GitHubAccount < ApplicationRecord
   validates :github_id, presence: true, uniqueness: true
   validates :login, presence: true
 
-  def self.upsert_from_payload!(payload)
-    account = find_or_initialize_by(github_id: payload.fetch(:id))
-    account.update!(login: payload.fetch(:login), kind: payload.fetch(:type).downcase)
-    account
+  def self.upsert_from_payload!(payload, installing: false)
+    number = payload.fetch(:id)
+    Erasure.with_owner(number) do
+      account = find_or_initialize_by(github_id: number)
+      if !installing && account.new_record? && Erasure.exists?(owner_key: Erasure.key(:owner, number))
+        raise ActiveRecord::RecordNotFound
+      end
+      account.update!(login: payload.fetch(:login), kind: payload.fetch(:type).downcase)
+      account
+    end
   end
 end
 
