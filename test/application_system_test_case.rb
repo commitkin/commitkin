@@ -19,7 +19,8 @@ class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
 
   def sign_in_via_github(user)
     with_github_sign_in(user) do
-      visit new_session_path
+      visit libraries_path
+      assert_current_path new_session_path
       click_button I18n.t("sessions.new.button")
       assert_current_path libraries_path
     end
