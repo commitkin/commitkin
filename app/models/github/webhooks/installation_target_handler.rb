@@ -17,7 +17,6 @@ module GitHub
 
         account.update!(login: @payload.dig(:account, :login))
         User::Access.expire_all
-        Rails.logger.info "Renamed GitHub account #{account.github_id} to #{account.login}"
       end
     end
   end

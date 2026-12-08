@@ -40,6 +40,7 @@ module WebMockStubs
     stub_request(:get, "https://api.github.com/orgs/#{organization_login}/memberships/#{user.login}")
       .to_return_json(
         body: {
+          organization: { id: GitHubAccount.find_by(login: organization_login)&.github_id },
           role: role.to_s,
           state: "active"
         },

@@ -1,5 +1,6 @@
 module GitHub
   class WebhookJob < ApplicationJob
+    retry_on Erasure::Pending, wait: :polynomially_longer
     retry_on Octokit::TooManyRequests, Octokit::ServerError, wait: :polynomially_longer
 
     HANDLERS = {

@@ -42,7 +42,8 @@ class Repository < ApplicationRecord
   end
 
   def self.find_from_webhook(payload)
-    GitHubInstallation.active.find_from_webhook(payload)&.repositories.active.find_by(github_id: payload.dig(:repository, :id))
+    installation = GitHubInstallation.active.find_from_webhook(payload) or return
+    installation.repositories.active.find_by(github_id: payload.dig(:repository, :id))
   end
 
   def self.find_by_full_name(full_name)

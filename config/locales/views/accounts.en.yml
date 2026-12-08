@@ -1,0 +1,30 @@
+en:
+  accounts:
+    show:
+      title: Account settings
+      signed_in: Signed in as @%{login}.
+      personal: Delete your Commitkin account
+      consequences: Permanently delete your profile, tokens and sessions and remove your name from team approvals. If you installed Commitkin on your personal repositories, this also uninstalls it and erases their setup and test details. Your organizations keep their installations.
+      delete: Permanently delete my account
+      organization: Remove Commitkin from %{owner}
+      organization_consequences: Uninstall Commitkin for the whole organization. Its package checks stop and its repositories, enrollments, commands and test evidence are removed from Commitkin. GitHub keeps its own check and workflow history.
+      uninstall: Uninstall and erase %{owner}
+      verify_hint: Verify your identity with GitHub to enable deletion for five minutes. You can review the affected repositories before confirming.
+      verify: Verify identity with GitHub
+    installation:
+      repositories:
+        zero: No connected repositories.
+        one: 1 connected repository
+        other: "%{count} connected repositories"
+  erasures:
+    create:
+      changed: Your GitHub installation changed. Review the current repositories before confirming.
+    show:
+      title: Deletion status
+      pending: Deletion in progress
+      progress: Commitkin has removed local access and is finishing the deletion. Save this private link to check again.
+      revocation_html: You can also revoke Commitkin in %{settings}. GitHub will notify Commitkin when access has been revoked.
+      github_settings: your GitHub app settings
+      refresh: Check status
+      complete: Deletion complete
+      finished: Commitkin has finished removing the requested data and access.

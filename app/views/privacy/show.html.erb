@@ -16,6 +16,8 @@
 
   <section class="stack">
     <h2><%= t(".contact.heading") %></h2>
+    <p><%= t(".contact.delete_html", settings: link_to(t(".contact.settings"), app_link(account_path), class: "text-link")) %></p>
+    <p><%= t(".contact.copies") %></p>
     <p><%= t(".contact.support_html", issues: link_to(t(".contact.issues"), "#{Rails.configuration.x.source_url}/issues", class: "text-link")) %></p>
     <p><%= t(".contact.follow_up") %></p>
   </section>

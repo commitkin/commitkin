@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_02_000001) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_08_000001) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -93,6 +93,20 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_000001) do
     t.check_constraint "(consumer_approved_at IS NULL) = (consented_visibility IS NULL)", name: "enrollments_consent_records_visibility"
     t.check_constraint "consumer_approved_at IS NULL OR consumer_github_id IS NOT NULL AND lockfile IS NOT NULL", name: "enrollments_consent_names_app_and_lockfile"
     t.check_constraint "producer_account_id <> consumer_account_id", name: "enrollments_between_different_owners"
+  end
+
+  create_table "erasures", id: :uuid, default: -> { "uuidv7()" }, force: :cascade do |t|
+    t.string "owner_key", null: false
+    t.string "installation_key"
+    t.uuid "user_record_id"
+    t.uuid "account_record_id"
+    t.bigint "installation_number"
+    t.text "grant_token"
+    t.datetime "completed_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["installation_key"], name: "index_erasures_on_installation_key", unique: true
+    t.index ["owner_key"], name: "index_erasures_on_owner_key", unique: true, where: "(completed_at IS NULL)"
   end
 
   create_table "executions", id: :uuid, default: -> { "uuidv7()" }, force: :cascade do |t|
@@ -186,6 +200,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_000001) do
     t.string "user_agent"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.datetime "erasure_verified_at"
     t.index ["user_id"], name: "index_sessions_on_user_id"
   end
 

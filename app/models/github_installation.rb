@@ -17,8 +17,19 @@ class GitHubInstallation < ApplicationRecord
   # An app is installed at most once per account. If a deletion webhook was missed, the stale
   # installation is replaced by the one GitHub now reports.
   def self.upsert_from_payload!(payload)
-    account = GitHubAccount.upsert_from_payload!(payload.fetch(:account))
-    transaction do
+    owner = payload.fetch(:account)
+    Erasure.with_owner(owner.fetch(:id)) do
+      return if Erasure.exists?(installation_key: Erasure.key(:installation, payload.fetch(:id)))
+      raise Erasure::Pending if Erasure.unfinished.exists?(owner_key: Erasure.key(:owner, owner.fetch(:id)))
+      previous = joins(:account).find_by(github_accounts: { github_id: owner[:id] })
+      if previous && previous.github_id != payload[:id]
+        client = GitHub::API::BearerTokenRESTClient.new
+        current = GitHub::API.unless_denied do
+          owner[:type] == "User" ? client.find_user_installation(owner[:login]) : client.find_organization_installation(owner[:login])
+        end
+        return unless current && current.id == payload[:id] && current.account.id == owner[:id]
+      end
+      account = GitHubAccount.upsert_from_payload!(owner, installing: true)
       where(account:).where.not(github_id: payload.fetch(:id)).destroy_all
       installation = find_or_initialize_by(github_id: payload.fetch(:id))
       installation.update!(account:, suspended_at: payload[:suspended_at])
@@ -34,6 +45,7 @@ class GitHubInstallation < ApplicationRecord
   def self.sync_all
     GitHub::API::BearerTokenRESTClient.new.find_app_installations.each do |payload|
       installation = upsert_from_payload!(payload.to_attrs)
+      next unless installation
       installation.sync_repositories
       yield installation
     end

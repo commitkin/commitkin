@@ -61,24 +61,26 @@ class CLIAccessTest < ActionDispatch::IntegrationTest
   end
 
   test "previously installed downloads still work with a newer manifest" do
-    Dir.mktmpdir do |root|
-      old_binary = Pathname.new(root).join("storage/runner-releases")
-      digest = Digest::SHA256.hexdigest("previous executable")
-      path = old_binary.join(digest, "commitkin-linux-amd64")
-      path.dirname.mkpath
-      path.write("previous executable")
-      Rails.stub(:root, Pathname.new(root)) do
-        get runner_binary_path(digest: digest, platform: "linux-amd64")
-        assert_response :success
-        assert_equal "previous executable", response.body
-        get runner_binary_path(digest: "c" * 64, platform: "linux-amd64")
-        assert_response :not_found
+    current = "d" * 64
+    RunnerRelease.stub(:digests, { "linux-amd64" => current }) do
+      Dir.mktmpdir do |root|
+        old_binary = Pathname.new(root).join("storage/runner-releases")
+        digest = Digest::SHA256.hexdigest("previous executable")
+        path = old_binary.join(digest, "commitkin-linux-amd64")
+        path.dirname.mkpath
+        path.write("previous executable")
+        Rails.stub(:root, Pathname.new(root)) do
+          get runner_binary_path(digest: digest, platform: "linux-amd64")
+          assert_response :success
+          assert_equal "previous executable", response.body
+          get runner_binary_path(digest: "c" * 64, platform: "linux-amd64")
+          assert_response :not_found
+        end
       end
+      get cli_path
     end
-    digest = "d" * 64
-    RunnerRelease.stub(:digests, { "linux-amd64" => digest }) { get cli_path }
     assert_response :success
-    assert_select "a[href=?]", runner_binary_path(digest: digest, platform: "linux-amd64")
+    assert_select "a[href=?]", runner_binary_path(digest: current, platform: "linux-amd64")
   end
 
   private

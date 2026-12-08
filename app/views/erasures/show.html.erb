@@ -1,0 +1,13 @@
+<% content_for :title, t(".title") %>
+<article class="privacy stack">
+  <h1><%= t(@erasure.completed_at? ? ".complete" : ".pending") %></h1>
+  <% if @erasure.completed_at? %>
+    <p><%= t(".finished") %></p>
+  <% else %>
+    <p><%= t(".progress") %></p>
+    <% if @erasure.grant_token? %>
+      <p><%= t(".revocation_html", settings: link_to(t(".github_settings"), "https://github.com/settings/apps/authorizations", rel: "noreferrer", class: "text-link")) %></p>
+    <% end %>
+    <%= link_to t(".refresh"), request.path, class: "text-link" %>
+  <% end %>
+</article>

@@ -29,14 +29,12 @@ module GitHub
         installation = GitHubInstallation.find_from_webhook(@payload) or return
 
         Repository.upsert_from_payload!(repository_payload, installation)
-        Rails.logger.info "Updated repository: #{repository_payload[:full_name]} (#{@payload[:action]})"
       end
 
       def handle_deleted
         repository = find_repository or return
 
         repository.destroy!
-        Rails.logger.info "Deleted repository: #{repository_payload[:full_name]}"
       end
 
       def handle_archival

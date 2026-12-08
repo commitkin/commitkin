@@ -4,6 +4,7 @@
 if [ "${@: -2:1}" == "./bin/rails" ] && [ "${@: -1:1}" == "server" ]; then
   ./bin/install-runner
   ./bin/rails db:prepare
+  ./bin/rails commitkin:erasures:recover
 fi
 
 exec "${@}"

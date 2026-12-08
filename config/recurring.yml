@@ -22,3 +22,6 @@ production:
   expire_executions:
     class: ExpireExecutionsJob
     schedule: "*/5 * * * *"
+  resume_erasures:
+    command: "Erasure.unfinished.find_each { |erasure| ErasureJob.perform_later(erasure) }"
+    schedule: every 5 minutes

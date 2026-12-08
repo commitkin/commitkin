@@ -12,6 +12,16 @@ class User::Access
     Rails.cache.increment(GENERATION_KEY)
   end
 
+  def self.erase_cached_access!(user_id)
+    case Rails.cache
+    when SolidCache::Store
+      # Solid Cache stores expanded keys as bytea, including the UUID of the local profile.
+      SolidCache::Entry.where("position(convert_to(?, 'UTF8') in key) > 0", "/#{user_id}/").in_batches.delete_all
+    when ActiveSupport::Cache::MemoryStore, ActiveSupport::Cache::FileStore
+      Rails.cache.delete_matched(%r{github-access/[^/]+/#{Regexp.escape(user_id)}/})
+    end
+  end
+
   def initialize(user)
     @user = user
   end
@@ -39,6 +49,14 @@ class User::Access
     end
   end
 
+  def organization_owner?(installation, fresh: false)
+    account = installation.account
+    cached(:uninstall, installation.id, fresh:) do
+      membership = GitHub::API.unless_denied { client.organization_membership(account.login, user: @user.login) }
+      membership&.state == "active" && membership.role == "admin" && membership.organization&.id == account.github_id
+    end
+  end
+
   def require_admin!(installation)
     raise Denied unless administrator?(installation, fresh: true)
   end
@@ -53,7 +71,10 @@ class User::Access
   def prime(installations:, repositories:, administered: installations, expires_in: 12.hours)
     Rails.cache.write(cache_key(:installations), installations.map(&:github_id), expires_in:)
     Rails.cache.write(cache_key(:repositories), repositories.map(&:github_id), expires_in:)
-    administered.each { Rails.cache.write(cache_key(:admin, it.id), true, expires_in:) }
+    administered.each do |installation|
+      Rails.cache.write(cache_key(:admin, installation.id), true, expires_in:)
+      Rails.cache.write(cache_key(:uninstall, installation.id), true, expires_in:) if installation.account.organization?
+    end
   end
 
   private

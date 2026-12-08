@@ -28,31 +28,28 @@ module GitHub
       private
 
       def handle_installation_deleted(installation)
-        installation_record = GitHubInstallation.find_by(github_id: installation[:id])
-        if installation_record
-          installation_record.destroy!
-          Rails.logger.info "Deleted installation: #{installation[:id]}"
-        else
-          Rails.logger.info "Installation #{installation[:id]} not found for deletion"
-        end
+        owner_id = installation.dig(:account, :id) || GitHubInstallation.find_by(github_id: installation[:id])&.account&.github_id
+        return unless owner_id
+
+        current = GitHubAccount.find_by(github_id: owner_id)&.installation
+        return if current && current.github_id != installation[:id]
+
+        Erasure.remove!(owner_id:, installation_number: installation.fetch(:id), remote_removed: true)
       end
 
       def handle_installation_created_or_updated(installation)
         record = GitHubInstallation.upsert_from_payload!(installation)
-        Rails.logger.info "Created/updated installation: #{installation[:id]}"
-        RepositorySyncJob.perform_later(record)
+        RepositorySyncJob.perform_later(record) if record
       end
 
       def handle_installation_suspended(installation)
         record = GitHubInstallation.upsert_from_payload!(installation)
-        record.withdraw_pending_executions!
-        Rails.logger.info "Suspended installation: #{installation[:id]}"
+        record&.withdraw_pending_executions!
       end
 
       def handle_installation_unsuspended(installation)
         record = GitHubInstallation.upsert_from_payload!(installation)
-        RepositorySyncJob.perform_later(record)
-        Rails.logger.info "Unsuspended installation: #{installation[:id]}"
+        RepositorySyncJob.perform_later(record) if record
       end
     end
   end
