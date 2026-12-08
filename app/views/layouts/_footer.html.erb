@@ -1,6 +1,7 @@
 <%# locals: () -%>
 <footer class="site-footer">
-  <div class="container">
+  <div class="container site-footer__bar">
+    <%= icon "commitkin-mark", library: "brand", class: "site-footer__mark", "aria-hidden": true %>
     <nav class="site-footer__links" aria-label="<%= t("layouts.footer.label") %>">
       <%= link_to t("layouts.footer.docs"), docs_url %>
       <%= link_to t("layouts.footer.cli"), app_link(cli_path) %>

@@ -64,6 +64,7 @@
 		position: sticky;
 		top: 0;
 		z-index: 50;
+		border-top: 3px solid var(--brand);
 		border-bottom: 1px solid var(--border);
 		background-color: color-mix(in oklab, var(--surface) 95%, transparent);
 		backdrop-filter: blur(8px);
@@ -141,6 +142,19 @@
 		border-top: 1px solid var(--border);
 		font-size: var(--font-size-small);
 		color: var(--text-muted);
+	}
+
+	.site-footer__bar {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-l);
+	}
+
+	.site-footer__mark {
+		height: 1.75rem;
+		width: auto;
+		color: var(--text-secondary);
 	}
 
 	.site-footer__links {

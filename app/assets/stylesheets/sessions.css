@@ -16,6 +16,7 @@
 	}
 
 	.sign-in .card {
+		border-block-start: 3px solid var(--brand);
 		text-align: start;
 	}
 

@@ -11,7 +11,7 @@
 		--font-size-heading: 1.25rem;
 		--font-size-subtitle: 1.5rem;
 		--font-size-title: 1.875rem;
-		--font-size-display: clamp(2.75rem, 1.6rem + 4.5vw, 4.5rem);
+		--font-size-display: clamp(2.75rem, 1.4rem + 5.5vw, 5.25rem);
 
 		--leading-tight: 1.2;
 		--leading-relaxed: 1.6;
@@ -29,6 +29,7 @@
 		--radius-round: 9999px;
 
 		--duration-fast: 150ms;
+		--duration-slow: 600ms;
 		--ease-out: ease-out;
 
 		/* Brand palette; flips with the page's color-scheme */
@@ -52,6 +53,10 @@
 
 		/* Semantic tokens; components use only these */
 		--brand: var(--color-branch);
+		/* Brand red darkened enough for small text on paper */
+		--brand-text: light-dark(#c8250e, var(--color-branch));
+		--brand-soft: color-mix(in oklab, var(--brand) 8%, var(--surface));
+		--shadow-offset: 3px 3px 0 var(--brand);
 		--focus-ring: var(--color-branch);
 
 		--surface: var(--color-paper);
