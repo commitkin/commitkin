@@ -418,11 +418,12 @@
 			animation-delay: calc(var(--delay) + 1200ms);
 		}
 
+		/* Ranges end once the element has fully entered, so a page too short to scroll still finishes. */
 		@supports (animation-timeline: view()) {
 			.compatibility-home__steps::before {
 				animation: grow-y linear both;
 				animation-timeline: view();
-				animation-range: entry 25% cover 50%;
+				animation-range: entry 0% entry 100%;
 
 				@media (width >= 48rem) {
 					animation-name: grow-x;
@@ -435,11 +436,11 @@
 			}
 
 			.terminal__line:nth-child(2) {
-				animation-range: entry 60% entry 80%;
+				animation-range: entry 40% entry 70%;
 			}
 
 			.terminal__line:nth-child(3) {
-				animation-range: entry 90% cover 40%;
+				animation-range: entry 70% entry 100%;
 			}
 		}
 	}
