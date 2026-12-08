@@ -55,7 +55,6 @@
 		--brand: var(--color-branch);
 		/* Brand red darkened enough for small text on paper */
 		--brand-text: light-dark(#c8250e, var(--color-branch));
-		--brand-soft: color-mix(in oklab, var(--brand) 8%, var(--surface));
 		--shadow-offset: 3px 3px 0 var(--brand);
 		--focus-ring: var(--color-branch);
 

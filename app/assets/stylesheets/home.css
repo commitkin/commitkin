@@ -54,7 +54,6 @@
 	.replay {
 		display: grid;
 		gap: var(--space-m);
-		box-shadow: var(--shadow-offset);
 	}
 
 	.replay__header {
@@ -159,7 +158,7 @@
 			inset-block: 0;
 			inset-inline-start: calc(1.5rem - 1px);
 			width: 2px;
-			background-color: var(--brand);
+			background-color: var(--border-strong);
 			transform-origin: top;
 
 			@media (width >= 48rem) {
@@ -191,7 +190,7 @@
 			place-items: center;
 			width: 3rem;
 			height: 3rem;
-			border: 2px solid var(--brand);
+			border: 2px solid var(--border-strong);
 			border-radius: var(--radius-round);
 			background-color: var(--surface);
 			font-family: var(--font-display);
@@ -214,9 +213,9 @@
 		display: grid;
 		gap: var(--space-s);
 		padding: var(--space-m);
-		border: 1px solid color-mix(in oklab, var(--brand) 25%, var(--surface));
+		border: 1px solid var(--border);
 		border-radius: var(--radius);
-		background-color: var(--brand-soft);
+		background-color: var(--surface-muted);
 
 		@media (width >= 48rem) {
 			padding: var(--space-l);
@@ -261,7 +260,7 @@
 
 		&:hover {
 			border-color: var(--brand);
-			background-color: var(--brand-soft);
+			background-color: var(--surface-muted);
 			color: var(--brand-text);
 		}
 	}
@@ -269,7 +268,7 @@
 	/* Semantic tokens resolve dark inside the band in either page scheme. */
 	.compatibility-home__band {
 		padding-block: var(--space-3xl);
-		border-block-start: 3px solid var(--brand);
+		border-block: 1px solid var(--border);
 		background-color: var(--surface-raised);
 		color: var(--text);
 		color-scheme: dark;
@@ -298,7 +297,6 @@
 		border: 1px solid var(--border);
 		border-radius: var(--radius);
 		background-color: var(--surface-sunken);
-		box-shadow: var(--shadow-offset);
 		view-timeline-name: --terminal;
 	}
 

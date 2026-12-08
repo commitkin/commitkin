@@ -64,7 +64,6 @@
 		position: sticky;
 		top: 0;
 		z-index: 50;
-		border-top: 3px solid var(--brand);
 		border-bottom: 1px solid var(--border);
 		background-color: color-mix(in oklab, var(--surface) 95%, transparent);
 		backdrop-filter: blur(8px);
