@@ -31,6 +31,15 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_no_horizontal_overflow
   end
 
+  test "the hero check settles from Running to each result" do
+    visit root_path
+    within ".replay__results" do
+      assert_no_selector ".replay__running", visible: :visible, wait: 5
+      assert_selector "dd > .badge--fail", text: I18n.t("home.show.replay.failed")
+      assert_selector "dd > .badge--pass", text: I18n.t("test_outcomes.pass"), count: 2
+    end
+  end
+
   test "a visitor can read the privacy page before setup on a phone" do
     visit root_path
     within "main" do
