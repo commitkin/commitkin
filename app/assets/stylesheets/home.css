@@ -202,6 +202,7 @@
 		}
 
 		& li:last-child::before {
+			border-color: var(--brand);
 			background-color: var(--brand);
 			color: var(--on-accent);
 		}
@@ -414,7 +415,8 @@
 
 		.replay__running {
 			display: inline-flex;
-			animation: vanish 1ms linear both;
+			/* step-start reaches the end keyframe even when a finished animation's progress rounds below 1. */
+			animation: vanish 1ms step-start both;
 			animation-delay: calc(var(--delay) + 1200ms);
 		}
 
