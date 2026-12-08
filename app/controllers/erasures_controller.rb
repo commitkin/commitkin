@@ -34,5 +34,7 @@ class ErasuresController < ApplicationController
       Current.session = nil
     end
     redirect_to erasure_path(receipt.signed_id(purpose: :erasure_receipt)), status: :see_other
+  rescue Erasure::Pending
+    redirect_to account_path, alert: t(".changed"), status: :see_other
   end
 end

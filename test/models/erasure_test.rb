@@ -60,6 +60,9 @@ class ErasureTest < ActiveSupport::TestCase
     assert_requested uninstall, times: 1
     assert_requested get, times: 3
     assert_nil GitHubInstallation.upsert_from_payload!(id: number, account: owner.merge(login: "previous"))
+    stub_request(:get, "https://api.github.com/users/returning/installation")
+      .to_return_json(body: { id: number + 1, account: owner })
+    assert_nil GitHubInstallation.upsert_from_payload!(id: number - 1, account: owner.merge(login: "returning"))
     new_installation = GitHubInstallation.upsert_from_payload!(id: number + 1, account: owner.merge(login: "returning"))
     assert_equal number + 1, new_installation.github_id
   end

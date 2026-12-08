@@ -20,9 +20,10 @@ class GitHubInstallation < ApplicationRecord
     owner = payload.fetch(:account)
     Erasure.with_owner(owner.fetch(:id)) do
       return if Erasure.exists?(installation_key: Erasure.key(:installation, payload.fetch(:id)))
-      raise Erasure::Pending if Erasure.unfinished.exists?(owner_key: Erasure.key(:owner, owner.fetch(:id)))
+      history = Erasure.where(owner_key: Erasure.key(:owner, owner.fetch(:id)))
+      raise Erasure::Pending if history.unfinished.exists?
       previous = joins(:account).find_by(github_accounts: { github_id: owner[:id] })
-      if previous && previous.github_id != payload[:id]
+      if previous&.github_id != payload[:id] && (previous || history.exists?)
         client = GitHub::API::BearerTokenRESTClient.new
         current = GitHub::API.unless_denied do
           owner[:type] == "User" ? client.find_user_installation(owner[:login]) : client.find_organization_installation(owner[:login])
