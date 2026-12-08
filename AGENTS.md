@@ -177,6 +177,31 @@ Use `Minitest::Mock` with `stub` when the test needs to inspect arguments.
   question and quote the expression for the remote shell, for example
   `mise exec -- bin/kamal query "'Library.count'" | jq`.
 
+## Local preview of UI changes
+
+- One Rails app serves every page from a single Portless host per checkout; there is no
+  separate marketing or admin host. Get this checkout's URL with
+  `mise exec -- bin/rails runner 'puts RailsWorktree.app_url'`: `http://commitkin.localhost:1355`
+  in the main checkout, `http://<identity>.commitkin.localhost:1355` in a linked worktree. Don't
+  use `portless get commitkin` in a linked worktree; it guesses a branch-based name that Rails
+  doesn't serve.
+- After a change to rendered UI, make sure this checkout's server is running. Reuse one first:
+  `portless list` shows the route with a pid. If the URL returns Portless's `404` "No app
+  registered", start `mise exec -- bin/dev` in the background. Solid Queue runs inside Puma, so
+  nothing else needs starting.
+- Request the exact URL of the changed page and confirm it returns `200` before reporting it.
+  Signed-in pages such as `/runs` redirect to `/session/new`; pass the cookie printed by
+  `mise exec -- bin/rails commitkin:pr_media:session_cookie` (needs `db:seed`) with
+  `curl -b name=value`. On any other result, fix the cause instead of reporting a broken link:
+  a stopped server, another checkout's host, or a stale route. `portless doctor` flags routes and
+  aliases whose port has nothing listening; drop a stale alias with `portless alias --remove <name>`.
+- End the report with a link to the specific page that changed, even when the server was already
+  running.
+- In Orca (`ORCA_WORKTREE_ID` or `ORCA_TERMINAL_HANDLE` is set), also show the page in the
+  worktree's built-in browser. If `orca tab list --json` has a tab on that URL, run
+  `orca tab switch --page <browserPageId>` and `orca reload`; otherwise run
+  `orca tab create --url <url> --json`. Don't open duplicate tabs and don't pass `--focus`.
+
 ## Pull Request Media
 
 When preparing or updating a PR with rendered UI changes, use the
