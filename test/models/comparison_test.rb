@@ -54,8 +54,7 @@ class ComparisonTest < ActiveSupport::TestCase
   end
 
   test "publishing settles a finished comparison with its internal verdict" do
-    consent = AnalyticsConsent.create!(user: users(:one))
-    @library.create_analytics_registration!(analytics_consent: consent)
+    @library.create_pending_first_check_count!
     comparison = create(:comparison, library: @library, check_run_id: 7)
     create(:execution, kind: "comparison", comparison:, consumer: create(:consumer, :enabled, library: @library),
       status: "regression", finished_at: Time.current, candidate_sha: comparison.merge_sha)
@@ -63,25 +62,24 @@ class ComparisonTest < ActiveSupport::TestCase
 
     comparison.publish!
 
-    assert_equal "first_downstream_check_completed", consent.events.order(:created_at).last.name
-    assert_no_difference "AnalyticsEvent.count" do
+    assert_equal 1, AnalyticsCounter.where(metric: "first_package_check_completed").sum(:total)
+    assert_no_difference "AnalyticsCounter.sum(:total)" do
       comparison.publish!
-      AnalyticsConsent.create!(user: users(:one)).activate!
     end
     assert comparison.reload.completed?
     assert comparison.conclusion_failure?
     assert_equal "failure", comparison.verdict
   end
 
-  test "empty and incomplete checks do not activate a maintainer" do
-    @library.create_analytics_registration!(analytics_consent: AnalyticsConsent.create!(user: users(:one)))
+  test "empty and incomplete checks leave the first package check pending" do
+    @library.create_pending_first_check_count!
     stub_request(:patch, %r{/check-runs/7}).to_return_json(body: {})
     consumer = create(:consumer, :enabled, library: @library)
     empty = create(:comparison, library: @library, check_run_id: 7)
     incomplete = create(:comparison, library: @library, check_run_id: 7)
     create(:execution, kind: "comparison", comparison: incomplete, consumer:, candidate_sha: incomplete.merge_sha,
       status: "incomplete", finished_at: Time.current)
-    assert_no_difference "AnalyticsEvent.count" do
+    assert_no_difference "AnalyticsCounter.sum(:total)" do
       empty.publish!
       incomplete.publish!
     end

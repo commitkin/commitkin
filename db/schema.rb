@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_09_000000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_09_010000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -31,6 +31,15 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_000000) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["user_id"], name: "index_analytics_consents_on_user_id"
+  end
+
+  create_table "analytics_counters", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.date "day", null: false
+    t.string "metric", null: false
+    t.string "referrer_category", default: "", null: false
+    t.bigint "total", null: false
+    t.boolean "exported", default: false, null: false
+    t.index ["day", "metric", "referrer_category"], name: "idx_on_day_metric_referrer_category_347c023986", unique: true
   end
 
   create_table "analytics_events", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -209,6 +218,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_000000) do
     t.index ["repository_id"], name: "index_lockfile_scans_on_repository_id", unique: true
   end
 
+  create_table "pending_first_check_counts", primary_key: "library_id", id: :uuid, default: nil, force: :cascade do |t|
+  end
+
   create_table "repositories", id: :uuid, default: -> { "uuidv7()" }, force: :cascade do |t|
     t.uuid "github_installation_id", null: false
     t.bigint "github_id", null: false
@@ -277,6 +289,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_000000) do
   add_foreign_key "github_installations", "github_accounts", column: "account_id"
   add_foreign_key "libraries", "repositories"
   add_foreign_key "lockfile_scans", "repositories", on_delete: :cascade
+  add_foreign_key "pending_first_check_counts", "libraries", on_delete: :cascade
   add_foreign_key "repositories", "github_installations"
   add_foreign_key "sessions", "users", on_delete: :cascade
 end

@@ -14,7 +14,7 @@ export default class extends Controller {
 
   capture(event, properties = {}) {
     fetch(this.urlValue, {
-      method: "POST", keepalive: true, credentials: "same-origin", referrerPolicy: "no-referrer",
+      method: "POST", keepalive: true, credentials: "same-origin", referrerPolicy: "origin",
       headers: { "Content-Type": "application/json", "X-CSRF-Token": document.querySelector('meta[name="csrf-token"]')?.content || "" },
       body: JSON.stringify({ event, ...properties })
     }).catch(() => {})

@@ -24,19 +24,21 @@ class PublicPagesTest < ApplicationSystemTestCase
     end
   end
 
-  test "a visitor can allow analytics, follow the Connect link and withdraw" do
+  test "a visitor is counted by default and can opt out and back in" do
     visit root_path
-    click_button "Allow analytics"
     assert_selector "[data-controller=acquisition]"
     within("main") { click_link I18n.t("home.show.connect") }
     assert_current_path new_session_path
-    assert_equal %w[connect_clicked homepage_viewed], AnalyticsEvent.order(:name).pluck(:name)
+    assert_equal %w[connect_clicked homepage_viewed], AnalyticsCounter.order(:metric).pluck(:metric)
     visit privacy_path
-    assert_text "Analytics are on."
-    click_button "Decline analytics"
-    assert_text "Analytics are off."
+    assert_text "Anonymous counting is on for this browser."
+    click_button "Opt out of counting"
+    assert_text "This browser is opted out."
     visit root_path
     assert_no_selector "[data-controller=acquisition]"
+    visit privacy_path
+    click_button "Turn counting on"
+    assert_text "Anonymous counting is on for this browser."
   end
 
   test "the home page fits a desktop window" do

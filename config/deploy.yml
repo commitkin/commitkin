@@ -55,15 +55,12 @@ env:
     - GITHUB_PRIVATE_KEY_BASE64
     - APPSIGNAL_PUSH_API_KEY
     - APPSIGNAL_FRONTEND_API_KEY
-    - POSTHOG_PERSON_API_KEY
   clear:
     # Run the Solid Queue Supervisor inside the web server's Puma process to do jobs.
     # When you start using multiple servers, you should split out job processing to a dedicated machine.
     SOLID_QUEUE_IN_PUMA: true
     POSTHOG_INGESTION_HOST: https://us.i.posthog.com
-    POSTHOG_API_HOST: https://us.posthog.com
     POSTHOG_PROJECT_TOKEN: phc_oA9BponuZ5AwnJbFVgnGga4TRsyj4k7uz5LuV6YyptEt
-    POSTHOG_PROJECT_ID: "803717"
 
     # Set number of processes dedicated to Solid Queue (default: 1)
     # JOB_CONCURRENCY: 3

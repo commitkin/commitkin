@@ -1,6 +1,6 @@
 <% content_for :title, t(".title") %>
 <% content_for :description, t(".meta_description") %>
-<div class="compatibility-home" <%= tag.attributes(data: { controller: "acquisition", acquisition_url_value: analytics_events_path, acquisition_referrer_value: @referrer_category }) if analytics_preference == :allowed %>>
+<div class="compatibility-home" <%= tag.attributes(data: { controller: "acquisition", acquisition_url_value: analytics_events_path, acquisition_referrer_value: @referrer_category }) if count_analytics? %>>
   <div class="container compatibility-home__overview">
     <h1><%= t(".heading_html") %></h1>
     <header class="stack stack--loose">

@@ -129,8 +129,8 @@ class Comparison < ApplicationRecord
     return unless running? && !executions.pending.exists?
 
     update!(status: :completed, completed_at: Time.current, conclusion: verdict)
-    if (consent = library.analytics_consent) && executions.where.not(status: %w[pending incomplete]).exists?
-      consent.activate!
+    if executions.where.not(status: %w[pending incomplete]).exists?
+      library.count_first_check!
     end
   end
 

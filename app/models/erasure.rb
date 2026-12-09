@@ -62,8 +62,6 @@ class Erasure < ApplicationRecord
       record.account_record_id ||= account&.id
       if user
         record.assign_attributes(user_record_id: user.id, grant_token: user.github_access_token)
-        browser_ids = user.analytics_consents.order(:id).lock.pluck(:id)
-        record.analytics_ids = [ user.id, *browser_ids ] if browser_ids.any?
       end
       record.save!
       record.erase_local!(account, user)
@@ -104,10 +102,6 @@ class Erasure < ApplicationRecord
         rescue Octokit::NotFound
           update!(installation_number: nil)
         end
-      end
-      if analytics_ids.present?
-        AnalyticsConsent.client.delete_people(analytics_ids) if Rails.env.production? || Rails.configuration.x.posthog_project_token.present?
-        update!(analytics_ids: nil)
       end
       unless grant_token?
         Journal.record!(self)

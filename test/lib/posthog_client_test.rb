@@ -1,27 +1,17 @@
 require "test_helper"
 
 class PosthogClientTest < ActiveSupport::TestCase
-  setup do
-    @client = PosthogClient.new(ingestion_host: "https://capture.example", project_token: "capture",
-      api_host: "https://api.example", project_id: "71", person_api_key: "deletion")
-  end
-
-  test "retried events use the same UUID, time and allowlisted properties" do
-    event_id = SecureRandom.uuid
-    now = Time.current
+  test "capture sends only the counter and aggregate metadata" do
+    client = PosthogClient.new(ingestion_host: "https://capture.example", project_token: "capture")
+    id = SecureRandom.uuid
+    now = Time.utc(2026, 12, 9)
     stub = stub_request(:post, "https://capture.example/i/v0/e/").with(body: {
-      api_key: "capture", uuid: event_id, event: "package_registered", timestamp: now.iso8601(6),
-      properties: { distinct_id: "opaque", "$geoip_disable" => true }
+      api_key: "capture", uuid: id, event: "daily_homepage_viewed", timestamp: now.iso8601,
+      properties: { distinct_id: "commitkin-daily-totals", "$geoip_disable" => true,
+        "$process_person_profile" => false, count: 3, referrer_category: "github" }
     }).to_return_json(body: { status: "Ok" })
-    2.times { @client.capture(id: event_id, name: "package_registered", distinct_id: "opaque", properties: {}, timestamp: now) }
-    assert_requested stub, times: 2
-  end
 
-  test "deletion requests removal of linked persons and events by opaque ID" do
-    deletion = stub_request(:post, "https://api.example/api/projects/71/persons/bulk_delete/").with(
-      headers: { "Authorization" => "Bearer deletion" }, body: { distinct_ids: %w[person browser], delete_events: true }
-    ).to_return_json(status: 202, body: { deletion_errors: [] })
-    @client.delete_people(%w[person browser])
-    assert_requested deletion
+    client.capture(id:, name: "daily_homepage_viewed", timestamp: now, properties: { count: 3, referrer_category: "github" })
+    assert_requested stub
   end
 end

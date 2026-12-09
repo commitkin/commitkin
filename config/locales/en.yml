@@ -1,14 +1,13 @@
 en:
   analytics:
     heading: Product analytics
-    description: May we use PostHog to understand how people find Commitkin and set up their first check?
-    details: About analytics
-    policy: If you allow analytics, a shared cookie links visits to our website and app. PostHog receives random identifiers, a referral category, and events for homepage visits, Connect clicks, sign-ins, package registrations, and the first completed downstream check. You can withdraw here. Deleting your account removes its linked analytics history.
-    allow: Allow analytics
-    decline: Decline analytics
+    policy: We count homepage views by referral category, Connect clicks, sign-ins, package registrations, and packages that complete their first downstream check. PostHog receives daily totals without browser, account, or package identifiers.
+    preference: Anonymous counting is on by default. Opting out saves a preference cookie for this browser across the website and app. Packages registered while opted out also skip the first-check count.
+    allow: Turn counting on
+    decline: Opt out of counting
     status:
-      allowed: Analytics are on.
-      declined: Analytics are off.
+      allowed: Anonymous counting is on for this browser.
+      declined: This browser is opted out.
   layouts:
     app_name: Commitkin
     home: Commitkin home

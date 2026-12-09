@@ -9,8 +9,7 @@ class Library < ApplicationRecord
   WORKSPACE_GLOB = File::FNM_PATHNAME | File::FNM_EXTGLOB
 
   belongs_to :repository
-  has_one :analytics_registration, dependent: :delete
-  has_one :analytics_consent, through: :analytics_registration
+  has_one :pending_first_check_count
   has_many :consumers, dependent: :destroy
   has_many :comparisons, dependent: :destroy
   validates :repository_id, uniqueness: true
@@ -47,6 +46,13 @@ class Library < ApplicationRecord
   # Ecosystems that read the package name from the manifest override this; the base just saves.
   def register
     save
+  end
+
+  def count_first_check!
+    PendingFirstCheckCount.transaction do
+      claimed = PendingFirstCheckCount.where(library: self).delete_all
+      AnalyticsCounter.record!("first_package_check_completed") if claimed == 1
+    end
   end
 
   def runner_package

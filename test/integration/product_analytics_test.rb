@@ -4,78 +4,92 @@ require_relative "../test_helpers/github_sign_in_test_helper"
 class ProductAnalyticsTest < ActionDispatch::IntegrationTest
   include GitHubSignInTestHelper
 
-  test "consent follows an opted-in visitor across hosts and queued events respect withdrawal" do
+  test "anonymous collection stores coarse counters and respects the opt-out across hosts" do
     host! PublicHosts::MARKETING
     https!
     get root_path, headers: { "Referer" => "https://github.com/private/example?secret=omitted" }
-    assert_select "input[name=referrer_category][value=github]"
-    assert_select "[data-controller=acquisition]", false
-    post analytics_events_path, params: { event: "connect_clicked" }
-    assert_empty AnalyticsEvent.all
-
-    post analytics_preference_path, params: { choice: "allow", return_path: "/", referrer_category: "github" }
-    assert_redirected_to root_url
-    follow_redirect!
     assert_select "[data-acquisition-referrer-value=github]"
-    post analytics_events_path, params: { event: "homepage_viewed", referrer_category: "github", url: "private" }
-    anon = AnalyticsConsent.sole
-    event = anon.events.sole
-    assert_equal [ anon.id, { "referrer_category" => "github" } ], [ event.distinct_id, event.properties ]
+    assert_nil cookies[Rails.configuration.x.analytics_cookie_name]
+    2.times do
+      post analytics_events_path, params: { event: "homepage_viewed", referrer_category: "github", url: "private" }
+    end
+    counter = AnalyticsCounter.sole
+    assert_equal [ "homepage_viewed", "github", 2 ], [ counter.metric, counter.referrer_category, counter.total ]
     post analytics_events_path, params: { event: "signed_in" }
     assert_response :bad_request
-    host! PublicHosts::APP
-    with_github_sign_in(users(:one)) { get "/auth/github/callback" }
-    assert_equal users(:one), anon.reload.user
-    assert_equal({ "$anon_distinct_id" => anon.id }, anon.events.find_by!(name: "$identify").properties)
-    assert_equal users(:one).id, anon.events.find_by!(name: "signed_in").distinct_id
+    post analytics_events_path, params: { event: "homepage_viewed", referrer_category: "private/path" }
+    assert_response :bad_request
 
-    post analytics_preference_path, params: { choice: "decline", return_path: "/privacy" }
-    assert_predicate anon.reload, :revoked_at?
-    assert_no_difference "AnalyticsEvent.count" do
+    post analytics_preference_path, params: { choice: "decline" }
+    assert_redirected_to privacy_url(anchor: "analytics")
+    host! PublicHosts::APP
+    assert_no_difference "AnalyticsCounter.sum(:total)" do
+      with_github_sign_in(users(:one)) { get "/auth/github/callback" }
       post analytics_events_path, params: { event: "connect_clicked" }
     end
-    event.deliver!
-    assert_not AnalyticsEvent.exists?(event.id)
-  end
-
-  test "signing out rotates the browser identity and another account gets its own events" do
     post analytics_preference_path, params: { choice: "allow" }
-    first = AnalyticsConsent.sole
     with_github_sign_in(users(:one)) { get "/auth/github/callback" }
-    delete session_path
-    assert_nil AnalyticsConsent.where.not(id: first.id).sole.user
-    second_user = create(:user)
-    with_github_sign_in(second_user) { get "/auth/github/callback" }
-    second = AnalyticsConsent.find_by!(user: second_user)
-    assert_not_equal first, second
-    assert_equal second_user.id, second.events.find_by!(name: "signed_in").distinct_id
+    assert_equal 1, AnalyticsCounter.where(metric: "signed_in").sum(:total)
+    assert_predicate cookies[Rails.configuration.x.analytics_cookie_name], :blank?
   end
 
-  test "withdrawing just after sign-out also stops the previous account's queued deliveries" do
-    post analytics_preference_path, params: { choice: "allow" }
-    original = AnalyticsConsent.sole
-    with_github_sign_in(users(:one)) { get "/auth/github/callback" }
-    delete session_path
-    assert_not original.reload.revoked_at?
-    post analytics_preference_path, params: { choice: "decline" }
-    assert original.reload.revoked_at?
-    assert_empty AnalyticsConsent.active
+  test "marketing collection accepts same-origin JSON without starting a session" do
+    host! PublicHosts::MARKETING
+    https!
+    ActionController::Base.with(allow_forgery_protection: true) do
+      get root_path
+      assert_nil response.headers["Set-Cookie"]
+      post analytics_events_path, as: :json, params: { event: "connect_clicked" }, headers: { "Origin" => "https://#{PublicHosts::MARKETING}" }
+      assert_response :no_content
+      assert_nil response.headers["Set-Cookie"]
+      assert_no_difference "AnalyticsCounter.sum(:total)" do
+        post analytics_events_path, as: :json, params: { event: "connect_clicked" }, headers: { "Origin" => "https://example.net" }
+        assert_response :unprocessable_content
+      end
+    end
   end
 
-  test "only successful registrations retain attribution" do
+  test "legacy signed choices preserve declines and retire old browser identifiers" do
+    name = Rails.configuration.x.analytics_cookie_name
+    host! PublicHosts::MARKETING
+    https!
+    get privacy_path
+    [ [ [ "declined" ], true ], [ [ SecureRandom.uuid ], false ] ].each do |value, declined|
+      jar = ActionDispatch::Cookies::CookieJar.build(request, {})
+      jar.signed[name] = value
+      get root_path, headers: { "Cookie" => "#{name}=#{Rack::Utils.escape(jar[name])}" }
+      assert_select "[data-controller=acquisition]", count: declined ? 0 : 1
+      refute_equal jar[name], cookies[name]
+    end
+  end
+
+  test "only a successful counted registration starts a first-check milestone" do
     user = users(:one)
     sign_in_as user
-    post analytics_preference_path, params: { choice: "allow" }
     repo = repositories(:one)
     stub_github_access(user)
     stub_github_organization_membership(user, repo.owner, role: "admin")
     attrs = { repository_id: repo.id, ecosystem: "rubygems", name: "billing" }
     post libraries_path, params: { library: attrs.merge(manifest_path: "invalid") }
     assert_response :unprocessable_content
-    assert_empty AnalyticsRegistration.all
+    assert_empty PendingFirstCheckCount.all
+    assert_empty AnalyticsCounter.all
     post libraries_path, params: { library: attrs.merge(manifest_path: "billing.gemspec") }
     assert_redirected_to library_path(repo.reload.library)
-    assert_equal user, repo.library.analytics_registration.analytics_consent.user
-    assert_equal user.id, AnalyticsEvent.find_by!(name: "package_registered").distinct_id
+    assert_equal repo.library, PendingFirstCheckCount.sole.library
+    assert_equal 1, AnalyticsCounter.where(metric: "package_registered").sum(:total)
+  end
+
+  test "a registration made while opted out never contributes a first check" do
+    user = users(:one)
+    sign_in_as user
+    repo = repositories(:one)
+    stub_github_access(user)
+    stub_github_organization_membership(user, repo.owner, role: "admin")
+    post analytics_preference_path, params: { choice: "decline" }
+    post libraries_path, params: { library: { repository_id: repo.id, ecosystem: "rubygems", name: "billing", manifest_path: "billing.gemspec" } }
+    assert_redirected_to library_path(repo.reload.library)
+    repo.library.count_first_check!
+    assert_empty AnalyticsCounter.all
   end
 end
