@@ -1,29 +1,38 @@
 @layer pages {
 	.compatibility-home {
 		display: grid;
-		gap: var(--space-2xl);
+		gap: var(--space-3xl);
 		padding-block: var(--space-xl) var(--space-3xl);
 	}
 
-	.compatibility-home__overview,
-	.compatibility-home__workflows {
+	.compatibility-home__overview {
 		display: grid;
 		gap: var(--space-2xl);
 
 		@media (width >= 48rem) {
 			grid-template-columns: repeat(2, minmax(0, 1fr));
+			align-items: start;
+		}
+
+		& h1 {
+			max-width: 18ch;
+			font-size: var(--font-size-display);
+			letter-spacing: -0.045em;
+
+			@media (width >= 48rem) {
+				grid-column: 1 / -1;
+			}
 		}
 	}
 
-	.compatibility-home__overview {
-		@media (width >= 48rem) {
-			grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-		}
-	}
-
-	.compatibility-home h1 {
-		font-size: var(--font-size-display);
-		letter-spacing: -0.04em;
+	.highlight {
+		background-color: transparent;
+		background-image: linear-gradient(var(--brand), var(--brand));
+		background-position: 0 92%;
+		background-repeat: no-repeat;
+		background-size: 100% 0.1em;
+		color: inherit;
+		box-decoration-break: clone;
 	}
 
 	.compatibility-home__lead {
@@ -42,9 +51,104 @@
 		}
 	}
 
-	.compatibility-home__steps {
+	.replay {
 		display: grid;
-		gap: var(--space-l);
+		gap: var(--space-m);
+	}
+
+	.replay__header {
+		display: flex;
+		align-items: center;
+		gap: var(--space-s);
+		padding-block-end: var(--space-s);
+		border-block-end: 1px solid var(--border);
+	}
+
+	.replay__mark {
+		width: auto;
+		height: var(--space-xl);
+		color: var(--text-strong);
+	}
+
+	.replay__heading {
+		font-family: var(--font-body);
+		font-size: var(--font-size-body);
+	}
+
+	/* A git-graph branch: one trunk forks to each downstream app. */
+	.replay__results {
+		display: grid;
+		padding-inline-start: var(--space-s);
+
+		& > div {
+			position: relative;
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			justify-content: space-between;
+			gap: var(--space-xs) var(--space-m);
+			padding-block: var(--space-xs);
+			padding-inline-start: var(--space-l);
+		}
+
+		& > div::before,
+		& > div::after {
+			content: "";
+			position: absolute;
+			inset-inline-start: 0;
+			background-color: var(--brand);
+		}
+
+		& > div::before {
+			inset-block: 0;
+			width: 2px;
+			transform-origin: top;
+		}
+
+		& > div:last-child::before {
+			inset-block-end: auto;
+			height: calc(var(--space-xs) + 0.5lh);
+		}
+
+		/* Anchored to the first line so a wrapped badge doesn't pull the connector off the node. */
+		& > div::after {
+			inset-block-start: calc(var(--space-xs) + 0.5lh - 1px);
+			width: var(--space-s);
+			height: 2px;
+			transform-origin: left;
+		}
+
+		& dt::before {
+			content: "";
+			display: inline-block;
+			width: var(--space-xs);
+			height: var(--space-xs);
+			margin-inline-end: var(--space-xs);
+			border: 2px solid var(--brand);
+			border-radius: var(--radius-round);
+			background-color: var(--surface-raised);
+		}
+
+		& dd {
+			display: grid;
+			margin-inline-start: auto;
+
+			& > * {
+				grid-area: 1 / 1;
+				justify-self: end;
+			}
+		}
+	}
+
+	.replay__running {
+		display: none;
+	}
+
+	.compatibility-home__steps {
+		--step-marker: var(--space-2xl);
+
+		display: grid;
+		gap: var(--space-xl);
 		counter-reset: step;
 
 		@media (width >= 48rem) {
@@ -52,12 +156,57 @@
 		}
 
 		& li {
+			position: relative;
+			padding-inline-start: calc(var(--step-marker) + var(--space-m));
 			counter-increment: step;
+
+			@media (width >= 48rem) {
+				padding-block-start: calc(var(--step-marker) + var(--space-l));
+				padding-inline: 0 var(--space-m);
+			}
 		}
 
-		& h3::before {
-			content: counter(step) ". ";
-			color: var(--brand);
+		/* Each segment runs from its marker to the next step, so the line ends at the last one. */
+		& li:not(:last-child)::after {
+			content: "";
+			position: absolute;
+			inset-block: var(--step-marker) calc(-1 * var(--space-xl));
+			inset-inline-start: calc(var(--step-marker) / 2 - 1px);
+			width: 2px;
+			background-color: var(--border-strong);
+			transform-origin: top;
+
+			@media (width >= 48rem) {
+				inset-block: calc(var(--step-marker) / 2 - 1px) auto;
+				inset-inline-start: var(--step-marker);
+				width: calc(100% - var(--step-marker) + var(--space-xl));
+				height: 2px;
+				transform-origin: left;
+			}
+		}
+
+		& li::before {
+			content: counter(step);
+			position: absolute;
+			inset-block-start: 0;
+			inset-inline-start: 0;
+			display: grid;
+			place-items: center;
+			width: var(--step-marker);
+			height: var(--step-marker);
+			border: 2px solid var(--border-strong);
+			border-radius: var(--radius-round);
+			background-color: var(--surface);
+			font-family: var(--font-display);
+			font-size: var(--font-size-subtitle);
+			font-weight: 600;
+			color: var(--brand-text);
+		}
+
+		& li:last-child::before {
+			border-color: var(--brand);
+			background-color: var(--brand);
+			color: var(--on-accent);
 		}
 
 		& p {
@@ -68,10 +217,18 @@
 	.compatibility-home__outcomes {
 		display: grid;
 		gap: var(--space-s);
+		padding: var(--space-m);
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+		background-color: var(--surface-muted);
+
+		@media (width >= 48rem) {
+			padding: var(--space-l);
+		}
 
 		& > div {
 			display: grid;
-			grid-template-columns: 8rem 1fr;
+			grid-template-columns: 6.5rem 1fr;
 			align-items: baseline;
 			gap: var(--space-m);
 		}
@@ -81,9 +238,55 @@
 		}
 	}
 
-	.compatibility-home__workflows {
-		padding-block-start: var(--space-xl);
-		border-block-start: 1px solid var(--border);
+	.compatibility-home__examples {
+		display: grid;
+		gap: var(--space-m);
+
+		@media (width >= 48rem) {
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+		}
+
+		& p:not(.eyebrow) {
+			color: var(--text-secondary);
+		}
+	}
+
+	.compatibility-home__guides a {
+		display: inline-flex;
+		padding: var(--space-2xs) var(--space-s);
+		border: 1px solid var(--border-strong);
+		border-radius: var(--radius-round);
+		font-size: var(--font-size-small);
+		font-weight: 500;
+		transition:
+			background-color var(--duration-fast) var(--ease-out),
+			border-color var(--duration-fast) var(--ease-out),
+			color var(--duration-fast) var(--ease-out);
+
+		&:hover {
+			border-color: var(--brand);
+			background-color: var(--surface-muted);
+			color: var(--brand-text);
+		}
+	}
+
+	/* Semantic tokens resolve dark inside the band in either page scheme. */
+	.compatibility-home__band {
+		padding-block: var(--space-3xl);
+		border-block: 1px solid var(--border);
+		background-color: var(--surface-raised);
+		color: var(--text);
+		color-scheme: dark;
+	}
+
+	.compatibility-home__local {
+		display: grid;
+		gap: var(--space-2xl);
+
+		@media (width >= 48rem) {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+			align-items: center;
+		}
 
 		& p {
 			color: var(--text-secondary);
@@ -94,28 +297,193 @@
 		}
 	}
 
-	.replay {
-		align-self: center;
-		border-block-start: 2px solid var(--brand);
+	.terminal {
+		overflow: hidden;
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+		background-color: var(--surface-sunken);
+		view-timeline-name: --terminal;
 	}
 
-	.replay__heading {
+	.terminal__bar {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2xs);
+		padding: var(--space-xs) var(--space-s);
+		border-block-end: 1px solid var(--border);
 		font-family: var(--font-code);
-		font-size: var(--font-size-small);
+		font-size: var(--font-size-caption);
+		color: var(--text-muted);
+
+		& span {
+			width: var(--space-xs);
+			height: var(--space-xs);
+			border-radius: var(--radius-round);
+			background-color: var(--border-strong);
+		}
+
+		& span:last-of-type {
+			margin-inline-end: var(--space-xs);
+		}
+	}
+
+	.terminal__output {
+		padding: var(--space-m);
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
 		color: var(--text-secondary);
+
+		& code {
+			white-space: inherit;
+		}
 	}
 
-	.replay__change {
-		font-family: var(--font-display);
-		font-size: var(--font-size-subtitle);
+	.terminal__prompt {
+		color: var(--text-strong);
+
+		&::before {
+			content: "$ ";
+			color: var(--brand);
+		}
 	}
 
-	.replay__results > div {
-		padding-block: var(--space-s);
-		border-block-start: 1px solid var(--border);
+	.terminal__line {
+		display: inline-block;
 	}
 
-	.replay__results dt {
-		margin-block-end: var(--space-2xs);
+	.terminal__verdict--pass {
+		color: var(--success-fg);
+	}
+
+	.terminal__verdict--regression {
+		color: var(--danger-fg);
+	}
+
+	.terminal figcaption {
+		padding: 0 var(--space-m) var(--space-s);
+	}
+
+	.compatibility-home__enrollment {
+		max-width: 44rem;
+
+		& p {
+			color: var(--text-secondary);
+		}
+	}
+
+	@media (prefers-reduced-motion: no-preference) {
+		.highlight {
+			animation: underline var(--duration-slow) var(--ease-out) 300ms both;
+		}
+
+		/* The check runs: the branch grows, then each app's badge settles from Running. */
+		.replay__results {
+			& > div::before {
+				animation: grow-y 300ms var(--ease-out) both;
+			}
+
+			& > div::after {
+				animation: grow-x 200ms var(--ease-out) both;
+			}
+
+			& dd > .badge {
+				animation: settle 250ms var(--ease-out) both;
+			}
+
+			& > div:nth-child(1) {
+				--delay: 400ms;
+			}
+
+			& > div:nth-child(2) {
+				--delay: 700ms;
+			}
+
+			& > div:nth-child(3) {
+				--delay: 1000ms;
+			}
+
+			& > div::before {
+				animation-delay: var(--delay);
+			}
+
+			& > div::after {
+				animation-delay: calc(var(--delay) + 250ms);
+			}
+
+			& dd > .badge {
+				animation-delay: calc(var(--delay) + 1200ms);
+			}
+		}
+
+		.replay__running {
+			display: inline-flex;
+			/* step-start reaches the end keyframe even when a finished animation's progress rounds below 1. */
+			animation: vanish 1ms step-start both;
+			animation-delay: calc(var(--delay) + 1200ms);
+		}
+
+		/* Ranges end once the element has fully entered, so a page too short to scroll still finishes. */
+		@supports (animation-timeline: view()) {
+			.compatibility-home__steps li:not(:last-child)::after {
+				animation: grow-y linear both;
+				animation-timeline: view();
+				animation-range: entry 0% entry 100%;
+
+				@media (width >= 48rem) {
+					animation-name: grow-x;
+				}
+			}
+
+			.terminal__line {
+				animation: type-in linear both;
+				animation-timeline: --terminal;
+			}
+
+			.terminal__line:nth-child(2) {
+				animation-range: entry 40% entry 70%;
+			}
+
+			.terminal__line:nth-child(3) {
+				animation-range: entry 70% entry 100%;
+			}
+		}
+	}
+
+	@keyframes underline {
+		from {
+			background-size: 0 0.1em;
+		}
+	}
+
+	@keyframes grow-y {
+		from {
+			scale: 1 0;
+		}
+	}
+
+	@keyframes grow-x {
+		from {
+			scale: 0 1;
+		}
+	}
+
+	@keyframes settle {
+		from {
+			opacity: 0;
+			scale: 0.8;
+		}
+	}
+
+	@keyframes vanish {
+		to {
+			visibility: hidden;
+		}
+	}
+
+	@keyframes type-in {
+		from {
+			opacity: 0;
+			translate: calc(-1 * var(--space-xs)) 0;
+		}
 	}
 }

@@ -8,7 +8,7 @@ class PublicPagesTest < ApplicationSystemTestCase
     digest = "a" * 64
     RunnerRelease.stub(:digests, { "linux-amd64" => digest }) do
       visit root_path
-      assert_selector "h1", text: I18n.t("home.show.heading")
+      assert_selector "h1", text: "Test your package changes against the apps that use them."
       assert_no_horizontal_overflow
 
       click_link I18n.t("home.show.download")
@@ -21,6 +21,22 @@ class PublicPagesTest < ApplicationSystemTestCase
       assert_current_path new_session_path
       assert_selector "h1", text: I18n.t("sessions.new.heading")
       assert_button I18n.t("sessions.new.button")
+    end
+  end
+
+  test "the home page fits a desktop window" do
+    page.current_window.resize_to(1280, 800)
+    visit root_path
+    assert_selector ".terminal"
+    assert_no_horizontal_overflow
+  end
+
+  test "the hero check settles from Running to each result" do
+    visit root_path
+    within ".replay__results" do
+      assert_no_selector ".replay__running", visible: :visible, wait: 5
+      assert_selector "dd > .badge--fail", text: I18n.t("home.show.replay.failed")
+      assert_selector "dd > .badge--pass", text: I18n.t("test_outcomes.pass"), count: 2
     end
   end
 

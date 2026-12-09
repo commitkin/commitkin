@@ -143,6 +143,19 @@
 		color: var(--text-muted);
 	}
 
+	.site-footer__bar {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-l);
+	}
+
+	.site-footer__mark {
+		height: var(--space-l);
+		width: auto;
+		color: var(--text-secondary);
+	}
+
 	.site-footer__links {
 		display: flex;
 		flex-wrap: wrap;

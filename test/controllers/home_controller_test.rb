@@ -15,11 +15,21 @@ class HomeControllerTest < ActionDispatch::IntegrationTest
     assert_select "section[aria-labelledby=outcomes] a[href=?]", "https://github.com/justinko/rails_worktree/pull/1",
       text: I18n.t("home.show.outcomes.sign_in_regression")
     assert_select ".replay" do
+      assert_select "h2", Comparison::CHECK_NAME
       assert_select "code", "logger"
-      assert_select "div:has(.badge--fail) > dd", "Active Support 7.0.8.4"
-      assert_select "div:has(.badge--pass) > dd", "Active Support 7.1.3.4 and i18n 1.14.5"
+      assert_select "div:has(.badge--fail) > dt", "Active Support 7.0.8.4"
+      assert_select "div:has(.badge--pass) > dt", 2 do |apps|
+        assert_equal [ "Active Support 7.1.3.4", "i18n 1.14.5" ], apps.map(&:text)
+      end
+      assert_select "dd .badge--pending", 3
+      assert_select "[aria-hidden=true] .badge--pending", 3
       assert_select "a[href=?]", "https://github.com/ruby-concurrency/concurrent-ruby/pull/1062"
     end
+    assert_select ".terminal .terminal__line", 2 do |lines|
+      assert_equal [ "acme/storefront (package-lock.json): pass", "acme/billing-app (package-lock.json): regression candidate_failed" ],
+        lines.map(&:text)
+    end
+    assert_select "footer .site-footer__mark"
   end
 
   test "pages enforce a content security policy with a nonce for the import map" do

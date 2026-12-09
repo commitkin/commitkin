@@ -1,9 +1,9 @@
 <% content_for :title, t(".title") %>
 <% content_for :description, t(".meta_description") %>
-<div class="container compatibility-home">
-  <div class="compatibility-home__overview">
+<div class="compatibility-home">
+  <div class="container compatibility-home__overview">
+    <h1><%= t(".heading_html") %></h1>
     <header class="stack stack--loose">
-      <h1><%= t(".heading") %></h1>
       <p class="compatibility-home__lead"><%= t(".description") %></p>
       <div class="cluster">
         <%= link_to t(".connect"), app_link(new_session_path), class: "btn btn--primary" %>
@@ -13,25 +13,32 @@
       <p><%= t(".supported_packages") %></p>
     </header>
 
-    <section class="card replay stack">
-      <h2 class="replay__heading"><%= t(".replay.heading") %></h2>
-      <p class="replay__change"><%= t(".replay.change") %></p>
+    <section class="card replay" aria-labelledby="replay">
+      <header class="replay__header">
+        <%= icon "commitkin-mark", library: "brand", class: "replay__mark", "aria-hidden": true %>
+        <div>
+          <h2 id="replay" class="replay__heading"><%= Comparison::CHECK_NAME %></h2>
+          <p class="meta"><%= t(".replay.heading") %> · <%= t(".replay.change") %></p>
+        </div>
+      </header>
       <p><%= t(".replay.question_html", library: tag.code("logger")) %></p>
       <dl class="replay__results">
-        <div>
-          <dt><%= render "badge", tone: "fail", label: t(".replay.failed") %></dt>
-          <dd><%= t(".replay.affected") %></dd>
-        </div>
-        <div>
-          <dt><%= render "badge", tone: "pass", label: t("test_outcomes.pass") %></dt>
-          <dd><%= t(".replay.unaffected") %></dd>
-        </div>
+        <% [ [ "affected", "fail", t(".replay.failed") ], [ "active_support", "pass", t("test_outcomes.pass") ],
+             [ "i18n", "pass", t("test_outcomes.pass") ] ].each do |app, tone, label| %>
+          <div>
+            <dt><%= t(".replay.apps.#{app}") %></dt>
+            <dd>
+              <span class="replay__running" aria-hidden="true"><%= render "badge", tone: "pending", label: t(".replay.running") %></span>
+              <%= render "badge", tone:, label: %>
+            </dd>
+          </div>
+        <% end %>
       </dl>
       <%= link_to t(".replay.source"), "https://github.com/ruby-concurrency/concurrent-ruby/pull/1062", class: "text-link" %>
     </section>
   </div>
 
-  <section class="compatibility-home__section stack" aria-labelledby="how-it-works">
+  <section class="container compatibility-home__section stack stack--loose" aria-labelledby="how-it-works">
     <h2 id="how-it-works"><%= t(".steps.heading") %></h2>
     <ol class="compatibility-home__steps">
       <% %w[register verify check].each do |step| %>
@@ -43,33 +50,56 @@
     </ol>
   </section>
 
-  <section class="compatibility-home__section stack" aria-labelledby="outcomes">
+  <section class="container compatibility-home__section stack stack--loose" aria-labelledby="outcomes">
     <h2 id="outcomes"><%= t(".outcomes.heading") %></h2>
     <p><%= t(".outcomes.description") %></p>
     <%= render "check_legend", list_class: "compatibility-home__outcomes" %>
-    <p><%= link_to t(".outcomes.sign_in_regression"), "https://github.com/justinko/rails_worktree/pull/1", class: "text-link" %></p>
-    <p><%= t(".outcomes.php_example_html", method: tag.code("Utils::streamFor()")) %></p>
-    <p><%= t(".outcomes.rust_example_html", method: tag.code("Buffer::format")) %></p>
+    <ul class="compatibility-home__examples" role="list">
+      <li class="card stack">
+        <p class="eyebrow"><%= t("package_ecosystems.php") %></p>
+        <p><%= t(".outcomes.php_example_html", method: tag.code("Utils::streamFor()")) %></p>
+      </li>
+      <li class="card stack">
+        <p class="eyebrow"><%= t("package_ecosystems.rust") %></p>
+        <p><%= t(".outcomes.rust_example_html", method: tag.code("Buffer::format")) %></p>
+      </li>
+      <li class="card stack">
+        <p class="eyebrow"><%= t("package_ecosystems.rubygems") %></p>
+        <p><%= link_to t(".outcomes.sign_in_regression"), "https://github.com/justinko/rails_worktree/pull/1", class: "text-link" %></p>
+      </li>
+    </ul>
     <h3><%= t(".outcomes.setup") %></h3>
-    <ul class="cluster" role="list">
+    <ul class="cluster compatibility-home__guides" role="list">
       <% { "npm" => "configure-an-npm-consumer", "python" => "configure-a-python-consumer", "php" => "configure-a-php-consumer",
            "go" => "configure-a-go-consumer", "rust" => "configure-a-rust-consumer", "rubygems" => "connect-a-library" }.each do |ecosystem, anchor| %>
-        <li><%= link_to t("package_ecosystems.#{ecosystem}"), docs_url(anchor), class: "text-link" %></li>
+        <li><%= link_to t("package_ecosystems.#{ecosystem}"), docs_url(anchor) %></li>
       <% end %>
     </ul>
   </section>
 
-  <div class="compatibility-home__workflows">
-    <section class="stack">
-      <h2><%= t(".local.heading") %></h2>
-      <p><%= t(".local.description") %></p>
-      <%= render "code_block", code: "commitkin check" %>
-      <p><%= t(".local.agent_html", command: tag.code("commitkin check --json")) %></p>
-    </section>
-    <section class="stack">
-      <h2><%= t(".enrollment.heading") %></h2>
+  <section class="compatibility-home__band" aria-labelledby="local">
+    <div class="container compatibility-home__local">
+      <div class="stack">
+        <h2 id="local"><%= t(".local.heading") %></h2>
+        <p><%= t(".local.description") %></p>
+        <%= render "code_block", code: "commitkin check" %>
+        <p><%= t(".local.agent_html", command: tag.code("commitkin check --json")) %></p>
+      </div>
+      <figure class="terminal">
+        <div class="terminal__bar" aria-hidden="true"><span></span><span></span><span></span><%= t(".local.terminal.title") %></div>
+        <pre class="terminal__output"><code><span class="terminal__prompt">commitkin check</span>
+<% t(".local.terminal.results").each do |result| %><span class="terminal__line"><%= result[:app] %>: <span class="terminal__verdict terminal__verdict--<%= result[:verdict] %>"><%= result[:verdict] %></span><%= " #{result[:reason]}" if result[:reason] %></span>
+<% end %></code></pre>
+        <figcaption class="meta"><%= t(".local.terminal.caption") %></figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="container" aria-labelledby="enrollment">
+    <div class="card stack compatibility-home__enrollment">
+      <h2 id="enrollment"><%= t(".enrollment.heading") %></h2>
       <p><%= t(".enrollment.description") %></p>
       <p><%= t(".enrollment.privacy") %></p>
-    </section>
-  </div>
+    </div>
+  </section>
 </div>
