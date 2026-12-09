@@ -3,7 +3,6 @@
   <section id="analytics" class="analytics-preferences stack" aria-labelledby="analytics-heading">
     <h2 id="analytics-heading"><%= t("analytics.heading") %></h2>
     <p><%= t("analytics.policy") %></p>
-    <p><%= t("analytics.preference") %></p>
     <% if count_analytics? %>
       <p><%= t("analytics.status.allowed") %></p>
       <%= button_to t("analytics.decline"), analytics_preference_path, params: { choice: "decline" }, class: "btn btn--secondary", form: { data: { turbo: false } } %>

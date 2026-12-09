@@ -1,8 +1,7 @@
 en:
   analytics:
     heading: Product analytics
-    policy: We count homepage views by referral category, Connect clicks, sign-ins, package registrations, and packages that complete their first downstream check. PostHog receives daily totals without browser, account, or package identifiers.
-    preference: Anonymous counting is on by default. Opting out saves a preference cookie for this browser across the website and app. Packages registered while opted out also skip the first-check count.
+    policy: We send PostHog anonymous daily totals for homepage views by referral category, Connect clicks, sign-ins, package registrations, and packages that complete their first downstream check.
     allow: Turn counting on
     decline: Opt out of counting
     status:
