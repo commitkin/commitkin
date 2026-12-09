@@ -2,6 +2,7 @@ class Erasure < ApplicationRecord
   class Pending < StandardError; end
   class RemotePending < StandardError; end
 
+  self.ignored_columns += [ "analytics_ids" ]
   encrypts :grant_token
   self.filter_attributes += [ :grant_token ]
 
@@ -118,7 +119,6 @@ end
 # Database name: primary
 #
 #  id                  :uuid             not null, primary key
-#  analytics_ids       :uuid             is an Array
 #  completed_at        :datetime
 #  grant_token         :text
 #  installation_key    :string
