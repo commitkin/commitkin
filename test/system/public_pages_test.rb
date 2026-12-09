@@ -31,6 +31,19 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_no_horizontal_overflow
   end
 
+  test "browser monitoring follows Turbo navigation using the route from Rails" do
+    Rails.configuration.x.stub(:appsignal_frontend_key, "synthetic-browser-key") do
+      visit root_path
+      assert_selector 'meta[name="appsignal"][data-route="/"]', visible: :all
+      assert page.evaluate_script("!!localStorage.getItem('appsignal_anonymous_id')")
+      page.execute_script("window.sameDocument = true")
+      within("main") { click_link I18n.t("shared.privacy") }
+      assert_current_path privacy_path
+      assert_selector 'meta[name="appsignal"][data-route="/privacy"]', visible: :all
+      assert page.evaluate_script("window.sameDocument")
+    end
+  end
+
   test "the hero check settles from Running to each result" do
     visit root_path
     within ".replay__results" do

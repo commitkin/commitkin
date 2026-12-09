@@ -60,7 +60,10 @@ class ErasuresControllerTest < ActionDispatch::IntegrationTest
     post erasures_path, params: { scope: "personal" }
     assert_response :see_other
     assert_not User.exists?(@user.id)
-    follow_redirect!
+    Rails.configuration.x.stub(:appsignal_frontend_key, "synthetic-browser-key") do
+      follow_redirect!
+      assert_select 'meta[name="appsignal"][content="synthetic-browser-key"][data-route="/erasures/:id"]'
+    end
     assert_select "h1", "Deletion in progress"
     assert_equal "no-store", response.headers["Cache-Control"]
     get erasure_path(Erasure.sole.id)

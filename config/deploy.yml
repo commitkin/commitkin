@@ -53,7 +53,8 @@ env:
     - GITHUB_CLIENT_SECRET
     - GITHUB_WEBHOOK_SECRET
     - GITHUB_PRIVATE_KEY_BASE64
-    # - APPSIGNAL_PUSH_API_KEY
+    - APPSIGNAL_PUSH_API_KEY
+    - APPSIGNAL_FRONTEND_API_KEY
   clear:
     # Run the Solid Queue Supervisor inside the web server's Puma process to do jobs.
     # When you start using multiple servers, you should split out job processing to a dedicated machine.

@@ -6,7 +6,11 @@ Rails.application.configure do
     policy.style_src :self
     policy.img_src :self, :data, "https://avatars.githubusercontent.com"
     policy.font_src :self
-    policy.connect_src :self
+    if Rails.configuration.x.appsignal_frontend_key.present?
+      policy.connect_src :self, "https://appsignal-endpoint.net"
+    else
+      policy.connect_src :self
+    end
     policy.object_src :none
     policy.base_uri :self
     policy.frame_ancestors :none

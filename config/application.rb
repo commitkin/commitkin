@@ -48,6 +48,7 @@ module Commitkin
     end
 
     config.x.compatibility_origin = "https://app.commitkin.com"
+    config.x.appsignal_frontend_key = nil
     config.x.source_url = "https://github.com/commitkin/commitkin"
     config.x.docs_url = "#{config.x.source_url}/blob/master/DOCS.md"
 
