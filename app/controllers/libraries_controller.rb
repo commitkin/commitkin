@@ -28,6 +28,9 @@ class LibrariesController < ApplicationController
     repository = access.repositories.where.missing(:library).find(input.fetch(:repository_id))
     access.require_admin!(repository.github_installation)
     @library = repository.build_library(input.except(:repository_id))
+    if (consent = identify_analytics(Current.user))
+      @library.build_analytics_registration(analytics_consent: consent)
+    end
     if @library.register
       @library.discover
       redirect_to @library, notice: t(".saved")

@@ -9,6 +9,8 @@ class Library < ApplicationRecord
   WORKSPACE_GLOB = File::FNM_PATHNAME | File::FNM_EXTGLOB
 
   belongs_to :repository
+  has_one :analytics_registration, dependent: :delete
+  has_one :analytics_consent, through: :analytics_registration
   has_many :consumers, dependent: :destroy
   has_many :comparisons, dependent: :destroy
   validates :repository_id, uniqueness: true

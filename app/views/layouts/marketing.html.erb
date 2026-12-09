@@ -6,6 +6,7 @@
 
   <body>
     <%= link_to t("layouts.skip"), "#main", class: "skip-link", data: { turbo: false } %>
+    <%= render "analytics_preferences", referrer_category: @referrer_category %>
     <%= render "layouts/header" %>
     <main id="main" tabindex="-1">
       <%= yield %>

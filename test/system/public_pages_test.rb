@@ -24,6 +24,21 @@ class PublicPagesTest < ApplicationSystemTestCase
     end
   end
 
+  test "a visitor can allow analytics, follow the Connect link and withdraw" do
+    visit root_path
+    click_button "Allow analytics"
+    assert_selector "[data-controller=acquisition]"
+    within("main") { click_link I18n.t("home.show.connect") }
+    assert_current_path new_session_path
+    assert_equal %w[connect_clicked homepage_viewed], AnalyticsEvent.order(:name).pluck(:name)
+    visit privacy_path
+    assert_text "Analytics are on."
+    click_button "Decline analytics"
+    assert_text "Analytics are off."
+    visit root_path
+    assert_no_selector "[data-controller=acquisition]"
+  end
+
   test "the home page fits a desktop window" do
     page.current_window.resize_to(1280, 800)
     visit root_path

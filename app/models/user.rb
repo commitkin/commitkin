@@ -18,6 +18,7 @@ class User < ApplicationRecord
   end
 
   has_many :sessions, dependent: :destroy
+  has_many :analytics_consents
 
   validates :github_id, presence: true, uniqueness: true
   validates :login, presence: true

@@ -1,4 +1,14 @@
 en:
+  analytics:
+    heading: Product analytics
+    description: May we use PostHog to understand how people find Commitkin and set up their first check?
+    details: About analytics
+    policy: If you allow analytics, a shared cookie links visits to our website and app. PostHog receives random identifiers, a referral category, and events for homepage visits, Connect clicks, sign-ins, package registrations, and the first completed downstream check. You can withdraw here. Deleting your account removes its linked analytics history.
+    allow: Allow analytics
+    decline: Decline analytics
+    status:
+      allowed: Analytics are on.
+      declined: Analytics are off.
   layouts:
     app_name: Commitkin
     home: Commitkin home

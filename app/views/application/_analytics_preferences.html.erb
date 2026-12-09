@@ -1,0 +1,24 @@
+<%# locals: (settings: false, referrer_category: nil) -%>
+<% preference = analytics_preference %>
+<%# The privacy page renders its own settings, and erasure pages should not prompt. %>
+<% if Rails.configuration.x.analytics_enabled && (settings || (preference.nil? && %w[privacy erasures].exclude?(controller_name))) %>
+  <section id="analytics" class="<%= class_names("analytics-preferences", "analytics-preferences--prompt": !settings) %>" aria-labelledby="analytics-heading">
+    <div class="<%= class_names("stack": settings, "container cluster": !settings) %>">
+      <h2 id="analytics-heading" <%= tag.attributes(class: ("visually-hidden" unless settings)) %>><%= t("analytics.heading") %></h2>
+      <p>
+        <%= t("analytics.description") %>
+        <%= link_to t("analytics.details"), marketing_link(privacy_path(anchor: "analytics")), class: "text-link" unless settings %>
+      </p>
+      <% if settings %><p><%= t("analytics.policy") %></p><% end %>
+      <% if preference %>
+        <p><%= t("analytics.status.#{preference}") %></p>
+      <% end %>
+      <%= form_with url: analytics_preference_path, method: :post, class: "cluster", data: { turbo: false } do %>
+        <%= hidden_field_tag :return_path, request.path %>
+        <%= hidden_field_tag :referrer_category, referrer_category if referrer_category %>
+        <%= button_tag t("analytics.allow"), name: "choice", value: "allow", class: "btn btn--secondary" unless preference == :allowed %>
+        <%= button_tag t("analytics.decline"), name: "choice", value: "decline", class: "btn btn--secondary" unless preference == :declined %>
+      <% end %>
+    </div>
+  </section>
+<% end %>

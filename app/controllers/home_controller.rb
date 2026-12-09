@@ -3,6 +3,7 @@ class HomeController < ApplicationController
   layout "marketing"
 
   def show
+    @referrer_category = flash[:analytics_referrer] || AnalyticsEvent.referrer_category(request.referer)
     return if request.host == PublicHosts::MARKETING
 
     if authenticated?

@@ -33,12 +33,17 @@ class SessionsController < ApplicationController
     end
 
     start_new_session_for user
+    identify_analytics(user)&.record!("signed_in")
     redirect_to after_authentication_url
   rescue Erasure::Pending
     redirect_to new_session_path, alert: t(".deletion_pending")
   end
 
   def destroy
+    if (consent = analytics_consent)
+      # A signed-out browser can still withdraw its previous grant, without attributing new visits to it.
+      remember_analytics(AnalyticsConsent.create!.id, previous: consent.id)
+    end
     terminate_session
     redirect_to new_session_path, status: :see_other
   end

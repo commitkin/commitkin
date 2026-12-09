@@ -4,3 +4,29 @@
 		margin-inline: auto;
 	}
 }
+
+@layer components {
+	.analytics-preferences {
+		padding: var(--space-m) var(--space-l);
+		background: var(--surface-sunken);
+		border-block: 1px solid var(--border);
+	}
+
+	.analytics-preferences h2 {
+		font-size: var(--font-size-heading);
+	}
+
+	.analytics-preferences--prompt {
+		padding: var(--space-s) 0;
+		border-block-start: 0;
+
+		> .container {
+			justify-content: space-between;
+			gap: var(--space-s) var(--space-l);
+		}
+
+		p {
+			flex: 1 1 24rem;
+		}
+	}
+}

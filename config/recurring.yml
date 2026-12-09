@@ -13,6 +13,12 @@ production:
   clear_solid_queue_finished_jobs:
     command: "SolidQueue::Job.clear_finished_in_batches(sleep_between_batches: 0.3)"
     schedule: every hour at minute 12
+  retry_analytics_deliveries:
+    command: "AnalyticsEvent.retry_pending"
+    schedule: every 5 minutes
+  prune_analytics_events:
+    command: "AnalyticsEvent.prune"
+    schedule: every hour at minute 24
   retry_stale_webhooks:
     command: "WebhookDelivery.retry_stale"
     schedule: "*/10 * * * *"

@@ -1,12 +1,12 @@
 <% content_for :title, t(".title") %>
 <% content_for :description, t(".meta_description") %>
-<div class="compatibility-home">
+<div class="compatibility-home" <%= tag.attributes(data: { controller: "acquisition", acquisition_url_value: analytics_events_path, acquisition_referrer_value: @referrer_category }) if analytics_preference == :allowed %>>
   <div class="container compatibility-home__overview">
     <h1><%= t(".heading_html") %></h1>
     <header class="stack stack--loose">
       <p class="compatibility-home__lead"><%= t(".description") %></p>
       <div class="cluster">
-        <%= link_to t(".connect"), app_link(new_session_path), class: "btn btn--primary" %>
+        <%= link_to t(".connect"), app_link(new_session_path), class: "btn btn--primary", data: { action: "acquisition#clicked" } %>
         <%= link_to t(".download"), app_link(cli_path), class: "btn btn--secondary" %>
       </div>
       <p><%= t("shared.hosted_cost") %> <%= link_to t("shared.privacy"), marketing_link(privacy_path), class: "text-link" %></p>

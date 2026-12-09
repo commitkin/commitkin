@@ -177,6 +177,12 @@ Use `Minitest::Mock` with `stub` when the test needs to inspect arguments.
   question and quote the expression for the remote shell, for example
   `mise exec -- bin/kamal query "'Library.count'" | jq`.
 
+## Deployment configuration
+
+- Check the vendor's documentation for what a key authorizes and whether it is
+  designed to be public. Put public deployment values in `env.clear` in `config/deploy.yml`.
+- Store private credentials in Doppler and pass them through Kamal's `env.secret`.
+
 ## Local preview of UI changes
 
 - One Rails app serves every page from a single Portless host per checkout; there is no

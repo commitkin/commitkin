@@ -60,7 +60,11 @@ class Erasure < ApplicationRecord
         record.installation_number = installation_number unless remote_removed
       end
       record.account_record_id ||= account&.id
-      record.assign_attributes(user_record_id: user.id, grant_token: user.github_access_token) if user
+      if user
+        record.assign_attributes(user_record_id: user.id, grant_token: user.github_access_token)
+        browser_ids = user.analytics_consents.order(:id).lock.pluck(:id)
+        record.analytics_ids = [ user.id, *browser_ids ] if browser_ids.any?
+      end
       record.save!
       record.erase_local!(account, user)
       WebhookDelivery.forget_subject!(owner_id, installation_number, personal: user.present?)
@@ -101,6 +105,10 @@ class Erasure < ApplicationRecord
           update!(installation_number: nil)
         end
       end
+      if analytics_ids.present?
+        AnalyticsConsent.client.delete_people(analytics_ids) if Rails.env.production? || Rails.configuration.x.posthog_project_token.present?
+        update!(analytics_ids: nil)
+      end
       unless grant_token?
         Journal.record!(self)
         update!(completed_at: Time.current)
@@ -116,6 +124,7 @@ end
 # Database name: primary
 #
 #  id                  :uuid             not null, primary key
+#  analytics_ids       :uuid             is an Array
 #  completed_at        :datetime
 #  grant_token         :text
 #  installation_key    :string

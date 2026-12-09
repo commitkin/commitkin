@@ -35,6 +35,34 @@ class ErasureTest < ActiveSupport::TestCase
     assert_not execution.available?
   end
 
+  test "account erasure keeps the linked analytics IDs for retry and drops queued events" do
+    user = users(:one)
+    user.update!(github_access_token: nil)
+    consent = AnalyticsConsent.create!(user:)
+    consent.record!("signed_in")
+    consent.revoke!
+    erasure = Erasure.remove!(owner_id: user.github_id, installation_number: nil, user:)
+    assert_empty AnalyticsEvent.where(analytics_consent_id: consent.id)
+    assert_equal [ user.id, consent.id ], erasure.analytics_ids
+
+    client = PosthogClient.new(ingestion_host: "https://capture.example", project_token: "capture",
+      api_host: "https://posthog.example", project_id: "1", person_api_key: "deletion")
+    request = stub_request(:post, "https://posthog.example/api/projects/1/persons/bulk_delete/")
+      .with(body: { distinct_ids: erasure.analytics_ids, delete_events: true })
+      .to_return(status: 503).then.to_return_json(status: 202, body: { deletion_errors: [] })
+    Rails.configuration.x.stub(:posthog_project_token, "capture") do
+      AnalyticsConsent.stub(:client, client) do
+        assert_raises(Faraday::ServerError) { erasure.finish! }
+        assert_not erasure.reload.completed_at?
+        erasure.finish!
+        erasure.finish!
+      end
+    end
+    assert erasure.reload.completed_at?
+    assert_nil erasure.analytics_ids
+    assert_requested request, times: 2
+  end
+
   test "external failures leave a durable request and retries check remote removal before completing" do
     user = users(:one)
     personal = personal_installation(user)

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_08_000001) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_09_000000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -24,6 +24,33 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_000001) do
   create_enum "github_account_kind", ["user", "organization"]
   create_enum "repository_visibility", ["public", "private"]
   create_enum "webhook_event", ["installation", "installation_repositories", "installation_target", "repository", "push", "pull_request", "workflow_run", "github_app_authorization"]
+
+  create_table "analytics_consents", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "user_id"
+    t.datetime "revoked_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["user_id"], name: "index_analytics_consents_on_user_id"
+  end
+
+  create_table "analytics_events", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "analytics_consent_id", null: false
+    t.string "name", null: false
+    t.uuid "distinct_id", null: false
+    t.jsonb "properties", default: {}, null: false
+    t.datetime "created_at", null: false
+    t.datetime "delivered_at"
+    t.index ["analytics_consent_id"], name: "index_analytics_events_on_analytics_consent_id"
+    t.index ["created_at"], name: "index_analytics_events_on_created_at", where: "(delivered_at IS NULL)"
+    t.index ["distinct_id"], name: "one_activation_per_maintainer", unique: true, where: "((name)::text = 'first_downstream_check_completed'::text)"
+  end
+
+  create_table "analytics_registrations", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "library_id", null: false
+    t.uuid "analytics_consent_id", null: false
+    t.index ["analytics_consent_id"], name: "index_analytics_registrations_on_analytics_consent_id"
+    t.index ["library_id"], name: "index_analytics_registrations_on_library_id", unique: true
+  end
 
   create_table "comparisons", id: :uuid, default: -> { "uuidv7()" }, force: :cascade do |t|
     t.uuid "library_id", null: false
@@ -105,6 +132,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_000001) do
     t.datetime "completed_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.uuid "analytics_ids", array: true
     t.index ["installation_key"], name: "index_erasures_on_installation_key", unique: true
     t.index ["owner_key"], name: "index_erasures_on_owner_key", unique: true, where: "(completed_at IS NULL)"
   end
@@ -231,6 +259,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_000001) do
     t.index ["processed_at", "created_at"], name: "index_webhook_deliveries_on_processed_at_and_created_at"
   end
 
+  add_foreign_key "analytics_consents", "users", on_delete: :cascade
+  add_foreign_key "analytics_events", "analytics_consents", on_delete: :cascade
+  add_foreign_key "analytics_registrations", "analytics_consents", on_delete: :cascade
+  add_foreign_key "analytics_registrations", "libraries", on_delete: :cascade
   add_foreign_key "comparisons", "libraries"
   add_foreign_key "comparisons", "users", column: "fork_approved_by_id", on_delete: :nullify
   add_foreign_key "consumers", "enrollments", column: ["enrollment_id", "lockfile"], primary_key: ["id", "lockfile"]

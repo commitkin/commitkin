@@ -3,6 +3,9 @@ Rails.application.routes.draw do
   root "home#show"
   get "privacy", to: "privacy#show"
 
+  resource :analytics_preference, only: :create
+  resources :analytics_events, only: :create
+
   resource :account, only: :show
   resources :erasures, only: %i[create show]
   resource :session, only: %i[new destroy]
