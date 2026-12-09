@@ -39,6 +39,8 @@ class HomeControllerTest < ActionDispatch::IntegrationTest
     assert_includes policy, "default-src 'self'"
     assert_includes policy, "object-src 'none'"
     assert_includes policy, "form-action 'self' https://github.com"
+    assert_not_includes policy, "appsignal-endpoint.net"
+    assert_select "meta[name=appsignal]", false
     assert_select "script[type=importmap][nonce]"
   end
 

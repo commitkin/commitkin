@@ -9,6 +9,9 @@
 <% end %>
 <%= csrf_meta_tags unless request.host == PublicHosts::MARKETING %>
 <%= csp_meta_tag %>
+<% if (key = Rails.configuration.x.appsignal_frontend_key.presence) %>
+  <meta name="appsignal" content="<%= key %>" data-revision="<%= ENV["KAMAL_VERSION"] %>" data-route="<%= request.route_uri_pattern&.delete_suffix("(.:format)") %>">
+<% end %>
 <%= yield :head %>
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="icon" href="/favicon.ico" sizes="48x48">

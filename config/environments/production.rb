@@ -1,5 +1,6 @@
 require "active_support/core_ext/integer/time"
 require "base64"
+require_relative "../../lib/appsignal_rails_logger"
 
 Rails.application.configure do
   config.x.github_app.id = 2043789
@@ -46,13 +47,16 @@ Rails.application.configure do
   # Log to STDOUT and Appsignal with the current request id as a default log tag.
   config.log_tags = [ :request_id ]
   stdout_logger = ActiveSupport::Logger.new(STDOUT)
-  appsignal_logger = Appsignal::Logger.new("rails")
+  appsignal_logger = AppsignalRailsLogger.new("rails")
   config.logger = ActiveSupport::TaggedLogging.new(
     ActiveSupport::BroadcastLogger.new(stdout_logger, appsignal_logger)
   )
 
   # Change to "debug" to log everything (including potentially personally-identifiable information!).
   config.log_level = :info
+
+  config.x.appsignal_frontend_key = ENV["APPSIGNAL_FRONTEND_API_KEY"]
+  config.filter_redirect += [ "/erasures/" ]
 
   # Prevent health checks from clogging up the logs.
   config.silence_healthcheck_path = %r{\A/(?:up|webhooks/github|erasures(?:/[^/]+)?)\z}

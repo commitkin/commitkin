@@ -8,6 +8,7 @@ class PrivacyControllerTest < ActionDispatch::IntegrationTest
 
       assert_response :success
       assert_select "h1", "Privacy"
+      assert_select "article p", text: /AppSignal/
       assert_select "article a[href=?]", host == "www.commitkin.com" ? "https://app.commitkin.com/account" : "/account"
       assert_select "article a[href=?]", "#{Rails.configuration.x.source_url}/issues"
       assert_select "article p", text: /after 14 days/

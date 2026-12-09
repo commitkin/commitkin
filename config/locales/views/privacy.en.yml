@@ -11,6 +11,10 @@ en:
         heading: Your account and session
         body: When you sign in, Commitkin stores your GitHub ID, username, profile name and avatar URL. It encrypts GitHub access and refresh tokens. If you create a CLI token, Commitkin stores its digest.
         details: A signed cookie identifies your session. The session record includes your IP address and browser user agent. Signing out ends that session. Revoking your GitHub authorization clears your GitHub tokens, CLI token and active sessions. Your account record remains.
+      monitoring:
+        heading: Error and performance monitoring
+        body: Commitkin uses AppSignal to monitor application errors, background jobs, server logs and availability.
+        details: Your browser reports errors and page performance to AppSignal. It stores random identifiers in local and session storage so related events can be grouped across pages and visits.
       results:
         heading: Test results and visibility
         body: Commitkin records connected repositories, lockfile paths, package versions, enrollment approvals and test commands. Check history includes commit IDs, workflow run IDs, verdicts and evidence such as failing test names or diagnostic messages. Full workflow logs are hosted by GitHub under the consuming repository’s access settings.
