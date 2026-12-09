@@ -2,7 +2,6 @@ class Erasure < ApplicationRecord
   class Pending < StandardError; end
   class RemotePending < StandardError; end
 
-  self.ignored_columns += [ "analytics_ids" ]
   encrypts :grant_token
   self.filter_attributes += [ :grant_token ]
 
