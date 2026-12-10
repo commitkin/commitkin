@@ -18,8 +18,9 @@ module Commitkin
     config.load_defaults 8.1
 
     config.autoload_once_paths << root.join("app/middleware").to_s
-    initializer "commitkin.public_hosts" do |app|
+    initializer "commitkin.middleware" do |app|
       app.config.middleware.insert_before 0, PublicHosts
+      app.config.middleware.insert_after ActionDispatch::RemoteIp, ValidateRemoteIp
     end
 
     # Please, add to the `ignore` list any other `lib` subdirectories that do
