@@ -1,6 +1,13 @@
+require "base64"
+
 module GitHub
   module API
     USER_AGENT = "Commitkin"
+
+    def self.decode_text(content)
+      text = Base64.decode64(content).force_encoding(Encoding::UTF_8)
+      text.valid_encoding? ? text : text.b
+    end
 
     # Octokit modifies the options it is given, so each client gets its own copy.
     def self.connection_options

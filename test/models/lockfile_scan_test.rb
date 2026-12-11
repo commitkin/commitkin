@@ -117,12 +117,36 @@ class LockfileScanTest < ActiveSupport::TestCase
       version = "3.1"
       source = {registry = "https://pypi.org/simple"}
     TOML
-    { "1" => uv, "2" => "[project]\nname = 'consumer'\n", "3" => "Billing==3.0 --hash=sha256:#{"a" * 64}" }.each do |digit, content|
+    { "1" => uv, "2" => "# Türkçe — İstanbul\n[project]\nname = 'consumer'\n", "3" => "Billing==3.0 --hash=sha256:#{"a" * 64}" }.each do |digit, content|
       stub_request(:get, "https://api.github.com/repos/#{@app.full_name}/git/blobs/#{digit * 40}").to_return_json(body: { content: Base64.strict_encode64(content) })
     end
     @app.scan_lockfiles
     assert_equal [ [ "web/uv.lock", true ] ], @app.consumers.where(library: internal).pluck(:lockfile, :direct)
     assert_equal [ [ "web/requirements.txt", nil, enrollment.id ] ], @app.consumers.where(library: external).pluck(:lockfile, :direct, :enrollment_id)
+  end
+
+  { "at the same revision" => "a", "after an unrelated push" => "b" }.each do |scenario, head|
+    test "recovers a cached Unicode discovery miss #{scenario}" do
+      library = create(:library, ecosystem: "python", name: "billing", manifest_path: "pyproject.toml",
+        repository: create(:repository, github_installation: @installation))
+      pins_sha, manifest_sha = "1" * 40, "2" * 40
+      files = { "requirements.txt" => pins_sha, "pyproject.toml" => manifest_sha }
+      # The previous scanner persisted both digests even when TOML parsing failed.
+      old_scope = [ [ @library.id, library.id ].sort, [] ]
+      old_files = [ [ "requirements.txt", pins_sha, { "pyproject.toml" => manifest_sha } ] ]
+      @app.create_lockfile_scan!(revision: "a" * 40, scope_digest: Digest::SHA256.hexdigest(old_scope.to_json),
+        lockfiles_digest: Digest::SHA256.hexdigest(old_files.to_json))
+      stub_branch(head * 40)
+      tree = stub_tree(head * 40, files)
+      { pins_sha => "billing==3.0 --hash=sha256:#{"a" * 64}", manifest_sha => "# Türkçe — İstanbul\n[project]\ndependencies = ['billing']" }.each do |sha, content|
+        stub_request(:get, "https://api.github.com/repos/#{@app.full_name}/git/blobs/#{sha}").to_return_json(body: { content: Base64.strict_encode64(content) })
+      end
+
+      @app.scan_lockfiles
+      assert_equal [ [ library.id, "3.0", true ] ], @app.consumers.pluck(:library_id, :locked_version, :direct)
+      @app.reload.scan_lockfiles
+      assert_requested tree, times: 1
+    end
   end
 
   test "an enrolled Go module uses the consented path and rescans changes to its workspace" do
