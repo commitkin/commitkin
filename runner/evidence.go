@@ -29,12 +29,17 @@ type evidence struct {
 }
 
 var (
-	digestPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
-	ansi          = regexp.MustCompile(`\x1b\[[0-9;]*m`)
-	rspecSummary  = regexp.MustCompile(`(?m)^\s*(\d+) examples?, (\d+) failures?(?:, (\d+) pending)?\s*$`)
-	miniSummary   = regexp.MustCompile(`(?m)^\s*(\d+) runs?, \d+ assertions?, (\d+) failures?, (\d+) errors?, (\d+) skips?\s*$`)
-	numbered      = regexp.MustCompile(`^\s*\d+\) (.*)$`)
-	railsTestName = regexp.MustCompile(`^[^\s#]+#[^:]+(?: \[[^\n]+:\d+\])?:$`)
+	digestPattern  = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	ansi           = regexp.MustCompile(`\x1b\[[0-9;]*m`)
+	rspecSummary   = regexp.MustCompile(`(?m)^\s*(\d+) examples?, (\d+) failures?(?:, (\d+) pending)?\s*$`)
+	outsideSummary = regexp.MustCompile(`(?m)^0 examples, 0 failures, ([1-9]\d*) errors? occurred outside of examples[ \t]*$`)
+	loadHeader     = regexp.MustCompile(`(?m)^An error occurred while loading \./[^\n]+\.rb\.$`)
+	// Runtime and service errors can also abort spec loading. Only recognize Ruby
+	// diagnostics that identify a missing constant or method in the loaded code.
+	loadDiagnostic = regexp.MustCompile(loadHeader.String() + `\nFailure/Error: [^\n]+\n\n(?:NameError:\n  uninitialized constant [^\n]+|NoMethodError:\n  undefined method [^\n]+)(?:\n  [^\n]*)*\n# `)
+	miniSummary    = regexp.MustCompile(`(?m)^\s*(\d+) runs?, \d+ assertions?, (\d+) failures?, (\d+) errors?, (\d+) skips?\s*$`)
+	numbered       = regexp.MustCompile(`^\s*\d+\) (.*)$`)
+	railsTestName  = regexp.MustCompile(`^[^\s#]+#[^:]+(?: \[[^\n]+:\d+\])?:$`)
 )
 
 func count(s string) int {
@@ -56,6 +61,13 @@ func testResult(log string, code int, digest string) (attempt, error) {
 	}
 	if len(markers) != 1 || json.Unmarshal([]byte(markers[0]), &result) != nil || result.Installed != digest || result.Artifact != digest || !digestPattern.MatchString(result.Dependencies) {
 		return attempt{}, fail("package_unverified", errors.New("installed bundle or artifact could not be verified"))
+	}
+	if summaries := outsideSummary.FindAllStringSubmatchIndex(tests, 2); len(summaries) > 0 {
+		if code != 1 || len(summaries) != 1 || rspecSummary.MatchString(tests) || miniSummary.MatchString(tests) {
+			return attempt{}, fail("unrecognized_output", errors.New("inconsistent RSpec load error report"))
+		}
+		summary := summaries[0]
+		return rspecLoadResult(result, tests[:summary[0]], count(tests[summary[2]:summary[3]]))
 	}
 	passed, failed := false, false
 	for _, m := range rspecSummary.FindAllStringSubmatch(tests, -1) {
@@ -106,6 +118,21 @@ func testResult(log string, code int, digest string) (attempt, error) {
 	if len(failures) == 0 {
 		return attempt{}, fail("unrecognized_output", errors.New("test failure could not be identified"))
 	}
+	return failedAttempt(result, failures), nil
+}
+
+func rspecLoadResult(result attempt, output string, expected int) (attempt, error) {
+	blocks := loadDiagnostic.FindAllString(output, -1)
+	if len(blocks) != expected || len(loadHeader.FindAllStringIndex(output, -1)) != expected {
+		return attempt{}, fail("unrecognized_output", errors.New("RSpec load errors could not all be identified"))
+	}
+	for i, block := range blocks {
+		blocks[i] = strings.Join(strings.Fields(strings.TrimSuffix(block, "\n# ")), " ")
+	}
+	return failedAttempt(result, blocks), nil
+}
+
+func failedAttempt(result attempt, failures []string) attempt {
 	sort.Strings(failures)
 	signature := strings.Join(failures, " | ")
 	chars := []rune(signature)
@@ -114,7 +141,7 @@ func testResult(log string, code int, digest string) (attempt, error) {
 	}
 	result.Failure = fmt.Sprintf("%s [%x]", string(chars), sha256.Sum256([]byte(signature)))
 	result.Status = "fail"
-	return result, nil
+	return result
 }
 
 func (e evidence) verdict() (string, string) {
