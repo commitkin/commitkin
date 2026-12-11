@@ -1,6 +1,9 @@
 # Finds which registered packages a repository's default-branch lockfiles use, and records them as
 # consumers. The scan remembers what it last read so an unchanged branch is not parsed again.
 class LockfileScan < ApplicationRecord
+  # Bump when a reader change requires rescanning unchanged files.
+  CACHE_VERSION = 1
+
   # Lockfiles come from customer repositories, so one that doesn't have its tool's shape is unreadable.
   UNREADABLE = [ JSON::ParserError, TomlRB::Error, Bundler::LockfileError, TypeError, NoMethodError ].freeze
 
@@ -19,7 +22,7 @@ class LockfileScan < ApplicationRecord
       return if libraries.empty?
       installation.with_rest_client do |api|
         sha = api.branch(repository.full_name, repository.default_branch).commit.sha
-        scope = Digest::SHA256.hexdigest([ libraries.map(&:id).sort, enrollments.map { |e| [ e.id, e.lockfile, e.updated_at.to_f ] }.sort ].to_json)
+        scope = Digest::SHA256.hexdigest([ CACHE_VERSION, libraries.map(&:id).sort, enrollments.map { |e| [ e.id, e.lockfile, e.updated_at.to_f ] }.sort ].to_json)
         return if revision == sha && scope_digest == scope
         files = Lockfile::Files.new(entries(api, sha).to_h) { read_blob(api, it) }
         readers = libraries.map(&:lockfiles).reduce({}, :merge)

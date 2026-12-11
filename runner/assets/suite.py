@@ -249,11 +249,17 @@ def verify(name):
     print("COMMITKIN_PACKAGE " + json.dumps(dict(installed=installed, artifact=digest(archive), dependencies=dependencies)))
 
 
+# NonCallableMock.__repr__ quotes the optional name and spec using repr(str).
+QUOTED_STRING = r"""(?:'(?:[^'\\\r\n]|\\.)*'|"(?:[^"\\\r\n]|\\.)*")"""
+MOCK_REPR = re.compile(
+    r"(<(?:Mock|MagicMock|AsyncMock|NonCallableMock|NonCallableMagicMock|PropertyMock|ThreadingMock)"
+    rf"(?: name={QUOTED_STRING})?(?: spec(?:_set)?={QUOTED_STRING})? id=')[0-9]+('>)"
+)
+
+
 def cause(message):
     message = re.sub(r"\bat 0x[0-9a-fA-F]+\b", "at <address>", message)
-    # unittest.mock includes the process-local object id in its repr.
-    return re.sub(r"(<(?:Mock|MagicMock|AsyncMock|NonCallableMock|NonCallableMagicMock|PropertyMock)\b[^<>\n]*? id=')\d+('>)",
-                  r"\g<1><id>\2", message)
+    return MOCK_REPR.sub(r"\g<1><id>\2", message)
 
 
 class PytestResults:

@@ -1,9 +1,11 @@
 package main
 
 import (
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -30,13 +32,14 @@ dev = ["pytest==8.3.5"]
 		t.Fatal(err)
 	}
 	files := map[string]string{"app/pyproject.toml": manifest, "app/test_six.py": `import unittest
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, ThreadingMock
 import six
 
 class Answers(unittest.TestCase):
     def test_answer(self):
         if six.answer != 42:
-            raise ValueError(f"{MagicMock(name='source')!r} returned {six.answer}, expected 42")
+            source = MagicMock(name="<lambda>", spec_set=dict)
+            raise ValueError(f"{source!r} and {ThreadingMock()!r} returned {six.answer}, expected 42")
 `}
 	for _, file := range []string{"uv.lock", "requirements.txt"} {
 		data, err := os.ReadFile(filepath.Join(directory, file))
@@ -87,11 +90,39 @@ py-modules = ["six"]
 				if verdict, reason := evidence.verdict(); err != nil || verdict != "regression" {
 					t.Fatalf("%s %s: %v; %+v", verdict, reason, err, evidence)
 				}
-				if !strings.Contains(evidence.Candidate[0].Failure, "<MagicMock name='source' id='<id>'> returned 17, expected 42") {
+				if !strings.Contains(evidence.Candidate[0].Failure, "<MagicMock name='<lambda>' spec_set='dict' id='<id>'> and <ThreadingMock id='<id>'> returned 17, expected 42") {
 					t.Fatalf("failure lost its cause: %s", evidence.Candidate[0].Failure)
 				}
 			})
 		}
+	}
+	xmlFiles := maps.Clone(files)
+	xmlFiles["app/test_six.py"] = `import time
+import unittest
+import six
+
+class Invoices(unittest.TestCase):
+    def test_invoice(self):
+        if six.answer != 42:
+            raise ValueError(f"missing element <Mock kind='invoice' id='{time.time_ns()}'>")
+`
+	xmlApp := sourceArchive(t, xmlFiles)
+	xmlElement := regexp.MustCompile(`<Mock kind='invoice' id='[0-9]+'>`)
+	for _, framework := range []string{"pytest", "unittest"} {
+		t.Run(framework+" distinguishes different XML IDs on retry", func(t *testing.T) {
+			c := config
+			c.Framework = framework
+			c.Command = []string{"python", "-m", framework, "test_six.py"}
+			e, err := compare(ctx, c, settings, sources{base, candidate, xmlApp})
+			if verdict, reason := e.verdict(); err != nil || verdict != "flaky" || reason != "unstable_failure" {
+				t.Fatalf("distinct IDs produced %s (%s): %v; %+v", verdict, reason, err, e)
+			}
+			first := xmlElement.FindString(e.Candidate[0].Failure)
+			retry := xmlElement.FindString(e.Candidate[1].Failure)
+			if first == "" || retry == "" || first == retry {
+				t.Fatalf("expected distinct XML IDs in both failures: %q, %q", first, retry)
+			}
+		})
 	}
 	// Reuse the prepared wheel cache, but feed each verification a fresh app snapshot.
 	c := config
