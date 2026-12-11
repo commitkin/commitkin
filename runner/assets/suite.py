@@ -250,7 +250,10 @@ def verify(name):
 
 
 def cause(message):
-    return re.sub(r"\bat 0x[0-9a-fA-F]+\b", "at <address>", message)
+    message = re.sub(r"\bat 0x[0-9a-fA-F]+\b", "at <address>", message)
+    # unittest.mock includes the process-local object id in its repr.
+    return re.sub(r"(<(?:Mock|MagicMock|AsyncMock|NonCallableMock|NonCallableMagicMock|PropertyMock)\b[^<>\n]*? id=')\d+('>)",
+                  r"\g<1><id>\2", message)
 
 
 class PytestResults:

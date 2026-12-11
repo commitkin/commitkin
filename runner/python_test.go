@@ -29,7 +29,15 @@ dev = ["pytest==8.3.5"]
 	if err := docker(ctx, "run", "--rm", "-v", directory+":/app", "-w", "/app", image, "sh", "-ec", "uv lock && uv export --locked --no-emit-project --no-header --no-annotate -o requirements.txt >/dev/null"); err != nil {
 		t.Fatal(err)
 	}
-	files := map[string]string{"app/pyproject.toml": manifest, "app/test_six.py": "import unittest, six\nclass Answers(unittest.TestCase):\n def test_answer(self): self.assertEqual(six.answer,42)\n"}
+	files := map[string]string{"app/pyproject.toml": manifest, "app/test_six.py": `import unittest
+from unittest.mock import MagicMock
+import six
+
+class Answers(unittest.TestCase):
+    def test_answer(self):
+        if six.answer != 42:
+            raise ValueError(f"{MagicMock(name='source')!r} returned {six.answer}, expected 42")
+`}
 	for _, file := range []string{"uv.lock", "requirements.txt"} {
 		data, err := os.ReadFile(filepath.Join(directory, file))
 		if err != nil {
@@ -78,6 +86,9 @@ py-modules = ["six"]
 				evidence, err := compare(ctx, c, settings, sources{base, candidate, consumer})
 				if verdict, reason := evidence.verdict(); err != nil || verdict != "regression" {
 					t.Fatalf("%s %s: %v; %+v", verdict, reason, err, evidence)
+				}
+				if !strings.Contains(evidence.Candidate[0].Failure, "<MagicMock name='source' id='<id>'> returned 17, expected 42") {
+					t.Fatalf("failure lost its cause: %s", evidence.Candidate[0].Failure)
 				}
 			})
 		}
