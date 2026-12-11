@@ -117,7 +117,7 @@ class LockfileScanTest < ActiveSupport::TestCase
       version = "3.1"
       source = {registry = "https://pypi.org/simple"}
     TOML
-    { "1" => uv, "2" => "[project]\nname = 'consumer'\n", "3" => "Billing==3.0 --hash=sha256:#{"a" * 64}" }.each do |digit, content|
+    { "1" => uv, "2" => "[project]\nname = 'consumer'\ndescription = 'Prix à payer'\n", "3" => "Billing==3.0 --hash=sha256:#{"a" * 64}" }.each do |digit, content|
       stub_request(:get, "https://api.github.com/repos/#{@app.full_name}/git/blobs/#{digit * 40}").to_return_json(body: { content: Base64.strict_encode64(content) })
     end
     @app.scan_lockfiles

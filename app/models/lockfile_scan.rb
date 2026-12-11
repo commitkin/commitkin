@@ -1,5 +1,3 @@
-require "base64"
-
 # Finds which registered packages a repository's default-branch lockfiles use, and records them as
 # consumers. The scan remembers what it last read so an unchanged branch is not parsed again.
 class LockfileScan < ApplicationRecord
@@ -72,7 +70,7 @@ class LockfileScan < ApplicationRecord
   private
 
   def read_blob(api, sha)
-    Base64.decode64(api.blob(repository.full_name, sha).content)
+    GitHub::API.decode_text(api.blob(repository.full_name, sha).content)
   end
 
   def entries(api, sha)

@@ -1,4 +1,3 @@
-require "base64"
 require "pathname"
 
 class Library < ApplicationRecord
@@ -135,7 +134,7 @@ class Library < ApplicationRecord
 
   def manifest_contents(api, path)
     file = api.contents(repository.full_name, path:, ref: repository.default_branch)
-    Base64.decode64(file.content) if file.type == "file"
+    GitHub::API.decode_text(file.content) if file.type == "file"
   end
 
   def read_manifest(api, path)

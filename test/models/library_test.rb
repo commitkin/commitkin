@@ -80,7 +80,7 @@ class LibraryTest < ActiveSupport::TestCase
   end
 
   test "registering a Python distribution normalizes its project name" do
-    stub_manifest("pyproject.toml", %([project]\nname = "Checkout_Prices"\n))
+    stub_manifest("pyproject.toml", %([project]\nname = "Checkout_Prices"\ndescription = "Prix à payer"\n))
     @library = registration("python", "pyproject.toml")
 
     assert @library.register
