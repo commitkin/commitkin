@@ -67,6 +67,17 @@ class LockfileScanTest < ActiveSupport::TestCase
     assert_raises(Octokit::NotFound) { @app.scan_lockfiles }
   end
 
+  test "a second delivery reuses a scan completed after it loaded the repository" do
+    assert_nil @app.lockfile_scan
+    stub_branch("a" * 40)
+    tree = stub_tree("a" * 40, {})
+
+    Repository.find(@app.id).scan_lockfiles
+    @app.scan_lockfiles
+
+    assert_requested tree, times: 1
+  end
+
   test "scans a nested npm app for the npm library even when a gem has the same name" do
     npm = create(:library, repository: create(:repository, github_installation: @installation), ecosystem: "npm", name: "billing", manifest_path: "package.json")
     stub_branch("a" * 40)

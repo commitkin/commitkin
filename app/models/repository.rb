@@ -86,12 +86,14 @@ class Repository < ApplicationRecord
     remote = api.repository(full_name)
     return unless remote.id == github_id
 
-    update!(default_branch: remote.default_branch)
+    # A normal save would autosave the first lockfile scan before it has a revision.
+    update_column(:default_branch, remote.default_branch, touch: true) if remote.default_branch != default_branch
     default_branch
   end
 
   def scan_lockfiles
-    (lockfile_scan || build_lockfile_scan).refresh
+    # Two deliveries can both discover a new repository before its first scan exists.
+    with_lock { (lockfile_scan || build_lockfile_scan).refresh }
   end
 
   def owner
