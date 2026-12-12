@@ -7,7 +7,7 @@ gem "rails_worktree", github: "justinko/rails_worktree"
 # The modern asset pipeline for Rails [https://github.com/rails/propshaft]
 gem "propshaft"
 # Use postgresql as the database for Active Record
-gem "pg", "~> 1.1"
+gem "pg", "~> 1.7"
 # GitHub API client
 gem "faraday-retry"
 gem "octokit"
