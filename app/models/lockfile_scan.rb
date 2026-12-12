@@ -21,7 +21,8 @@ class LockfileScan < ApplicationRecord
       libraries += Library.where(id: external.keys).to_a
       return if libraries.empty?
       installation.with_rest_client do |api|
-        sha = api.branch(repository.full_name, repository.default_branch).commit.sha
+        sha = default_branch_revision(api)
+        return unless sha
         scope = Digest::SHA256.hexdigest([ CACHE_VERSION, libraries.map(&:id).sort, enrollments.map { |e| [ e.id, e.lockfile, e.updated_at.to_f ] }.sort ].to_json)
         return if revision == sha && scope_digest == scope
         files = Lockfile::Files.new(entries(api, sha).to_h) { read_blob(api, it) }
@@ -71,6 +72,18 @@ class LockfileScan < ApplicationRecord
   end
 
   private
+
+  def default_branch_revision(api)
+    api.branch(repository.full_name, repository.default_branch).commit.sha
+  rescue Octokit::NotFound
+    # New repositories can advertise a default branch before the first push creates it.
+    return if api.branches(repository.full_name, per_page: 1).empty?
+
+    branch = repository.refresh_default_branch(api)
+    raise unless branch
+
+    api.branch(repository.full_name, branch).commit.sha
+  end
 
   def read_blob(api, sha)
     GitHub::API.decode_text(api.blob(repository.full_name, sha).content)

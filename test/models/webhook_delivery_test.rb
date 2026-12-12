@@ -11,17 +11,17 @@ class WebhookDeliveryTest < ActiveSupport::TestCase
   end
 
   test "signed push deliveries store only routing data and clear it after processing" do
-    raw = { "ref" => "refs/heads/main", "installation" => { "id" => 8 }, "repository" => { "id" => 9, "name" => "private" },
+    raw = { "ref" => "refs/heads/main", "installation" => { "id" => 8 }, "repository" => { "id" => 9, "name" => "private", "default_branch" => "main" },
       "commits" => [ { "message" => "private", "author" => { "email" => "example@example.com" } } ] }
     delivery = WebhookDelivery.receive!(delivery_id: "new", event: "push", action: nil, payload: raw)
-    assert_equal({ "ref" => "refs/heads/main", "repository" => { "id" => 9 }, "installation" => { "id" => 8 } }, delivery.payload)
+    assert_equal({ "ref" => "refs/heads/main", "repository" => { "id" => 9, "default_branch" => "main" }, "installation" => { "id" => 8 } }, delivery.payload)
     GitHub::WebhookJob.perform_now(delivery)
     assert_empty delivery.reload.payload
     legacy = create(:webhook_delivery, event: "push", payload: raw)
     processed = create(:webhook_delivery, event: "push", payload: raw, processed_at: 1.day.ago)
     WebhookDelivery.minimize_stored!
     assert_empty processed.reload.payload
-    assert_equal({ "id" => 9 }, legacy.reload.payload.fetch("repository"))
+    assert_equal({ "id" => 9, "default_branch" => "main" }, legacy.reload.payload.fetch("repository"))
     assert_not legacy.payload.key?("commits")
   end
 

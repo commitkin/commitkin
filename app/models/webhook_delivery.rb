@@ -40,7 +40,12 @@ class WebhookDelivery < ApplicationRecord
         result[key] = data[key].map { |repository| repository.slice(*fields) } if data[key].is_a?(Array)
       end
     else
-      keep.call("repository", event == "repository" ? %w[id name private visibility archived default_branch] : %w[id])
+      fields = case event
+      when "repository" then %w[id name private visibility archived default_branch]
+      when "push" then %w[id default_branch]
+      else %w[id]
+      end
+      keep.call("repository", fields)
       keep.call("workflow_run", %w[id]) if event == "workflow_run"
       result.merge!(data.slice("ref")) if event == "push"
       result.merge!(data.slice("number")) if event == "pull_request"

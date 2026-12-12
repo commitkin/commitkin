@@ -82,6 +82,14 @@ class Repository < ApplicationRecord
     end
   end
 
+  def refresh_default_branch(api)
+    remote = api.repository(full_name)
+    return unless remote.id == github_id
+
+    update!(default_branch: remote.default_branch)
+    default_branch
+  end
+
   def scan_lockfiles
     (lockfile_scan || build_lockfile_scan).refresh
   end

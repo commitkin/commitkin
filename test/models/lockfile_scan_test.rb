@@ -34,6 +34,39 @@ class LockfileScanTest < ActiveSupport::TestCase
     assert_empty @app.consumers
   end
 
+  test "a missing branch is resolved from current repository metadata" do
+    @app.update!(default_branch: "master")
+    url = "https://api.github.com/repos/#{@app.full_name}"
+    stub_request(:get, "#{url}/branches/master").to_return(status: 404)
+    stub_request(:get, "#{url}/branches").with(query: { per_page: "1" }).to_return_json(body: [ { name: "feature" } ])
+    stub_request(:get, url).to_return_json(body: { id: @app.github_id, default_branch: "main" })
+    stub_branch("a" * 40)
+    stub_tree("a" * 40, {})
+
+    @app.scan_lockfiles
+
+    assert_equal "main", @app.reload.default_branch
+    assert_equal "a" * 40, @app.lockfile_scan.revision
+  end
+
+  test "a repository without branches waits for its first push" do
+    url = "https://api.github.com/repos/#{@app.full_name}/branches"
+    stub_request(:get, "#{url}/main").to_return(status: 404)
+    stub_request(:get, url).with(query: { per_page: "1" }).to_return_json(body: [])
+
+    @app.scan_lockfiles
+
+    assert_nil @app.reload.lockfile_scan
+  end
+
+  test "a repository access failure still surfaces" do
+    url = "https://api.github.com/repos/#{@app.full_name}/branches"
+    stub_request(:get, "#{url}/main").to_return(status: 404)
+    stub_request(:get, url).with(query: { per_page: "1" }).to_return(status: 404)
+
+    assert_raises(Octokit::NotFound) { @app.scan_lockfiles }
+  end
+
   test "scans a nested npm app for the npm library even when a gem has the same name" do
     npm = create(:library, repository: create(:repository, github_installation: @installation), ecosystem: "npm", name: "billing", manifest_path: "package.json")
     stub_branch("a" * 40)
