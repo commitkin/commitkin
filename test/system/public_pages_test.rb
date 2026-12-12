@@ -24,6 +24,16 @@ class PublicPagesTest < ApplicationSystemTestCase
     end
   end
 
+  test "a mobile visitor can open the findings and jump to a replay" do
+    visit root_path
+    click_link I18n.t("home.show.findings")
+    assert_current_path findings_path
+    assert_no_horizontal_overflow
+    click_link "Puma → Solid Queue"
+    assert_selector "article:target h2", text: "Puma → Solid Queue"
+    assert_no_horizontal_overflow
+  end
+
   test "a visitor is counted by default and can opt out and back in" do
     visit root_path
     assert_selector "[data-controller=acquisition]"
