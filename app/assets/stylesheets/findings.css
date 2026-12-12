@@ -1,0 +1,26 @@
+@layer pages {
+	.findings > header > p {
+		max-width: 68ch;
+		color: var(--text-secondary);
+	}
+
+	.findings nav {
+		font-size: var(--font-size-small);
+	}
+
+	.finding {
+		display: grid;
+		gap: var(--space-l);
+		padding-block-start: var(--space-l);
+		border-block-start: 1px solid var(--border);
+		overflow-wrap: anywhere;
+
+		@media (width >= 48rem) {
+			grid-template-columns: 1fr 2fr;
+		}
+
+		& strong {
+			margin-inline-end: var(--space-xs);
+		}
+	}
+}

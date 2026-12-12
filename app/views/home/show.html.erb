@@ -8,6 +8,7 @@
       <div class="cluster">
         <%= link_to t(".connect"), app_link(new_session_path), class: "btn btn--primary", data: { action: "acquisition#clicked" } %>
         <%= link_to t(".download"), app_link(cli_path), class: "btn btn--secondary" %>
+        <%= link_to t(".findings"), marketing_link(findings_path), class: "text-link" %>
       </div>
       <p><%= link_to t(".view_on_github"), Rails.configuration.x.source_url, class: "text-link" %></p>
       <p><%= t("shared.hosted_cost") %> <%= link_to t("shared.privacy"), marketing_link(privacy_path), class: "text-link" %></p>

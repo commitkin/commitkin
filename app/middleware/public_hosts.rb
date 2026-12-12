@@ -1,7 +1,7 @@
 class PublicHosts
   MARKETING = "www.commitkin.com"
   APP = "app.commitkin.com"
-  MARKETING_PATHS = %w[/ /privacy /favicon.ico /icon.png /icon.svg /robots.txt]
+  MARKETING_PATHS = %w[/ /findings /privacy /favicon.ico /icon.png /icon.svg /robots.txt]
   MARKETING_POST_PATHS = %w[/analytics_preference /analytics_events]
 
   def initialize(app)

@@ -1,0 +1,136 @@
+en:
+  findings:
+    index:
+      title: Downstream findings
+      description: See how changes to Python, Rust and Ruby packages affected the projects that use them.
+      scope: Historical replays
+      intro: We replayed reported regressions on public demo pull requests. For each change, Commitkin ran the downstream check on the base revision, then twice with the change. We tested each fix or revert separately.
+      result: Comparison
+      fix: Control
+      evidence:
+        demo: Demo PR
+        check: GitHub check
+        output: Run output
+        control: Control output
+        report: Upstream report
+      cases:
+        - id: pytest
+          language: Python
+          title: pytest → arcgis-mcp-bridge
+          change: Fixture cleanup in pytest 9.2.0 removed Exists from a shared ArcPy mock after its first patch. Later fixtures couldn’t patch it again.
+          result: All 128 tests passed on the parent. Both runs of the change passed 121 tests and raised AttributeError in seven fixture setups.
+          fix: The merged pytest revert restored all 128 passes.
+          links:
+            demo: https://github.com/commitkin/demo-pytest/pull/1
+            check: https://github.com/commitkin/demo-pytest/pull/1/checks?check_run_id=150322067933
+            output: https://github.com/commitkin/demo-arcgis-mcp-bridge/blob/608371429ba3c9ab8b5c8249f20276c2d135fa46/demo/evidence/production-regression.log
+            control: https://github.com/commitkin/demo-arcgis-mcp-bridge/blob/608371429ba3c9ab8b5c8249f20276c2d135fa46/demo/evidence/revert-control.log
+            report: https://github.com/pytest-dev/pytest/issues/15287#issuecomment-6915102048
+        - id: cython
+          language: Python
+          title: Cython → pandas
+          change: Cython optimized integer and float comparisons. On musl Linux, GCC 14 flagged an out-of-bounds access in the generated C for timezone conversion. The pandas build treats warnings as errors.
+          result: The parent built both extensions in this focused check, tzconversion and parsers. The changed wheel failed twice compiling tzconversion.
+          fix: Both built with the same Cython wheel after applying the pandas fix.
+          links:
+            demo: https://github.com/commitkin/demo-cython/pull/1
+            check: https://github.com/commitkin/demo-cython/pull/1/checks?check_run_id=150376583305
+            output: https://github.com/commitkin/demo-pandas-cython-build/blob/9b5814f9cbc4278b402c6bd759ae40a88202c403/demo/evidence/commitkin.log
+            control: https://github.com/commitkin/demo-pandas-cython-build/blob/9b5814f9cbc4278b402c6bd759ae40a88202c403/demo/evidence/candidate-with-fix.log
+            report: https://github.com/pandas-dev/pandas/issues/66939
+        - id: pandas-index
+          language: Python
+          title: pandas → skfolio
+          change: Index.to_numpy() returned a read-only array. A skfolio portfolio test tried to sort the asset names in place.
+          result: That single test passed on the parent and raised “sort array is read-only” twice on the merged change. The replay used a reconstructed Python 3.13 dependency lock without PyArrow.
+          fix: Requesting a copy with copy=True passed on the same pandas wheel.
+          links:
+            demo: https://github.com/commitkin/demo-pandas-index/pull/1
+            check: https://github.com/commitkin/demo-pandas-index/pull/1/checks?check_run_id=150407542996
+            output: https://github.com/commitkin/demo-skfolio/tree/2b39f92f14f052cfe83f53462ac53ced162987e6/replay/evidence/production
+            control: https://github.com/commitkin/demo-skfolio/blob/2b39f92f14f052cfe83f53462ac53ced162987e6/replay/evidence/production/control.txt
+            report: https://github.com/skfolio/skfolio/pull/457#issuecomment-6342580704
+        - id: chrono
+          language: Rust
+          title: Chrono → Apache Arrow
+          change: Chrono added quarter() to its Datelike trait. Arrow already defined quarter() in another trait, leaving the compiler with two possible methods.
+          result: All 181 arrow-arith 54.2.0 library tests passed on the base. Both builds with the change stopped at the ambiguous call (E0034).
+          fix: With released Chrono 0.4.40, removing Arrow’s duplicate methods restored all 181 passes.
+          links:
+            demo: https://github.com/commitkin/demo-chrono/pull/1
+            check: https://github.com/commitkin/demo-chrono/pull/1/checks?check_run_id=149968725161
+            output: https://github.com/commitkin/demo-arrow-arith/blob/712ae5bfde43a4d949bc89d60b23b24dcfffcd1f/demo/production/cargo.log
+            control: https://github.com/commitkin/demo-arrow-arith/blob/712ae5bfde43a4d949bc89d60b23b24dcfffcd1f/demo/cargo/summary.json
+            report: https://github.com/apache/arrow-rs/issues/7196
+        - id: aws-smithy-types
+          language: Rust
+          title: Smithy types → AWS SDK for Rust
+          change: Smithy types 1.7.0 changed the object type in Document and left the JSON codec’s match incomplete. This replay reconstructed standalone packages and included the new dependency on both sides.
+          result: All 127 tests run by aws-smithy-json 0.63.0 passed with types 1.6.3. Both 1.7.0 builds failed. A separate S3 build reproduced the three reported compiler errors.
+          fix: JSON 0.64.0 with types 1.7.0 passed 262 tests with one ignored.
+          links:
+            demo: https://github.com/commitkin/demo-aws-smithy-types/pull/1
+            check: https://github.com/commitkin/demo-aws-smithy-types/pull/1/checks?check_run_id=150004800344
+            output: https://github.com/commitkin/demo-aws-smithy-json/blob/3cf1bf00a591796c3a0e874d4aca48230f1a98e5/replay/production.log
+            control: https://github.com/commitkin/demo-aws-smithy-json/blob/3cf1bf00a591796c3a0e874d4aca48230f1a98e5/replay/s3-controls.log
+            report: https://github.com/awslabs/aws-sdk-rust/issues/1459
+        - id: rust-bindgen
+          language: Rust
+          title: bindgen → Mesa Rusticl
+          change: Commit a502187 switched a generated bitfield setter to a cast that Rust rejects for Mesa’s usage type. The parent of the later commit cited in the report already failed.
+          result: A focused build of bindings for Mesa’s Gallium header passed on the parent of a502187. Both attempts with the change failed in set_usage (E0605).
+          fix: The upstream revert compiled and ran both Rusticl usage cases.
+          links:
+            demo: https://github.com/commitkin/demo-rust-bindgen/pull/1
+            check: https://github.com/commitkin/demo-rust-bindgen/pull/1/checks?check_run_id=150182977488
+            output: https://github.com/commitkin/demo-mesa-rusticl/blob/05a02bc142c4ab7feeb4a27e51198b775ec299a9/replay/production.log
+            control: https://github.com/commitkin/demo-mesa-rusticl/blob/05a02bc142c4ab7feeb4a27e51198b775ec299a9/replay/controls.log
+            report: https://github.com/rust-lang/rust-bindgen/issues/3454
+        - id: rust-libc
+          language: Rust
+          title: libc → nix
+          change: A libc backport restricted sockaddr_ctl to macOS. The nix socket module still needed that type when compiling for iOS.
+          result: The parent passed a compile check of nix 0.31.3 for aarch64-apple-ios. Both backport attempts failed at SysControlAddr (E0425). This check covered compilation only.
+          fix: With released libc 0.2.191, updating nix to 0.32.0 restored the iOS build.
+          links:
+            demo: https://github.com/commitkin/demo-rust-libc/pull/1
+            check: https://github.com/commitkin/demo-rust-libc/pull/1/checks?check_run_id=150226294596
+            output: https://github.com/commitkin/demo-nix-ios/blob/869ea72c5dfe4e033320e7e7b2983040db42b07a/replay/production.log
+            control: https://github.com/commitkin/demo-nix-ios/blob/869ea72c5dfe4e033320e7e7b2983040db42b07a/replay/controls.log
+            report: https://github.com/rust-lang/libc/issues/5693
+        - id: rust-object
+          language: Rust
+          title: object → Cranelift
+          change: The object crate recorded the Mach-O symbol type before Cranelift defined its data. A focused test used an initialized integer and an adapted Cranelift backend to isolate the symbol behavior from the original procedural macro build.
+          result: The parent emitted a defined _answer. Both changed builds marked it undefined even though all four data bytes were intact.
+          fix: The merged Cranelift fix restored the defined symbol in a local test with object 0.40.0.
+          links:
+            demo: https://github.com/commitkin/demo-rust-object/pull/1
+            check: https://github.com/commitkin/demo-rust-object/pull/1/checks?check_run_id=150269220742
+            output: https://github.com/commitkin/demo-cranelift-scalar/blob/1360a9dcf6f5e93d1deb9ed1cd9d55f73fd6658e/evidence/production.log
+            control: https://github.com/commitkin/demo-cranelift-scalar/blob/aa8d7c7980697ff2b1cd9263a6215c1b39995787/evidence/controls.log
+            report: https://github.com/gimli-rs/object/issues/1002
+        - id: concurrent-ruby
+          language: Ruby
+          title: concurrent-ruby → jp_prefecture
+          change: Removing the logger dependency exposed an implicit dependency in the test setup. Active Support tried to use Logger before Ruby had loaded it.
+          result: All 74 RSpec examples passed on the base with Active Record 7.0.8.7. The same seven spec files failed to load on both attempts with the change.
+          fix: Requiring logger before Active Record restored all 74 passes.
+          links:
+            demo: https://github.com/commitkin/demo-concurrent-ruby/pull/1
+            check: https://github.com/commitkin/demo-concurrent-ruby/pull/1/checks?check_run_id=149665410809
+            output: https://github.com/commitkin/demo-jp-prefecture/blob/4604b5f91302dd1b612c40711b434e74a6d29585/demo/observed/github-actions-rspec.log
+            control: https://github.com/commitkin/demo-jp-prefecture/blob/4604b5f91302dd1b612c40711b434e74a6d29585/demo/observed/native-fixed.log
+            report: https://github.com/chocoby/jp_prefecture/pull/72
+        - id: puma
+          language: Ruby
+          title: Puma → Solid Queue
+          change: Puma moved its shutdown hook after request draining. A Linux Rails fixture ran a job through Solid Queue in fork mode with two clustered Puma workers, then requested a stop.
+          result: The parent shut down in 0.337 seconds. Both changed builds acknowledged the stop but left the Puma master and queue processes running past ten seconds.
+          fix: The merged Puma fix shut down cleanly in 0.371 seconds.
+          links:
+            demo: https://github.com/commitkin/demo-puma/pull/1
+            check: https://github.com/commitkin/demo-puma/pull/1/checks?check_run_id=150430147800
+            output: https://github.com/commitkin/demo-rails-solid-queue/blob/d7a616b3883cc9275689c6318748e8891bc11a88/evidence/production.log
+            control: https://github.com/commitkin/demo-rails-solid-queue/blob/d7a616b3883cc9275689c6318748e8891bc11a88/evidence/control.log
+            report: https://github.com/puma/puma/issues/4133#issuecomment-6889299439

@@ -1,0 +1,34 @@
+<% content_for :title, t(".title") %>
+<% content_for :description, t(".description") %>
+<% findings = t(".cases") %>
+<div class="container page stack stack--loose findings">
+  <header class="stack">
+    <p class="eyebrow"><%= t(".scope") %></p>
+    <h1><%= t(".title") %></h1>
+    <p><%= t(".intro") %></p>
+    <nav class="cluster" data-turbo="false" aria-label="<%= t(".title") %>">
+      <% findings.each do |finding| %>
+        <%= link_to finding[:title], "##{finding[:id]}", class: "text-link" %>
+      <% end %>
+    </nav>
+  </header>
+
+  <% findings.each do |finding| %>
+    <article id="<%= finding[:id] %>" class="finding" aria-labelledby="<%= finding[:id] %>-title">
+      <header class="stack">
+        <p class="eyebrow"><%= finding[:language] %></p>
+        <h2 id="<%= finding[:id] %>-title"><%= finding[:title] %></h2>
+      </header>
+      <div class="stack">
+        <p><%= finding[:change] %></p>
+        <p><strong><%= t(".result") %></strong> <%= finding[:result] %></p>
+        <p><strong><%= t(".fix") %></strong> <%= finding[:fix] %></p>
+        <div class="cluster">
+          <% finding[:links].each do |key, url| %>
+            <%= link_to t(".evidence.#{key}"), url, class: "text-link" %>
+          <% end %>
+        </div>
+      </div>
+    </article>
+  <% end %>
+</div>
