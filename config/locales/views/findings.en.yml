@@ -260,6 +260,34 @@ en:
           output: https://github.com/commitkin/demo-jp-prefecture/blob/4604b5f91302dd1b612c40711b434e74a6d29585/demo/observed/github-actions-rspec.log
           control: https://github.com/commitkin/demo-jp-prefecture/blob/4604b5f91302dd1b612c40711b434e74a6d29585/demo/observed/native-fixed.log
           report: https://github.com/chocoby/jp_prefecture/pull/72
+      - id: i18n-discourse
+        language: Ruby
+        package: i18n
+        downstream: Discourse
+        headline: A new thread inherits its parent’s locale in Discourse’s i18n test
+        impact: The test set the default language to English and selected Chinese in the parent thread. The new thread unexpectedly read Chinese too.
+        change: i18n moved its configuration to Fiber storage. When the new thread inherited that configuration, i18n copied it and changed the owner. The copy kept the parent’s explicit locale, so the default never took effect.
+        observations:
+          base: New thread read English
+          candidate: New thread read Chinese
+          retry: New thread read Chinese again
+          control: New thread read English
+        excerpt: |-
+          Failure/Error: expect(other_thread_locale).to eq(:en)
+
+            expected: :en
+                 got: :zh_CN
+        revisions: f56dd68013b8 → e64a1d35af9d
+        environment: Ruby 3.4.7, concurrent-ruby 1.3.8, Linux x86-64
+        test: bundle exec rspec spec/lib/i18n/config_spec.rb
+        scope: Discourse added this example with its rollback at 21e00a3202ee. We ran it unchanged against the parent and merge of i18n PR 731. A helper loaded i18n and enabled both locales without booting Rails.
+        fix: Discourse rolled back both i18n and concurrent-ruby. In a separate run on macOS arm64, reverting i18n alone from 1.15.2 to 1.14.8 made the example pass with concurrent-ruby still at 1.3.8.
+        links:
+          demo: https://github.com/commitkin/demo-i18n-discourse/pull/1
+          check: https://github.com/commitkin/demo-i18n-discourse/pull/1/checks?check_run_id=151110576708
+          output: https://github.com/commitkin/demo-discourse-i18n/blob/4ade06e4ef31a20d26954bb9500aafddbaaa71ce/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-discourse-i18n/blob/4ade06e4ef31a20d26954bb9500aafddbaaa71ce/demo/evidence/rollback.log
+          report: https://github.com/discourse/discourse/pull/43363
       - id: puma
         language: Ruby
         package: Puma
