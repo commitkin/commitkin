@@ -286,3 +286,30 @@ en:
           output: https://github.com/commitkin/demo-rails-solid-queue/blob/d7a616b3883cc9275689c6318748e8891bc11a88/evidence/production.log
           control: https://github.com/commitkin/demo-rails-solid-queue/blob/d7a616b3883cc9275689c6318748e8891bc11a88/evidence/control.log
           report: https://github.com/puma/puma/issues/4133#issuecomment-6889299439
+      - id: puma-excon
+        language: Ruby
+        package: Puma
+        downstream: Excon
+        headline: Puma rejects Excon’s Unix socket requests
+        impact: Five requests returned HTTP 400 instead of 200. When Excon asked the test app to echo the headers, it received a Puma error message that it couldn’t parse as JSON.
+        change: Excon sends an empty Host header when a Unix socket URL has no hostname. Puma’s new HTTP/1.1 validation rejected both missing and empty Host headers before the request reached the app.
+        observations:
+          base: All 6 tests passed with 14 assertions
+          candidate: 5 status failures and 1 JSON parse error
+          retry: The same 5 failures and 1 error
+          control: All 6 tests passed with 14 assertions
+        excerpt: |-
+          BasicUnixSocketTest#test_connection_with_explicit_options_gets_a_response [test/basic_test.rb:359]:
+          Expected: 200
+            Actual: 400
+        revisions: 41cbf4a8a263 → 551719a96459
+        environment: Ruby 4.0.10, Rack 3.2.8 and Minitest 6.1.0 on x86-64 Linux
+        test: bundle exec rake test
+        scope: Six original Unix socket tests from Excon 1a102902e02a with a focused bundle reconstructed from CI. The replay compares Puma 9875c1cd with its immediate successor a78e6176. Both builds identify as 8.0.2.
+        fix: Applying the server change from Puma d09cb596 to the candidate let empty Host headers through while keeping the check for missing headers.
+        links:
+          demo: https://github.com/commitkin/demo-puma-excon/pull/1
+          check: https://github.com/commitkin/demo-puma-excon/pull/1/checks?check_run_id=151099452780
+          output: https://github.com/commitkin/demo-excon-puma/blob/9f5787164e8cc9ca09cde06aad25825cea25c249/evidence/comparison.log
+          control: https://github.com/commitkin/demo-excon-puma/blob/9f5787164e8cc9ca09cde06aad25825cea25c249/evidence/control.log
+          report: https://github.com/puma/puma/pull/4152

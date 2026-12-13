@@ -14,11 +14,11 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select ".site-nav a[aria-current=page][href=?]", findings_path, text: "Findings", count: 2
     assert_select "main h1", "Downstream findings"
-    assert_select "main li a", 10
+    assert_select "main li a", 11
     groups = {
       "Python" => %w[cython pandas-index pytest],
       "Rust" => %w[rust-bindgen chrono rust-libc rust-object aws-smithy-types],
-      "Ruby" => %w[concurrent-ruby puma]
+      "Ruby" => %w[concurrent-ruby puma puma-excon]
     }
     assert_select "main section" do |sections|
       assert_equal groups.keys, sections.map { it.at_css("h2").text }
@@ -46,7 +46,11 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
           assert_equal finding[:excerpt], blocks.first.text
         end
         assert_select "a[href=?]", "https://app.commitkin.com/session/new", text: "Check your own package"
-        related = groups.values.find { it.include?(id) } - [ id ]
+        related = case id
+        when "puma" then %w[puma-excon concurrent-ruby]
+        when "puma-excon" then %w[puma concurrent-ruby]
+        else groups.values.find { it.include?(id) } - [ id ]
+        end
         assert_select "a[href^='/findings/']" do |links|
           assert_equal related.first(2).map { finding_path(it) }, links.map { it["href"] }
         end
