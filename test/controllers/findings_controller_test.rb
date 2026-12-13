@@ -14,9 +14,10 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select ".site-nav a[aria-current=page][href=?]", findings_path, text: "Findings", count: 2
     assert_select "main h1", "Downstream findings"
-    assert_select "main li a", 18
+    assert_select "main li a", 19
     groups = {
       "Python" => %w[cython pandas-index pytest],
+      "Go" => %w[confighttp],
       "Rust" => %w[rust-bindgen chrono rust-libc rust-object aws-smithy-types],
       "Ruby" => %w[activerecord-heya concurrent-ruby i18n-discourse json-trino minitest puma puma-excon rbs rdoc ruby-llm]
     }
@@ -51,9 +52,8 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
         when "puma-excon" then %w[puma activerecord-heya]
         else groups.values.find { it.include?(id) } - [ id ]
         end
-        assert_select "a[href^='/findings/']" do |links|
-          assert_equal related.first(2).map { finding_path(it) }, links.map { it["href"] }
-        end
+        links = css_select("article a[href^='/findings/']")
+        assert_equal related.first(2).map { finding_path(it) }, links.map { it["href"] }
         finding[:links].each_value { |url| assert_select "a[href=?]", url }
         demo = "https://github.com/commitkin/demo-#{id}/pull/1"
         assert_select "a[href=?]", demo

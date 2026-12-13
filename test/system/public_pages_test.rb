@@ -38,9 +38,13 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_current_path finding_path("activerecord-heya")
     assert_selector "pre", text: "ArgumentError: wrong number of arguments (given 1, expected 0)"
     assert_no_horizontal_overflow
-    assert_no_horizontal_overflow
     click_link "All findings"
     assert_current_path findings_path
+    within("#confighttp") { click_link "OpenTelemetry’s HTTP decoder makes OTelDB ignore its remote-write time limit" }
+    assert_current_path finding_path("confighttp")
+    assert_selector "pre", text: "expected: 100000h0m0s actual  : 24h0m0s"
+    assert_no_selector "h2", text: "Related findings"
+    assert_no_horizontal_overflow
   end
 
   test "desktop visitors can open a replay from a bookmarked link" do
