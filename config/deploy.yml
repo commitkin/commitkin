@@ -1,4 +1,5 @@
 <% require File.expand_path(".kamal/literal_env_file.rb") %>
+<% require File.expand_path(".kamal/tagged_images.rb") %>
 
 # Name of your application. Used to uniquely configure containers.
 service: commitkin
