@@ -7,7 +7,7 @@
 
 # Keep RUBY_VERSION and GO_VERSION in step with mise.toml.
 ARG RUBY_VERSION=4.0.10
-ARG GO_VERSION=1.27.4
+ARG GO_VERSION=1.27.5
 FROM golang:$GO_VERSION-bookworm AS runner-build
 WORKDIR /src
 COPY runner/ runner/

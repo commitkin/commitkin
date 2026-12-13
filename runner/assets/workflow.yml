@@ -32,7 +32,7 @@ jobs:
       COMMITKIN_PHP_POSTGRES: ""
       COMMITKIN_PHP_SETUP: ""
       COMMITKIN_PHP_BUILD_SETUP: ""
-      COMMITKIN_GO_IMAGE: golang:1.27.4-bookworm
+      COMMITKIN_GO_IMAGE: golang:1.27.5-bookworm
       COMMITKIN_GO_PREPARED: "false"
       COMMITKIN_GO_POSTGRES: ""
       COMMITKIN_GO_SETUP: ""
