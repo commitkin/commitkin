@@ -24,13 +24,31 @@ class PublicPagesTest < ApplicationSystemTestCase
     end
   end
 
-  test "a mobile visitor can open the findings and jump to a replay" do
+  test "a mobile visitor can open the findings and read a replay" do
     visit root_path
-    click_link I18n.t("home.show.findings")
+    find("button[aria-controls=site-menu]").click
+    within("#site-menu") { click_link I18n.t("navigation.findings") }
     assert_current_path findings_path
     assert_no_horizontal_overflow
-    click_link "Puma → Solid Queue"
-    assert_selector "article:target h2", text: "Puma → Solid Queue"
+    within("#puma") { click_link "Puma’s shutdown change leaves Solid Queue running" }
+    assert_current_path finding_path("puma")
+    assert_selector "article h1", text: "Puma’s shutdown change leaves Solid Queue running"
+    assert_no_horizontal_overflow
+    click_link "Removing the logger dependency breaks jp_prefecture’s test setup"
+    assert_current_path finding_path("concurrent-ruby")
+    assert_selector "pre", text: "ActiveSupport::LoggerThreadSafeLevel::Logger"
+    assert_no_horizontal_overflow
+    click_link "All findings"
+    assert_current_path findings_path
+  end
+
+  test "desktop visitors can open a replay from a bookmarked link" do
+    page.current_window.resize_to(1280, 800)
+    visit findings_path(anchor: "rust-bindgen")
+    assert_selector "li:target a", text: "A bindgen cast stops Mesa Rusticl from compiling"
+    assert_no_horizontal_overflow
+    find("li:target a").click
+    assert_current_path finding_path("rust-bindgen")
     assert_no_horizontal_overflow
   end
 

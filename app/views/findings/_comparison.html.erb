@@ -1,0 +1,15 @@
+<%# locals: (observations:) %>
+<section class="stack">
+  <h2><%= t(".title") %></h2>
+  <dl class="finding__comparison">
+    <% { base: :pass, candidate: :fail, retry: :fail, control: :pass }.each do |stage, outcome| %>
+      <div>
+        <dt><%= t(".#{stage}") %></dt>
+        <dd>
+          <%= render "badge", tone: outcome, label: t("test_outcomes.#{outcome}") %>
+          <span><%= observations.fetch(stage) %></span>
+        </dd>
+      </div>
+    <% end %>
+  </dl>
+</section>

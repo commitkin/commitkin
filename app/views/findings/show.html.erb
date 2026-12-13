@@ -1,0 +1,58 @@
+<% content_for :title, @finding[:headline] %>
+<% content_for :description, @finding[:impact] %>
+<div class="container page">
+  <article class="finding stack stack--loose">
+    <%= link_to t(".back"), findings_path, class: "text-link" %>
+    <header class="stack">
+      <p class="eyebrow"><%= t(".context", **@finding.slice(:language, :package, :downstream)) %></p>
+      <h1><%= @finding[:headline] %></h1>
+      <p class="finding__impact"><%= @finding[:impact] %></p>
+      <div><%= link_to t(".check"), @finding[:links][:check], class: "btn btn--primary" %></div>
+    </header>
+
+    <%= render "comparison", observations: @finding[:observations] %>
+
+    <section class="stack">
+      <h2><%= t(".change") %></h2>
+      <p><%= @finding[:change] %></p>
+    </section>
+
+    <section class="stack">
+      <h2><%= t(".failure") %></h2>
+      <pre class="finding__output"><code><%= @finding[:excerpt] %></code></pre>
+      <p><%= link_to t(".output"), @finding[:links][:output], class: "text-link" %></p>
+    </section>
+
+    <section class="stack">
+      <h2><%= t(".method") %></h2>
+      <dl class="summary-list">
+        <% %i[revisions environment test scope].each do |key| %>
+          <div>
+            <dt><%= t(".#{key}") %></dt>
+            <dd><%= @finding[key] %></dd>
+          </div>
+        <% end %>
+      </dl>
+    </section>
+
+    <section class="stack">
+      <h2><%= t(".fix") %></h2>
+      <p><%= @finding[:fix] %></p>
+    </section>
+
+    <%= render "evidence", links: @finding[:links] %>
+
+    <% if @related.any? %>
+      <section class="stack">
+        <h2><%= t(".related") %></h2>
+        <% @related.each do |finding| %>
+          <p><%= link_to finding[:headline], finding_path(finding[:id]), class: "text-link" %></p>
+        <% end %>
+      </section>
+    <% end %>
+
+    <footer>
+      <%= link_to t(".connect"), app_link(new_session_path), class: "btn btn--primary" %>
+    </footer>
+  </article>
+</div>

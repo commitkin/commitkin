@@ -1,7 +1,7 @@
 Rails.application.routes.draw do
   get "up" => "rails/health#show", as: :rails_health_check
   root "home#show"
-  resources :findings, only: :index
+  resources :findings, only: %i[index show]
   get "privacy", to: "privacy#show"
 
   resource :analytics_preference, only: :create

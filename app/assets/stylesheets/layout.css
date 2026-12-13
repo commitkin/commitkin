@@ -125,6 +125,22 @@
 		}
 	}
 
+	@media (width < 60rem) {
+		.site-header--signed-in {
+			.site-header__desktop {
+				display: none;
+			}
+
+			.site-header__toggle {
+				display: inline-flex;
+			}
+
+			.site-header__panel {
+				display: grid;
+			}
+		}
+	}
+
 	.site-nav {
 		display: flex;
 		align-items: center;

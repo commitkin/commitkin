@@ -22,6 +22,7 @@ en:
     gems: Packages
     runs: Runs
     enrollments: Enrollments
+    findings: Findings
     cli: CLI
     docs: Docs
     menu: Menu

@@ -1,19 +1,56 @@
 require "test_helper"
 
 class FindingsControllerTest < ActionDispatch::IntegrationTest
-  test "marketing visitors can read every replay and follow its public evidence" do
+  setup do
     host! PublicHosts::MARKETING
     https!
+  end
+
+  test "marketing visitors can read every replay and follow its public evidence" do
     get root_path
     assert_select ".compatibility-home__overview a[href=?]", findings_path
 
     get findings_path
     assert_response :success
+    assert_select ".site-nav a[aria-current=page][href=?]", findings_path, text: "Findings", count: 2
     assert_select "main h1", "Downstream findings"
-    assert_select "main article", 10
-    %w[pytest cython pandas-index chrono aws-smithy-types rust-bindgen rust-libc rust-object concurrent-ruby puma].each do |id|
-      assert_select "main nav a[href=?]", "##{id}"
-      assert_select "article##{id}" do
+    assert_select "main li a", 10
+    groups = {
+      "Python" => %w[cython pandas-index pytest],
+      "Rust" => %w[rust-bindgen chrono rust-libc rust-object aws-smithy-types],
+      "Ruby" => %w[concurrent-ruby puma]
+    }
+    assert_select "main section" do |sections|
+      assert_equal groups.keys, sections.map { it.at_css("h2").text }
+      assert_equal groups.values, sections.map { it.css("li").map { |item| item["id"] } }
+    end
+    groups.values.flatten.each do |id|
+      assert_select "main li##{id} a[href=?]", finding_path(id)
+    end
+
+    groups.values.flatten.each do |id|
+      get finding_path(id)
+      assert_response :success
+      assert_select ".site-nav a[aria-current=page][href=?]", findings_path, count: 2
+      assert_select "article a[href=?]", findings_path
+      assert_select "article" do
+        finding = I18n.t("findings.cases").find { it[:id] == id }
+        assert_select "h1", finding[:headline]
+        assert_select ".finding__comparison .badge" do |badges|
+          assert_equal %w[Passed Failed Failed Passed], badges.map(&:text)
+        end
+        finding[:observations].each_value do |observation|
+          assert_select ".finding__comparison dd span", observation
+        end
+        assert_select "pre code", count: 1 do |blocks|
+          assert_equal finding[:excerpt], blocks.first.text
+        end
+        assert_select "a[href=?]", "https://app.commitkin.com/session/new", text: "Check your own package"
+        related = groups.values.find { it.include?(id) } - [ id ]
+        assert_select "a[href^='/findings/']" do |links|
+          assert_equal related.first(2).map { finding_path(it) }, links.map { it["href"] }
+        end
+        finding[:links].each_value { |url| assert_select "a[href=?]", url }
         demo = "https://github.com/commitkin/demo-#{id}/pull/1"
         assert_select "a[href=?]", demo
         assert_select "a[href^=?]", "#{demo}/checks?check_run_id="
@@ -21,5 +58,12 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
         assert_select "a[href^='https://github.com/']", 5
       end
     end
+  end
+
+  test "unknown findings are not public pages" do
+    get finding_path("unknown")
+    assert_response :not_found
+    get "/findings/puma/extra"
+    assert_response :not_found
   end
 end

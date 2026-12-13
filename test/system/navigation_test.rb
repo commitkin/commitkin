@@ -4,6 +4,19 @@ class NavigationTest < ApplicationSystemTestCase
   # System tests share one browser session, so set the phone viewport for each test.
   setup { page.current_window.resize_to(390, 844) }
 
+  test "signed-in users can reach Findings on tablets and desktops" do
+    stub_github_access
+    page.current_window.resize_to(768, 1024)
+    sign_in_via_github(users(:one))
+
+    find("button[aria-controls=site-menu]").click
+    within("#site-menu") { assert_link I18n.t("navigation.findings"), href: findings_path }
+
+    page.current_window.resize_to(1024, 768)
+    within(".site-nav:not(.site-nav--panel)") { click_link I18n.t("navigation.findings") }
+    assert_current_path findings_path
+  end
+
   test "the mobile menu reports its state and closes with Escape" do
     visit root_path
 

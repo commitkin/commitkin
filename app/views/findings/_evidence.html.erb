@@ -1,0 +1,9 @@
+<%# locals: (links:) %>
+<section class="stack">
+  <h2><%= t(".title") %></h2>
+  <div class="cluster">
+    <% %i[demo control report].each do |key| %>
+      <%= link_to t(".#{key}"), links.fetch(key), class: "text-link" %>
+    <% end %>
+  </div>
+</section>

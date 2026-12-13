@@ -1,4 +1,20 @@
 class FindingsController < ApplicationController
   allow_unauthenticated_access
   layout "marketing"
+
+  def index
+    @groups = t("findings.cases").group_by { it[:language] }.transform_values do |cases|
+      cases.group_by { it[:package] }
+    end
+  end
+
+  def show
+    cases = t("findings.cases")
+    @finding = cases.find { it[:id] == params[:id] }
+    return head :not_found unless @finding
+
+    related = cases.select { it[:language] == @finding[:language] && it != @finding }
+    same_package, others = related.partition { it[:package] == @finding[:package] }
+    @related = (same_package + others).first(2)
+  end
 end
