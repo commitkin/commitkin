@@ -420,3 +420,31 @@ en:
           output: https://github.com/commitkin/demo-github-markup-rdoc/blob/23573aad36d323b243b68551eae73f1519e2c658/demo/evidence/comparison.log
           control: https://github.com/commitkin/demo-github-markup-rdoc/blob/23573aad36d323b243b68551eae73f1519e2c658/demo/evidence/control.log
           report: https://github.com/github/markup/pull/2109
+      - id: ruby-llm
+        language: Ruby
+        package: RubyLLM
+        downstream: ActiveAgent
+        headline: RubyLLM’s new superclass breaks ActiveAgent’s conversation tests
+        impact: Both tests stopped before they could check how ActiveAgent replayed a conversation from stored records. The standalone test script failed while loading RubyLLM’s models.
+        change: RubyLLM changed Model to inherit from Record and updated its Rails loader to load Record first. ActiveAgent’s test script loaded those files by hand outside Rails. It still used the old list, so Ruby couldn’t find the superclass.
+        observations:
+          base: Both tests passed all 46 assertions
+          candidate: Both tests failed on the missing Record constant
+          retry: Both failed again at the same line
+          control: The corrected script passed all 46 assertions
+        excerpt: |-
+          gems/ruby_llm-2.0.0/lib/ruby_llm/active_record/model.rb:11:in '<module:ActiveRecord>': uninitialized constant RubyLLM::ActiveRecord::Record (NameError)
+
+              class Model < Record
+                            ^^^^^^
+        revisions: 79f21b6db3f7 → 030462cfaf6b
+        environment: Ruby 3.4.8, Bundler 2.6.9 and Active Record 8.1.4.1 on x86-64 Linux
+        test: bundle exec rake test
+        scope: We compared RubyLLM’s September 20 change fc66b9f0ab40 with its parent a96ecd9009d6. Both builds reported 2.0.0. The demo ran the two original conversation tests from ActiveAgent 247e5bb4f839 with a reconstructed bundle, stubbed HTTP responses and in-memory SQLite. No tests skipped. The replay covered only the standalone test script.
+        fix: ActiveAgent’s October 15 fix loads Record before Model and includes the other new files when present. Applying just that helper change locally restored both tests on the same candidate gem. The published 2.1.1 gem also failed with the original script and passed with the fix.
+        links:
+          demo: https://github.com/commitkin/demo-ruby-llm/pull/1
+          check: https://github.com/commitkin/demo-ruby-llm/pull/1/checks?check_run_id=151176338187
+          output: https://github.com/commitkin/demo-activeagent-ruby-llm/blob/6be625d95b0ab21227c9c0493e17082f836aa10b/demo/evidence/comparison.log
+          control: https://github.com/commitkin/demo-activeagent-ruby-llm/blob/6be625d95b0ab21227c9c0493e17082f836aa10b/demo/evidence/control.log
+          report: https://github.com/activeagents/activeagent/pull/587
