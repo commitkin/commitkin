@@ -393,3 +393,30 @@ en:
           output: https://github.com/commitkin/demo-excon-puma/blob/9f5787164e8cc9ca09cde06aad25825cea25c249/evidence/comparison.log
           control: https://github.com/commitkin/demo-excon-puma/blob/9f5787164e8cc9ca09cde06aad25825cea25c249/evidence/control.log
           report: https://github.com/puma/puma/pull/4152
+      - id: rdoc
+        language: Ruby
+        package: RDoc
+        downstream: GitHub Markup
+        headline: RDoc’s switch to keywords breaks GitHub Markup’s README test
+        impact: GitHub Markup’s test_rdoc couldn’t render README.rdoc to compare it with the expected HTML.
+        change: GitHub Markup passed an RDoc::Options object to RDoc::Markup::ToHtml.new. RDoc switched the constructor to optional keyword arguments, so it rejected the positional object.
+        observations:
+          base: The fixture passed both assertions
+          candidate: The formatter raised ArgumentError before rendering
+          retry: The same constructor error repeated
+          control: Both assertions passed with a zero-argument call
+        excerpt: |-
+          MarkupTest#test_rdoc:
+          ArgumentError: wrong number of arguments (given 1, expected 0)
+              rdoc-7.2.0/lib/rdoc/markup/to_html.rb:46:in 'initialize'
+        revisions: 8ae97c26867d → 4615382a569c
+        environment: Ruby 3.4.8, Bundler 2.6.9 and Minitest 6.0.6 on x86-64 Linux
+        test: bundle exec rake test TESTOPTS=--name=test_rdoc
+        scope: We compared RDoc’s February 22, 2026 change 08036aac29d2 with its parent 84b0900bd141. Both reported 7.2.0. The demo at 52f97343e958 ran one unchanged fixture test from GitHub Markup 84e47f9a64c9, before it added the RDoc < 8 runtime limit. We reconstructed a focused bundle from the development lockfile and changed its 7.2.x requirement only for the separate 8.0.0 runs.
+        fix: Calling ToHtml.new without arguments restored both assertions locally on the same candidate gem. GitHub Markup’s October 15 fix keeps positional options for RDoc 4–7, so it still failed on the candidate labeled 7.2.0. On the published gems, the original renderer passed on 7.2.0 and failed on 8.0.0, released June 26. The merged renderer passed on both.
+        links:
+          demo: https://github.com/commitkin/demo-rdoc/pull/1
+          check: https://github.com/commitkin/demo-rdoc/pull/1/checks?check_run_id=151156364275
+          output: https://github.com/commitkin/demo-github-markup-rdoc/blob/23573aad36d323b243b68551eae73f1519e2c658/demo/evidence/comparison.log
+          control: https://github.com/commitkin/demo-github-markup-rdoc/blob/23573aad36d323b243b68551eae73f1519e2c658/demo/evidence/control.log
+          report: https://github.com/github/markup/pull/2109
