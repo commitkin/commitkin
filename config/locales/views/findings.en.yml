@@ -2,7 +2,7 @@ en:
   findings:
     index:
       title: Downstream findings
-      description: See how changes to Python, Rust and Ruby packages affected the projects that use them.
+      description: See how changes to Python, Go, Rust and Ruby packages affected the projects that use them.
       scope: Historical replays
       intro: We replayed reported regressions on public demo pull requests. For each change, Commitkin ran the downstream check on the base revision, then twice with the change. We tested each fix or revert separately.
     show:
@@ -107,6 +107,31 @@ en:
           output: https://github.com/commitkin/demo-arcgis-mcp-bridge/blob/608371429ba3c9ab8b5c8249f20276c2d135fa46/demo/evidence/production-regression.log
           control: https://github.com/commitkin/demo-arcgis-mcp-bridge/blob/608371429ba3c9ab8b5c8249f20276c2d135fa46/demo/evidence/revert-control.log
           report: https://github.com/pytest-dev/pytest/issues/15287#issuecomment-6915102048
+      - id: confighttp
+        language: Go
+        package: confighttp
+        downstream: OTelDB
+        headline: OpenTelemetry’s HTTP decoder makes OTelDB ignore its remote-write time limit
+        impact: OTelDB’s Prometheus remote-write receiver accepted a 100,000-hour limit for historical samples but kept its 24-hour default.
+        change: OTelDB embeds the Collector’s ServerConfig in its receiver configuration. When confighttp added an Unmarshal method for HTTP keepalive settings, Go promoted that method to the receiver configuration. The decoder read the HTTP settings and silently skipped the receiver’s time_threshold field.
+        observations:
+          base: The receiver used 100,000 hours
+          candidate: The limit stayed at 24 hours
+          retry: The limit again stayed at 24 hours
+          control: The receiver used 100,000 hours
+        excerpt: |-
+          expected: 100000h0m0s actual  : 24h0m0s
+        revisions: ab4817f0a5af → fb932af0d007
+        environment: Go 1.27.5 on x86-64 Linux. Both builds used the same dependency versions and checksums outside confighttp.
+        test: OTelDB f169ea9465eb, with TestConfigUnmarshalCustomFields adapted from the later fix. We omitted the keepalive input and two assertions because the parent lacked that field.
+        scope: We tested only local decoding of the endpoint and time_threshold. We packaged the confighttp module from Collector 14e28ceff708 and 3c16cbc614bc as Go module ZIPs and trimmed OTelDB’s dependency graph to the receiver and its imports.
+        fix: OTelDB added its own Unmarshal method to read the receiver fields before calling the HTTP decoder. Changing only config.go restored the configured limit with the same candidate ZIP.
+        links:
+          demo: https://github.com/commitkin/demo-confighttp/pull/1
+          check: https://github.com/commitkin/demo-confighttp/pull/1/checks?check_run_id=151242492433
+          output: https://github.com/commitkin/demo-oteldb/blob/2443ef3cdedc2139fe8edae821ab07855816f096/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-oteldb/blob/2443ef3cdedc2139fe8edae821ab07855816f096/evidence/candidate-with-fix.log
+          report: https://github.com/oteldb/oteldb/pull/1432
       - id: rust-bindgen
         language: Rust
         package: bindgen
