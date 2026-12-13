@@ -314,6 +314,32 @@ en:
           output: https://github.com/commitkin/demo-trino-json/blob/3eca6b8c7dbc5e9b68ae64c36793fb68e1a078eb/demo/evidence/commitkin.log
           control: https://github.com/commitkin/demo-trino-json/blob/3eca6b8c7dbc5e9b68ae64c36793fb68e1a078eb/demo/evidence/control.log
           report: https://github.com/treasure-data/trino-client-ruby/pull/174
+      - id: minitest
+        language: Ruby
+        package: Minitest
+        downstream: Transloadit Ruby SDK
+        headline: Minitest treats expected hashes as keywords in 13 Transloadit tests
+        impact: Minitest suggested using assert_nil in every failing test, even though each expected a hash. The SDK’s runtime code hadn’t changed.
+        change: "Minitest began forwarding keyword arguments separately. In must_equal foo: 1, it treated foo as a keyword. With no positional argument left, the assertion received nil as the expected value."
+        observations:
+          base: All 13 tests passed with 37 assertions
+          candidate: All 13 failed with the assert_nil message
+          retry: The same 13 failures repeated
+          control: All 13 passed with explicit hash braces
+        excerpt: |-
+          Transloadit::Assembly::when initialized#test_0003_must not wrap a hash step [test/unit/transloadit/test_assembly.rb:33]:
+          Use assert_nil if expecting nil.
+        revisions: 874f33885caf → cd8a87c1e1e9
+        environment: Ruby 3.4.8, Bundler 2.6.9 and seed 95 on x86-64 Linux
+        test: bundle exec rake test
+        scope: We compared Minitest’s May 26, 2026 change 3e0bcb0ce with its parent 83d937146. Both reported 6.0.6 and used the same gemspec reconstructed from the upstream build. The change shipped in 6.1.0 on November 6. Transloadit reported the failures on November 11. The demo at 965611fadaec ran the 13 affected tests from Transloadit e56eba2a0ee7 offline with a reconstructed lockfile.
+        fix: On November 12, Transloadit wrapped each expected hash in braces so must_equal received it as a positional argument. Applying just that change from 5f6ac943 restored all 37 assertions locally on the same candidate gem. The original tests also passed on the published 6.0.6 gem and failed on 6.1.0, where the fix passed.
+        links:
+          demo: https://github.com/commitkin/demo-minitest/pull/1
+          check: https://github.com/commitkin/demo-minitest/pull/1/checks?check_run_id=151151494327
+          output: https://github.com/commitkin/demo-transloadit-minitest/blob/a26e9dbd73bff5d0515ee9247c223a33b38119a8/demo/evidence/comparison.log
+          control: https://github.com/commitkin/demo-transloadit-minitest/blob/a26e9dbd73bff5d0515ee9247c223a33b38119a8/demo/evidence/control.log
+          report: https://github.com/transloadit/ruby-sdk/issues/95
       - id: puma
         language: Ruby
         package: Puma
