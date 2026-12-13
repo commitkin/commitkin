@@ -288,6 +288,32 @@ en:
           output: https://github.com/commitkin/demo-discourse-i18n/blob/4ade06e4ef31a20d26954bb9500aafddbaaa71ce/demo/evidence/commitkin.log
           control: https://github.com/commitkin/demo-discourse-i18n/blob/4ade06e4ef31a20d26954bb9500aafddbaaa71ce/demo/evidence/rollback.log
           report: https://github.com/discourse/discourse/pull/43363
+      - id: json-trino
+        language: Ruby
+        package: json
+        downstream: Trino Ruby client
+        headline: Trino can’t read query results after json switches to keyword arguments
+        impact: The client rejected valid responses before it could return a query ID or read deeply nested query statistics.
+        change: Trino passed its parsing options as a second positional argument to JSON.parse. The json 3.0 API intentionally made those options keywords. Ruby rejected the call before parsing the body, and Trino wrapped the argument error in TrinoHttpError.
+        observations:
+          base: Both query examples passed
+          candidate: Both raised TrinoHttpError
+          retry: Both raised the same error
+          control: Both passed with keyword arguments
+        excerpt: |-
+          Trino::Client::TrinoHttpError:
+            Trino API returned unexpected data format. wrong number of arguments (given 2, expected 1)
+        revisions: 8ef33676a6e7 → 80c27f76ba91
+        environment: Ruby 3.4.8, Linux x86-64
+        test: bundle exec rspec -Ilib -r ./probe.rb spec/statement_client_spec.rb:401:743 --format documentation
+        scope: We replayed ruby/json commit ebf0f290 against its parent 6e668d2c. Both snapshots still carried version 2.21.2. The consumer at 7961a606ea89 ran two unchanged examples from Trino e385c6bea218 with a reconstructed bundle, stubbed HTTP responses and the real json gem.
+        fix: Trino passed **JSON_OPTIONS to keep max_nesting disabled. On macOS arm64, both examples failed before that one-line fix and passed afterward with the same candidate gem. The published json 3.0.0 gem gave the same results.
+        links:
+          demo: https://github.com/commitkin/demo-json-trino/pull/1
+          check: https://github.com/commitkin/demo-json-trino/pull/1/checks?check_run_id=151139902801
+          output: https://github.com/commitkin/demo-trino-json/blob/3eca6b8c7dbc5e9b68ae64c36793fb68e1a078eb/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-trino-json/blob/3eca6b8c7dbc5e9b68ae64c36793fb68e1a078eb/demo/evidence/control.log
+          report: https://github.com/treasure-data/trino-client-ruby/pull/174
       - id: puma
         language: Ruby
         package: Puma
