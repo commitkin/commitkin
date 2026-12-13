@@ -235,6 +235,33 @@ en:
           output: https://github.com/commitkin/demo-aws-smithy-json/blob/3cf1bf00a591796c3a0e874d4aca48230f1a98e5/replay/production.log
           control: https://github.com/commitkin/demo-aws-smithy-json/blob/3cf1bf00a591796c3a0e874d4aca48230f1a98e5/replay/s3-controls.log
           report: https://github.com/awslabs/aws-sdk-rust/issues/1459
+      - id: activerecord-heya
+        language: Ruby
+        package: Active Record
+        downstream: Heya
+        headline: Active Record’s new keyword argument breaks Heya’s scheduler queries
+        impact: Heya’s scheduler couldn’t query which campaign actions were due. All 14 scheduler tests raised an argument error before the query could run.
+        change: Heya passed :heya_steps as a positional argument to Arel::Table.new when building a common table expression. On the Rails 8.2 development branch, Active Record changed this internal constructor to take the table name as a keyword.
+        observations:
+          base: All 14 scheduler tests passed with 39 assertions
+          candidate: All 14 raised ArgumentError in Arel::Table
+          retry: The same 14 errors at the same constructor
+          control: All 14 passed with Heya’s fix and the same candidate gem
+        excerpt: |-
+          Heya::Campaigns::SchedulerTest#test_it_deletes_orphaned_campaign_memberships:
+          ArgumentError: wrong number of arguments (given 1, expected 0)
+              activerecord-8.2.0.alpha/lib/arel/table.rb:14:in 'initialize'
+        revisions: a29b03039a6c → e8eeee85472c
+        environment: Ruby 3.4.8, Bundler 2.6.9, Minitest 5.26.0 and PostgreSQL 18 on x86-64 Linux
+        test: bin/rails test test/lib/heya/campaigns/scheduler_test.rb --seed 57829
+        scope: We compared the Active Record gem from Rails’ June 24 merge 191069ea89a5 with its first parent 07fe026ad712. We reconstructed Heya’s bundle at 4a630ebaf498 and kept the other Rails gems at the first parent. The replay covered only the scheduler tests on Rails 8.2.0.alpha. It excluded the separate GlobalID errors reported in the full suite.
+        fix: Heya’s October fix aa45ad6f674b builds the heya_steps common table expression directly with Arel::Nodes::Cte. All 39 assertions passed locally with the same packaged Active Record gem that failed both attempts on GitHub.
+        links:
+          demo: https://github.com/commitkin/demo-activerecord-heya/pull/1
+          check: https://github.com/commitkin/demo-activerecord-heya/pull/1/checks?check_run_id=151230093922
+          output: https://github.com/commitkin/demo-heya-activerecord/blob/73e106ed7b301500d98638184741e4f8c53a057b/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-heya-activerecord/blob/73e106ed7b301500d98638184741e4f8c53a057b/demo/evidence/candidate-with-fix.log
+          report: https://github.com/honeybadger-io/heya/pull/328
       - id: concurrent-ruby
         language: Ruby
         package: concurrent-ruby
