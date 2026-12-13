@@ -34,9 +34,10 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_current_path finding_path("puma")
     assert_selector "article h1", text: "Puma’s shutdown change leaves Solid Queue running"
     assert_no_horizontal_overflow
-    click_link "Removing the logger dependency breaks jp_prefecture’s test setup"
-    assert_current_path finding_path("concurrent-ruby")
-    assert_selector "pre", text: "ActiveSupport::LoggerThreadSafeLevel::Logger"
+    click_link "Active Record’s new keyword argument breaks Heya’s scheduler queries"
+    assert_current_path finding_path("activerecord-heya")
+    assert_selector "pre", text: "ArgumentError: wrong number of arguments (given 1, expected 0)"
+    assert_no_horizontal_overflow
     assert_no_horizontal_overflow
     click_link "All findings"
     assert_current_path findings_path
