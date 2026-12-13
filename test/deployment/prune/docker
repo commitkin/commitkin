@@ -1,0 +1,41 @@
+#!/bin/sh
+set -eu
+
+fail_if_requested() {
+  if [ "$1" = "$FAIL" ]; then
+    echo "Docker $1 failed" >&2
+    exit 1
+  fi
+}
+
+case "$*" in
+  'image ls '*'--filter label=service=commitkin'*)
+    fail_if_requested image
+    echo '5bad5678c3cc localhost:5555/commitkin:live
+5bad5678c3cc localhost:5555/commitkin:latest
+8cdb71f5f06f localhost:5555/commitkin:rollback
+bcc70d1894bf localhost:5555/commitkin:retained-by-id
+39ae0081945f localhost:5555/commitkin:stale
+984e9350a8ed localhost:5555/commitkin:older
+984e9350a8ed localhost:5555/other:keep
+b0955eb4de39 localhost:5555/commitkin:<none>
+d1cf39268116 127.0.0.1:15555/commitkin:<none>'
+    ;;
+  'container ls -a '*'--filter label=service=commitkin'*)
+    fail_if_requested container
+    case "$*" in
+      *'{{.Image}}\|'*) suffix='\|' ;;
+      *) suffix='' ;;
+    esac
+    printf '%s\n' "localhost:5555/commitkin:live$suffix" "localhost:5555/commitkin:rollback$suffix" "bcc70d1894bf$suffix"
+    ;;
+  'rmi '*)
+    [ "$#" = 2 ]
+    echo "$2"
+    case "$2" in
+      *'<none>') echo "invalid reference format" >&2; exit 1 ;;
+      *:stale) fail_if_requested rmi ;;
+    esac
+    ;;
+  *) echo "Unexpected Docker command: $*" >&2; exit 1 ;;
+esac
