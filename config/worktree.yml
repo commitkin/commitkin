@@ -1,7 +1,8 @@
 # Worktree isolation settings used by bin/worktree, bin/dev, and the rails_worktree Railtie.
 name: commitkin
-# Non-primary development databases, listed in bin/worktree output.
+# Additional development databases for setup and cleanup.
 databases: [queue, cable]
+prune: true
 # Gitignored files to symlink from the main checkout into new worktrees.
 link_files:
   - config/master.key

@@ -1,6 +1,7 @@
 GIT
   remote: https://github.com/justinko/rails_worktree.git
-  revision: ac5d4b34e15a31672e578a1a5e729701d40980ef
+  revision: 48e1548a8394833c74ec4a0c2742941a3b87dce1
+  branch: main
   specs:
     rails_worktree (0.1.0)
       railties (>= 8.0)

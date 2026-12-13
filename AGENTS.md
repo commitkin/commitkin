@@ -169,6 +169,13 @@ Use `Minitest::Mock` with `stub` when the test needs to inspect arguments.
 - Run commands via `mise exec --` so the project toolchain is activated for every invocation.
 - On macOS, install system deps with `brew bundle install` (see [Brewfile](Brewfile)).
 - Linked worktrees get their own databases, session cookie, and Portless URL; see [Worktrees](README.md#worktrees). Do not point a worktree at another checkout's database.
+- Before removing an older linked checkout, run `mise exec -- bin/worktree --skip-server`
+  there with the upgraded gem on its original PostgreSQL cluster. Preserve Git's
+  worktree registry and instance markers. Never fabricate a registration.
+- Stop the checkout's server, workers and clients before `mise exec -- bin/worktree archive`
+  inside the linked checkout. If Orca skips the hook, the next linked setup prunes
+  verified orphans automatically. For immediate recovery, run `mise exec -- bin/worktree prune`
+  from the same clone. Investigate verification failures before retrying.
 - Use `mise exec -- bin/kamal query` whenever you need to inspect the production database,
   including during planning, debugging, and deployment verification. It runs `bin/rails query`
   in the live application container inside a read-only Postgres transaction. That guards

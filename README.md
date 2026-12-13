@@ -39,7 +39,13 @@ Install the Commitkin GitHub App on the repositories you want to check. It reads
 
 ## Worktrees
 
-Run `mise exec -- bin/worktree` for an isolated checkout. It provisions separate databases, session cookies, and a Portless URL. Use `bin/worktree --skip-server` for setup only. A linked worktree must use its own databases.
+Run `mise exec -- bin/worktree` in a linked checkout to set it up and start Rails. Each checkout gets its own session cookies, Portless URL, development databases (primary, queue and cable) and test database. Keep them on one local PostgreSQL cluster. Setup and cleanup need access to the `postgres` database and permission to read `pg_control_system()`.
+
+**Existing worktrees** need one setup run with the upgraded gem and `prune: true` before removal. Run `mise exec -- bin/worktree --skip-server` in each linked checkout against its original cluster. This records the cluster and roles without starting the server. Running `bin/setup` directly or repeating a completed agent hook skips registration.
+
+- **Planned removal** — Stop the checkout’s server, workers and database clients. Orca’s archive hook runs `bin/worktree archive`. For manual removal, run `mise exec -- bin/worktree archive` inside the linked checkout first. It drops the checkout’s databases, including parallel test databases, and leaves the files in place.
+- **Skipped archive hook** — The next linked worktree setup automatically prunes registered databases once the old checkout is absent from both Git and disk. To clean up immediately, run `mise exec -- bin/worktree prune` from any checkout of the same clone.
+- **Recovery** — Check `git worktree list --porcelain`, close open connections and verify the original cluster before retrying. Preserve `commitkin-worktrees.json` and the `commitkin-instance` markers in Git’s directories. Databases without a verified registration need manual review, including checkouts removed before setup recorded their cluster.
 
 ## Tests
 
