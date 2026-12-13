@@ -393,6 +393,36 @@ en:
           output: https://github.com/commitkin/demo-excon-puma/blob/9f5787164e8cc9ca09cde06aad25825cea25c249/evidence/comparison.log
           control: https://github.com/commitkin/demo-excon-puma/blob/9f5787164e8cc9ca09cde06aad25825cea25c249/evidence/control.log
           report: https://github.com/puma/puma/pull/4152
+      - id: rbs
+        language: Ruby
+        package: RBS
+        downstream: HTTP.rb
+        headline: A new RBS signature makes HTTP.rb’s timeout map fail type checking
+        impact: Steep flagged the block that builds HTTP.rb’s lookup table for read, write and connect timeouts. That single warning was enough to fail the type check.
+        change: Array#to_h used to expect the block to return a two-element tuple. RBS changed the return type to Hash::_Pair, which requires a method called to_ary that returns a tuple. Steep inferred an array of symbols and couldn’t verify that it held exactly two elements.
+        observations:
+          base: Steep accepted the timeout map
+          candidate: One block return type warning on line 12
+          retry: The same warning on the same block
+          control: Steep accepted the literal hash
+        excerpt: |-
+          lib/http/timeout/per_operation.rb:12:41: [warning] Cannot allow block body have type `::Array[::Symbol]` because declared as type `::Hash::_Pair[K(1), V(2)]`
+          │   ::Array[::Symbol] <: ::Hash::_Pair[K(1), V(2)]
+          │     () -> ::Array[::Symbol] <: () -> [K(1), V(2)]
+          │       ::Array[::Symbol] <: [K(1), V(2)]
+          │
+          │ Diagnostic ID: Ruby::BlockBodyTypeMismatch
+        revisions: 007a3b3cca6d → 88c726c58a80
+        environment: Ruby 3.4.8, Bundler 2.6.9 and Steep 2.0.0 on x86-64 Linux
+        test: bundle exec rake test -f demo/Rakefile runs one Minitest assertion on the exit status of bundle exec rake steep
+        scope: We compared RBS’s June 24 merge 179eee2a9a1b with its first parent 9a2c174a8cfd. HTTP.rb af92836e1dd1 had no committed lockfile, so we reconstructed the bundle. The replay checked only per_operation.rb and exercised no runtime behavior. A separate full check found three warnings on the parent and eight on the merge.
+        fix: The original timeout map passed on RBS 4.0.3 and failed on 4.1.3. Replacing the block with a literal hash passed locally on both releases and the identical candidate gem. HTTP.rb’s August 16 fix also suppressed four warnings elsewhere. The timeout map needed no suppressions.
+        links:
+          demo: https://github.com/commitkin/demo-rbs/pull/1
+          check: https://github.com/commitkin/demo-rbs/pull/1/checks?check_run_id=151215136639
+          output: https://github.com/commitkin/demo-http-rbs/blob/d2b037f072beb72db5e7697f3bb2636613ead782/demo/evidence/comparison.log
+          control: https://github.com/commitkin/demo-http-rbs/blob/d2b037f072beb72db5e7697f3bb2636613ead782/demo/evidence/control.log
+          report: https://github.com/httprb/http/pull/849
       - id: rdoc
         language: Ruby
         package: RDoc
