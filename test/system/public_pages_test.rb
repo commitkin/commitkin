@@ -43,7 +43,12 @@ class PublicPagesTest < ApplicationSystemTestCase
     within("#confighttp") { click_link "OpenTelemetry’s HTTP decoder makes OTelDB ignore its remote-write time limit" }
     assert_current_path finding_path("confighttp")
     assert_selector "pre", text: "expected: 100000h0m0s actual  : 24h0m0s"
-    assert_no_selector "h2", text: "Related findings"
+    assert_selector "h2", text: "Related findings"
+    assert_no_horizontal_overflow
+    click_link "An extra Prometheus query result stops OpenChoreo’s metrics adapter from compiling"
+    assert_current_path finding_path("client-golang")
+    assert_selector "pre", text: "assignment mismatch: 3 variables but c.api.QueryRange returns 4 values"
+    assert_link href: finding_path("confighttp")
     assert_no_horizontal_overflow
   end
 

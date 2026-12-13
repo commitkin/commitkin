@@ -107,6 +107,33 @@ en:
           output: https://github.com/commitkin/demo-arcgis-mcp-bridge/blob/608371429ba3c9ab8b5c8249f20276c2d135fa46/demo/evidence/production-regression.log
           control: https://github.com/commitkin/demo-arcgis-mcp-bridge/blob/608371429ba3c9ab8b5c8249f20276c2d135fa46/demo/evidence/revert-control.log
           report: https://github.com/pytest-dev/pytest/issues/15287#issuecomment-6915102048
+      - id: client-golang
+        language: Go
+        package: client_golang
+        downstream: OpenChoreo
+        headline: An extra Prometheus query result stops OpenChoreo’s metrics adapter from compiling
+        impact: After OpenChoreo upgraded the Prometheus Go client from v1.24.0 to v1.25.0, three calls in the adapter failed to compile before any tests could run.
+        change: The client added an Infos result between Warnings and error in Query and QueryRange. The v1.25.0 release notes documented the change. OpenChoreo’s health check, range query and instant query still assigned the results to three variables.
+        observations:
+          base: 84 tests passed
+          candidate: Three assignments failed to compile
+          retry: The compiler flagged the same three assignments
+          control: All 84 tests passed with the adapter fix
+        excerpt: |-
+          internal/prometheus/client.go:78:15: assignment mismatch: 3 variables but c.api.Query returns 4 values
+          internal/prometheus/client.go:99:27: assignment mismatch: 3 variables but c.api.QueryRange returns 4 values
+          internal/prometheus/client.go:121:27: assignment mismatch: 3 variables but c.api.Query returns 4 values
+        revisions: b245058ae056 → bf545132dc79
+        environment: Go 1.27.5 on x86-64 Linux. We completed go.sum and pinned the already selected klauspost/compress v1.20.1 for offline testing. All 223 other modules kept the same versions and checksums.
+        test: OpenChoreo community-modules 5150b8a12e14, running go test ./internal/prometheus in observability-metrics-prometheus with the original tests.
+        scope: We compared Go module ZIPs built from client_golang 436bf2e0fb60 and ecdb8254ba61. The tests use local HTTP servers. We did not build the adapter image or query a live Prometheus server.
+        fix: OpenChoreo added a blank identifier (_) to discard Infos at all three call sites in client.go. That single-file change let all 84 tests pass with the same candidate ZIP.
+        links:
+          demo: https://github.com/commitkin/demo-client-golang/pull/1
+          check: https://github.com/commitkin/demo-client-golang/pull/1/checks?check_run_id=151247570350
+          output: https://github.com/commitkin/demo-openchoreo/blob/bb38abe36edba14320ad51acb67d0de5f86a1aa4/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-openchoreo/blob/bb38abe36edba14320ad51acb67d0de5f86a1aa4/evidence/candidate-with-fix.log
+          report: https://github.com/openchoreo/community-modules/pull/683
       - id: confighttp
         language: Go
         package: confighttp
