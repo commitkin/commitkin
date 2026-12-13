@@ -1,6 +1,6 @@
 GIT
   remote: https://github.com/justinko/rails_worktree.git
-  revision: 48e1548a8394833c74ec4a0c2742941a3b87dce1
+  revision: 63bf3fa5aafc207e0dd76b7fc170262b9b1302f8
   branch: main
   specs:
     rails_worktree (0.1.0)
