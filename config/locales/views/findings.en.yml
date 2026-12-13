@@ -159,6 +159,31 @@ en:
           output: https://github.com/commitkin/demo-oteldb/blob/2443ef3cdedc2139fe8edae821ab07855816f096/evidence/commitkin.log
           control: https://github.com/commitkin/demo-oteldb/blob/2443ef3cdedc2139fe8edae821ab07855816f096/evidence/candidate-with-fix.log
           report: https://github.com/oteldb/oteldb/pull/1432
+      - id: pflag
+        language: Go
+        package: pflag
+        downstream: Open Component Model
+        headline: A pflag help change crashes Open Component Model’s documentation generator
+        impact: When Open Component Model (OCM) tried pflag v1.1.0, its documentation build stopped and the Options section in plugin help went blank.
+        change: In October 2025, pflag added [=true|false] to boolean flags in help text. The change shipped on November 6, 2026. OCM’s DetermineGroups read the text after the two dashes up to the next space. It looked up help[=true|false] instead of help, then tried to read annotations from a missing flag.
+        observations:
+          base: The help rendering and parsing test passed
+          candidate: DetermineGroups panicked at line 71
+          retry: The same lookup led to a panic at line 71
+          control: The test passed with OCM’s flagusages.go fix
+        excerpt: |-
+          panic: runtime error: invalid memory address or nil pointer dereference [recovered, repanicked]
+        revisions: 0d2610f0265d → 4b9eac957891
+        environment: Go 1.27.5 on x86-64 Linux. We trimmed OCM to three packages and completed go.sum for offline testing. All 72 other modules kept the same versions and checksums.
+        test: We ran go test -v ./api/utils/cobrautils/groups on OCM 814a90abae16. We adapted one Ginkgo spec from OCM’s fix (opened November 9 and merged November 16, 2026) to Go’s test runner so timestamps and random seeds would stay out of the panic trace.
+        scope: We compared pflag module ZIPs from be274af2a6d7 and 6fcfbc9910e1. A separate probe of OCM’s documentation formatter passed on v1.0.10 and panicked on v1.1.0. We did not run the full generator or plugin suite.
+        fix: OCM stopped reading the flag name at the opening bracket and checked the lookup before reading annotations. Changing only flagusages.go passed with the same candidate ZIP. A separate one-line change to stop at the bracket also prevented the panic.
+        links:
+          demo: https://github.com/commitkin/demo-pflag/pull/1
+          check: https://github.com/commitkin/demo-pflag/pull/1/checks?check_run_id=151258828069
+          output: https://github.com/commitkin/demo-ocm/blob/6eb57d587b3de63f285da28003c70d776e32c9d8/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-ocm/blob/6eb57d587b3de63f285da28003c70d776e32c9d8/evidence/candidate-with-fix.log
+          report: https://github.com/open-component-model/ocm/pull/2167
       - id: rust-bindgen
         language: Rust
         package: bindgen
