@@ -88,6 +88,19 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_link href: finding_path("packaging")
   end
 
+  test "mobile visitors can read JHipster’s lint warnings and follow the related jsdom finding" do
+    visit findings_path(anchor: "typescript-eslint")
+    assert_no_horizontal_overflow
+    find("li:target a").click
+    assert_current_path finding_path("typescript-eslint")
+    assert_selector "pre", text: "unused-imports/no-unused-vars"
+    assert_selector "pre", text: "8 problems (0 errors, 8 warnings)"
+    assert_no_horizontal_overflow
+    click_link href: finding_path("jsdom")
+    assert_current_path finding_path("jsdom")
+    assert_link href: finding_path("typescript-eslint")
+  end
+
   test "mobile visitors can follow both findings under pytest" do
     visit findings_path(anchor: "pytest-xdist-nodeid")
     within("section div", text: "pytest-xdist") do

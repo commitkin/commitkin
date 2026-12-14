@@ -58,6 +58,37 @@ en:
           output: https://github.com/commitkin/demo-portikus/blob/89abd80cf19ab3056ac2c496636731d0406db6cd/demo/evidence/commitkin.log
           control: https://github.com/commitkin/demo-portikus/blob/89abd80cf19ab3056ac2c496636731d0406db6cd/demo/evidence/candidate-with-fix.log
           report: https://github.com/toddawhittaker/portikus/pull/356
+      - id: typescript-eslint
+        language: JavaScript
+        package: "@typescript-eslint/eslint-plugin"
+        downstream: JHipster
+        headline: typescript-eslint flags JavaScript variables that JHipster uses at runtime
+        impact: Eight warnings across four CommonJS files stopped JHipster’s lint step before its tests could run.
+        change: JHipster uses the unused-imports plugin, which calls the typescript-eslint no-unused-vars rule. The rule started treating a missing isValueReference flag as false. JHipster’s JavaScript parser leaves that flag undefined, so even a call to process.exit counted as using process only as a type.
+        observations:
+          base: Lint passed without warnings
+          candidate: 8 warnings in 4 CommonJS files
+          retry: The same 8 warnings on a fresh install
+          control: Lint passed with the one-file fix
+        excerpt: |-
+          /work/.mocharc.cjs
+            1:7  warning  'Module' is assigned a value but only used as a type. Allowed unused vars must match /^_[^_]/u   unused-imports/no-unused-vars
+            2:7  warning  'process' is assigned a value but only used as a type. Allowed unused vars must match /^_[^_]/u  unused-imports/no-unused-vars
+
+          ✖ 8 problems (0 errors, 8 warnings)
+
+          ESLint found too many warnings (maximum: 0).
+        revisions: 38a6e3d07694 → 5573b7da9867
+        environment: Node.js 24.24.0, npm 11.21.3, ESLint 10.12.0 and eslint-plugin-unused-imports 4.4.1 on x86-64 Linux
+        test: A Node test ran JHipster’s original npm run eslint (eslint . --max-warnings 0) at 07cc97dcbb6a.
+        scope: We ran the full lint step only. We packaged the plugin separately from its workspace at 9fbab431e518 and effa652828af. Both builds kept version 8.71.0. We traced the files loaded by unused-imports and verified their hashes. All other dependencies stayed locked.
+        fix: The regression shipped in 8.71.1. The fix in 8.71.2 checks whether isValueReference is explicitly false. Applying just that change to the candidate cleared all eight warnings.
+        links:
+          demo: https://github.com/commitkin/demo-typescript-eslint/pull/1
+          check: https://github.com/commitkin/demo-typescript-eslint/pull/1/checks?check_run_id=151642602595
+          output: https://github.com/commitkin/demo-jhipster/blob/d3d7ef11463f392894b43a2121abb0bab2693998/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-jhipster/blob/d3d7ef11463f392894b43a2121abb0bab2693998/demo/evidence/candidate-with-fix.log
+          report: https://github.com/typescript-eslint/typescript-eslint/issues/12980
       - id: cython
         language: Python
         package: Cython
