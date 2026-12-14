@@ -221,6 +221,31 @@ en:
           output: https://github.com/commitkin/demo-lephare-import/blob/bfcbb4911ae93b472cb15fd5f774953c8d72043d/demo/evidence/commitkin.log
           control: https://github.com/commitkin/demo-lephare-import/blob/bfcbb4911ae93b472cb15fd5f774953c8d72043d/demo/evidence/candidate-with-fix.log
           report: https://github.com/le-phare/import/issues/46
+      - id: phpunit
+        language: PHP
+        package: PHPUnit
+        downstream: Laravel UI
+        headline: PHPUnit 13.3 prevents Laravel UI’s authentication test class from loading
+        impact: PHP stopped while loading AuthenticatesUsersTest. None of the six tests in the file ran.
+        change: PHPUnit added a final internal method called maxAttempts() to TestCase to support retries. Laravel UI’s test class inherited that method and imported another maxAttempts() through the AuthenticatesUsers and ThrottlesLogins traits. PHP rejected the override when it built the class.
+        observations:
+          base: All six tests passed with 14 assertions
+          candidate: PHP exited with status 255 while loading the test class
+          retry: The same final method conflict stopped PHP at line 110
+          control: All six tests passed with 14 assertions on the same PHPUnit ZIP
+        excerpt: |-
+          Fatal error: Cannot override final method PHPUnit\Framework\TestCase::maxAttempts() in /work/auth-backend/ThrottlesLogins.php on line 110
+        revisions: fe05be2175ae → 8e3f6e890bb5
+        environment: PHP 8.5.13, Composer 2.11.3, Laravel 13.46.0 and Testbench 11.4.0 in fresh offline Linux x86-64 containers.
+        test: Laravel UI abbdce01997d. One wrapper test ran the installed PHPUnit on the unchanged AuthenticatesUsersTest.php in a separate process. The wrapper recorded the fatal error even when the child exited before writing test results.
+        scope: We reconstructed the Composer lock and held the other 116 packages fixed. PHPUnit builds a3469ae10499 and 43c2cd7b96ee both reported 13.3-dev under the locked 13.3.0 label. Laravel UI reported the conflict on 13.4. We also ran the published releases and found that 13.2.6 passed and 13.3.0 already failed.
+        fix: Laravel UI moved the AuthenticatesUsers trait from the test class to a LoginController fixture. We applied only the test file change from eae09e57c0d4 and reran the suite locally with a PHPUnit ZIP whose SHA-256 matched both failed attempts.
+        links:
+          demo: https://github.com/commitkin/demo-phpunit/pull/1
+          check: https://github.com/commitkin/demo-phpunit/pull/1/checks?check_run_id=151349719856
+          output: https://github.com/commitkin/demo-laravel-ui/blob/be1c255832fe3861d867c839a758625d3995f460/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-laravel-ui/blob/be1c255832fe3861d867c839a758625d3995f460/demo/evidence/fixture-fix.log
+          report: https://github.com/laravel/ui/pull/301
       - id: symfony
         language: PHP
         package: Symfony
