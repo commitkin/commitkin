@@ -2,7 +2,7 @@ en:
   findings:
     index:
       title: Downstream findings
-      description: See how changes to Python, PHP, Go, Rust and Ruby packages affected the projects that use them.
+      description: See how changes to npm, Python, PHP, Go, Rust and Ruby packages affected the projects that use them.
       scope: Historical replays
       intro: We replayed reported regressions on public demo pull requests. For each change, Commitkin ran the downstream check on the base revision, then twice with the change. We tested each fix or revert separately.
     show:
@@ -32,6 +32,32 @@ en:
       control: Passing control output
       report: Original report or fix
     cases:
+      - id: jsdom
+        language: JavaScript
+        package: jsdom
+        downstream: Portikus
+        headline: A jsdom focus change closes Portikus file tree menus as they open
+        impact: Nine tests could no longer find menu items such as Delete and New file.
+        change: A keyboard test focused a row, then cleanup removed it. jsdom started recording the document as the last focus target. When a later test opened a menu and moved focus into it, jsdom sent a blur event to the window. Radix interpreted that event as the window losing focus and closed the menu.
+        observations:
+          base: All 24 file tree tests passed
+          candidate: 9 menu tests failed, 15 passed
+          retry: The same 9 failed on a fresh install
+          control: All 24 passed with the focus fix
+        excerpt: |-
+          TestingLibraryElementError: Unable to find an element by: [data-testid="row-delete"]
+          TestingLibraryElementError: Unable to find an element by: [data-testid="files-more-new-file"]
+        revisions: e6f8c6cb025f → 35efe1092044
+        environment: Node.js 24.24.0, npm 11.21.3, Vitest 5.0.1 on x86-64 Linux
+        test: npm test ran all of FileTree.test.tsx in order at Portikus 9d6da9430669.
+        scope: We rebuilt a standalone npm lockfile from the pnpm workspace and ran only this unchanged file. Both jsdom builds reported 30.0.1. We verified the loaded code against the packages built from 900da0f745af and af483ae2d01b.
+        fix: jsdom stopped sending a window blur when focus moved from the document into a new element. Applying just the two runtime file changes from jsdom PR 4351 to the candidate restored all 24 tests. Portikus also reported recovery on jsdom 30.1.1.
+        links:
+          demo: https://github.com/commitkin/demo-jsdom/pull/1
+          check: https://github.com/commitkin/demo-jsdom/pull/1/checks?check_run_id=151632441594
+          output: https://github.com/commitkin/demo-portikus/blob/89abd80cf19ab3056ac2c496636731d0406db6cd/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-portikus/blob/89abd80cf19ab3056ac2c496636731d0406db6cd/demo/evidence/candidate-with-fix.log
+          report: https://github.com/toddawhittaker/portikus/pull/356
       - id: cython
         language: Python
         package: Cython
