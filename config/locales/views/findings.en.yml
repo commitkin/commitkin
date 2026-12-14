@@ -239,6 +239,34 @@ en:
           output: https://github.com/commitkin/demo-pytest-xdist-loadgroup/blob/9892f58d553a829ce89126f4b8aa139837c6aa72/demo/evidence/commitkin.log
           control: https://github.com/commitkin/demo-pytest-xdist-loadgroup/blob/9892f58d553a829ce89126f4b8aa139837c6aa72/demo/evidence/control.log
           report: https://github.com/pytest-dev/pytest-xdist/issues/1386
+      - id: commonmark
+        language: PHP
+        package: CommonMark
+        downstream: Unfenced
+        headline: CommonMark’s clone fix exposed a missing constructor call in Unfenced
+        impact: Unfenced turns Markdown code blocks into tabs. Four tests stopped before the extension could render the tabs as HTML. A code block with a filename and no tabs still rendered correctly.
+        change: CommonMark started copying each node’s data so editing a clone would leave the original alone. Unfenced clones the first code block container when it groups tabs. Its constructor skipped the parent call that initializes the data, so PHP raised an error when CommonMark tried to copy it.
+        observations:
+          base: All five HTML comparisons passed
+          candidate: All four tab tests hit an uninitialized property
+          retry: The same four tests failed at Node.php line 257
+          control: All five tests passed with the two constructor fixes
+        excerpt: |-
+          Error: Typed property League\CommonMark\Node\Node::$data must not be accessed before initialization
+
+          /work/vendor/league/commonmark/src/Node/Node.php:257
+          /work/src/UnfencedExtension.php:84
+        revisions: 4646f7b8fe19 → e74cb7453a86
+        environment: PHP 8.5.13, Composer 2.11.3 and PHPUnit 9.6.39 in fresh offline Linux x86-64 containers.
+        test: The full five-test suite from cable8mm/commonmark-unfenced at ecd02cb839ac, run with vendor/bin/phpunit. We included the original tests and fixtures that Unfenced normally excludes from archives.
+        scope: We packaged CommonMark 8a7626cdbab4 and b9f5e1a080c8 from PR 1140. Both ZIPs used the reconstructed lock’s 2.10.12 version label. We verified the installed files against each ZIP and kept 35 other packages fixed. In separate release tests, 2.9.1 passed while 2.9.2 and the reported 2.10.4 produced the same four errors.
+        fix: Unfenced v1.0.1 calls the parent constructor in FencedCodeContainer and TabbedCode. We applied only those two changes from 33e90a8561cc and reran the original suite locally with the identical candidate ZIP. We excluded the new JavaScript and TypeScript tabs test added with the fix.
+        links:
+          demo: https://github.com/commitkin/demo-commonmark/pull/1
+          check: https://github.com/commitkin/demo-commonmark/pull/1/checks?check_run_id=151668894339
+          output: https://github.com/commitkin/demo-commonmark-unfenced/blob/7fce71d5c488d5f17b7f3f56548878f3adfbf70c/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-commonmark-unfenced/blob/7fce71d5c488d5f17b7f3f56548878f3adfbf70c/demo/evidence/candidate-with-fix.log
+          report: https://github.com/cable8mm/commonmark-unfenced/pull/2
       - id: composer
         language: PHP
         package: Composer
