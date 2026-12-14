@@ -72,7 +72,7 @@ class ConsumersControllerTest < ActionDispatch::IntegrationTest
     assert_equal I18n.t("access.denied"), flash[:alert]
   end
 
-  test "a consumer whose gem is invisible is not found" do
+  test "a consumer whose package is invisible is not found" do
     stub_github_access(@user, repositories: [ @app ])
 
     get consumer_path(@consumer)

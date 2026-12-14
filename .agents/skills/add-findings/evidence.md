@@ -1,5 +1,42 @@
 # Evidence for a public finding
 
+## Draft an upstream comment
+
+Read the conversation, the downstream project’s description, the report or
+fix and the replay. Respect requests to avoid promotion or further contact.
+Write in the first person as the owner. Assume the reader knows neither the
+downstream project nor Commitkin.
+
+- Explain what the downstream project does and how it uses the library.
+  Describe what stopped working in plain language. Say who fixed it and
+  whether the reader needs to do anything. If it’s still open, say what help
+  is needed or what’s uncertain. A passing control alone doesn’t prove a fix
+  shipped.
+- Explain why you’re sharing this particular result. Show how Commitkin
+  can run the project’s tests against a library PR and what that could have
+  revealed before merging. Distinguish a later replay from a check on the
+  original PR.
+- Keep proof brief and last. Give the relevant comparison, any limits that
+  affect the claim and a direct link to the evidence. Leave logs and revision
+  details in the demo.
+
+Adapt the explanation to the thread. For example, in the
+[Composer exchange](https://github.com/composer/composer/pull/13100#issuecomment-7699038907)
+the fix was already in lockrot.
+
+> lockrot is a Composer plugin that flags unmaintained dependencies. It uses
+> Composer to predict what an update would install. This change removed
+> internal methods lockrot relied on, so it crashed before showing the plan.
+> The lockrot maintainers fixed it on their side. No Composer change is needed.
+>
+> I’m sharing this because lockrot’s test for an ordinary update caught
+> the break. I’m building Commitkin to run tests like that on a library PR
+> so you can spot affected plugins before merging.
+>
+> I [replayed that test offline](https://github.com/commitkin/demo-composer/pull/1)
+> with a reconstructed lockfile. It passed before the change, failed twice
+> with it and passed again with lockrot’s fix.
+
 ## Explain the demo to maintainers
 
 - [ ] Set the GitHub About website on both demo repositories to

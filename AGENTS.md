@@ -200,8 +200,11 @@ Use `Minitest::Mock` with `stub` when the test needs to inspect arguments.
   doesn't serve.
 - After a change to rendered UI, make sure this checkout's server is running. Reuse one first:
   `portless list` shows the route with a pid. If the URL returns Portless's `404` "No app
-  registered", start `mise exec -- bin/dev` in the background. Solid Queue runs inside Puma, so
-  nothing else needs starting.
+  registered", start `mise exec -- bin/dev` in the background. Linked previews start without
+  Solid Queue workers. For flows that need background jobs, run `mise exec -- bin/jobs` in
+  the same checkout and stop it when finished. Alternatively, start a new preview with
+  `SOLID_QUEUE_IN_PUMA=1 mise exec -- bin/dev`. Use only one worker supervisor per checkout.
+  The main checkout runs Solid Queue automatically.
 - Request the exact URL of the changed page and confirm it returns `200` before reporting it.
   Signed-in pages such as `/runs` redirect to `/session/new`; pass the cookie printed by
   `mise exec -- bin/rails commitkin:pr_media:session_cookie` (needs `db:seed`) with

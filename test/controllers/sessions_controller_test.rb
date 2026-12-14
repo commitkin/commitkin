@@ -25,7 +25,7 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "new recognizes an existing session cookie and redirects to gems" do
+  test "new recognizes an existing session cookie and redirects to packages" do
     sign_in_as users(:one)
 
     get new_session_path
@@ -33,7 +33,7 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to libraries_path
   end
 
-  test "the GitHub callback creates a session and redirects to gems" do
+  test "the GitHub callback creates a session and redirects to packages" do
     user = users(:one)
 
     assert_difference -> { user.sessions.count }, 1 do

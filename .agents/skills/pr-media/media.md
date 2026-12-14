@@ -36,7 +36,7 @@ Save a JSON shot list under `tmp/pr_media/`. This public example records the pat
 {
   "baseUrl": "http://YOUR-CHECKOUT.commitkin.localhost:1355",
   "shots": [
-    { "name": "compatibility-home", "caption": "Downstream compatibility checks for Ruby gems.", "steps": [{ "goto": "/" }] }
+    { "name": "compatibility-home", "caption": "Downstream compatibility checks for packages.", "steps": [{ "goto": "/" }] }
   ],
   "clips": [
     { "name": "set-up-coverage", "caption": "Open GitHub sign-in to set up coverage.", "steps": [

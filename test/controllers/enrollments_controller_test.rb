@@ -9,15 +9,15 @@ class EnrollmentsControllerTest < ActionDispatch::IntegrationTest
     stub_github_organization_membership(@user, @producer.owner, role: "admin")
   end
 
-  test "the index separates apps testing your gems from your apps testing others" do
-    gem_side = create(:enrollment, producer: @producer, app: create(:repository, private: true))
+  test "the index separates apps testing your packages from your apps testing others" do
+    producer_side = create(:enrollment, producer: @producer, app: create(:repository, private: true))
     app_side = create(:enrollment, producer: create(:repository), app: create(:repository, github_installation: @producer.github_installation))
     stub_github_access(@user, repositories: [ @producer, app_side.app ])
 
     get enrollments_path
 
-    assert_select "#gem-enrollments ~ ul a[href=?]", enrollment_path(gem_side)
-    assert_select "#gem-enrollments ~ ul", text: /#{I18n.t("enrollments.labels.private_app", owner: gem_side.consumer_account.login)}/
+    assert_select "#producer-enrollments ~ ul a[href=?]", enrollment_path(producer_side)
+    assert_select "#producer-enrollments ~ ul", text: /#{I18n.t("enrollments.labels.private_app", owner: producer_side.consumer_account.login)}/
     assert_select "#app-enrollments ~ ul a[href=?]", enrollment_path(app_side)
   end
 
@@ -53,7 +53,7 @@ class EnrollmentsControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[name=lockfile]:not([value])"
   end
 
-  test "the gem maintainer approves through the producer approval" do
+  test "the package maintainer approves through the producer approval" do
     create(:library, repository: @producer)
     enrollment = create(:enrollment, producer: @producer, app: create(:repository), producer_approved_at: nil)
 

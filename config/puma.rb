@@ -35,8 +35,12 @@ port ENV.fetch("PORT", 3000)
 plugin :tmp_restart
 plugin :appsignal if ENV["RAILS_ENV"] == "production" && ENV["APPSIGNAL_PUSH_API_KEY"].present?
 
-# Run the Solid Queue supervisor inside of Puma for single-server deployments.
-plugin :solid_queue if ENV["SOLID_QUEUE_IN_PUMA"] || Rails.env.development?
+# Each idle Solid Queue supervisor and its workers hold PostgreSQL connections.
+if Rails.env.development?
+  plugin :solid_queue if !RailsWorktree.current || ENV["SOLID_QUEUE_IN_PUMA"] == "1"
+else
+  plugin :solid_queue if ENV["SOLID_QUEUE_IN_PUMA"]
+end
 
 # Specify the PID file. Defaults to tmp/pids/server.pid in development.
 # In other environments, only set the PID file if requested.
