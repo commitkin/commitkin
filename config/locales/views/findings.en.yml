@@ -4,6 +4,8 @@ en:
       title: Downstream findings
       description: See how changes to npm, Python, PHP, Go, Rust and Ruby packages affected the projects that use them.
       scope: Historical replays
+      languages: Findings by language
+      language: "%{language} (%{count})"
       intro: We replayed reported regressions on public demo pull requests. For each change, Commitkin ran the downstream check on the base revision, then twice with the change. We tested each fix or revert separately.
     show:
       back: All findings
@@ -32,6 +34,32 @@ en:
       control: Passing control output
       report: Original report or fix
     cases:
+      - id: pierre-highlights
+        language: JavaScript
+        package: "@pierre/highlights"
+        downstream: Fyrden
+        headline: New language labels put Fyrden’s Markdown list out of sync
+        impact: Fyrden’s test found 49 names and aliases missing from its list of languages to highlight in Markdown code blocks.
+        change: Fyrden checks the label on a code block before downloading the highlighter. Its test requires the local list to match every name and alias in the package except plain text. Pierre added 31 lexers, bringing the number of non-plain labels from 295 to 344. The test caught the difference.
+        observations:
+          base: All 5 tests passed with 295 labels
+          candidate: The label test failed, 4 passed
+          retry: The same test failed with 344 labels
+          control: All 5 passed after the revert
+        excerpt: |-
+          AssertionError: expected [ 'ada', 'adb', 'adoc', 'ads', …(291) ] to deeply equal [ Array(344) ]
+              at /work/apps/web/test/highlight.test.ts:41:45
+        revisions: 633fa28f073a → 5443f305a1b6
+        environment: Node.js 26.14.0, Vitest 5.0.3 and Vite 8.3.4 on x86-64 Linux
+        test: npm test ran all five tests in apps/web/test/highlight.test.ts at Fyrden c9f7f8dbf78a.
+        scope: The November 29 Fyrden snapshot postdates Pierre’s October 27 change. We used a standalone npm lock in place of the pnpm workspace and packed builds from 9cb6e068780a and 5615e21b0a4f. Both reported version 0.3.0.
+        fix: Reverting the lexer change restored the original list in the control. Fyrden later updated its list for Highlights 0.6.0 and excluded mermaid because it draws those blocks as diagrams.
+        links:
+          demo: https://github.com/commitkin/demo-pierre-highlights/pull/1
+          check: https://github.com/commitkin/demo-pierre-highlights/pull/1/checks?check_run_id=151638552355
+          output: https://github.com/commitkin/demo-fyrden-highlights/blob/3d744f1512a2411ffbbc979a8633a66bdb2dd7eb/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-fyrden-highlights/blob/3d744f1512a2411ffbbc979a8633a66bdb2dd7eb/demo/evidence/revert.log
+          report: https://github.com/nabobery/fyrden/pull/268
       - id: jsdom
         language: JavaScript
         package: jsdom
@@ -58,6 +86,37 @@ en:
           output: https://github.com/commitkin/demo-portikus/blob/89abd80cf19ab3056ac2c496636731d0406db6cd/demo/evidence/commitkin.log
           control: https://github.com/commitkin/demo-portikus/blob/89abd80cf19ab3056ac2c496636731d0406db6cd/demo/evidence/candidate-with-fix.log
           report: https://github.com/toddawhittaker/portikus/pull/356
+      - id: typescript-eslint
+        language: JavaScript
+        package: "@typescript-eslint/eslint-plugin"
+        downstream: JHipster
+        headline: typescript-eslint flags JavaScript variables that JHipster uses at runtime
+        impact: Eight warnings across four CommonJS files stopped JHipster’s lint step before its tests could run.
+        change: JHipster uses the unused-imports plugin, which calls the typescript-eslint no-unused-vars rule. The rule started treating a missing isValueReference flag as false. JHipster’s JavaScript parser leaves that flag undefined, so even a call to process.exit counted as using process only as a type.
+        observations:
+          base: Lint passed without warnings
+          candidate: 8 warnings in 4 CommonJS files
+          retry: The same 8 warnings on a fresh install
+          control: Lint passed with the one-file fix
+        excerpt: |-
+          /work/.mocharc.cjs
+            1:7  warning  'Module' is assigned a value but only used as a type. Allowed unused vars must match /^_[^_]/u   unused-imports/no-unused-vars
+            2:7  warning  'process' is assigned a value but only used as a type. Allowed unused vars must match /^_[^_]/u  unused-imports/no-unused-vars
+
+          ✖ 8 problems (0 errors, 8 warnings)
+
+          ESLint found too many warnings (maximum: 0).
+        revisions: 38a6e3d07694 → 5573b7da9867
+        environment: Node.js 24.24.0, npm 11.21.3, ESLint 10.12.0 and eslint-plugin-unused-imports 4.4.1 on x86-64 Linux
+        test: A Node test ran JHipster’s original npm run eslint (eslint . --max-warnings 0) at 07cc97dcbb6a.
+        scope: We ran the full lint step only. We packaged the plugin separately from its workspace at 9fbab431e518 and effa652828af. Both builds kept version 8.71.0. We traced the files loaded by unused-imports and verified their hashes. All other dependencies stayed locked.
+        fix: The regression shipped in 8.71.1. The fix in 8.71.2 checks whether isValueReference is explicitly false. Applying just that change to the candidate cleared all eight warnings.
+        links:
+          demo: https://github.com/commitkin/demo-typescript-eslint/pull/1
+          check: https://github.com/commitkin/demo-typescript-eslint/pull/1/checks?check_run_id=151642602595
+          output: https://github.com/commitkin/demo-jhipster/blob/d3d7ef11463f392894b43a2121abb0bab2693998/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-jhipster/blob/d3d7ef11463f392894b43a2121abb0bab2693998/demo/evidence/candidate-with-fix.log
+          report: https://github.com/typescript-eslint/typescript-eslint/issues/12980
       - id: cython
         language: Python
         package: Cython
@@ -83,6 +142,33 @@ en:
           output: https://github.com/commitkin/demo-pandas-cython-build/blob/9b5814f9cbc4278b402c6bd759ae40a88202c403/demo/evidence/commitkin.log
           control: https://github.com/commitkin/demo-pandas-cython-build/blob/9b5814f9cbc4278b402c6bd759ae40a88202c403/demo/evidence/candidate-with-fix.log
           report: https://github.com/pandas-dev/pandas/issues/66939
+      - id: docutils
+        language: Python
+        package: Docutils
+        downstream: Sphinx
+        headline: A Docutils prerelease leaves Sphinx doctests without a highlighting language
+        impact: Sphinx built the test document, but its highlighting test failed when it read the language of a native doctest.
+        change: Docutils r10399 began parsing a native doctest as a literal_block with the classes code, pycon and doctest. Sphinx still looked for a doctest_block. The new block reached the test without a language attribute.
+        observations:
+          base: Highlighting test passed on r10398
+          candidate: Missing language on r10399
+          retry: Same KeyError on a fresh install
+          control: Same wheel passed with the Sphinx fix
+        excerpt: |-
+          tests/test_extensions/test_ext_doctest.py:38: in test_highlight_language_default
+              assert node['language'] in {'python', 'pycon', 'none'}
+          E   KeyError: 'language'
+        revisions: dcc4fcbdd345 → d39d69e4fd88
+        environment: Linux x86-64, CPython 3.13.13, pytest 9.0.1, Docutils 1.0b1.dev0
+        test: Sphinx 378a332a8fb7, test_ext_doctest.py::test_highlight_language_default
+        scope: This prerelease CI replay replaced locked Docutils 0.22.3 with development wheels outside Sphinx’s supported range (>=0.21, <0.23). We pinned the test dependencies from the Sphinx lockfile and added Flit Core 3.12.0 for the build. The reporter’s combination of r10400 and Sphinx e44a40eb2f81 also failed locally.
+        fix: Sphinx d19cbb5083c5 recognized the doctest class on literal blocks and supplied pycon as the default language. Applying only its source changes made the unchanged test pass locally with the same r10399 wheel.
+        links:
+          demo: https://github.com/commitkin/demo-docutils/pull/1
+          check: https://github.com/commitkin/demo-docutils/pull/1/checks?check_run_id=151638793786
+          output: https://github.com/commitkin/demo-sphinx-doctest/blob/49d34b78f66ba367a99a862edf7095d402af63d3/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-sphinx-doctest/blob/49d34b78f66ba367a99a862edf7095d402af63d3/demo/evidence/control.log
+          report: https://github.com/sphinx-doc/sphinx/issues/14680
       - id: packaging
         language: Python
         package: packaging
@@ -354,6 +440,32 @@ en:
           output: https://github.com/commitkin/demo-lephare-import/blob/bfcbb4911ae93b472cb15fd5f774953c8d72043d/demo/evidence/commitkin.log
           control: https://github.com/commitkin/demo-lephare-import/blob/bfcbb4911ae93b472cb15fd5f774953c8d72043d/demo/evidence/candidate-with-fix.log
           report: https://github.com/le-phare/import/issues/46
+      - id: phpstan-infinite
+        language: PHP
+        package: PHPStan
+        downstream: Spomky-Labs/cbor-php
+        headline: PHPStan flags a redundant infinity check in CBOR’s float encoders
+        impact: CBOR’s static analysis failed on line 26 of both float classes. All 55 tests in the three suites we ran passed, including checks for how both classes encode positive and negative infinity.
+        change: PHPStan learned that is_infinite() narrows a float to INF or -INF. CBOR had already handled positive infinity in the preceding match arm. That left only -INF, so the next comparison with zero was always true.
+        observations:
+          base: Both classes passed analysis and all 55 float tests passed
+          candidate: PHPStan flagged the comparison in both classes on line 26
+          retry: Both diagnostics repeated while all 55 float tests still passed
+          control: Both classes passed analysis and the suite passed all 142 assertions
+        excerpt: |-
+          ::error file=src/OtherObject/DoublePrecisionFloatObject.php,line=26,col=0::Comparison operation "<" between -INF and 0 is always true.
+          ::error file=src/OtherObject/SinglePrecisionFloatObject.php,line=26,col=0::Comparison operation "<" between -INF and 0 is always true.
+        revisions: 6ed4a23f2e71 → 7ad460eca93b
+        environment: PHP 8.5.13, Composer 2.11.3 and PHPUnit 12.5.48 on Linux x86-64. We reconstructed the lockfile and held 40 other packages fixed. CBOR’s CI used a PHP 8.4 image.
+        test: At CBOR 4df779bcf91b, a PHPUnit adapter ran the PHPStan command behind castor phpstan on the two affected files with the original configuration and baseline. Each run used a fresh temporary directory and --debug. The full source scan had two unrelated unmatched bcmul baseline entries on both revisions.
+        scope: We packaged PHPStan from source at b77715205854 and its child eea09a9496b7 in pull request 6937. Both ZIPs used the same runtime dependencies and declared 2.3.x-dev. We also checked the published PHARs. Version 2.3.5 passed. Both 2.3.6 and 2.3.7 flagged the two lines. CBOR reported the issue on 2.3.7.
+        fix: CBOR compared the value directly with INF and -INF. We applied only the two files from 395cd5560a07 and reran the checks locally with a PHPStan ZIP whose SHA-256 matched both failures.
+        links:
+          demo: https://github.com/commitkin/demo-phpstan-infinite/pull/1
+          check: https://github.com/commitkin/demo-phpstan-infinite/pull/1/checks?check_run_id=151643990528
+          output: https://github.com/commitkin/demo-cbor-phpstan/blob/28b3dfcc411d9b20e964e98862940f8f996697cd/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-cbor-phpstan/blob/28b3dfcc411d9b20e964e98862940f8f996697cd/demo/evidence/candidate-with-fix.log
+          report: https://github.com/Spomky-Labs/cbor-php/pull/197
       - id: phpunit
         language: PHP
         package: PHPUnit
@@ -511,6 +623,32 @@ en:
           output: https://github.com/commitkin/demo-oteldb/blob/2443ef3cdedc2139fe8edae821ab07855816f096/evidence/commitkin.log
           control: https://github.com/commitkin/demo-oteldb/blob/2443ef3cdedc2139fe8edae821ab07855816f096/evidence/candidate-with-fix.log
           report: https://github.com/oteldb/oteldb/pull/1432
+      - id: inference-gateway-sdk
+        language: Go
+        package: Inference Gateway SDK
+        downstream: Inference Gateway ADK
+        headline: Nullable stream fields in the Inference Gateway SDK break the ADK server build
+        impact: The SDK pull request reported passing tests, but the ADK v0.34.2 server could no longer compile. The Inference Gateway CLI maintainers cited that failure when they chose SDK v1.47.1 over v1.48.0.
+        change: A streamed response can omit text or a reason for stopping. The SDK changed Delta.Content and FinishReason to pointers so it could represent missing values. The server still compared both fields with empty strings, appended the content to a string and passed it to NewTextPart.
+        observations:
+          base: The server compiled and 438 tests passed
+          candidate: Four lines in agent_streamable.go failed to compile
+          retry: The compiler flagged the same four lines again
+          control: The server built with the fix and 438 tests passed with updated fixtures
+        excerpt: |-
+          server/agent_streamable.go:267:33: invalid operation: choice.Delta.Content != "" (mismatched types *string and untyped string)
+          server/agent_streamable.go:318:32: invalid operation: choice.FinishReason != "" (mismatched types *"github.com/inference-gateway/sdk".FinishReason and untyped string)
+        revisions: b0c28e24a15b → f9752d5b91eb
+        environment: Go 1.27.5 on x86-64 Linux. We pinned oapi-codegen/runtime v1.9.0 for both SDK revisions and completed go.sum for offline testing. All 380 other modules kept the same versions and checksums.
+        test: ADK v0.34.2 (32d5cc0cbc82), running go test ./server with the original server tests. Local replacements selected the SDK ZIPs while the requirement stayed at v1.43.1.
+        scope: We compared SDK 996dcd614cd9 with ff2c8e7b6fa1, the change immediately before the v1.48.0 release commit. A separate local go build ./server reproduced all four errors twice. We did not build the CLI or call a model service.
+        fix: ADK checked both pointers for nil before reading their values. Changing only four lines in agent_streamable.go restored the build with the same candidate ZIP. To compile the tests, we also applied the matching pointer changes in five test files from ADK’s fix.
+        links:
+          demo: https://github.com/commitkin/demo-inference-gateway-sdk/pull/1
+          check: https://github.com/commitkin/demo-inference-gateway-sdk/pull/1/checks?check_run_id=151638535808
+          output: https://github.com/commitkin/demo-inference-gateway-adk/blob/f735ededb7aaae28e0a167e88c51a0faee77f5dc/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-inference-gateway-adk/blob/f735ededb7aaae28e0a167e88c51a0faee77f5dc/evidence/candidate-with-fix.log
+          report: https://github.com/inference-gateway/adk/pull/444
       - id: parse
         language: Go
         package: parse
@@ -847,6 +985,34 @@ en:
           output: https://github.com/commitkin/demo-jp-prefecture/blob/4604b5f91302dd1b612c40711b434e74a6d29585/demo/observed/github-actions-rspec.log
           control: https://github.com/commitkin/demo-jp-prefecture/blob/4604b5f91302dd1b612c40711b434e74a6d29585/demo/observed/native-fixed.log
           report: https://github.com/chocoby/jp_prefecture/pull/72
+      - id: grape
+        language: Ruby
+        package: Grape
+        downstream: grape-swagger
+        headline: Grape’s new route keyword breaks a grape-swagger test helper
+        impact: Fifteen examples stopped before they could check how grape-swagger documents operation IDs and request parameters.
+        change: The grape-swagger tests build routes directly. Grape used to read forward_match from the route options to decide whether to match a path by prefix. When Grape made it a required keyword, its own endpoints supplied it. The test helper still called Grape::Router::Route.new with just four positional arguments.
+        observations:
+          base: All 40 examples passed
+          candidate: 11 operation ID and 4 parameter examples failed
+          retry: The same 15 failed on the missing keyword
+          control: All 40 passed after one change to the helper
+        excerpt: |-
+          Failure/Error: Grape::Router::Route.new(nil, method, pattern_obj, options)
+
+          ArgumentError:
+            missing keyword: :forward_match
+        revisions: f97fa2e29332 → 56d0536a3ce3
+        environment: Ruby 3.4.8, Bundler 2.6.9 and RSpec 3.13.2 on x86-64 Linux
+        test: bundle exec rspec --require ./demo/provenance.rb spec/lib/operation_id_spec.rb spec/lib/move_params_spec.rb
+        scope: We ran two unchanged spec files from grape-swagger 76dd115eaa1a with a reconstructed lockfile and verified the loaded route source. Grape development commits 927feecf7e1a and 4b086380903b both reported 4.0.0. The July 2026 report concerned a test helper on Grape’s unreleased branch. We didn’t test applications or released gems.
+        fix: "We applied just the route call from grape-swagger’s fix aee6aa08e7cf without its version check. The helper passed forward_match: options.fetch(:forward_match, false) and kept format: nil because the pattern still required it. All 40 examples passed locally with the same candidate gem and lockfile. The later pattern and endpoint changes were outside this replay."
+        links:
+          demo: https://github.com/commitkin/demo-grape/pull/1
+          check: https://github.com/commitkin/demo-grape/pull/1/checks?check_run_id=151655325983
+          output: https://github.com/commitkin/demo-grape-swagger/blob/704bd02c0ccfddd85fe3bc022713f2f479ca0c09/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-grape-swagger/blob/704bd02c0ccfddd85fe3bc022713f2f479ca0c09/demo/evidence/candidate-with-fix.log
+          report: https://github.com/ruby-grape/grape-swagger/pull/982
       - id: i18n-discourse
         language: Ruby
         package: i18n
@@ -927,6 +1093,34 @@ en:
           output: https://github.com/commitkin/demo-transloadit-minitest/blob/a26e9dbd73bff5d0515ee9247c223a33b38119a8/demo/evidence/comparison.log
           control: https://github.com/commitkin/demo-transloadit-minitest/blob/a26e9dbd73bff5d0515ee9247c223a33b38119a8/demo/evidence/control.log
           report: https://github.com/transloadit/ruby-sdk/issues/95
+      - id: protocol-http1
+        language: Ruby
+        package: protocol-http1
+        downstream: WebMock
+        headline: Removing the HTTP reason table breaks WebMock’s response recording
+        impact: WebMock’s async-http adapter received a real response with two Set-Cookie headers but raised NameError before it could record the response for playback.
+        change: protocol-http1 switched to Protocol::HTTP::Status for messages such as “OK” and removed its own Reason table. WebMock still looked up the message in that table when it built a response for a recording callback. Stubbed requests skipped that lookup.
+        observations:
+          base: The recorded response matched playback
+          candidate: Recording raised NameError in build_webmock_response
+          retry: The same lookup failed again at line 115
+          control: Recording and playback matched with both fixes
+        excerpt: |-
+          Failure/Error: ::Protocol::HTTP1::Reason::DESCRIPTIONS[response.status]
+
+          NameError:
+            uninitialized constant Protocol::HTTP1::Reason
+        revisions: 0ea6fc421621 → f8f2e422ef35
+        environment: Ruby 3.4.8, Bundler 2.6.9, async-http 0.99.0 and protocol-http 0.70.0 on x86-64 Linux
+        test: bundle exec rspec -r ./demo/provenance.rb spec/acceptance/async_http_client/async_http_client_spec.rb -e 'multiple values for the same header'
+        scope: We compared the August 2, 2026 change df655f3ff884 with its parent 6e4af8c818f7. Both unsigned builds reported 0.39.0. The next commit bumped the version to 0.40.0. Demo 8b3e1c54e216 used a reconstructed lockfile and ran one unchanged example from WebMock 3.26.2 (ce700d989d01) against a local WebMockServer with NO_CONNECTION=1.
+        fix: WebMock’s fix a50557eb7f89 uses Protocol::HTTP::Status when Reason is absent. Fixing only the adapter exposed the same lookup in the test helper. Applying both changes locally passed the original example on a byte-identical candidate gem.
+        links:
+          demo: https://github.com/commitkin/demo-protocol-http1/pull/1
+          check: https://github.com/commitkin/demo-protocol-http1/pull/1/checks?check_run_id=151636814365
+          output: https://github.com/commitkin/demo-webmock-protocol-http1/blob/35615f207b465117b18c467e1a61e703fb77733d/demo/evidence/comparison.log
+          control: https://github.com/commitkin/demo-webmock-protocol-http1/blob/35615f207b465117b18c467e1a61e703fb77733d/demo/evidence/control.log
+          report: https://github.com/bblimke/webmock/issues/1129
       - id: puma
         language: Ruby
         package: Puma
