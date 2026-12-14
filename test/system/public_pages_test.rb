@@ -84,6 +84,7 @@ class PublicPagesTest < ApplicationSystemTestCase
     find("li:target a").click
     assert_current_path finding_path("dayjs")
     assert_selector "pre", text: "AssertionError: expected 1 to equal 31"
+    assert_link href: finding_path("pierre-highlights")
     assert_link href: finding_path("jsdom")
     assert_no_horizontal_overflow
   end
@@ -112,6 +113,19 @@ class PublicPagesTest < ApplicationSystemTestCase
     click_link href: finding_path("cython")
     assert_current_path finding_path("cython")
     assert_link href: finding_path("packaging")
+  end
+
+  test "mobile visitors can read the Markdown label mismatch from the Highlights bookmark" do
+    visit findings_path(anchor: "pierre-highlights")
+    find("li:target a").click
+    assert_current_path finding_path("pierre-highlights")
+    assert_selector "pre", text: "Array(344)"
+    assert_selector "pre", text: "highlight.test.ts:41:45"
+    assert_no_horizontal_overflow
+    click_link href: finding_path("jsdom")
+    assert_current_path finding_path("jsdom")
+    assert_link href: finding_path("pierre-highlights")
+    assert_no_horizontal_overflow
   end
 
   test "mobile visitors can follow both findings under pytest" do
