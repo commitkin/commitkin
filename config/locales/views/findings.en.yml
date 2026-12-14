@@ -135,6 +135,34 @@ en:
           output: https://github.com/commitkin/demo-laravel-mongodb/blob/6961768307995f7359db1288ec56cf3da619fb8b/demo/evidence/commitkin.log
           control: https://github.com/commitkin/demo-laravel-mongodb/blob/6961768307995f7359db1288ec56cf3da619fb8b/demo/evidence/candidate-with-fix.log
           report: https://github.com/mongodb/laravel-mongodb/pull/3704
+      - id: monolog
+        language: PHP
+        package: Monolog
+        downstream: Le Phare Import
+        headline: Monolog 3.13 makes Le Phare Import fail on its first log write
+        impact: Le Phare reported that imports stopped at the first log entry. In the replay, the handler failed before it could write “Load data” to the day’s file.
+        change: Monolog moved the code that schedules the next log rotation from the handler’s constructor into setFilenameFormat(). Le Phare Import overrides that method to support its own filenames. The override never set $nextRotation, so the first write tried to read the property before it had a value.
+        observations:
+          base: The dated file existed and contained “Load data”
+          candidate: The first write read an uninitialized $nextRotation
+          retry: The same write failed again on line 109
+          control: Both file assertions passed with the repaired Import handler
+        excerpt: |-
+          1) LePhare\Import\Tests\Handler\RotatingFileHandlerTest::testWritesToTheDatedFile
+          Error: Typed property Monolog\Handler\RotatingFileHandler::$nextRotation must not be accessed before initialization
+
+          /work/vendor/monolog/monolog/src/Monolog/Handler/RotatingFileHandler.php:109
+        revisions: f38ca40c95f2 → 6471b328f8f9
+        environment: PHP 8.4.28, Composer 2.11.3 and PHPUnit 9.6.39 in fresh offline Linux x86-64 containers.
+        test: Le Phare Import 8cf6fb8cf15e, running vendor/bin/phpunit --filter testWritesToTheDatedFile$ Tests/Handler/RotatingFileHandlerTest.php
+        scope: Le Phare added this test with the fix. We copied it unchanged from 137399d70ad4 into the pre-fix release and ran only that test. We reconstructed the Composer lock and kept the other 93 packages fixed. Monolog ZIPs built from 6583ea310d14 and befe34f498b0 used the locked 3.12.1 version label. The published 3.12.1 and 3.13.0 ZIPs reproduced the pass and failure.
+        fix: Le Phare’s override now sets $nextRotation. We applied only the change to RotatingFileHandlerTrait.php from 137399d70ad4 and reran the test locally with the same Monolog ZIP as both failed attempts.
+        links:
+          demo: https://github.com/commitkin/demo-monolog/pull/1
+          check: https://github.com/commitkin/demo-monolog/pull/1/checks?check_run_id=151306426924
+          output: https://github.com/commitkin/demo-lephare-import/blob/bfcbb4911ae93b472cb15fd5f774953c8d72043d/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-lephare-import/blob/bfcbb4911ae93b472cb15fd5f774953c8d72043d/demo/evidence/candidate-with-fix.log
+          report: https://github.com/le-phare/import/issues/46
       - id: client-golang
         language: Go
         package: client_golang
