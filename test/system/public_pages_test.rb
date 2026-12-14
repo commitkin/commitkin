@@ -77,6 +77,17 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_no_horizontal_overflow
   end
 
+  test "mobile visitors can read the retained mxdev pin and follow related Python findings" do
+    visit findings_path(anchor: "packaging")
+    find("li:target a").click
+    assert_current_path finding_path("packaging")
+    assert_selector "pre", text: "At index 0 diff: 'my.package==1.0.0\\n' != '# my.package==1.0.0 -> mxdev disabled (source)\\n'"
+    assert_no_horizontal_overflow
+    click_link href: finding_path("cython")
+    assert_current_path finding_path("cython")
+    assert_link href: finding_path("packaging")
+  end
+
   test "mobile visitors can read the Markdown label mismatch from the Highlights bookmark" do
     visit findings_path(anchor: "pierre-highlights")
     find("li:target a").click
