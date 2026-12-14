@@ -274,6 +274,33 @@ en:
           output: https://github.com/commitkin/demo-easy-serverless/blob/2d7d6e94c9cc4550ae87fe53797981431c4e1450/demo/evidence/commitkin.log
           control: https://github.com/commitkin/demo-easy-serverless/blob/2d7d6e94c9cc4550ae87fe53797981431c4e1450/demo/evidence/candidate-with-fix.log
           report: https://github.com/eonx-com/easy-monorepo/pull/1890
+      - id: twig
+        language: PHP
+        package: Twig
+        downstream: Shopware
+        headline: Twig 3.28 makes Shopware reject the output of an included template
+        impact: Shopware’s sw_include test expected “start content end”. PHP stopped at the return statement before the test could check that text.
+        change: Twig began wrapping nonempty output from include() in a Markup object to avoid escaping the same content twice. Shopware’s sw_include function passed that object straight back through a method that promised to return a string.
+        observations:
+          base: The template rendered “start content end”
+          candidate: PHP rejected the Markup object at line 118
+          retry: The same return statement raised the same TypeError
+          control: All five assertions passed with Shopware’s updated return type
+        excerpt: |-
+          TypeError: Shopware\Core\Framework\Adapter\Twig\Extension\TwigFeaturesWithInheritanceExtension::include(): Return value must be of type string, Twig\Markup returned
+
+          /work/src/Core/Framework/Adapter/Twig/Extension/TwigFeaturesWithInheritanceExtension.php:118
+        revisions: 90f368c5b246 → 0cbcd014b3e2
+        environment: PHP 8.5.13, Composer 2.11.3 and PHPUnit 11.5.58 in fresh offline Linux x86-64 containers.
+        test: Shopware 0f7457715498, running only testRenderIncludeReferencingFromInheritedTemplate. We kept the original unit test and its supporting classes unchanged. We didn’t run the Administration page described in the report.
+        scope: We reconstructed a focused Composer lock and kept the other 35 packages fixed. The bootstrap gave the in-memory template a fixed UUID because Twig includes its random filename in errors. Twig builds ecf0ebf78bd0 and 379df772523d both reported 3.27.2-DEV under the locked 3.27.1 label. We also tested the published releases. 3.27.1 passed and 3.28.0 failed with the same TypeError.
+        fix: Shopware allowed include() to return either a string or a Markup object. We applied only the extension change from e2ace2994b23 and reran the test locally with the same Twig ZIP as both failed attempts.
+        links:
+          demo: https://github.com/commitkin/demo-twig/pull/1
+          check: https://github.com/commitkin/demo-twig/pull/1/checks?check_run_id=151613704742
+          output: https://github.com/commitkin/demo-shopware-twig/blob/1a4564fd01170a3d2ec17888a1ac7d9273cf5866/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-shopware-twig/blob/1a4564fd01170a3d2ec17888a1ac7d9273cf5866/demo/evidence/candidate-with-fix.log
+          report: https://github.com/shopware/shopware/issues/18028
       - id: client-golang
         language: Go
         package: client_golang

@@ -74,6 +74,16 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_no_horizontal_overflow
   end
 
+  test "mobile visitors can read the Twig return type error from a bookmarked finding" do
+    visit findings_path(anchor: "twig")
+    find("li:target a").click
+    assert_current_path finding_path("twig")
+    assert_selector "pre", text: "Return value must be of type string, Twig\\Markup returned"
+    assert_link href: finding_path("doctrine-orm")
+    assert_link href: finding_path("laravel-framework")
+    assert_no_horizontal_overflow
+  end
+
   test "mobile visitors can follow related PHP findings and return to the index" do
     visit findings_path(anchor: "symfony")
     find("li:target a").click
