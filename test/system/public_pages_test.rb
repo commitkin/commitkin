@@ -62,12 +62,31 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_no_horizontal_overflow
   end
 
+  test "all language headings share a row on desktop and the jsdom failure fits on a phone" do
+    page.current_window.resize_to(1280, 900)
+    visit findings_path
+    assert_selector ".findings__index h2", count: 6
+    assert_equal 1, page.evaluate_script("new Set(Array.from(document.querySelectorAll('.findings__index h2'), h => h.offsetTop)).size")
+    assert_no_horizontal_overflow
+
+    page.current_window.resize_to(390, 844)
+    within("#jsdom") { click_link href: finding_path("jsdom") }
+    assert_current_path finding_path("jsdom")
+    assert_selector "pre", text: "row-delete"
+    assert_selector "pre", text: "files-more-new-file"
+    assert_no_horizontal_overflow
+  end
+
   test "mobile visitors can read the Markdown label mismatch from the Highlights bookmark" do
     visit findings_path(anchor: "pierre-highlights")
     find("li:target a").click
     assert_current_path finding_path("pierre-highlights")
     assert_selector "pre", text: "Array(344)"
     assert_selector "pre", text: "highlight.test.ts:41:45"
+    assert_no_horizontal_overflow
+    click_link href: finding_path("jsdom")
+    assert_current_path finding_path("jsdom")
+    assert_link href: finding_path("pierre-highlights")
     assert_no_horizontal_overflow
   end
 
