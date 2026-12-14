@@ -49,30 +49,75 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_selector "pre", text: "expected: 100000h0m0s actual  : 24h0m0s"
     assert_selector "h2", text: "Related findings"
     assert_no_horizontal_overflow
+    click_link "Adding Query to chi’s Router interface breaks Adele Framework’s mux build"
+    assert_current_path finding_path("chi")
+    assert_selector "pre", text: "*Mux does not implement chi.Router (missing method Query)"
+    assert_link href: finding_path("chalkos")
+    assert_link href: finding_path("client-golang")
+    assert_no_horizontal_overflow
     click_link "An extra Prometheus query result stops OpenChoreo’s metrics adapter from compiling"
     assert_current_path finding_path("client-golang")
     assert_selector "pre", text: "assignment mismatch: 3 variables but c.api.QueryRange returns 4 values"
-    assert_link href: finding_path("confighttp")
+    assert_link href: finding_path("chi")
     assert_no_horizontal_overflow
-    click_link "Nullable stream fields in the Inference Gateway SDK break the ADK server build"
+    click_link href: finding_path("chalkos")
+    assert_current_path finding_path("chalkos")
+    assert_selector "pre", text: "pkg/registry/osimage_test.go:66:92: cannot use img"
+    assert_link href: finding_path("client-golang")
+    assert_link href: finding_path("chi")
+    assert_no_horizontal_overflow
+    click_link "All findings"
+    within("#inference-gateway-sdk") { click_link "Nullable stream fields in the Inference Gateway SDK break the ADK server build" }
     assert_current_path finding_path("inference-gateway-sdk")
     assert_selector "pre", text: "mismatched types *string and untyped string"
-    assert_link href: finding_path("client-golang")
-    assert_link href: finding_path("confighttp")
+    assert_link href: finding_path("chalkos")
+    assert_link href: finding_path("chi")
     assert_no_horizontal_overflow
     click_link "All findings"
     within("#parse") { click_link "Adding Match to parse’s Parser interface breaks templ’s JavaScript tokenizer build" }
     assert_current_path finding_path("parse")
     assert_selector "pre", text: "utf8RuneParser does not implement parse.Parser[string] (missing method Match)"
-    assert_link href: finding_path("client-golang")
-    assert_link href: finding_path("confighttp")
+    assert_link href: finding_path("chalkos")
+    assert_link href: finding_path("chi")
     assert_no_horizontal_overflow
     click_link "All findings"
     within("#pflag") { click_link "A pflag help change crashes Open Component Model’s documentation generator" }
     assert_current_path finding_path("pflag")
     assert_selector "pre", text: "panic: runtime error: invalid memory address or nil pointer dereference"
-    assert_link href: finding_path("client-golang")
-    assert_link href: finding_path("confighttp")
+    assert_link href: finding_path("chalkos")
+    assert_link href: finding_path("chi")
+    assert_no_horizontal_overflow
+  end
+
+  test "a mobile visitor can read the Action Cable socket assertion from a bookmarked finding" do
+    visit findings_path(anchor: "websocket-driver-actioncable")
+    find("li:target a").click
+    assert_current_path finding_path("websocket-driver-actioncable")
+    assert_selector "pre", text: "Expected process! to be called 1 times, but was called 0 times."
+    assert_link href: finding_path("actionview-rspec-rails")
+    assert_link href: finding_path("activerecord-heya")
+    assert_no_horizontal_overflow
+  end
+
+  test "a mobile visitor can read both Cloud Tasks registration errors from a bookmarked finding" do
+    visit findings_path(anchor: "google-cloudtasks")
+    find("li:target a").click
+    assert_current_path finding_path("google-cloudtasks")
+    assert_selector "pre", text: "cmd/emulator/main.go:149:45"
+    assert_selector "pre", text: "emulator/emulator.go:135:39"
+    assert_selector "pre", text: "missing method BatchCreateTasks"
+    assert_link href: finding_path("chalkos")
+    assert_link href: finding_path("chi")
+    assert_no_horizontal_overflow
+  end
+
+  test "a mobile visitor can read the S3 test error from the Fluentd bookmark" do
+    visit findings_path(anchor: "fluentd")
+    find("li:target a").click
+    assert_current_path finding_path("fluentd")
+    assert_selector "pre", text: "NameError: uninitialized constant S3InputTest::Yajl"
+    assert_link href: finding_path("actionview-rspec-rails")
+    assert_link href: finding_path("activerecord-heya")
     assert_no_horizontal_overflow
   end
 
@@ -83,6 +128,16 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_selector "pre", text: "uninitialized constant Protocol::HTTP1::Reason"
     assert_link href: finding_path("actionview-rspec-rails")
     assert_link href: finding_path("activerecord-heya")
+    assert_no_horizontal_overflow
+  end
+
+  test "a mobile visitor can follow the Day.js bookmark to the MUI X failure" do
+    visit findings_path(anchor: "dayjs")
+    find("li:target a").click
+    assert_current_path finding_path("dayjs")
+    assert_selector "pre", text: "AssertionError: expected 1 to equal 31"
+    assert_link href: finding_path("pierre-highlights")
+    assert_link href: finding_path("jsdom")
     assert_no_horizontal_overflow
   end
 
@@ -128,9 +183,27 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_current_path finding_path("packaging")
     assert_selector "pre", text: "At index 0 diff: 'my.package==1.0.0\\n' != '# my.package==1.0.0 -> mxdev disabled (source)\\n'"
     assert_no_horizontal_overflow
+    click_link href: finding_path("packaging-markers")
+    assert_current_path finding_path("packaging-markers")
+    assert_selector "pre", text: "{'pandas': '0.25.0'}"
+    assert_link href: finding_path("packaging")
+    assert_no_horizontal_overflow
     click_link href: finding_path("cython")
     assert_current_path finding_path("cython")
     assert_link href: finding_path("packaging")
+  end
+
+  test "mobile visitors can read JHipster’s lint warnings and follow the related Day.js finding" do
+    visit findings_path(anchor: "typescript-eslint")
+    assert_no_horizontal_overflow
+    find("li:target a").click
+    assert_current_path finding_path("typescript-eslint")
+    assert_selector "pre", text: "unused-imports/no-unused-vars"
+    assert_selector "pre", text: "8 problems (0 errors, 8 warnings)"
+    assert_no_horizontal_overflow
+    click_link href: finding_path("dayjs")
+    assert_current_path finding_path("dayjs")
+    assert_link href: finding_path("jsdom")
   end
 
   test "mobile visitors can read the Markdown label mismatch from the Highlights bookmark" do
@@ -146,11 +219,25 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_no_horizontal_overflow
   end
 
-  test "mobile visitors can follow both findings under pytest" do
+  test "mobile visitors can read both FieldArray errors and follow a related JavaScript finding" do
+    visit findings_path(anchor: "react-hook-form")
+    find("li:target a").click
+    assert_current_path finding_path("react-hook-form")
+    assert_selector "pre", text: "useRhfImageFieldAdapter.ts(28,4): error TS2749"
+    assert_selector "pre", text: "useRhfImageFieldAdapter.ts(29,19): error TS2749"
+    assert_no_horizontal_overflow
+    assert_link href: finding_path("pierre-highlights")
+    click_link href: finding_path("dayjs")
+    assert_current_path finding_path("dayjs")
+    assert_link href: finding_path("jsdom")
+  end
+
+  test "mobile visitors can follow all three findings under pytest" do
     visit findings_path(anchor: "pytest-xdist-nodeid")
     within("section div", text: "pytest-xdist") do
       assert_selector "h3", exact_text: "pytest"
       assert_link href: finding_path("pytest")
+      assert_link href: finding_path("pytest-fixture-registry")
       find("li:target a").click
     end
     assert_current_path finding_path("pytest-xdist-nodeid")
@@ -160,6 +247,13 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_current_path finding_path("pytest")
     assert_link href: finding_path("pytest-xdist-nodeid")
     assert_no_horizontal_overflow
+    click_link href: finding_path("pytest-fixture-registry")
+    assert_current_path finding_path("pytest-fixture-registry")
+    assert_selector "pre", text: "AttributeError: 'FixtureManager' object has no attribute '_arg2fixturedefs'"
+    assert_text "On pytest 9.2.0, the patched plugin printed both paths but the original test still expected line 5."
+    assert_link href: finding_path("pytest")
+    assert_link href: finding_path("pytest-xdist-nodeid")
+    assert_no_horizontal_overflow
   end
 
   test "mobile visitors can read Pest Rector’s type error from the PHP-Parser bookmark" do
@@ -167,8 +261,8 @@ class PublicPagesTest < ApplicationSystemTestCase
     find("li:target a").click
     assert_current_path finding_path("php-parser")
     assert_selector "pre", text: "PhpParser\\Node\\ArgPlaceholder"
+    assert_link href: finding_path("commonmark")
     assert_link href: finding_path("composer")
-    assert_link href: finding_path("doctrine-orm")
     assert_no_horizontal_overflow
   end
 
@@ -187,8 +281,8 @@ class PublicPagesTest < ApplicationSystemTestCase
     find("li:target a").click
     assert_current_path finding_path("twig")
     assert_selector "pre", text: "Return value must be of type string, Twig\\Markup returned"
+    assert_link href: finding_path("commonmark")
     assert_link href: finding_path("composer")
-    assert_link href: finding_path("doctrine-orm")
     assert_no_horizontal_overflow
   end
 
@@ -197,17 +291,18 @@ class PublicPagesTest < ApplicationSystemTestCase
     find("li:target a").click
     assert_current_path finding_path("symfony")
     assert_selector "pre", text: "TypeError: EonX\\EasyServerless"
-    assert_link href: finding_path("doctrine-orm")
+    assert_link href: finding_path("commonmark")
     assert_no_horizontal_overflow
     click_link href: finding_path("composer")
     assert_current_path finding_path("composer")
     assert_selector "pre", text: "Pool::getAllSecurityRemovedPackageVersions()"
     assert_link href: finding_path("doctrine-orm")
     assert_no_horizontal_overflow
+    click_link "All findings"
     click_link href: finding_path("guzzle-psr7")
     assert_current_path finding_path("guzzle-psr7")
     assert_selector "pre", text: "Header value must be a string or array of strings but integer provided."
-    assert_link href: finding_path("doctrine-orm")
+    assert_link href: finding_path("commonmark")
     assert_no_horizontal_overflow
     click_link "All findings"
     click_link href: finding_path("laravel-framework")
@@ -222,11 +317,16 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_selector "pre", text: "$nextRotation must not be accessed before initialization"
     assert_link href: finding_path("composer")
     assert_no_horizontal_overflow
+    click_link href: finding_path("commonmark")
+    assert_current_path finding_path("commonmark")
+    assert_selector "pre", text: "Typed property League\\CommonMark\\Node\\Node::$data must not be accessed before initialization"
+    assert_link href: finding_path("composer")
+    assert_no_horizontal_overflow
     click_link "Doctrine ORM 3.8 stops Zenstruck Filesystem from replacing a file with stored metadata"
     assert_current_path finding_path("doctrine-orm")
     assert_selector "pre", text: "InvalidType: Could not convert PHP value"
     assert_link href: finding_path("composer")
-    assert_link href: finding_path("guzzle-psr7")
+    assert_link href: finding_path("commonmark")
     assert_no_horizontal_overflow
     click_link "All findings"
     assert_current_path findings_path
