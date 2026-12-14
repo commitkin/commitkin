@@ -54,11 +54,35 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_selector "pre", text: "assignment mismatch: 3 variables but c.api.QueryRange returns 4 values"
     assert_link href: finding_path("confighttp")
     assert_no_horizontal_overflow
-    click_link "A pflag help change crashes Open Component Model’s documentation generator"
+    click_link "Nullable stream fields in the Inference Gateway SDK break the ADK server build"
+    assert_current_path finding_path("inference-gateway-sdk")
+    assert_selector "pre", text: "mismatched types *string and untyped string"
+    assert_link href: finding_path("client-golang")
+    assert_link href: finding_path("confighttp")
+    assert_no_horizontal_overflow
+    click_link "All findings"
+    within("#parse") { click_link "Adding Match to parse’s Parser interface breaks templ’s JavaScript tokenizer build" }
+    assert_current_path finding_path("parse")
+    assert_selector "pre", text: "utf8RuneParser does not implement parse.Parser[string] (missing method Match)"
+    assert_link href: finding_path("client-golang")
+    assert_link href: finding_path("confighttp")
+    assert_no_horizontal_overflow
+    click_link "All findings"
+    within("#pflag") { click_link "A pflag help change crashes Open Component Model’s documentation generator" }
     assert_current_path finding_path("pflag")
     assert_selector "pre", text: "panic: runtime error: invalid memory address or nil pointer dereference"
     assert_link href: finding_path("client-golang")
     assert_link href: finding_path("confighttp")
+    assert_no_horizontal_overflow
+  end
+
+  test "a mobile visitor can read the WebMock failure from a bookmarked finding" do
+    visit findings_path(anchor: "protocol-http1")
+    find("li:target a").click
+    assert_current_path finding_path("protocol-http1")
+    assert_selector "pre", text: "uninitialized constant Protocol::HTTP1::Reason"
+    assert_link href: finding_path("actionview-rspec-rails")
+    assert_link href: finding_path("activerecord-heya")
     assert_no_horizontal_overflow
   end
 
@@ -77,6 +101,16 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_no_horizontal_overflow
   end
 
+  test "a mobile visitor can open the Docutils replay from a related Python finding" do
+    visit findings_path(anchor: "cython")
+    find("li:target a").click
+    click_link href: finding_path("docutils")
+    assert_current_path finding_path("docutils")
+    assert_selector "pre", text: "KeyError: 'language'"
+    assert_link href: finding_path("cython")
+    assert_no_horizontal_overflow
+  end
+
   test "mobile visitors can read the retained mxdev pin and follow related Python findings" do
     visit findings_path(anchor: "packaging")
     find("li:target a").click
@@ -86,6 +120,19 @@ class PublicPagesTest < ApplicationSystemTestCase
     click_link href: finding_path("cython")
     assert_current_path finding_path("cython")
     assert_link href: finding_path("packaging")
+  end
+
+  test "mobile visitors can read the Markdown label mismatch from the Highlights bookmark" do
+    visit findings_path(anchor: "pierre-highlights")
+    find("li:target a").click
+    assert_current_path finding_path("pierre-highlights")
+    assert_selector "pre", text: "Array(344)"
+    assert_selector "pre", text: "highlight.test.ts:41:45"
+    assert_no_horizontal_overflow
+    click_link href: finding_path("jsdom")
+    assert_current_path finding_path("jsdom")
+    assert_link href: finding_path("pierre-highlights")
+    assert_no_horizontal_overflow
   end
 
   test "mobile visitors can follow both findings under pytest" do
@@ -119,8 +166,8 @@ class PublicPagesTest < ApplicationSystemTestCase
     find("li:target a").click
     assert_current_path finding_path("twig")
     assert_selector "pre", text: "Return value must be of type string, Twig\\Markup returned"
+    assert_link href: finding_path("composer")
     assert_link href: finding_path("doctrine-orm")
-    assert_link href: finding_path("guzzle-psr7")
     assert_no_horizontal_overflow
   end
 
@@ -131,27 +178,33 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_selector "pre", text: "TypeError: EonX\\EasyServerless"
     assert_link href: finding_path("doctrine-orm")
     assert_no_horizontal_overflow
+    click_link href: finding_path("composer")
+    assert_current_path finding_path("composer")
+    assert_selector "pre", text: "Pool::getAllSecurityRemovedPackageVersions()"
+    assert_link href: finding_path("doctrine-orm")
+    assert_no_horizontal_overflow
     click_link href: finding_path("guzzle-psr7")
     assert_current_path finding_path("guzzle-psr7")
     assert_selector "pre", text: "Header value must be a string or array of strings but integer provided."
     assert_link href: finding_path("doctrine-orm")
     assert_no_horizontal_overflow
+    click_link "All findings"
     click_link href: finding_path("laravel-framework")
     assert_current_path finding_path("laravel-framework")
     assert_selector "pre", text: "Failed asserting that actual size 9 matches expected size 6."
     assert_selector "h2", text: "Related findings"
-    assert_link href: finding_path("guzzle-psr7")
+    assert_link href: finding_path("composer")
     assert_no_horizontal_overflow
     click_link "All findings"
     click_link "Monolog 3.13 makes Le Phare Import fail on its first log write"
     assert_current_path finding_path("monolog")
     assert_selector "pre", text: "$nextRotation must not be accessed before initialization"
-    assert_link href: finding_path("guzzle-psr7")
+    assert_link href: finding_path("composer")
     assert_no_horizontal_overflow
     click_link "Doctrine ORM 3.8 stops Zenstruck Filesystem from replacing a file with stored metadata"
     assert_current_path finding_path("doctrine-orm")
     assert_selector "pre", text: "InvalidType: Could not convert PHP value"
-    assert_link href: finding_path("laravel-framework")
+    assert_link href: finding_path("composer")
     assert_link href: finding_path("guzzle-psr7")
     assert_no_horizontal_overflow
     click_link "All findings"

@@ -19,8 +19,8 @@ class EnrollmentsHelperTest < ActionView::TestCase
   test "the app maintainer's entry names their own private app" do
     enrollment = build(:enrollment, app: build(:repository, private: true))
 
-    assert_equal t("enrollments.labels.entry", app: enrollment.app.full_name, gem: enrollment.producer_full_name),
+    assert_equal t("enrollments.labels.entry", app: enrollment.app.full_name, package: enrollment.producer_full_name),
       enrollment_entry_label(enrollment, side: :app)
-    assert_not_includes enrollment_entry_label(enrollment, side: :gem), enrollment.app.name
+    assert_not_includes enrollment_entry_label(enrollment, side: :producer), enrollment.app.name
   end
 end

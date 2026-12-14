@@ -13,7 +13,7 @@
 
   <% if @comparisons.empty? %>
     <%= render "empty_state", title: t(".empty.title"), body: t(".empty.body"),
-      actions: link_to(t("navigation.gems"), libraries_path, class: "btn btn--secondary") %>
+      actions: link_to(t("navigation.packages"), libraries_path, class: "btn btn--secondary") %>
   <% else %>
     <table class="data-table">
       <thead>
@@ -28,7 +28,7 @@
       <tbody>
         <% @comparisons.each do |comparison| %>
           <tr>
-            <td data-label="<%= t(".columns.run") %>"><%= link_to t(".label", gem: comparison.library.name, number: comparison.number), comparison, class: "text-link" %></td>
+            <td data-label="<%= t(".columns.run") %>"><%= link_to t(".label", package: comparison.library.name, number: comparison.number), comparison, class: "text-link" %></td>
             <td data-label="<%= t(".columns.revision") %>"><code class="sha"><%= comparison.head_sha.first(7) %></code></td>
             <td data-label="<%= t(".columns.result") %>">
               <% if (verdict = @verdicts[comparison]) %><%= check_badge(verdict) %><% else %><%= render "badge", tone: "muted", label: t(".advisory") %><% end %>
