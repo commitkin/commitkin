@@ -434,6 +434,31 @@ en:
           output: https://github.com/commitkin/demo-shopware-twig/blob/1a4564fd01170a3d2ec17888a1ac7d9273cf5866/demo/evidence/commitkin.log
           control: https://github.com/commitkin/demo-shopware-twig/blob/1a4564fd01170a3d2ec17888a1ac7d9273cf5866/demo/evidence/candidate-with-fix.log
           report: https://github.com/shopware/shopware/issues/18028
+      - id: chalkos
+        language: Go
+        package: chalkos
+        downstream: chalkos-k8s
+        headline: A ChalkOS image push change stops the chalkos-k8s registry test from compiling
+        impact: After chalkos-k8s upgraded to ChalkOS v0.36.0, its CI job stopped at the line that pushes a test OS image to a local registry.
+        change: ChalkOS changed the second argument of chalkbuild.Registry.Push from a single v1.Image to *ociimage.Manifests. The test still passed the image it created. Go rejected that argument before the test could run.
+        observations:
+          base: The registry test passed
+          candidate: The Push call failed to compile at line 66
+          retry: Go rejected the same argument at line 66
+          control: The test passed after resolving the image’s manifests
+        excerpt: |-
+          pkg/registry/osimage_test.go:66:92: cannot use img (variable of interface type "github.com/google/go-containerregistry/pkg/v1".Image) as *ociimage.Manifests value in argument to chalkbuild.Registry{…}.Push
+        revisions: deb4b472092c → 0bf73740cffa
+        environment: Go 1.27.5 on x86-64 Linux. We completed go.sum for offline testing without changing go.mod. The other 333 dependencies kept the same versions and checksums.
+        test: We ran go test -run ^TestOSImageThroughTheClusterRegistry$ ./pkg/registry on chalkos-k8s 68966f1ec59d with the original test unchanged.
+        scope: The original CI job reported the mismatch during go vet. We ran one test against module ZIPs built from ChalkOS aa8c65df3348 and 5d607e1ba7f0. The compiler stopped both candidate runs before any registry request.
+        fix: In osimage_test.go, chalkos-k8s called ociimage.NewManifests on the test image and checked the error before passing the result to Push. That single-file fix passed with the same candidate ZIP.
+        links:
+          demo: https://github.com/commitkin/demo-chalkos/pull/1
+          check: https://github.com/commitkin/demo-chalkos/pull/1/checks?check_run_id=151653760796
+          output: https://github.com/commitkin/demo-chalkos-k8s/blob/436692d309818d79318e964b063f060dd4feaf1b/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-chalkos-k8s/blob/436692d309818d79318e964b063f060dd4feaf1b/evidence/candidate-with-fix.log
+          report: https://github.com/chalkos-dev/chalkos-k8s/pull/111
       - id: client-golang
         language: Go
         package: client_golang
