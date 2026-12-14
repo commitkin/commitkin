@@ -573,6 +573,31 @@ en:
           output: https://github.com/commitkin/demo-lephare-import/blob/bfcbb4911ae93b472cb15fd5f774953c8d72043d/demo/evidence/commitkin.log
           control: https://github.com/commitkin/demo-lephare-import/blob/bfcbb4911ae93b472cb15fd5f774953c8d72043d/demo/evidence/candidate-with-fix.log
           report: https://github.com/le-phare/import/issues/46
+      - id: php-parser
+        language: PHP
+        package: PHP-Parser
+        downstream: Pest Rector
+        headline: A new argument placeholder in PHP-Parser breaks Pest Rector’s type checks
+        impact: PHPStan flagged nine places where Pest Rector passed or returned argument lists that no longer matched its PHPDoc annotations.
+        change: PHP-Parser added support for partial function calls, where a placeholder marks an argument to supply later. That added a third possible type, ArgPlaceholder, to each call’s argument list. When Pest Rector rewrites a uses() call, it passes that list to transformUsesArgs(). The helper’s annotation still allowed only Arg and VariadicPlaceholder.
+        observations:
+          base: PHPStan checked all 89 files without errors
+          candidate: Six argument errors and three return errors in three files
+          retry: The same nine errors appeared on the same lines
+          control: All 89 files passed with the wider annotations
+        excerpt: |-
+          83     Parameter #1 $args of method Pest\Rector\Rules\Pest2ToPest3\UsesToExtendRector::transformUsesArgs() expects array<PhpParser\Node\Arg|PhpParser\Node\VariadicPlaceholder>, array<PhpParser\Node\Arg|PhpParser\Node\ArgPlaceholder|PhpParser\Node\VariadicPlaceholder> given.
+        revisions: f7e08dae96df → d965f6410c7a
+        environment: PHP 8.5.13 in place of CI’s PHP 8.4, Composer 2.11.3, PHPStan 2.3.0 and Rector 2.7.0 in offline Linux x86-64 containers.
+        test: Pest Rector 6d54e10cef24, an intermediate revision of pull request 10. A PHPUnit wrapper ran the original test:types script with Composer plugins disabled. PHPStan checked src and config. We ran no runtime tests.
+        scope: We reconstructed the lockfile and held 64 other packages fixed. Both PHP-Parser ZIPs inherited the locked 5.8.0 label. PHPStan used its own parser internally but read the call types from the installed builds of 1aa08bf07171 and 23c8e363d954. In separate release checks, 5.8.0 passed and 5.9.0 produced the same nine errors.
+        fix: Pest Rector added ArgPlaceholder to the annotations in four files. We applied only ea538bcaa819 and reran the check locally with the identical candidate ZIP. A later change addressed the reverse problem on older versions that lacked ArgPlaceholder.
+        links:
+          demo: https://github.com/commitkin/demo-php-parser/pull/1
+          check: https://github.com/commitkin/demo-php-parser/pull/1/checks?check_run_id=151684361721
+          output: https://github.com/commitkin/demo-pest-rector/blob/07331e028dacb4147bbd6b92ef7f7c3a4559e6df/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-pest-rector/blob/07331e028dacb4147bbd6b92ef7f7c3a4559e6df/demo/evidence/candidate-with-fix.log
+          report: https://github.com/pestphp/pest-plugin-rector/commit/ea538bcaa819d86646f84eb8425ee1e7ce207881
       - id: phpstan-infinite
         language: PHP
         package: PHPStan

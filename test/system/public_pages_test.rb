@@ -256,6 +256,16 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_no_horizontal_overflow
   end
 
+  test "mobile visitors can read Pest Rector’s type error from the PHP-Parser bookmark" do
+    visit findings_path(anchor: "php-parser")
+    find("li:target a").click
+    assert_current_path finding_path("php-parser")
+    assert_selector "pre", text: "PhpParser\\Node\\ArgPlaceholder"
+    assert_link href: finding_path("commonmark")
+    assert_link href: finding_path("composer")
+    assert_no_horizontal_overflow
+  end
+
   test "mobile visitors can read both PHPStan diagnostics from the CBOR bookmark" do
     visit findings_path(anchor: "phpstan-infinite")
     find("li:target a").click
