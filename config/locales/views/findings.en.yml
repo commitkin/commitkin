@@ -82,6 +82,33 @@ en:
           output: https://github.com/commitkin/demo-skfolio/tree/2b39f92f14f052cfe83f53462ac53ced162987e6/replay/evidence/production
           control: https://github.com/commitkin/demo-skfolio/blob/2b39f92f14f052cfe83f53462ac53ced162987e6/replay/evidence/production/control.txt
           report: https://github.com/skfolio/skfolio/pull/457#issuecomment-6342580704
+      - id: pydantic-expression
+        language: Python
+        package: Pydantic
+        downstream: Expression
+        headline: Pydantic rejects lists for Expression’s Block fields
+        impact: Both the parsing and serialization tests failed during input validation. The serialization test never reached the step that writes JSON.
+        change: Expression’s Block class used a custom validation hook to turn lists into blocks. After Pydantic changed how it builds schemas for generic types, it recognized Block[int] as a dataclass before checking that hook. The dataclass schema expected a dictionary or a Block instance.
+        observations:
+          base: Both tests passed
+          candidate: Each test rejected four list inputs
+          retry: Both tests failed on the same four fields
+          control: Both tests passed with the Block fix
+        excerpt: |-
+          E       pydantic_core._pydantic_core.ValidationError: 4 validation errors for Model
+          E       one
+          E         Input should be a dictionary or an instance of Block [type=dataclass_type, input_value=[1, 2, 3], input_type=list]
+        revisions: f3e06c1541f1 → 2d7309d26756
+        environment: CPython 3.14.2 on Linux x86-64, pytest 9.1.1, pydantic-core 2.48.0
+        test: test_parse_block_works and test_serialize_block_works from Expression 0cab80a00185
+        scope: Expression reported the failure after a grouped dependency update. We compared Pydantic commit 2151025aa512 with its parent using two unchanged tests and a reconstructed set of pinned dependencies. Both standalone wheels reported 2.14.0b1. Only the schema generator changed between builds.
+        fix: Expression replaced the dataclass decorator with explicit code to keep Block immutable. Applying only the block.py change from 08b4997b1a45 let both tests pass locally with the same candidate wheel.
+        links:
+          demo: https://github.com/commitkin/demo-pydantic-expression/pull/1
+          check: https://github.com/commitkin/demo-pydantic-expression/pull/1/checks?check_run_id=151613110172
+          output: https://github.com/commitkin/demo-expression-pydantic/blob/a6e9fdf6bbb81d696251adfe255ad9b2f8d9dba3/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-expression-pydantic/blob/a6e9fdf6bbb81d696251adfe255ad9b2f8d9dba3/demo/evidence/control.log
+          report: https://github.com/dbrattli/Expression/pull/333
       - id: pytest
         language: Python
         package: pytest
