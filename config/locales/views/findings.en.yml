@@ -377,6 +377,33 @@ en:
           output: https://github.com/commitkin/demo-pytest-xdist-loadgroup/blob/9892f58d553a829ce89126f4b8aa139837c6aa72/demo/evidence/commitkin.log
           control: https://github.com/commitkin/demo-pytest-xdist-loadgroup/blob/9892f58d553a829ce89126f4b8aa139837c6aa72/demo/evidence/control.log
           report: https://github.com/pytest-dev/pytest-xdist/issues/1386
+      - id: pytest-fixture-registry
+        language: Python
+        package: pytest
+        downstream: pytest-fixture-tools
+        headline: pytest-fixture-tools crashes before it can list duplicate fixtures
+        impact: Two conftest.py files defined the same fixture. Running pytest with --show-fixture-duplicates produced an internal error and left both locations out of the report.
+        change: pytest began grouping fixture definitions by the node where each fixture was registered. The plugin still looked up fixture names in _arg2fixturedefs, a private mapping that pytest had removed.
+        observations:
+          base: The plugin listed both definitions of arg1 on line 5
+          candidate: The lookup raised AttributeError before either location appeared
+          retry: The same lookup failed again
+          control: Both locations appeared on line 5 again
+        excerpt: |-
+          INTERNALERROR>     else fm._arg2fixturedefs)
+          INTERNALERROR>          ^^^^^^^^^^^^^^^^^^^
+          INTERNALERROR> AttributeError: 'FixtureManager' object has no attribute '_arg2fixturedefs'. Did you mean: '_arg2node2fixturedefs'?
+        revisions: ada590d42212 → 1c45f151aaf0
+        environment: CPython 3.14.2 on Linux amd64, reconstructed lock with pinned wheels
+        test: pytest -s -o addopts= tests/test_fixture_duplicates.py::test_there_are_fixture_duplicates
+        scope: One unchanged test from pytest-fixture-tools f7ac6315 ran against pytest a84e5039 and its parent. The test launched a second pytest process to print duplicate locations. Both processes loaded the selected wheel.
+        fix: "The plugin now reads fixture names from the available registries. Applying only plugin.py from PR #19 restored both locations with the same candidate wheel. A later pytest change moved the reported location to the decorator on line 4. On pytest 9.2.0, the patched plugin printed both paths but the original test still expected line 5."
+        links:
+          demo: https://github.com/commitkin/demo-pytest-fixture-registry/pull/1
+          check: https://github.com/commitkin/demo-pytest-fixture-registry/pull/1/checks?check_run_id=151692952404
+          output: https://github.com/commitkin/demo-pytest-fixture-tools/blob/7ec4284fe9d2c7252e9d15e352fcf09648affd37/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-pytest-fixture-tools/blob/7ec4284fe9d2c7252e9d15e352fcf09648affd37/demo/evidence/control.log
+          report: https://github.com/pytest-dev/pytest-fixture-tools/issues/17
       - id: commonmark
         language: PHP
         package: CommonMark

@@ -14,10 +14,10 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select ".site-nav a[aria-current=page][href=?]", findings_path, text: "Findings", count: 2
     assert_select "main h1", "Downstream findings"
-    assert_select "main li a", 54
+    assert_select "main li a", 55
     groups = {
       "JavaScript" => %w[pierre-highlights dayjs jsdom react-hook-form typescript-eslint],
-      "Python" => %w[cython docutils packaging packaging-markers pandas-index pydantic-expression pytest pytest-xdist-nodeid],
+      "Python" => %w[cython docutils packaging packaging-markers pandas-index pydantic-expression pytest pytest-xdist-nodeid pytest-fixture-registry],
       "PHP" => %w[commonmark composer doctrine-orm guzzle-psr7 laravel-framework monolog phpstan-infinite phpunit symfony twig],
       "Go" => %w[chalkos chi client-golang confighttp google-cloudtasks inference-gateway-sdk parse pflag pgx quic-go],
       "Rust" => %w[rust-bindgen chrono flate2 rust-libc rust-object aws-smithy-types],
@@ -57,8 +57,9 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
         related = case id
         when "packaging" then %w[packaging-markers cython]
         when "packaging-markers" then %w[packaging cython]
-        when "pytest" then %w[pytest-xdist-nodeid cython]
-        when "pytest-xdist-nodeid" then %w[pytest cython]
+        when "pytest" then %w[pytest-xdist-nodeid pytest-fixture-registry]
+        when "pytest-xdist-nodeid" then %w[pytest pytest-fixture-registry]
+        when "pytest-fixture-registry" then %w[pytest pytest-xdist-nodeid]
         when "puma" then %w[puma-excon actionview-rspec-rails]
         when "puma-excon" then %w[puma actionview-rspec-rails]
         else groups.values.find { it.include?(id) } - [ id ]
