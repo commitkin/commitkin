@@ -460,6 +460,31 @@ en:
           output: https://github.com/commitkin/demo-shopware-twig/blob/1a4564fd01170a3d2ec17888a1ac7d9273cf5866/demo/evidence/commitkin.log
           control: https://github.com/commitkin/demo-shopware-twig/blob/1a4564fd01170a3d2ec17888a1ac7d9273cf5866/demo/evidence/candidate-with-fix.log
           report: https://github.com/shopware/shopware/issues/18028
+      - id: chi
+        language: Go
+        package: chi
+        downstream: Adele Framework
+        headline: Adding Query to chi’s Router interface breaks Adele Framework’s mux build
+        impact: Adele Framework v1.0.3 stopped compiling before any of its 27 mux tests could run, even though none of them used the new HTTP method.
+        change: Adele Framework wraps chi’s router and forwards each HTTP method individually. When chi added support for QUERY, every implementation of chi.Router needed a Query method. Go rejected the wrapper where Adele passed it to processRouter.
+        observations:
+          base: All 27 mux tests passed
+          candidate: The wrapper lacked Query at mux.go line 226
+          retry: Go reported the same missing method at line 226
+          control: All 27 tests passed with the Query forwarder
+        excerpt: |-
+          mux/mux.go:226:16: cannot use r (variable of type *Mux) as chi.Router value in argument to processRouter: *Mux does not implement chi.Router (missing method Query)
+        revisions: a03193278aab → 24ef32ba525c
+        environment: Go 1.27.5 on x86-64 Linux. We kept the original go.mod, added 222 missing checksums to go.sum and replaced the required chi v5.2.2 with each verified module ZIP. All other module versions and checksums stayed fixed.
+        test: Commitkin ran go test ./mux on Adele Framework ca806167c5df. We also ran go build ./mux separately. Both commands used the original mux package.
+        scope: We compared chi’s July 5 change caf87e6e1bd9 with its parent 7fcb8a20364d. Adele reported the failure while upgrading to v5.4.0. Separate release tests showed that v5.3.0 passed and v5.3.1 was the first release to require Query.
+        fix: Adele Framework added a Query method that strips scope annotations before forwarding the route to chi. With only that method from framework PR 56 and the same candidate ZIP, the tests and build passed on arm64 Linux. Adele upgraded to framework v1.0.14 alongside chi v5.4.0.
+        links:
+          demo: https://github.com/commitkin/demo-chi/pull/1
+          check: https://github.com/commitkin/demo-chi/pull/1/checks?check_run_id=151673627592
+          output: https://github.com/commitkin/demo-adele-framework/blob/be655dbca9c0bbc7b00dcc3a091b9013a7354644/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-adele-framework/blob/be655dbca9c0bbc7b00dcc3a091b9013a7354644/demo/evidence/control.log
+          report: https://github.com/Cidekar/adele-framework/issues/53
       - id: client-golang
         language: Go
         package: client_golang
