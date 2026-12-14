@@ -351,6 +351,32 @@ en:
           output: https://github.com/commitkin/demo-ocm/blob/6eb57d587b3de63f285da28003c70d776e32c9d8/evidence/commitkin.log
           control: https://github.com/commitkin/demo-ocm/blob/6eb57d587b3de63f285da28003c70d776e32c9d8/evidence/candidate-with-fix.log
           report: https://github.com/open-component-model/ocm/pull/2167
+      - id: quic-go
+        language: Go
+        package: quic-go
+        downstream: go-qrdb
+        headline: One fewer return value in quic-go breaks go-qrdb’s WebTransport build
+        impact: When go-qrdb tried to upgrade quic-go to v0.66.0, the compiler rejected two assignments in server.go. One handled rejected sessions and the other handled successful upgrades.
+        change: quic-go deliberately moved responsibility for sending the response header to the caller. HTTPStream now returns only the stream. Both calls in go-qrdb still expected a stream and an error.
+        observations:
+          base: The package compiled and both subtests passed
+          candidate: Compilation failed at lines 483 and 503
+          retry: Both assignments failed again before the tests ran
+          control: The package compiled and both subtests passed with the server.go fix
+        excerpt: |-
+          internal/webtransport/server.go:483:19: assignment mismatch: 2 variables but streamer.HTTPStream returns 1 value
+          internal/webtransport/server.go:503:14: assignment mismatch: 2 variables but streamer.HTTPStream returns 1 value
+        revisions: 616f5a7da27d → 54ca59c28574
+        environment: Go 1.27.5 on x86-64 Linux. We trimmed the module graph to the WebTransport package and completed go.sum for offline testing. Local replacements selected ZIPs from quic-go b46b6107db2c and 75a14060a642 while the requirement stayed at v0.65.0.
+        test: go-qrdb 348df2e5097f, running go test -run ^TestUpgradeFailures$ ./internal/webtransport. We excluded session_manager_test.go from every test run because it called an unrelated simulator method missing from both snapshots.
+        scope: We also ran go build ./internal/webtransport locally with the entire original package. It reproduced both errors twice. The comparison covers compilation during the upgrade. We did not test live sessions.
+        fix: go-qrdb updated both assignments to accept a single result and explicitly flushed the success response before taking over the stream. We applied only the server.go changes from go-qrdb’s fix. The build and both subtests passed with the same candidate ZIP.
+        links:
+          demo: https://github.com/commitkin/demo-quic-go/pull/1
+          check: https://github.com/commitkin/demo-quic-go/pull/1/checks?check_run_id=151613284800
+          output: https://github.com/commitkin/demo-go-qrdb/blob/bd9df0d5979b6bb424bf675e8a0886267cb2827b/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-go-qrdb/blob/bd9df0d5979b6bb424bf675e8a0886267cb2827b/evidence/candidate-with-fix.log
+          report: https://github.com/automate-the-things/go-qrdb/issues/1927
       - id: rust-bindgen
         language: Rust
         package: bindgen
