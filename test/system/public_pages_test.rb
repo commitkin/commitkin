@@ -83,6 +83,16 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_no_horizontal_overflow
   end
 
+  test "a mobile visitor can read the Action Cable socket assertion from a bookmarked finding" do
+    visit findings_path(anchor: "websocket-driver-actioncable")
+    find("li:target a").click
+    assert_current_path finding_path("websocket-driver-actioncable")
+    assert_selector "pre", text: "Expected process! to be called 1 times, but was called 0 times."
+    assert_link href: finding_path("actionview-rspec-rails")
+    assert_link href: finding_path("activerecord-heya")
+    assert_no_horizontal_overflow
+  end
+
   test "a mobile visitor can read the WebMock failure from a bookmarked finding" do
     visit findings_path(anchor: "protocol-http1")
     find("li:target a").click

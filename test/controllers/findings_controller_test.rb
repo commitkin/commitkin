@@ -14,14 +14,14 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select ".site-nav a[aria-current=page][href=?]", findings_path, text: "Findings", count: 2
     assert_select "main h1", "Downstream findings"
-    assert_select "main li a", 49
+    assert_select "main li a", 50
     groups = {
       "JavaScript" => %w[pierre-highlights dayjs jsdom typescript-eslint],
       "Python" => %w[cython docutils packaging packaging-markers pandas-index pydantic-expression pytest pytest-xdist-nodeid],
       "PHP" => %w[commonmark composer doctrine-orm guzzle-psr7 laravel-framework monolog phpstan-infinite phpunit symfony twig],
       "Go" => %w[chalkos client-golang confighttp inference-gateway-sdk parse pflag pgx quic-go],
       "Rust" => %w[rust-bindgen chrono flate2 rust-libc rust-object aws-smithy-types],
-      "Ruby" => %w[actionview-rspec-rails activerecord-heya concurrent-ruby grape i18n-discourse json-trino minitest protocol-http1 puma puma-excon rbs rdoc ruby-llm]
+      "Ruby" => %w[actionview-rspec-rails activerecord-heya concurrent-ruby grape i18n-discourse json-trino minitest protocol-http1 puma puma-excon rbs rdoc ruby-llm websocket-driver-actioncable]
     }
     assert_select "main nav[aria-label=?] a", I18n.t("findings.index.languages") do |links|
       assert_equal groups.map { |language, ids| "#{language} (#{ids.size})" }, links.map(&:text)

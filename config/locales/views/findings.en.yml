@@ -1339,3 +1339,31 @@ en:
           output: https://github.com/commitkin/demo-activeagent-ruby-llm/blob/6be625d95b0ab21227c9c0493e17082f836aa10b/demo/evidence/comparison.log
           control: https://github.com/commitkin/demo-activeagent-ruby-llm/blob/6be625d95b0ab21227c9c0493e17082f836aa10b/demo/evidence/control.log
           report: https://github.com/activeagents/activeagent/pull/587
+      - id: websocket-driver-actioncable
+        language: Ruby
+        package: websocket-driver
+        downstream: Rails Action Cable
+        headline: A stricter WebSocket handshake leaves Action Cable’s mock socket closed
+        impact: Action Cable processes buffered messages when a connection opens. The test expected one call to process! and saw none.
+        change: The mock request omitted Sec-WebSocket-Version and Sec-WebSocket-Key. With neither header, websocket-driver used to fall back to the draft-75 protocol. Once draft support required an explicit opt-in, the driver tried the modern WebSocket handshake and rejected the incomplete request. Browsers already send both headers.
+        observations:
+          base: The mock socket opened and all 4 assertions passed
+          candidate: The message buffer received zero calls to process! instead of one
+          retry: The same assertion failed again at line 110
+          control: Adding both headers restored all 4 assertions
+        excerpt: |-
+          ActionCable::Server::SocketTest#test_on_connection_open [actioncable/test/server/socket_test.rb:110]:
+          Expected process! to be called 1 times, but was called 0 times.
+          Expected: 1
+            Actual: 0
+        revisions: 4d9d7aeccd0b → d786bb8ed3e6
+        environment: Ruby 3.4.8, Bundler 2.6.9 and websocket-extensions 0.2.0 on x86-64 Linux
+        test: bundle exec rake test TESTOPTS=--include=test_on_connection_open
+        scope: We compared the November 15 change d2152940fae6 with its parent 31188c15cfbb. Both builds reported 0.8.2 and loaded the native extension. The November 16 release of 0.9.0 included later changes. The demo ran one unchanged test from Rails 32cec215162d in consumer 8d4671e5b302. We pinned websocket-extensions 0.2.0 because Rails’ locked 0.1.5 rejected an argument the parent already passed.
+        fix: Rails added the WebSocket version and key to the mock request. Applying just that change to open_socket from 8b5af639242b let the socket open with the same candidate gem. No Rails runtime code changed.
+        links:
+          demo: https://github.com/commitkin/demo-websocket-driver-actioncable/pull/1
+          check: https://github.com/commitkin/demo-websocket-driver-actioncable/pull/1/checks?check_run_id=151672853557
+          output: https://github.com/commitkin/demo-actioncable-websocket-driver/blob/c57645c39551d6a56eaabae826bc5a9d029c1aa5/demo/evidence/comparison.log
+          control: https://github.com/commitkin/demo-actioncable-websocket-driver/blob/c57645c39551d6a56eaabae826bc5a9d029c1aa5/demo/evidence/control.log
+          report: https://github.com/rails/rails/pull/59835
