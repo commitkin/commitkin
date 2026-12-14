@@ -57,6 +57,33 @@ en:
           output: https://github.com/commitkin/demo-pandas-cython-build/blob/9b5814f9cbc4278b402c6bd759ae40a88202c403/demo/evidence/commitkin.log
           control: https://github.com/commitkin/demo-pandas-cython-build/blob/9b5814f9cbc4278b402c6bd759ae40a88202c403/demo/evidence/candidate-with-fix.log
           report: https://github.com/pandas-dev/pandas/issues/66939
+      - id: docutils
+        language: Python
+        package: Docutils
+        downstream: Sphinx
+        headline: A Docutils prerelease leaves Sphinx doctests without a highlighting language
+        impact: Sphinx built the test document, but its highlighting test failed when it read the language of a native doctest.
+        change: Docutils r10399 began parsing a native doctest as a literal_block with the classes code, pycon and doctest. Sphinx still looked for a doctest_block. The new block reached the test without a language attribute.
+        observations:
+          base: Highlighting test passed on r10398
+          candidate: Missing language on r10399
+          retry: Same KeyError on a fresh install
+          control: Same wheel passed with the Sphinx fix
+        excerpt: |-
+          tests/test_extensions/test_ext_doctest.py:38: in test_highlight_language_default
+              assert node['language'] in {'python', 'pycon', 'none'}
+          E   KeyError: 'language'
+        revisions: dcc4fcbdd345 → d39d69e4fd88
+        environment: Linux x86-64, CPython 3.13.13, pytest 9.0.1, Docutils 1.0b1.dev0
+        test: Sphinx 378a332a8fb7, test_ext_doctest.py::test_highlight_language_default
+        scope: This prerelease CI replay replaced locked Docutils 0.22.3 with development wheels outside Sphinx’s supported range (>=0.21, <0.23). We pinned the test dependencies from the Sphinx lockfile and added Flit Core 3.12.0 for the build. The reporter’s combination of r10400 and Sphinx e44a40eb2f81 also failed locally.
+        fix: Sphinx d19cbb5083c5 recognized the doctest class on literal blocks and supplied pycon as the default language. Applying only its source changes made the unchanged test pass locally with the same r10399 wheel.
+        links:
+          demo: https://github.com/commitkin/demo-docutils/pull/1
+          check: https://github.com/commitkin/demo-docutils/pull/1/checks?check_run_id=151638793786
+          output: https://github.com/commitkin/demo-sphinx-doctest/blob/49d34b78f66ba367a99a862edf7095d402af63d3/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-sphinx-doctest/blob/49d34b78f66ba367a99a862edf7095d402af63d3/demo/evidence/control.log
+          report: https://github.com/sphinx-doc/sphinx/issues/14680
       - id: pandas-index
         language: Python
         package: pandas
