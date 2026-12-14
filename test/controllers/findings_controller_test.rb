@@ -14,9 +14,9 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select ".site-nav a[aria-current=page][href=?]", findings_path, text: "Findings", count: 2
     assert_select "main h1", "Downstream findings"
-    assert_select "main li a", 27
+    assert_select "main li a", 28
     groups = {
-      "Python" => %w[cython pandas-index pytest],
+      "Python" => %w[cython pandas-index pytest pytest-xdist-nodeid],
       "PHP" => %w[doctrine-orm laravel-framework monolog phpunit symfony],
       "Go" => %w[client-golang confighttp pflag],
       "Rust" => %w[rust-bindgen chrono flate2 rust-libc rust-object aws-smithy-types],
@@ -49,6 +49,8 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
         end
         assert_select "a[href=?]", "https://app.commitkin.com/session/new", text: "Check your own package"
         related = case id
+        when "pytest" then %w[pytest-xdist-nodeid cython]
+        when "pytest-xdist-nodeid" then %w[pytest cython]
         when "puma" then %w[puma-excon activerecord-heya]
         when "puma-excon" then %w[puma activerecord-heya]
         else groups.values.find { it.include?(id) } - [ id ]
