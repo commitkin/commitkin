@@ -58,12 +58,17 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_no_horizontal_overflow
   end
 
-  test "the first PHP finding links back to the index on mobile" do
+  test "mobile visitors can follow related PHP findings and return to the index" do
     visit findings_path(anchor: "laravel-framework")
     find("li:target a").click
     assert_current_path finding_path("laravel-framework")
     assert_selector "pre", text: "Failed asserting that actual size 9 matches expected size 6."
-    assert_no_selector "h2", text: "Related findings"
+    assert_selector "h2", text: "Related findings"
+    assert_no_horizontal_overflow
+    click_link "Monolog 3.13 makes Le Phare Import fail on its first log write"
+    assert_current_path finding_path("monolog")
+    assert_selector "pre", text: "$nextRotation must not be accessed before initialization"
+    assert_link href: finding_path("laravel-framework")
     assert_no_horizontal_overflow
     click_link "All findings"
     assert_current_path findings_path
