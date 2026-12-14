@@ -83,6 +83,31 @@ en:
           output: https://github.com/commitkin/demo-pandas-cython-build/blob/9b5814f9cbc4278b402c6bd759ae40a88202c403/demo/evidence/commitkin.log
           control: https://github.com/commitkin/demo-pandas-cython-build/blob/9b5814f9cbc4278b402c6bd759ae40a88202c403/demo/evidence/candidate-with-fix.log
           report: https://github.com/pandas-dev/pandas/issues/66939
+      - id: packaging
+        language: Python
+        package: packaging
+        downstream: mxdev
+        headline: A trailing newline leaves a source package pinned in mxdev
+        impact: mxdev kept my.package==1.0.0 active even though the user had selected a source checkout for that package.
+        change: packaging 26.3 intentionally tightened its parser to reject a final line feed. mxdev passed the entire line to Requirement, caught the parse error and silently kept the pin instead of commenting it out.
+        observations:
+          base: mxdev commented out the pin in both tests
+          candidate: Both tests found the pin still active
+          retry: Both tests failed again with the same pin
+          control: Both tests passed with the mxdev fix
+        excerpt: |-
+          E         At index 0 diff: 'my.package==1.0.0\n' != '# my.package==1.0.0 -> mxdev disabled (source)\n'
+        revisions: 819431ac4b6e → 3de380a3a1c3
+        environment: CPython 3.14.2, pytest 9.1.1, x86-64 Linux, reconstructed wheel pins and hashes
+        test: Two tests added in mxdev’s fix PR at 6af98540f59e. One read a requirements file. The other processed a constraint ending in LF.
+        scope: Both packaging snapshots identified as 26.3.dev0. The released 26.3 wheel reproduced both failures separately. A raw CRLF constraint already failed on the parent. No full install was attempted.
+        fix: mxdev now strips the line before parsing it. Applying only the downstream source fix made both tests pass with the same candidate wheel.
+        links:
+          demo: https://github.com/commitkin/demo-packaging/pull/1
+          check: https://github.com/commitkin/demo-packaging/pull/1/checks?check_run_id=151632789753
+          output: https://github.com/commitkin/demo-mxdev/blob/cc26e98398e23906b36677341acd1680cc84e911/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-mxdev/blob/cc26e98398e23906b36677341acd1680cc84e911/demo/evidence/control.log
+          report: https://github.com/mxstack/mxdev/issues/100
       - id: pandas-index
         language: Python
         package: pandas
@@ -188,6 +213,33 @@ en:
           output: https://github.com/commitkin/demo-pytest-xdist-loadgroup/blob/9892f58d553a829ce89126f4b8aa139837c6aa72/demo/evidence/commitkin.log
           control: https://github.com/commitkin/demo-pytest-xdist-loadgroup/blob/9892f58d553a829ce89126f4b8aa139837c6aa72/demo/evidence/control.log
           report: https://github.com/pytest-dev/pytest-xdist/issues/1386
+      - id: composer
+        language: PHP
+        package: Composer
+        downstream: lockrot
+        headline: Composer 2.11 stops lockrot from predicting a package update
+        impact: lockrot checks composer.lock for unmaintained dependencies. Its Composer plugin relied on two internal Pool methods that Composer 2.11 removed. The plugin stopped before it could tell users what an update would install. The fix was in lockrot.
+        change: In this test, updating acme/lib to 1.2.0 should also install acme/zeta 1.0.0. To compare update requests, lockrot’s SolverInputs read two lists of versions that Composer excluded, one for security advisories and one for abandoned packages. Composer combined the lists into one map of reasons. Even with no versions excluded, lockrot still called the first missing method.
+        observations:
+          base: lockrot returned both packages and their exact versions
+          candidate: The first missing Pool method stopped the update check
+          retry: The same call failed again at line 33 of SolverInputs.php
+          control: Both assertions passed with lockrot’s two-file fix
+        excerpt: |-
+          Error: Call to undefined method Composer\DependencyResolver\Pool::getAllSecurityRemovedPackageVersions()
+
+          /work/src/Solver/SolverInputs.php:33
+        revisions: 07128d09934e → d952b2af4998
+        environment: PHP 8.5.13 and PHPUnit 11.5.58 in fresh offline Linux x86-64 containers. Composer CLI 2.11.3 installed each build of the composer/composer library.
+        test: lockrot c785b0f8f8fa on the 0.14 integration branch, running testAnUpdateInstallsTheNewestReleaseThatTheConstraintAdmitsAndItsNewDependencyByName in ComposerSolverTest.
+        scope: We ran one unchanged test with two in-memory packages. We reconstructed the root lock from lockrot’s manifest and kept the other 74 packages fixed. The ZIPs from dfda78af1ece and 8d71acb56192 both reported 2.11.999-dev+source under the locked 2.10.3 label. We also tested the published library. Version 2.10.3 passed and 2.11.0 failed the same way.
+        fix: lockrot now checks which methods the pool has and reads either format. We copied only SolverInputs.php and PolicyRemovals.php from a6b73d6b59a6, leaving the original exception handling and test intact. The same candidate ZIP produced the expected install plan, as did the published 2.11.0 release.
+        links:
+          demo: https://github.com/commitkin/demo-composer/pull/1
+          check: https://github.com/commitkin/demo-composer/pull/1/checks?check_run_id=151633220120
+          output: https://github.com/commitkin/demo-lockrot-composer/blob/9b926df58a6a856eec6fffce2c23ab6b5c406540/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-lockrot-composer/blob/9b926df58a6a856eec6fffce2c23ab6b5c406540/demo/evidence/candidate-with-fix.log
+          report: https://github.com/somework/lockrot/pull/151
       - id: doctrine-orm
         language: PHP
         package: Doctrine ORM
