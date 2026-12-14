@@ -14,10 +14,10 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select ".site-nav a[aria-current=page][href=?]", findings_path, text: "Findings", count: 2
     assert_select "main h1", "Downstream findings"
-    assert_select "main li a", 57
+    assert_select "main li a", 58
     groups = {
       "JavaScript" => %w[pierre-highlights dayjs jsdom lezer-lr react-hook-form typescript-eslint],
-      "Python" => %w[cython docutils packaging packaging-markers pandas-index pydantic-expression pytest pytest-xdist-nodeid pytest-fixture-registry],
+      "Python" => %w[click-kedro cython docutils packaging packaging-markers pandas-index pydantic-expression pytest pytest-xdist-nodeid pytest-fixture-registry],
       "PHP" => %w[commonmark composer doctrine-orm guzzle-psr7 laravel-framework monolog php-parser phpstan-infinite phpunit symfony twig],
       "Go" => %w[chalkos chi client-golang confighttp google-cloudtasks inference-gateway-sdk parse pflag pgx quic-go],
       "Rust" => %w[rust-bindgen chrono flate2 rust-libc rust-object aws-smithy-types],
@@ -55,8 +55,8 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
         end
         assert_select "a[href=?]", "https://app.commitkin.com/session/new", text: "Check your own package"
         related = case id
-        when "packaging" then %w[packaging-markers cython]
-        when "packaging-markers" then %w[packaging cython]
+        when "packaging" then %w[packaging-markers click-kedro]
+        when "packaging-markers" then %w[packaging click-kedro]
         when "pytest" then %w[pytest-xdist-nodeid pytest-fixture-registry]
         when "pytest-xdist-nodeid" then %w[pytest pytest-fixture-registry]
         when "pytest-fixture-registry" then %w[pytest pytest-xdist-nodeid]
