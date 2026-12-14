@@ -1,9 +1,9 @@
-<% content_for :title, t(".title", gem: @comparison.library.name, number: @comparison.number) %>
+<% content_for :title, t(".title", package: @comparison.library.name, number: @comparison.number) %>
 <% content_for :head, turbo_refreshes_with(method: :morph, scroll: :preserve) %>
 <%= turbo_stream_from @comparison %>
 <% repository = @comparison.repository %>
 <div class="stack stack--loose">
-  <%= render "page_header", title: t(".title", gem: @comparison.library.name, number: @comparison.number), eyebrow: repository.full_name,
+  <%= render "page_header", title: t(".title", package: @comparison.library.name, number: @comparison.number), eyebrow: repository.full_name,
     back: [ t("navigation.runs"), comparisons_path ], actions: (check_badge(@verdict) if @verdict) %>
 
   <dl class="summary-list">

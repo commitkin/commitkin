@@ -6,14 +6,14 @@
   <% end %>
   <%= render "page_header", title: t(".title"), description: t(".description"), actions: header_actions %>
 
-  <% if @gem_enrollments.empty? && @app_enrollments.empty? %>
+  <% if @producer_enrollments.empty? && @app_enrollments.empty? %>
     <%= render "empty_state", title: t(".empty.title"), body: t(".empty.body") %>
   <% end %>
 
-  <% if @gem_enrollments.any? %>
-    <section class="stack" aria-labelledby="gem-enrollments">
-      <h2 id="gem-enrollments"><%= t(".gems") %></h2>
-      <%= render "enrollments/list", enrollments: @gem_enrollments, statuses: @statuses, side: :gem %>
+  <% if @producer_enrollments.any? %>
+    <section class="stack" aria-labelledby="producer-enrollments">
+      <h2 id="producer-enrollments"><%= t(".packages") %></h2>
+      <%= render "enrollments/list", enrollments: @producer_enrollments, statuses: @statuses, side: :producer %>
     </section>
   <% end %>
 

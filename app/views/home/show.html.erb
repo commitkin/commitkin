@@ -73,7 +73,7 @@
     <h3><%= t(".outcomes.setup") %></h3>
     <ul class="cluster compatibility-home__guides" role="list">
       <% { "npm" => "configure-an-npm-consumer", "python" => "configure-a-python-consumer", "php" => "configure-a-php-consumer",
-           "go" => "configure-a-go-consumer", "rust" => "configure-a-rust-consumer", "rubygems" => "connect-a-library" }.each do |ecosystem, anchor| %>
+           "go" => "configure-a-go-consumer", "rust" => "configure-a-rust-consumer", "rubygems" => "configure-a-ruby-consumer" }.each do |ecosystem, anchor| %>
         <li><%= link_to t("package_ecosystems.#{ecosystem}"), docs_url(anchor) %></li>
       <% end %>
     </ul>

@@ -13,7 +13,7 @@ class LibraryTest < ActiveSupport::TestCase
     assert_equal [ enrolled ], @library.eligible_consumers(fork: true)
   end
 
-  test "coverage counts verified and discovered consumers per gem" do
+  test "coverage counts verified and discovered consumers per package" do
     create(:consumer, :enabled, library: @library)
     create(:consumer, library: @library)
     uncovered = create(:library)

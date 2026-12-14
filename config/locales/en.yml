@@ -19,7 +19,7 @@ en:
       help: Setup help
   navigation:
     label: Main
-    gems: Packages
+    packages: Packages
     runs: Runs
     enrollments: Enrollments
     findings: Findings
