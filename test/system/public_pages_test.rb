@@ -93,6 +93,16 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_no_horizontal_overflow
   end
 
+  test "a mobile visitor can follow the Day.js bookmark to the MUI X failure" do
+    visit findings_path(anchor: "dayjs")
+    find("li:target a").click
+    assert_current_path finding_path("dayjs")
+    assert_selector "pre", text: "AssertionError: expected 1 to equal 31"
+    assert_link href: finding_path("pierre-highlights")
+    assert_link href: finding_path("jsdom")
+    assert_no_horizontal_overflow
+  end
+
   test "visitors can jump to a language and read the full-width findings on desktop and mobile" do
     page.current_window.resize_to(1280, 900)
     visit findings_path
@@ -140,7 +150,7 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_link href: finding_path("packaging")
   end
 
-  test "mobile visitors can read JHipster’s lint warnings and follow the related jsdom finding" do
+  test "mobile visitors can read JHipster’s lint warnings and follow the related Day.js finding" do
     visit findings_path(anchor: "typescript-eslint")
     assert_no_horizontal_overflow
     find("li:target a").click
@@ -148,9 +158,9 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_selector "pre", text: "unused-imports/no-unused-vars"
     assert_selector "pre", text: "8 problems (0 errors, 8 warnings)"
     assert_no_horizontal_overflow
-    click_link href: finding_path("jsdom")
-    assert_current_path finding_path("jsdom")
-    assert_link href: finding_path("typescript-eslint")
+    click_link href: finding_path("dayjs")
+    assert_current_path finding_path("dayjs")
+    assert_link href: finding_path("jsdom")
   end
 
   test "mobile visitors can read the Markdown label mismatch from the Highlights bookmark" do
