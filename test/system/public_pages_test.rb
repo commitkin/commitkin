@@ -58,6 +58,22 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_no_horizontal_overflow
   end
 
+  test "mobile visitors can follow both findings under pytest" do
+    visit findings_path(anchor: "pytest-xdist-nodeid")
+    within("section div", text: "pytest-xdist") do
+      assert_selector "h3", exact_text: "pytest"
+      assert_link href: finding_path("pytest")
+      find("li:target a").click
+    end
+    assert_current_path finding_path("pytest-xdist-nodeid")
+    assert_selector "pre", text: "[gw1] [ 10%] PASSED test_a.py::TestA::test[1]"
+    assert_no_horizontal_overflow
+    click_link href: finding_path("pytest")
+    assert_current_path finding_path("pytest")
+    assert_link href: finding_path("pytest-xdist-nodeid")
+    assert_no_horizontal_overflow
+  end
+
   test "mobile visitors can follow related PHP findings and return to the index" do
     visit findings_path(anchor: "symfony")
     find("li:target a").click

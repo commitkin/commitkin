@@ -107,6 +107,34 @@ en:
           output: https://github.com/commitkin/demo-arcgis-mcp-bridge/blob/608371429ba3c9ab8b5c8249f20276c2d135fa46/demo/evidence/production-regression.log
           control: https://github.com/commitkin/demo-arcgis-mcp-bridge/blob/608371429ba3c9ab8b5c8249f20276c2d135fa46/demo/evidence/revert-control.log
           report: https://github.com/pytest-dev/pytest/issues/15287#issuecomment-6915102048
+      - id: pytest-xdist-nodeid
+        language: Python
+        package: pytest
+        downstream: pytest-xdist
+        headline: A pytest change splits one pytest-xdist group across two workers
+        impact: All ten tests passed, but they were meant to run together. The pytest-xdist acceptance test caught the split.
+        change: pytest began reading each test’s ID from a structured object. In loadgroup mode, pytest-xdist still appended the group name to the old private _nodeid field. The scheduler received ten IDs with no group name and assigned the tests independently.
+        observations:
+          base: All 10 tests ran on one worker
+          candidate: Each file’s 5 tests split across two workers
+          retry: Same split in both files
+          control: All 10 tests ran on one worker
+        excerpt: |-
+          [gw1] [ 10%] PASSED test_a.py::TestA::test[1]
+          [gw0] [ 20%] PASSED test_a.py::TestA::test[0]
+          …
+          FAILED testing/acceptance_test.py::TestGroupScope::test_by_module - AssertionError
+        revisions: a03be547fcc4 → 47eb5888f2be
+        environment: CPython 3.12.16 on Linux amd64, reconstructed lock with pinned wheels
+        test: pytest -s --assert=plain --runpytest=subprocess testing/acceptance_test.py::TestGroupScope::test_by_module
+        scope: One unchanged acceptance test from pytest-xdist eba6a4475 ran five cases in each of two files with the same group mark. On both candidate runs, two cases from the first file ran on gw0 and three on gw1.
+        fix: pytest-xdist now sends group names separately to the scheduler. Applying only the source changes from the fix kept all ten cases together with the same pytest wheel.
+        links:
+          demo: https://github.com/commitkin/demo-pytest-xdist-nodeid/pull/1
+          check: https://github.com/commitkin/demo-pytest-xdist-nodeid/pull/1/checks?check_run_id=151350102913
+          output: https://github.com/commitkin/demo-pytest-xdist-loadgroup/blob/9892f58d553a829ce89126f4b8aa139837c6aa72/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-pytest-xdist-loadgroup/blob/9892f58d553a829ce89126f4b8aa139837c6aa72/demo/evidence/control.log
+          report: https://github.com/pytest-dev/pytest-xdist/issues/1386
       - id: doctrine-orm
         language: PHP
         package: Doctrine ORM

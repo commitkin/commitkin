@@ -60,6 +60,10 @@
 			border-block-start: 1px solid var(--border);
 		}
 
+		& .summary-list dd {
+			overflow-wrap: anywhere;
+		}
+
 		@media (width < 40rem) {
 			& .summary-list {
 				grid-template-columns: 1fr;
