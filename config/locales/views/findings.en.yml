@@ -512,6 +512,32 @@ en:
           output: https://github.com/commitkin/demo-oteldb/blob/2443ef3cdedc2139fe8edae821ab07855816f096/evidence/commitkin.log
           control: https://github.com/commitkin/demo-oteldb/blob/2443ef3cdedc2139fe8edae821ab07855816f096/evidence/candidate-with-fix.log
           report: https://github.com/oteldb/oteldb/pull/1432
+      - id: inference-gateway-sdk
+        language: Go
+        package: Inference Gateway SDK
+        downstream: Inference Gateway ADK
+        headline: Nullable stream fields in the Inference Gateway SDK break the ADK server build
+        impact: The SDK pull request reported passing tests, but the ADK v0.34.2 server could no longer compile. The Inference Gateway CLI maintainers cited that failure when they chose SDK v1.47.1 over v1.48.0.
+        change: A streamed response can omit text or a reason for stopping. The SDK changed Delta.Content and FinishReason to pointers so it could represent missing values. The server still compared both fields with empty strings, appended the content to a string and passed it to NewTextPart.
+        observations:
+          base: The server compiled and 438 tests passed
+          candidate: Four lines in agent_streamable.go failed to compile
+          retry: The compiler flagged the same four lines again
+          control: The server built with the fix and 438 tests passed with updated fixtures
+        excerpt: |-
+          server/agent_streamable.go:267:33: invalid operation: choice.Delta.Content != "" (mismatched types *string and untyped string)
+          server/agent_streamable.go:318:32: invalid operation: choice.FinishReason != "" (mismatched types *"github.com/inference-gateway/sdk".FinishReason and untyped string)
+        revisions: b0c28e24a15b → f9752d5b91eb
+        environment: Go 1.27.5 on x86-64 Linux. We pinned oapi-codegen/runtime v1.9.0 for both SDK revisions and completed go.sum for offline testing. All 380 other modules kept the same versions and checksums.
+        test: ADK v0.34.2 (32d5cc0cbc82), running go test ./server with the original server tests. Local replacements selected the SDK ZIPs while the requirement stayed at v1.43.1.
+        scope: We compared SDK 996dcd614cd9 with ff2c8e7b6fa1, the change immediately before the v1.48.0 release commit. A separate local go build ./server reproduced all four errors twice. We did not build the CLI or call a model service.
+        fix: ADK checked both pointers for nil before reading their values. Changing only four lines in agent_streamable.go restored the build with the same candidate ZIP. To compile the tests, we also applied the matching pointer changes in five test files from ADK’s fix.
+        links:
+          demo: https://github.com/commitkin/demo-inference-gateway-sdk/pull/1
+          check: https://github.com/commitkin/demo-inference-gateway-sdk/pull/1/checks?check_run_id=151638535808
+          output: https://github.com/commitkin/demo-inference-gateway-adk/blob/f735ededb7aaae28e0a167e88c51a0faee77f5dc/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-inference-gateway-adk/blob/f735ededb7aaae28e0a167e88c51a0faee77f5dc/evidence/candidate-with-fix.log
+          report: https://github.com/inference-gateway/adk/pull/444
       - id: parse
         language: Go
         package: parse

@@ -54,7 +54,14 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_selector "pre", text: "assignment mismatch: 3 variables but c.api.QueryRange returns 4 values"
     assert_link href: finding_path("confighttp")
     assert_no_horizontal_overflow
-    click_link "Adding Match to parse’s Parser interface breaks templ’s JavaScript tokenizer build"
+    click_link "Nullable stream fields in the Inference Gateway SDK break the ADK server build"
+    assert_current_path finding_path("inference-gateway-sdk")
+    assert_selector "pre", text: "mismatched types *string and untyped string"
+    assert_link href: finding_path("client-golang")
+    assert_link href: finding_path("confighttp")
+    assert_no_horizontal_overflow
+    click_link "All findings"
+    within("#parse") { click_link "Adding Match to parse’s Parser interface breaks templ’s JavaScript tokenizer build" }
     assert_current_path finding_path("parse")
     assert_selector "pre", text: "utf8RuneParser does not implement parse.Parser[string] (missing method Match)"
     assert_link href: finding_path("client-golang")
