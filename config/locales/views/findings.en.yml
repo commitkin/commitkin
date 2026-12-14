@@ -376,6 +376,32 @@ en:
           output: https://github.com/commitkin/demo-arrow-arith/blob/712ae5bfde43a4d949bc89d60b23b24dcfffcd1f/demo/production/cargo.log
           control: https://github.com/commitkin/demo-arrow-arith/blob/712ae5bfde43a4d949bc89d60b23b24dcfffcd1f/demo/cargo/summary.json
           report: https://github.com/apache/arrow-rs/issues/7196
+      - id: flate2
+        language: Rust
+        package: flate2
+        downstream: rPGP
+        headline: flate2 rejects an incomplete stream in rPGP’s compression test
+        impact: rPGP’s compression quine test expected 176 bytes of decompressed data. It panicked when decompression returned UnexpectedEof.
+        change: In rPGP’s quine.out fixture, the packet runs out of bytes before the deflate stream is complete. flate2 intentionally changed its decoder to report an error in that case. The test still assumed decompression would succeed.
+        observations:
+          base: The test read 176 bytes
+          candidate: UnexpectedEof at line 420
+          retry: Same error at the same line
+          control: The test expected UnexpectedEof and passed
+        excerpt: |-
+          thread 'test_compression_quine' panicked at tests/message_test.rs:420:36:
+          called `Result::unwrap()` on an `Err` value: IO { source: Custom { kind: UnexpectedEof, error: "incomplete deflate stream" }, backtrace: None }
+        revisions: ada3a5373f13 → ba2340e2ecf6
+        environment: Rust 1.100.1 on x86-64 Linux with zlib-rs 0.6.8
+        test: cargo test --test message_test test_compression_quine -- --exact
+        scope: One test from rPGP 000e16ccd93c with its original fixture and the lockfile from the downstream fix. Both flate2 snapshots declared 1.1.10.
+        fix: rPGP updated the test to expect UnexpectedEof and raised its minimum flate2 version from 1.1.1 to 1.1.10. The control applied only the test change and kept the same candidate crate.
+        links:
+          demo: https://github.com/commitkin/demo-flate2/pull/1
+          check: https://github.com/commitkin/demo-flate2/pull/1/checks?check_run_id=151349263967
+          output: https://github.com/commitkin/demo-rpgp/blob/9463efc7f2b8e72ad3d0bc4296e4405259f9c76f/replay/comparison.log
+          control: https://github.com/commitkin/demo-rpgp/blob/9463efc7f2b8e72ad3d0bc4296e4405259f9c76f/replay/control.log
+          report: https://github.com/rpgp/rpgp/issues/881
       - id: rust-libc
         language: Rust
         package: libc
