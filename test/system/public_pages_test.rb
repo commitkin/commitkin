@@ -151,6 +151,16 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_no_horizontal_overflow
   end
 
+  test "mobile visitors can read Pest Rector’s type error from the PHP-Parser bookmark" do
+    visit findings_path(anchor: "php-parser")
+    find("li:target a").click
+    assert_current_path finding_path("php-parser")
+    assert_selector "pre", text: "PhpParser\\Node\\ArgPlaceholder"
+    assert_link href: finding_path("composer")
+    assert_link href: finding_path("doctrine-orm")
+    assert_no_horizontal_overflow
+  end
+
   test "mobile visitors can read the Twig return type error from a bookmarked finding" do
     visit findings_path(anchor: "twig")
     find("li:target a").click
