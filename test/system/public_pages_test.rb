@@ -54,7 +54,9 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_selector "pre", text: "assignment mismatch: 3 variables but c.api.QueryRange returns 4 values"
     assert_link href: finding_path("confighttp")
     assert_no_horizontal_overflow
-    click_link "Nullable stream fields in the Inference Gateway SDK break the ADK server build"
+    assert_link href: finding_path("google-cloudtasks")
+    click_link "All findings"
+    within("#inference-gateway-sdk") { click_link "Nullable stream fields in the Inference Gateway SDK break the ADK server build" }
     assert_current_path finding_path("inference-gateway-sdk")
     assert_selector "pre", text: "mismatched types *string and untyped string"
     assert_link href: finding_path("client-golang")
@@ -73,6 +75,16 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_selector "pre", text: "panic: runtime error: invalid memory address or nil pointer dereference"
     assert_link href: finding_path("client-golang")
     assert_link href: finding_path("confighttp")
+    assert_no_horizontal_overflow
+  end
+
+  test "a mobile visitor can read both Cloud Tasks registration errors from a bookmarked finding" do
+    visit findings_path(anchor: "google-cloudtasks")
+    find("li:target a").click
+    assert_current_path finding_path("google-cloudtasks")
+    assert_selector "pre", text: "cmd/emulator/main.go:149:45"
+    assert_selector "pre", text: "emulator/emulator.go:135:39"
+    assert_selector "pre", text: "missing method BatchCreateTasks"
     assert_no_horizontal_overflow
   end
 
