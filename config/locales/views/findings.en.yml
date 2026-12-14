@@ -193,6 +193,34 @@ en:
           output: https://github.com/commitkin/demo-lephare-import/blob/bfcbb4911ae93b472cb15fd5f774953c8d72043d/demo/evidence/commitkin.log
           control: https://github.com/commitkin/demo-lephare-import/blob/bfcbb4911ae93b472cb15fd5f774953c8d72043d/demo/evidence/candidate-with-fix.log
           report: https://github.com/le-phare/import/issues/46
+      - id: symfony
+        language: PHP
+        package: Symfony
+        downstream: EonX EasyServerless
+        headline: Symfony 8.1’s new service resetter breaks the EonX EasyServerless listener
+        impact: EasyServerless resets services after dispatching a message. In the test, Symfony’s container failed to construct the listener before it could reset anything.
+        change: To support resetting non-shared services, Symfony moved the services_resetter service from HttpKernel to DependencyInjection. EasyServerless required the old HttpKernel class in its constructor. Symfony kept that class as a subclass of the new one, so an instance of the new class didn’t satisfy the old type hint.
+        observations:
+          base: The listener accepted the HttpKernel resetter and ran
+          candidate: The constructor rejected the DependencyInjection resetter
+          retry: The same TypeError stopped the test at line 27
+          control: The listener accepted the new resetter and ran
+        excerpt: |-
+          1) EonX\EasyServerless\Tests\Unit\src\Messenger\Listener\ResetServicesListenerTest::testItResetsServicesWithFrameworkServicesResetter
+          TypeError: EonX\EasyServerless\Messenger\Listener\ResetServicesListener::__construct(): Argument #1 ($servicesResetter) must be of type Symfony\Component\HttpKernel\DependencyInjection\ServicesResetter, Symfony\Component\DependencyInjection\ServicesResetter given, called in /work/var/cache/test/ContainerBHLqoKM/getResetServicesListenerService.php on line 23
+
+          /work/src/Messenger/Listener/ResetServicesListener.php:14
+        revisions: bd066ec63e8a → 4ff735d2cce6
+        environment: PHP 8.5.13, Composer 2.11.3, PHPUnit 13.5.2 and bref/symfony-messenger 1.4.2 in fresh offline Linux x86-64 containers.
+        test: EonX EasyServerless cd9b5a185c82 on 7.x, running ResetServicesListenerTest with FrameworkBundle and BrefMessengerBundle. EonX added this test with the fix. We copied the test, framework fixture and kernel support unchanged from 8d8c2fb85dd3.
+        scope: We packaged DependencyInjection with the matching FrameworkBundle, HttpKernel and Messenger sources from 6bfcd4dba685 and c0da75466791. We verified that all four loaded from each ZIP. Both builds used the reconstructed lock’s 8.1.14 label and reported 8.1.0-DEV. The other 80 installed packages stayed fixed.
+        fix: Both resetters implement ResetInterface. We applied only EonX’s change to accept that interface in ResetServicesListener.php and reran the test locally with the same Symfony ZIP as both failed attempts.
+        links:
+          demo: https://github.com/commitkin/demo-symfony/pull/1
+          check: https://github.com/commitkin/demo-symfony/pull/1/checks?check_run_id=151335139079
+          output: https://github.com/commitkin/demo-easy-serverless/blob/2d7d6e94c9cc4550ae87fe53797981431c4e1450/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-easy-serverless/blob/2d7d6e94c9cc4550ae87fe53797981431c4e1450/demo/evidence/candidate-with-fix.log
+          report: https://github.com/eonx-com/easy-monorepo/pull/1890
       - id: client-golang
         language: Go
         package: client_golang

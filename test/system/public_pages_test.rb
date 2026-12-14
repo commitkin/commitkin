@@ -59,8 +59,13 @@ class PublicPagesTest < ApplicationSystemTestCase
   end
 
   test "mobile visitors can follow related PHP findings and return to the index" do
-    visit findings_path(anchor: "laravel-framework")
+    visit findings_path(anchor: "symfony")
     find("li:target a").click
+    assert_current_path finding_path("symfony")
+    assert_selector "pre", text: "TypeError: EonX\\EasyServerless"
+    assert_link href: finding_path("doctrine-orm")
+    assert_no_horizontal_overflow
+    click_link href: finding_path("laravel-framework")
     assert_current_path finding_path("laravel-framework")
     assert_selector "pre", text: "Failed asserting that actual size 9 matches expected size 6."
     assert_selector "h2", text: "Related findings"
