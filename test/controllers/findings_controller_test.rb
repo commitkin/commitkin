@@ -14,9 +14,9 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select ".site-nav a[aria-current=page][href=?]", findings_path, text: "Findings", count: 2
     assert_select "main h1", "Downstream findings"
-    assert_select "main li a", 53
+    assert_select "main li a", 54
     groups = {
-      "JavaScript" => %w[pierre-highlights dayjs jsdom typescript-eslint],
+      "JavaScript" => %w[pierre-highlights dayjs jsdom react-hook-form typescript-eslint],
       "Python" => %w[cython docutils packaging packaging-markers pandas-index pydantic-expression pytest pytest-xdist-nodeid],
       "PHP" => %w[commonmark composer doctrine-orm guzzle-psr7 laravel-framework monolog phpstan-infinite phpunit symfony twig],
       "Go" => %w[chalkos chi client-golang confighttp google-cloudtasks inference-gateway-sdk parse pflag pgx quic-go],

@@ -219,6 +219,19 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_no_horizontal_overflow
   end
 
+  test "mobile visitors can read both FieldArray errors and follow a related JavaScript finding" do
+    visit findings_path(anchor: "react-hook-form")
+    find("li:target a").click
+    assert_current_path finding_path("react-hook-form")
+    assert_selector "pre", text: "useRhfImageFieldAdapter.ts(28,4): error TS2749"
+    assert_selector "pre", text: "useRhfImageFieldAdapter.ts(29,19): error TS2749"
+    assert_no_horizontal_overflow
+    assert_link href: finding_path("pierre-highlights")
+    click_link href: finding_path("dayjs")
+    assert_current_path finding_path("dayjs")
+    assert_link href: finding_path("jsdom")
+  end
+
   test "mobile visitors can follow both findings under pytest" do
     visit findings_path(anchor: "pytest-xdist-nodeid")
     within("section div", text: "pytest-xdist") do
