@@ -1116,6 +1116,32 @@ en:
           output: https://github.com/commitkin/demo-jp-prefecture/blob/4604b5f91302dd1b612c40711b434e74a6d29585/demo/observed/github-actions-rspec.log
           control: https://github.com/commitkin/demo-jp-prefecture/blob/4604b5f91302dd1b612c40711b434e74a6d29585/demo/observed/native-fixed.log
           report: https://github.com/chocoby/jp_prefecture/pull/72
+      - id: fluentd
+        language: Ruby
+        package: Fluentd
+        downstream: fluent-plugin-s3
+        headline: Five S3 plugin tests fail to build mock messages when Fluentd stops loading Yajl
+        impact: All five tests raised a NameError while building a mock queue message. None reached the decompression limit checks.
+        change: The tests called Yajl.dump without loading yajl themselves. Fluentd’s configuration and JSON parsers had loaded it for them. When Fluentd switched to Ruby’s JSON parser, both files dropped that require. The yajl-ruby gem was still installed, but Ruby had never defined the Yajl constant.
+        observations:
+          base: 5 tests passed, 6 assertions
+          candidate: 5 NameErrors at line 706
+          retry: Same 5 NameErrors
+          control: 5 tests passed, 6 assertions
+        excerpt: |-
+          Error: test_decompression_size_limit[limit_gzip](S3InputTest): NameError: uninitialized constant S3InputTest::Yajl
+          test/test_in_s3.rb:706:in 'S3InputTest#test_decompression_size_limit'
+        revisions: 8397a10153df → 579936e4e6e4
+        environment: Ruby 3.4.8, Bundler 2.6.9, json 3.1.0, yajl-ruby 1.4.4 and test-unit 3.7.8 on x86-64 Linux
+        test: At fluent-plugin-s3 87f9eab02258, bundle exec rake test used a Minitest wrapper to run only the five unchanged test_decompression_size_limit cases in test/test_in_s3.rb.
+        scope: We compared Fluentd 99c7074fcdcc with its July 7 successor e4b162d6b984. Both builds declared version 1.19.0. The change shipped in 1.20.0. This comparison excludes PR 5574, which removed the yajl-ruby dependency. We reconstructed the plugin’s lockfile and ran offline with local fixtures and stubbed AWS clients. The failure was in test setup.
+        fix: The plugin’s fix 4fee58b6d488 changed just the mock message encoder from Yajl.dump to JSON.generate. All six assertions passed locally with a candidate gem whose SHA-256 matched the one Commitkin tested.
+        links:
+          demo: https://github.com/commitkin/demo-fluentd/pull/1
+          check: https://github.com/commitkin/demo-fluentd/pull/1/checks?check_run_id=151687383131
+          output: https://github.com/commitkin/demo-fluent-plugin-s3/blob/4cb4a1c5210761189a0a04bdedd1ca17d93e3e89/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-fluent-plugin-s3/blob/4cb4a1c5210761189a0a04bdedd1ca17d93e3e89/demo/evidence/candidate-with-fix.log
+          report: https://github.com/fluent/fluent-plugin-s3/pull/491
       - id: grape
         language: Ruby
         package: Grape
