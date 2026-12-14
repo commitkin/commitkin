@@ -408,6 +408,31 @@ en:
           output: https://github.com/commitkin/demo-oteldb/blob/2443ef3cdedc2139fe8edae821ab07855816f096/evidence/commitkin.log
           control: https://github.com/commitkin/demo-oteldb/blob/2443ef3cdedc2139fe8edae821ab07855816f096/evidence/candidate-with-fix.log
           report: https://github.com/oteldb/oteldb/pull/1432
+      - id: parse
+        language: Go
+        package: parse
+        downstream: templ
+        headline: Adding Match to parse’s Parser interface breaks templ’s JavaScript tokenizer build
+        impact: Users who upgraded parse beyond the version pinned by templ v0.3.1100 could no longer compile the tokenizer. The original pin still worked.
+        change: templ uses its own utf8RuneParser to read a whole Unicode character at a time. It implemented Parse, the only method that parse.Parser required. When the interface gained Match, Go rejected the custom parser in the comment reader and at two points in the lexer.
+        observations:
+          base: The tokenizer compiled and 31 subtests passed
+          candidate: Go reported a missing Match method in three places
+          retry: A fresh build failed at the same three locations
+          control: The tokenizer compiled and all 31 subtests passed
+        excerpt: |-
+          internal/jstokenizer/commentreader.go:76:75: cannot convert utf8RuneParser{…} (value of struct type utf8RuneParser) to type parse.Parser[string]: utf8RuneParser does not implement parse.Parser[string] (missing method Match)
+        revisions: f9eb3256f208 → 680d9d69f8fa
+        environment: Go 1.27.5 on x86-64 Linux. The versions and checksums of all 27 other modules stayed fixed.
+        test: We ran go test ./internal/jstokenizer on templ v0.3.1100 (ed4e7663123a) with its original slash-classifier tests. We also reproduced the errors with go build ./internal/jstokenizer.
+        scope: We replaced only parse with ZIPs built from f9176c93f20c and db2689052003. We kept every tokenizer source file and set aside two test files that passed strings to NewInput, which already required byte slices on the parent. We tested only this package.
+        fix: Adding just utf8RuneParser.Match from templ’s fix restored the build with the same parse ZIP. The new method delegates to parse.Match.
+        links:
+          demo: https://github.com/commitkin/demo-parse/pull/1
+          check: https://github.com/commitkin/demo-parse/pull/1/checks?check_run_id=151637520054
+          output: https://github.com/commitkin/demo-templ-parse/blob/47d3985b26320f1330b6082eecb98011fe9a9774/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-templ-parse/blob/47d3985b26320f1330b6082eecb98011fe9a9774/evidence/candidate-with-fix.log
+          report: https://github.com/a-h/templ/issues/1489
       - id: pflag
         language: Go
         package: pflag
