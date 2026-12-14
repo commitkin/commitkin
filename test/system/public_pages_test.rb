@@ -145,6 +145,11 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_current_path finding_path("packaging")
     assert_selector "pre", text: "At index 0 diff: 'my.package==1.0.0\\n' != '# my.package==1.0.0 -> mxdev disabled (source)\\n'"
     assert_no_horizontal_overflow
+    click_link href: finding_path("packaging-markers")
+    assert_current_path finding_path("packaging-markers")
+    assert_selector "pre", text: "{'pandas': '0.25.0'}"
+    assert_link href: finding_path("packaging")
+    assert_no_horizontal_overflow
     click_link href: finding_path("cython")
     assert_current_path finding_path("cython")
     assert_link href: finding_path("packaging")
