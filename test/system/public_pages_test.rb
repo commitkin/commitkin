@@ -131,6 +131,16 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_no_horizontal_overflow
   end
 
+  test "a mobile visitor can open the Lezer bookmark and read the Parcel failure" do
+    visit findings_path(anchor: "lezer-lr")
+    find("li:target a").click
+    assert_current_path finding_path("lezer-lr")
+    assert_selector "pre", text: "Error: Undefined dialect json specified"
+    assert_link href: finding_path("pierre-highlights")
+    assert_link href: finding_path("dayjs")
+    assert_no_horizontal_overflow
+  end
+
   test "a mobile visitor can follow the Day.js bookmark to the MUI X failure" do
     visit findings_path(anchor: "dayjs")
     find("li:target a").click

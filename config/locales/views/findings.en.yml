@@ -112,6 +112,33 @@ en:
           output: https://github.com/commitkin/demo-portikus/blob/89abd80cf19ab3056ac2c496636731d0406db6cd/demo/evidence/commitkin.log
           control: https://github.com/commitkin/demo-portikus/blob/89abd80cf19ab3056ac2c496636731d0406db6cd/demo/evidence/candidate-with-fix.log
           report: https://github.com/toddawhittaker/portikus/pull/356
+      - id: lezer-lr
+        language: JavaScript
+        package: "@lezer/lr"
+        downstream: Uppy
+        headline: Lezer’s dialect check stops Uppy’s Parcel build
+        impact: Parcel stopped while reading Uppy’s package.json, before it could bundle the file uploader.
+        change: Parcel reads package metadata through @mischnic/json-sourcemap 0.1.1. For ordinary JSON, that library asks Lezer for a dialect called json. Its grammar only declares json5. Lezer used to ignore unknown names, then deliberately changed its parser to reject them. The library’s dependency range allowed Uppy’s fresh install to pick up Lezer 1.4.14.
+        observations:
+          base: Parcel wrote output.mjs
+          candidate: Lezer rejected the json dialect
+          retry: A fresh install failed on the same name
+          control: Reverting the check restored the bundle
+        excerpt: |-
+          Error: Undefined dialect json specified
+              at LRParser.parseDialect
+          (/work/node_modules/@lezer/lr/dist/index.cjs:1888:27)
+        revisions: e8637bd05d37 → ba7c0d1e7576
+        environment: Node.js 26.13.1, npm 11.20.0 and Parcel 2.16.4 on x86-64 Linux
+        test: A Node test ran npx parcel build lib/index.js with the packages from Uppy’s failed Bundlers job at 449bf71c7c48.
+        scope: We verified the original artifact digest, relocated local package paths and reconstructed an npm lockfile for this Parcel job alone. We packed prebuilt snapshots of Lezer cb15fae634d5 and 11525b237034. Both reported 1.4.13, but the file Parcel loaded on the candidate matched the published 1.4.14 file byte for byte.
+        fix: Reverting just the dialect check let the same build finish. Uppy pinned @lezer/lr to 1.4.13 in its Parcel job. We separately confirmed that the published 1.4.14 release failed and Uppy’s override passed.
+        links:
+          demo: https://github.com/commitkin/demo-lezer-lr/pull/1
+          check: https://github.com/commitkin/demo-lezer-lr/pull/1/checks?check_run_id=151802927333
+          output: https://github.com/commitkin/demo-uppy-parcel/blob/c2a6b4e01b63ac4897bf3c8af9be54d96913abf8/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-uppy-parcel/blob/c2a6b4e01b63ac4897bf3c8af9be54d96913abf8/demo/evidence/revert.log
+          report: https://github.com/transloadit/uppy/pull/7065
       - id: react-hook-form
         language: JavaScript
         package: react-hook-form
