@@ -2,7 +2,7 @@ en:
   findings:
     index:
       title: Downstream findings
-      description: See how changes to Python, PHP, Go, Rust and Ruby packages affected the projects that use them.
+      description: See how changes to npm, Python, PHP, Go, Rust and Ruby packages affected the projects that use them.
       scope: Historical replays
       intro: We replayed reported regressions on public demo pull requests. For each change, Commitkin ran the downstream check on the base revision, then twice with the change. We tested each fix or revert separately.
     show:
@@ -32,6 +32,32 @@ en:
       control: Passing control output
       report: Original report or fix
     cases:
+      - id: pierre-highlights
+        language: JavaScript
+        package: "@pierre/highlights"
+        downstream: Fyrden
+        headline: New language labels put Fyrden’s Markdown list out of sync
+        impact: Fyrden’s test found 49 names and aliases missing from its list of languages to highlight in Markdown code blocks.
+        change: Fyrden checks the label on a code block before downloading the highlighter. Its test requires the local list to match every name and alias in the package except plain text. Pierre added 31 lexers, bringing the number of non-plain labels from 295 to 344. The test caught the difference.
+        observations:
+          base: All 5 tests passed with 295 labels
+          candidate: The label test failed, 4 passed
+          retry: The same test failed with 344 labels
+          control: All 5 passed after the revert
+        excerpt: |-
+          AssertionError: expected [ 'ada', 'adb', 'adoc', 'ads', …(291) ] to deeply equal [ Array(344) ]
+              at /work/apps/web/test/highlight.test.ts:41:45
+        revisions: 633fa28f073a → 5443f305a1b6
+        environment: Node.js 26.14.0, Vitest 5.0.3 and Vite 8.3.4 on x86-64 Linux
+        test: npm test ran all five tests in apps/web/test/highlight.test.ts at Fyrden c9f7f8dbf78a.
+        scope: The November 29 Fyrden snapshot postdates Pierre’s October 27 change. We used a standalone npm lock in place of the pnpm workspace and packed builds from 9cb6e068780a and 5615e21b0a4f. Both reported version 0.3.0.
+        fix: Reverting the lexer change restored the original list in the control. Fyrden later updated its list for Highlights 0.6.0 and excluded mermaid because it draws those blocks as diagrams.
+        links:
+          demo: https://github.com/commitkin/demo-pierre-highlights/pull/1
+          check: https://github.com/commitkin/demo-pierre-highlights/pull/1/checks?check_run_id=151638552355
+          output: https://github.com/commitkin/demo-fyrden-highlights/blob/3d744f1512a2411ffbbc979a8633a66bdb2dd7eb/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-fyrden-highlights/blob/3d744f1512a2411ffbbc979a8633a66bdb2dd7eb/demo/evidence/revert.log
+          report: https://github.com/nabobery/fyrden/pull/268
       - id: cython
         language: Python
         package: Cython
