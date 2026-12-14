@@ -31,7 +31,7 @@ With a demo PR, audit the existing evidence first and fill only the gaps.
 
 ## Reproduce and verify
 
-Read [Evidence and worked example](evidence.md) before building a demo.
+Read [Evidence and worked example](evidence.md) before building or reusing a demo.
 Use `DOCS.md` for current ecosystem requirements and `script/compatibility/`
 for local replay techniques. Some acceptance tests deliberately introduce
 breakage. Never present those changes as historical incidents.
@@ -39,18 +39,22 @@ breakage. Never present those changes as historical incidents.
 1. Reproduce locally with the original downstream test or build. Keep the
    consumer, dependencies, environment and command fixed across attempts.
    Confirm which packaged producer each attempt actually loads.
-2. Within the user's authorization, use dedicated public `commitkin/demo-*`
-   repositories. Leave upstream projects untouched. Check authorization before
-   creating public artifacts or changing production configuration. Keep working
-   locally if those steps are blocked.
+2. Use dedicated public `commitkin/demo-*` repositories. Check authorization
+   before creating or editing public artifacts or changing production
+   configuration. Work locally if blocked. Leave upstream projects untouched
+   and never imply endorsement. This skill grants no outreach permission.
+   For new and reused demos, follow the [maintainer checklist](evidence.md#explain-the-demo-to-maintainers)
+   for both repositories and the PR. Update only missing or outdated fields
+   in place. Preserve context, provenance, evidence, revisions, checks and
+   visibility.
 3. Follow **Connect a library** in `DOCS.md`. Confirm App installation,
    producer registration, consumer lockfile discovery, the generated workflow
    and successful command verification. Use an open, non-draft PR from a branch
    in the producer demo repository targeting its default branch.
 4. Verify the production check, separate passing control and all public links
-   against the evidence checklist. If any requirement fails, withhold the site
-   entry and report the specific gap. Stop once the requested count is verified
-   or viable leads are exhausted.
+   against the [publication checklist](evidence.md#publication-checklist).
+   If any requirement fails, withhold the site entry and report the specific
+   gap. Stop once the requested count is verified or viable leads are exhausted.
 
 ## Add and check the case
 
@@ -73,6 +77,8 @@ breakage. Never present those changes as historical incidents.
   each new `/findings/<id>`. Inspect desktop and mobile grouping, anchor links,
   related cases and long diagnostic lines. Use the [PR media skill](../pr-media/SKILL.md)
   when preparing or updating a PR.
+- Follow the [case link checklist](evidence.md#link-the-live-case) for each
+  demo PR, including any pending release handoff.
 - Report completed cases with evidence, checks run, rejected leads and blockers.
   Distinguish local edits from live publication. Leave merging and deployment
   to an explicit request. End with links to the changed local pages.
