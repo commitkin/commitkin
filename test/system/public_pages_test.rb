@@ -34,6 +34,10 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_current_path finding_path("puma")
     assert_selector "article h1", text: "Puma’s shutdown change leaves Solid Queue running"
     assert_no_horizontal_overflow
+    click_link "Frozen Action View prefixes break view setup in rspec-rails"
+    assert_current_path finding_path("actionview-rspec-rails")
+    assert_selector "pre", text: "FrozenError: can't modify frozen Array"
+    assert_no_horizontal_overflow
     click_link "Active Record’s new keyword argument breaks Heya’s scheduler queries"
     assert_current_path finding_path("activerecord-heya")
     assert_selector "pre", text: "ArgumentError: wrong number of arguments (given 1, expected 0)"

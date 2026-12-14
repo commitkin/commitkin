@@ -14,13 +14,13 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select ".site-nav a[aria-current=page][href=?]", findings_path, text: "Findings", count: 2
     assert_select "main h1", "Downstream findings"
-    assert_select "main li a", 33
+    assert_select "main li a", 34
     groups = {
       "Python" => %w[cython pandas-index pydantic-expression pytest pytest-xdist-nodeid],
       "PHP" => %w[doctrine-orm guzzle-psr7 laravel-framework monolog phpunit symfony twig],
       "Go" => %w[client-golang confighttp pflag pgx quic-go],
       "Rust" => %w[rust-bindgen chrono flate2 rust-libc rust-object aws-smithy-types],
-      "Ruby" => %w[activerecord-heya concurrent-ruby i18n-discourse json-trino minitest puma puma-excon rbs rdoc ruby-llm]
+      "Ruby" => %w[actionview-rspec-rails activerecord-heya concurrent-ruby i18n-discourse json-trino minitest puma puma-excon rbs rdoc ruby-llm]
     }
     assert_select "main section" do |sections|
       assert_equal groups.keys, sections.map { it.at_css("h2").text }
@@ -51,8 +51,8 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
         related = case id
         when "pytest" then %w[pytest-xdist-nodeid cython]
         when "pytest-xdist-nodeid" then %w[pytest cython]
-        when "puma" then %w[puma-excon activerecord-heya]
-        when "puma-excon" then %w[puma activerecord-heya]
+        when "puma" then %w[puma-excon actionview-rspec-rails]
+        when "puma-excon" then %w[puma actionview-rspec-rails]
         else groups.values.find { it.include?(id) } - [ id ]
         end
         links = css_select("article a[href^='/findings/']")
