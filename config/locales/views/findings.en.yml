@@ -960,6 +960,34 @@ en:
           output: https://github.com/commitkin/demo-jp-prefecture/blob/4604b5f91302dd1b612c40711b434e74a6d29585/demo/observed/github-actions-rspec.log
           control: https://github.com/commitkin/demo-jp-prefecture/blob/4604b5f91302dd1b612c40711b434e74a6d29585/demo/observed/native-fixed.log
           report: https://github.com/chocoby/jp_prefecture/pull/72
+      - id: grape
+        language: Ruby
+        package: Grape
+        downstream: grape-swagger
+        headline: Grape’s new route keyword breaks a grape-swagger test helper
+        impact: Fifteen examples stopped before they could check how grape-swagger documents operation IDs and request parameters.
+        change: The grape-swagger tests build routes directly. Grape used to read forward_match from the route options to decide whether to match a path by prefix. When Grape made it a required keyword, its own endpoints supplied it. The test helper still called Grape::Router::Route.new with just four positional arguments.
+        observations:
+          base: All 40 examples passed
+          candidate: 11 operation ID and 4 parameter examples failed
+          retry: The same 15 failed on the missing keyword
+          control: All 40 passed after one change to the helper
+        excerpt: |-
+          Failure/Error: Grape::Router::Route.new(nil, method, pattern_obj, options)
+
+          ArgumentError:
+            missing keyword: :forward_match
+        revisions: f97fa2e29332 → 56d0536a3ce3
+        environment: Ruby 3.4.8, Bundler 2.6.9 and RSpec 3.13.2 on x86-64 Linux
+        test: bundle exec rspec --require ./demo/provenance.rb spec/lib/operation_id_spec.rb spec/lib/move_params_spec.rb
+        scope: We ran two unchanged spec files from grape-swagger 76dd115eaa1a with a reconstructed lockfile and verified the loaded route source. Grape development commits 927feecf7e1a and 4b086380903b both reported 4.0.0. The July 2026 report concerned a test helper on Grape’s unreleased branch. We didn’t test applications or released gems.
+        fix: "We applied just the route call from grape-swagger’s fix aee6aa08e7cf without its version check. The helper passed forward_match: options.fetch(:forward_match, false) and kept format: nil because the pattern still required it. All 40 examples passed locally with the same candidate gem and lockfile. The later pattern and endpoint changes were outside this replay."
+        links:
+          demo: https://github.com/commitkin/demo-grape/pull/1
+          check: https://github.com/commitkin/demo-grape/pull/1/checks?check_run_id=151655325983
+          output: https://github.com/commitkin/demo-grape-swagger/blob/704bd02c0ccfddd85fe3bc022713f2f479ca0c09/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-grape-swagger/blob/704bd02c0ccfddd85fe3bc022713f2f479ca0c09/demo/evidence/candidate-with-fix.log
+          report: https://github.com/ruby-grape/grape-swagger/pull/982
       - id: i18n-discourse
         language: Ruby
         package: i18n
