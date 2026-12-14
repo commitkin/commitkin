@@ -62,6 +62,16 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_no_horizontal_overflow
   end
 
+  test "a mobile visitor can read the WebMock failure from a bookmarked finding" do
+    visit findings_path(anchor: "protocol-http1")
+    find("li:target a").click
+    assert_current_path finding_path("protocol-http1")
+    assert_selector "pre", text: "uninitialized constant Protocol::HTTP1::Reason"
+    assert_link href: finding_path("actionview-rspec-rails")
+    assert_link href: finding_path("activerecord-heya")
+    assert_no_horizontal_overflow
+  end
+
   test "mobile visitors can follow both findings under pytest" do
     visit findings_path(anchor: "pytest-xdist-nodeid")
     within("section div", text: "pytest-xdist") do
