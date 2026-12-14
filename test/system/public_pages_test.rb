@@ -151,6 +151,16 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_no_horizontal_overflow
   end
 
+  test "mobile visitors can read both PHPStan diagnostics from the CBOR bookmark" do
+    visit findings_path(anchor: "phpstan-infinite")
+    find("li:target a").click
+    assert_current_path finding_path("phpstan-infinite")
+    assert_selector "pre", text: "DoublePrecisionFloatObject.php,line=26"
+    assert_selector "pre", text: "SinglePrecisionFloatObject.php,line=26"
+    assert_selector "pre", text: 'Comparison operation "<" between -INF and 0 is always true.'
+    assert_no_horizontal_overflow
+  end
+
   test "mobile visitors can read the Twig return type error from a bookmarked finding" do
     visit findings_path(anchor: "twig")
     find("li:target a").click

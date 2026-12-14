@@ -407,6 +407,32 @@ en:
           output: https://github.com/commitkin/demo-lephare-import/blob/bfcbb4911ae93b472cb15fd5f774953c8d72043d/demo/evidence/commitkin.log
           control: https://github.com/commitkin/demo-lephare-import/blob/bfcbb4911ae93b472cb15fd5f774953c8d72043d/demo/evidence/candidate-with-fix.log
           report: https://github.com/le-phare/import/issues/46
+      - id: phpstan-infinite
+        language: PHP
+        package: PHPStan
+        downstream: Spomky-Labs/cbor-php
+        headline: PHPStan flags a redundant infinity check in CBOR’s float encoders
+        impact: CBOR’s static analysis failed on line 26 of both float classes. All 55 tests in the three suites we ran passed, including checks for how both classes encode positive and negative infinity.
+        change: PHPStan learned that is_infinite() narrows a float to INF or -INF. CBOR had already handled positive infinity in the preceding match arm. That left only -INF, so the next comparison with zero was always true.
+        observations:
+          base: Both classes passed analysis and all 55 float tests passed
+          candidate: PHPStan flagged the comparison in both classes on line 26
+          retry: Both diagnostics repeated while all 55 float tests still passed
+          control: Both classes passed analysis and the suite passed all 142 assertions
+        excerpt: |-
+          ::error file=src/OtherObject/DoublePrecisionFloatObject.php,line=26,col=0::Comparison operation "<" between -INF and 0 is always true.
+          ::error file=src/OtherObject/SinglePrecisionFloatObject.php,line=26,col=0::Comparison operation "<" between -INF and 0 is always true.
+        revisions: 6ed4a23f2e71 → 7ad460eca93b
+        environment: PHP 8.5.13, Composer 2.11.3 and PHPUnit 12.5.48 on Linux x86-64. We reconstructed the lockfile and held 40 other packages fixed. CBOR’s CI used a PHP 8.4 image.
+        test: At CBOR 4df779bcf91b, a PHPUnit adapter ran the PHPStan command behind castor phpstan on the two affected files with the original configuration and baseline. Each run used a fresh temporary directory and --debug. The full source scan had two unrelated unmatched bcmul baseline entries on both revisions.
+        scope: We packaged PHPStan from source at b77715205854 and its child eea09a9496b7 in pull request 6937. Both ZIPs used the same runtime dependencies and declared 2.3.x-dev. We also checked the published PHARs. Version 2.3.5 passed. Both 2.3.6 and 2.3.7 flagged the two lines. CBOR reported the issue on 2.3.7.
+        fix: CBOR compared the value directly with INF and -INF. We applied only the two files from 395cd5560a07 and reran the checks locally with a PHPStan ZIP whose SHA-256 matched both failures.
+        links:
+          demo: https://github.com/commitkin/demo-phpstan-infinite/pull/1
+          check: https://github.com/commitkin/demo-phpstan-infinite/pull/1/checks?check_run_id=151643990528
+          output: https://github.com/commitkin/demo-cbor-phpstan/blob/28b3dfcc411d9b20e964e98862940f8f996697cd/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-cbor-phpstan/blob/28b3dfcc411d9b20e964e98862940f8f996697cd/demo/evidence/candidate-with-fix.log
+          report: https://github.com/Spomky-Labs/cbor-php/pull/197
       - id: phpunit
         language: PHP
         package: PHPUnit
