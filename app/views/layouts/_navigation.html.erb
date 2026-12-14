@@ -1,7 +1,7 @@
 <%# locals: (panel: false) %>
 <nav class="<%= class_names("site-nav", "site-nav--panel": panel) %>" aria-label="<%= t("navigation.label") %>">
   <% if authenticated? %>
-    <%= nav_link_to t("navigation.gems"), libraries_path, sections: %w[libraries consumers consumers/verifications] %>
+    <%= nav_link_to t("navigation.packages"), libraries_path, sections: %w[libraries consumers consumers/verifications] %>
     <%= nav_link_to t("navigation.runs"), comparisons_path, sections: %w[comparisons comparisons/approvals] %>
     <%= nav_link_to t("navigation.enrollments"), enrollments_path, sections: %w[enrollments enrollments/producer_approvals enrollments/consents] %>
     <%= nav_link_to t("navigation.account_settings"), account_path, sections: %w[accounts] %>

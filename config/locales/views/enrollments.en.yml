@@ -3,7 +3,7 @@ en:
     labels:
       private_app: "Private app · %{owner}"
       invited: "Invitation to %{owner}"
-      entry: "%{app} tests %{gem}"
+      entry: "%{app} tests %{package}"
     form:
       lockfile_hint: Use the path to the package-lock.json, uv.lock, pinned requirements.txt, composer.lock, go.mod, Cargo.lock or Gemfile.lock in the app that uses this package.
       forks: Allow fork pull requests
@@ -15,7 +15,7 @@ en:
       description: Two-party agreements that let apps you don't own test a public package, or let your apps test someone else's.
       request: Request testing for a public package
       invite: Invite a consumer
-      gems: Apps testing your packages
+      packages: Apps testing your packages
       apps: Your apps testing public packages
       empty:
         title: No enrollments yet
@@ -35,7 +35,7 @@ en:
       producer:
         title: Invite a consumer
         description: Invite an app you don't own to test pull requests to your public package. The app's maintainer approves and chooses the app and lockfile.
-        gem: Package
+        package: Package
         target: App or owner
         target_hint: A public app as owner/repository, or a GitHub user or organization that will choose one of its own apps.
         submit: Send invitation

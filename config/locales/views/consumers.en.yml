@@ -1,7 +1,7 @@
 en:
   consumers:
     show:
-      eyebrow: "Consumer of %{gem}"
+      eyebrow: "Consumer of %{package}"
       lockfile: "%{lockfile} · locked at %{version}"
       go_required: "%{lockfile} · requires %{version}"
       php_selected: "Composer selected the packaged library at %{version}."

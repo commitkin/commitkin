@@ -59,17 +59,17 @@ class SharedPartialsTest < ActionView::TestCase
   end
 
   test "page header renders only the parts it is given" do
-    render partial: "application/page_header", locals: { title: "Gems" }
+    render partial: "application/page_header", locals: { title: "Packages" }
 
-    assert_select "h1.page-header__title", "Gems"
+    assert_select "h1.page-header__title", "Packages"
     assert_select ".page-header__back, .eyebrow, .page-header__description, .page-header__actions", count: 0
   end
 
   test "page header links back and shows its eyebrow, description and actions" do
     render partial: "application/page_header", locals: { title: "billing", eyebrow: "acme/pricing", description: "Coverage",
-      back: [ "Gems", "/gems" ], actions: tag.a("Invite", href: "/invite") }
+      back: [ "Packages", "/packages" ], actions: tag.a("Invite", href: "/invite") }
 
-    assert_select "a.page-header__back[href='/gems']", "Gems"
+    assert_select "a.page-header__back[href='/packages']", "Packages"
     assert_select ".eyebrow", "acme/pricing"
     assert_select ".page-header__description", "Coverage"
     assert_select ".page-header__actions a[href='/invite']", "Invite"

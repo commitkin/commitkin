@@ -22,7 +22,7 @@ class ForkApprovalTest < ApplicationSystemTestCase
     @comparison = Comparison.refresh(@library, 31)
   end
 
-  test "only the gem maintainer approves the exact fork revision, and the app keeps its details private" do
+  test "only the package maintainer approves the exact fork revision, and the app keeps its details private" do
     sign_in_via_github(@maintainer)
     visit comparison_path(@comparison)
     assert_text I18n.t("comparisons.show.approval.body", base: @base.first(10), head: @head.first(10))

@@ -13,7 +13,7 @@ class EnrollmentTest < ApplicationSystemTestCase
     stub_request(:get, "https://api.github.com/users/#{@app.owner}").to_return_json(body: { id: @owner.github_id, login: @app.owner, type: "User" })
   end
 
-  test "a gem maintainer invites an owner, who picks a private app, and either side can disconnect" do
+  test "a package maintainer invites an owner, who picks a private app, and either side can disconnect" do
     sign_in_via_github(@maintainer)
     visit library_path(@library)
     click_link I18n.t("libraries.show.invite")
