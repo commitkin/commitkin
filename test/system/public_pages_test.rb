@@ -62,6 +62,32 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_no_horizontal_overflow
   end
 
+  test "all language headings share a row on desktop and the jsdom failure fits on a phone" do
+    page.current_window.resize_to(1280, 900)
+    visit findings_path
+    assert_selector ".findings__index h2", count: 6
+    assert_equal 1, page.evaluate_script("new Set(Array.from(document.querySelectorAll('.findings__index h2'), h => h.offsetTop)).size")
+    assert_no_horizontal_overflow
+
+    page.current_window.resize_to(390, 844)
+    within("#jsdom") { click_link href: finding_path("jsdom") }
+    assert_current_path finding_path("jsdom")
+    assert_selector "pre", text: "row-delete"
+    assert_selector "pre", text: "files-more-new-file"
+    assert_no_horizontal_overflow
+  end
+
+  test "mobile visitors can read the retained mxdev pin and follow related Python findings" do
+    visit findings_path(anchor: "packaging")
+    find("li:target a").click
+    assert_current_path finding_path("packaging")
+    assert_selector "pre", text: "At index 0 diff: 'my.package==1.0.0\\n' != '# my.package==1.0.0 -> mxdev disabled (source)\\n'"
+    assert_no_horizontal_overflow
+    click_link href: finding_path("cython")
+    assert_current_path finding_path("cython")
+    assert_link href: finding_path("packaging")
+  end
+
   test "mobile visitors can follow both findings under pytest" do
     visit findings_path(anchor: "pytest-xdist-nodeid")
     within("section div", text: "pytest-xdist") do
@@ -100,6 +126,12 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_selector "pre", text: "Pool::getAllSecurityRemovedPackageVersions()"
     assert_link href: finding_path("doctrine-orm")
     assert_no_horizontal_overflow
+    click_link href: finding_path("guzzle-psr7")
+    assert_current_path finding_path("guzzle-psr7")
+    assert_selector "pre", text: "Header value must be a string or array of strings but integer provided."
+    assert_link href: finding_path("doctrine-orm")
+    assert_no_horizontal_overflow
+    click_link "All findings"
     click_link href: finding_path("laravel-framework")
     assert_current_path finding_path("laravel-framework")
     assert_selector "pre", text: "Failed asserting that actual size 9 matches expected size 6."
@@ -116,7 +148,7 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_current_path finding_path("doctrine-orm")
     assert_selector "pre", text: "InvalidType: Could not convert PHP value"
     assert_link href: finding_path("composer")
-    assert_link href: finding_path("laravel-framework")
+    assert_link href: finding_path("guzzle-psr7")
     assert_no_horizontal_overflow
     click_link "All findings"
     assert_current_path findings_path
