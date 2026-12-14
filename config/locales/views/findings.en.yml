@@ -4,6 +4,8 @@ en:
       title: Downstream findings
       description: See how changes to npm, Python, PHP, Go, Rust and Ruby packages affected the projects that use them.
       scope: Historical replays
+      languages: Findings by language
+      language: "%{language} (%{count})"
       intro: We replayed reported regressions on public demo pull requests. For each change, Commitkin ran the downstream check on the base revision, then twice with the change. We tested each fix or revert separately.
     show:
       back: All findings
@@ -32,6 +34,32 @@ en:
       control: Passing control output
       report: Original report or fix
     cases:
+      - id: pierre-highlights
+        language: JavaScript
+        package: "@pierre/highlights"
+        downstream: Fyrden
+        headline: New language labels put Fyrden’s Markdown list out of sync
+        impact: Fyrden’s test found 49 names and aliases missing from its list of languages to highlight in Markdown code blocks.
+        change: Fyrden checks the label on a code block before downloading the highlighter. Its test requires the local list to match every name and alias in the package except plain text. Pierre added 31 lexers, bringing the number of non-plain labels from 295 to 344. The test caught the difference.
+        observations:
+          base: All 5 tests passed with 295 labels
+          candidate: The label test failed, 4 passed
+          retry: The same test failed with 344 labels
+          control: All 5 passed after the revert
+        excerpt: |-
+          AssertionError: expected [ 'ada', 'adb', 'adoc', 'ads', …(291) ] to deeply equal [ Array(344) ]
+              at /work/apps/web/test/highlight.test.ts:41:45
+        revisions: 633fa28f073a → 5443f305a1b6
+        environment: Node.js 26.14.0, Vitest 5.0.3 and Vite 8.3.4 on x86-64 Linux
+        test: npm test ran all five tests in apps/web/test/highlight.test.ts at Fyrden c9f7f8dbf78a.
+        scope: The November 29 Fyrden snapshot postdates Pierre’s October 27 change. We used a standalone npm lock in place of the pnpm workspace and packed builds from 9cb6e068780a and 5615e21b0a4f. Both reported version 0.3.0.
+        fix: Reverting the lexer change restored the original list in the control. Fyrden later updated its list for Highlights 0.6.0 and excluded mermaid because it draws those blocks as diagrams.
+        links:
+          demo: https://github.com/commitkin/demo-pierre-highlights/pull/1
+          check: https://github.com/commitkin/demo-pierre-highlights/pull/1/checks?check_run_id=151638552355
+          output: https://github.com/commitkin/demo-fyrden-highlights/blob/3d744f1512a2411ffbbc979a8633a66bdb2dd7eb/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-fyrden-highlights/blob/3d744f1512a2411ffbbc979a8633a66bdb2dd7eb/demo/evidence/revert.log
+          report: https://github.com/nabobery/fyrden/pull/268
       - id: jsdom
         language: JavaScript
         package: jsdom
@@ -114,6 +142,33 @@ en:
           output: https://github.com/commitkin/demo-pandas-cython-build/blob/9b5814f9cbc4278b402c6bd759ae40a88202c403/demo/evidence/commitkin.log
           control: https://github.com/commitkin/demo-pandas-cython-build/blob/9b5814f9cbc4278b402c6bd759ae40a88202c403/demo/evidence/candidate-with-fix.log
           report: https://github.com/pandas-dev/pandas/issues/66939
+      - id: docutils
+        language: Python
+        package: Docutils
+        downstream: Sphinx
+        headline: A Docutils prerelease leaves Sphinx doctests without a highlighting language
+        impact: Sphinx built the test document, but its highlighting test failed when it read the language of a native doctest.
+        change: Docutils r10399 began parsing a native doctest as a literal_block with the classes code, pycon and doctest. Sphinx still looked for a doctest_block. The new block reached the test without a language attribute.
+        observations:
+          base: Highlighting test passed on r10398
+          candidate: Missing language on r10399
+          retry: Same KeyError on a fresh install
+          control: Same wheel passed with the Sphinx fix
+        excerpt: |-
+          tests/test_extensions/test_ext_doctest.py:38: in test_highlight_language_default
+              assert node['language'] in {'python', 'pycon', 'none'}
+          E   KeyError: 'language'
+        revisions: dcc4fcbdd345 → d39d69e4fd88
+        environment: Linux x86-64, CPython 3.13.13, pytest 9.0.1, Docutils 1.0b1.dev0
+        test: Sphinx 378a332a8fb7, test_ext_doctest.py::test_highlight_language_default
+        scope: This prerelease CI replay replaced locked Docutils 0.22.3 with development wheels outside Sphinx’s supported range (>=0.21, <0.23). We pinned the test dependencies from the Sphinx lockfile and added Flit Core 3.12.0 for the build. The reporter’s combination of r10400 and Sphinx e44a40eb2f81 also failed locally.
+        fix: Sphinx d19cbb5083c5 recognized the doctest class on literal blocks and supplied pycon as the default language. Applying only its source changes made the unchanged test pass locally with the same r10399 wheel.
+        links:
+          demo: https://github.com/commitkin/demo-docutils/pull/1
+          check: https://github.com/commitkin/demo-docutils/pull/1/checks?check_run_id=151638793786
+          output: https://github.com/commitkin/demo-sphinx-doctest/blob/49d34b78f66ba367a99a862edf7095d402af63d3/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-sphinx-doctest/blob/49d34b78f66ba367a99a862edf7095d402af63d3/demo/evidence/control.log
+          report: https://github.com/sphinx-doc/sphinx/issues/14680
       - id: packaging
         language: Python
         package: packaging
@@ -244,6 +299,33 @@ en:
           output: https://github.com/commitkin/demo-pytest-xdist-loadgroup/blob/9892f58d553a829ce89126f4b8aa139837c6aa72/demo/evidence/commitkin.log
           control: https://github.com/commitkin/demo-pytest-xdist-loadgroup/blob/9892f58d553a829ce89126f4b8aa139837c6aa72/demo/evidence/control.log
           report: https://github.com/pytest-dev/pytest-xdist/issues/1386
+      - id: composer
+        language: PHP
+        package: Composer
+        downstream: lockrot
+        headline: Composer 2.11 stops lockrot from predicting a package update
+        impact: lockrot checks composer.lock for unmaintained dependencies. Its Composer plugin relied on two internal Pool methods that Composer 2.11 removed. The plugin stopped before it could tell users what an update would install. The fix was in lockrot.
+        change: In this test, updating acme/lib to 1.2.0 should also install acme/zeta 1.0.0. To compare update requests, lockrot’s SolverInputs read two lists of versions that Composer excluded, one for security advisories and one for abandoned packages. Composer combined the lists into one map of reasons. Even with no versions excluded, lockrot still called the first missing method.
+        observations:
+          base: lockrot returned both packages and their exact versions
+          candidate: The first missing Pool method stopped the update check
+          retry: The same call failed again at line 33 of SolverInputs.php
+          control: Both assertions passed with lockrot’s two-file fix
+        excerpt: |-
+          Error: Call to undefined method Composer\DependencyResolver\Pool::getAllSecurityRemovedPackageVersions()
+
+          /work/src/Solver/SolverInputs.php:33
+        revisions: 07128d09934e → d952b2af4998
+        environment: PHP 8.5.13 and PHPUnit 11.5.58 in fresh offline Linux x86-64 containers. Composer CLI 2.11.3 installed each build of the composer/composer library.
+        test: lockrot c785b0f8f8fa on the 0.14 integration branch, running testAnUpdateInstallsTheNewestReleaseThatTheConstraintAdmitsAndItsNewDependencyByName in ComposerSolverTest.
+        scope: We ran one unchanged test with two in-memory packages. We reconstructed the root lock from lockrot’s manifest and kept the other 74 packages fixed. The ZIPs from dfda78af1ece and 8d71acb56192 both reported 2.11.999-dev+source under the locked 2.10.3 label. We also tested the published library. Version 2.10.3 passed and 2.11.0 failed the same way.
+        fix: lockrot now checks which methods the pool has and reads either format. We copied only SolverInputs.php and PolicyRemovals.php from a6b73d6b59a6, leaving the original exception handling and test intact. The same candidate ZIP produced the expected install plan, as did the published 2.11.0 release.
+        links:
+          demo: https://github.com/commitkin/demo-composer/pull/1
+          check: https://github.com/commitkin/demo-composer/pull/1/checks?check_run_id=151633220120
+          output: https://github.com/commitkin/demo-lockrot-composer/blob/9b926df58a6a856eec6fffce2c23ab6b5c406540/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-lockrot-composer/blob/9b926df58a6a856eec6fffce2c23ab6b5c406540/demo/evidence/candidate-with-fix.log
+          report: https://github.com/somework/lockrot/pull/151
       - id: doctrine-orm
         language: PHP
         package: Doctrine ORM
@@ -358,6 +440,32 @@ en:
           output: https://github.com/commitkin/demo-lephare-import/blob/bfcbb4911ae93b472cb15fd5f774953c8d72043d/demo/evidence/commitkin.log
           control: https://github.com/commitkin/demo-lephare-import/blob/bfcbb4911ae93b472cb15fd5f774953c8d72043d/demo/evidence/candidate-with-fix.log
           report: https://github.com/le-phare/import/issues/46
+      - id: phpstan-infinite
+        language: PHP
+        package: PHPStan
+        downstream: Spomky-Labs/cbor-php
+        headline: PHPStan flags a redundant infinity check in CBOR’s float encoders
+        impact: CBOR’s static analysis failed on line 26 of both float classes. All 55 tests in the three suites we ran passed, including checks for how both classes encode positive and negative infinity.
+        change: PHPStan learned that is_infinite() narrows a float to INF or -INF. CBOR had already handled positive infinity in the preceding match arm. That left only -INF, so the next comparison with zero was always true.
+        observations:
+          base: Both classes passed analysis and all 55 float tests passed
+          candidate: PHPStan flagged the comparison in both classes on line 26
+          retry: Both diagnostics repeated while all 55 float tests still passed
+          control: Both classes passed analysis and the suite passed all 142 assertions
+        excerpt: |-
+          ::error file=src/OtherObject/DoublePrecisionFloatObject.php,line=26,col=0::Comparison operation "<" between -INF and 0 is always true.
+          ::error file=src/OtherObject/SinglePrecisionFloatObject.php,line=26,col=0::Comparison operation "<" between -INF and 0 is always true.
+        revisions: 6ed4a23f2e71 → 7ad460eca93b
+        environment: PHP 8.5.13, Composer 2.11.3 and PHPUnit 12.5.48 on Linux x86-64. We reconstructed the lockfile and held 40 other packages fixed. CBOR’s CI used a PHP 8.4 image.
+        test: At CBOR 4df779bcf91b, a PHPUnit adapter ran the PHPStan command behind castor phpstan on the two affected files with the original configuration and baseline. Each run used a fresh temporary directory and --debug. The full source scan had two unrelated unmatched bcmul baseline entries on both revisions.
+        scope: We packaged PHPStan from source at b77715205854 and its child eea09a9496b7 in pull request 6937. Both ZIPs used the same runtime dependencies and declared 2.3.x-dev. We also checked the published PHARs. Version 2.3.5 passed. Both 2.3.6 and 2.3.7 flagged the two lines. CBOR reported the issue on 2.3.7.
+        fix: CBOR compared the value directly with INF and -INF. We applied only the two files from 395cd5560a07 and reran the checks locally with a PHPStan ZIP whose SHA-256 matched both failures.
+        links:
+          demo: https://github.com/commitkin/demo-phpstan-infinite/pull/1
+          check: https://github.com/commitkin/demo-phpstan-infinite/pull/1/checks?check_run_id=151643990528
+          output: https://github.com/commitkin/demo-cbor-phpstan/blob/28b3dfcc411d9b20e964e98862940f8f996697cd/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-cbor-phpstan/blob/28b3dfcc411d9b20e964e98862940f8f996697cd/demo/evidence/candidate-with-fix.log
+          report: https://github.com/Spomky-Labs/cbor-php/pull/197
       - id: phpunit
         language: PHP
         package: PHPUnit
@@ -490,6 +598,57 @@ en:
           output: https://github.com/commitkin/demo-oteldb/blob/2443ef3cdedc2139fe8edae821ab07855816f096/evidence/commitkin.log
           control: https://github.com/commitkin/demo-oteldb/blob/2443ef3cdedc2139fe8edae821ab07855816f096/evidence/candidate-with-fix.log
           report: https://github.com/oteldb/oteldb/pull/1432
+      - id: inference-gateway-sdk
+        language: Go
+        package: Inference Gateway SDK
+        downstream: Inference Gateway ADK
+        headline: Nullable stream fields in the Inference Gateway SDK break the ADK server build
+        impact: The SDK pull request reported passing tests, but the ADK v0.34.2 server could no longer compile. The Inference Gateway CLI maintainers cited that failure when they chose SDK v1.47.1 over v1.48.0.
+        change: A streamed response can omit text or a reason for stopping. The SDK changed Delta.Content and FinishReason to pointers so it could represent missing values. The server still compared both fields with empty strings, appended the content to a string and passed it to NewTextPart.
+        observations:
+          base: The server compiled and 438 tests passed
+          candidate: Four lines in agent_streamable.go failed to compile
+          retry: The compiler flagged the same four lines again
+          control: The server built with the fix and 438 tests passed with updated fixtures
+        excerpt: |-
+          server/agent_streamable.go:267:33: invalid operation: choice.Delta.Content != "" (mismatched types *string and untyped string)
+          server/agent_streamable.go:318:32: invalid operation: choice.FinishReason != "" (mismatched types *"github.com/inference-gateway/sdk".FinishReason and untyped string)
+        revisions: b0c28e24a15b → f9752d5b91eb
+        environment: Go 1.27.5 on x86-64 Linux. We pinned oapi-codegen/runtime v1.9.0 for both SDK revisions and completed go.sum for offline testing. All 380 other modules kept the same versions and checksums.
+        test: ADK v0.34.2 (32d5cc0cbc82), running go test ./server with the original server tests. Local replacements selected the SDK ZIPs while the requirement stayed at v1.43.1.
+        scope: We compared SDK 996dcd614cd9 with ff2c8e7b6fa1, the change immediately before the v1.48.0 release commit. A separate local go build ./server reproduced all four errors twice. We did not build the CLI or call a model service.
+        fix: ADK checked both pointers for nil before reading their values. Changing only four lines in agent_streamable.go restored the build with the same candidate ZIP. To compile the tests, we also applied the matching pointer changes in five test files from ADK’s fix.
+        links:
+          demo: https://github.com/commitkin/demo-inference-gateway-sdk/pull/1
+          check: https://github.com/commitkin/demo-inference-gateway-sdk/pull/1/checks?check_run_id=151638535808
+          output: https://github.com/commitkin/demo-inference-gateway-adk/blob/f735ededb7aaae28e0a167e88c51a0faee77f5dc/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-inference-gateway-adk/blob/f735ededb7aaae28e0a167e88c51a0faee77f5dc/evidence/candidate-with-fix.log
+          report: https://github.com/inference-gateway/adk/pull/444
+      - id: parse
+        language: Go
+        package: parse
+        downstream: templ
+        headline: Adding Match to parse’s Parser interface breaks templ’s JavaScript tokenizer build
+        impact: Users who upgraded parse beyond the version pinned by templ v0.3.1100 could no longer compile the tokenizer. The original pin still worked.
+        change: templ uses its own utf8RuneParser to read a whole Unicode character at a time. It implemented Parse, the only method that parse.Parser required. When the interface gained Match, Go rejected the custom parser in the comment reader and at two points in the lexer.
+        observations:
+          base: The tokenizer compiled and 31 subtests passed
+          candidate: Go reported a missing Match method in three places
+          retry: A fresh build failed at the same three locations
+          control: The tokenizer compiled and all 31 subtests passed
+        excerpt: |-
+          internal/jstokenizer/commentreader.go:76:75: cannot convert utf8RuneParser{…} (value of struct type utf8RuneParser) to type parse.Parser[string]: utf8RuneParser does not implement parse.Parser[string] (missing method Match)
+        revisions: f9eb3256f208 → 680d9d69f8fa
+        environment: Go 1.27.5 on x86-64 Linux. The versions and checksums of all 27 other modules stayed fixed.
+        test: We ran go test ./internal/jstokenizer on templ v0.3.1100 (ed4e7663123a) with its original slash-classifier tests. We also reproduced the errors with go build ./internal/jstokenizer.
+        scope: We replaced only parse with ZIPs built from f9176c93f20c and db2689052003. We kept every tokenizer source file and set aside two test files that passed strings to NewInput, which already required byte slices on the parent. We tested only this package.
+        fix: Adding just utf8RuneParser.Match from templ’s fix restored the build with the same parse ZIP. The new method delegates to parse.Match.
+        links:
+          demo: https://github.com/commitkin/demo-parse/pull/1
+          check: https://github.com/commitkin/demo-parse/pull/1/checks?check_run_id=151637520054
+          output: https://github.com/commitkin/demo-templ-parse/blob/47d3985b26320f1330b6082eecb98011fe9a9774/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-templ-parse/blob/47d3985b26320f1330b6082eecb98011fe9a9774/evidence/candidate-with-fix.log
+          report: https://github.com/a-h/templ/issues/1489
       - id: pflag
         language: Go
         package: pflag
@@ -881,6 +1040,34 @@ en:
           output: https://github.com/commitkin/demo-transloadit-minitest/blob/a26e9dbd73bff5d0515ee9247c223a33b38119a8/demo/evidence/comparison.log
           control: https://github.com/commitkin/demo-transloadit-minitest/blob/a26e9dbd73bff5d0515ee9247c223a33b38119a8/demo/evidence/control.log
           report: https://github.com/transloadit/ruby-sdk/issues/95
+      - id: protocol-http1
+        language: Ruby
+        package: protocol-http1
+        downstream: WebMock
+        headline: Removing the HTTP reason table breaks WebMock’s response recording
+        impact: WebMock’s async-http adapter received a real response with two Set-Cookie headers but raised NameError before it could record the response for playback.
+        change: protocol-http1 switched to Protocol::HTTP::Status for messages such as “OK” and removed its own Reason table. WebMock still looked up the message in that table when it built a response for a recording callback. Stubbed requests skipped that lookup.
+        observations:
+          base: The recorded response matched playback
+          candidate: Recording raised NameError in build_webmock_response
+          retry: The same lookup failed again at line 115
+          control: Recording and playback matched with both fixes
+        excerpt: |-
+          Failure/Error: ::Protocol::HTTP1::Reason::DESCRIPTIONS[response.status]
+
+          NameError:
+            uninitialized constant Protocol::HTTP1::Reason
+        revisions: 0ea6fc421621 → f8f2e422ef35
+        environment: Ruby 3.4.8, Bundler 2.6.9, async-http 0.99.0 and protocol-http 0.70.0 on x86-64 Linux
+        test: bundle exec rspec -r ./demo/provenance.rb spec/acceptance/async_http_client/async_http_client_spec.rb -e 'multiple values for the same header'
+        scope: We compared the August 2, 2026 change df655f3ff884 with its parent 6e4af8c818f7. Both unsigned builds reported 0.39.0. The next commit bumped the version to 0.40.0. Demo 8b3e1c54e216 used a reconstructed lockfile and ran one unchanged example from WebMock 3.26.2 (ce700d989d01) against a local WebMockServer with NO_CONNECTION=1.
+        fix: WebMock’s fix a50557eb7f89 uses Protocol::HTTP::Status when Reason is absent. Fixing only the adapter exposed the same lookup in the test helper. Applying both changes locally passed the original example on a byte-identical candidate gem.
+        links:
+          demo: https://github.com/commitkin/demo-protocol-http1/pull/1
+          check: https://github.com/commitkin/demo-protocol-http1/pull/1/checks?check_run_id=151636814365
+          output: https://github.com/commitkin/demo-webmock-protocol-http1/blob/35615f207b465117b18c467e1a61e703fb77733d/demo/evidence/comparison.log
+          control: https://github.com/commitkin/demo-webmock-protocol-http1/blob/35615f207b465117b18c467e1a61e703fb77733d/demo/evidence/control.log
+          report: https://github.com/bblimke/webmock/issues/1129
       - id: puma
         language: Ruby
         package: Puma
