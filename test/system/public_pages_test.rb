@@ -58,6 +58,18 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_no_horizontal_overflow
   end
 
+  test "the first PHP finding links back to the index on mobile" do
+    visit findings_path(anchor: "laravel-framework")
+    find("li:target a").click
+    assert_current_path finding_path("laravel-framework")
+    assert_selector "pre", text: "Failed asserting that actual size 9 matches expected size 6."
+    assert_no_selector "h2", text: "Related findings"
+    assert_no_horizontal_overflow
+    click_link "All findings"
+    assert_current_path findings_path
+    assert_no_horizontal_overflow
+  end
+
   test "desktop visitors can open a replay from a bookmarked link" do
     page.current_window.resize_to(1280, 800)
     visit findings_path(anchor: "rust-bindgen")

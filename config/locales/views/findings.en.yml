@@ -2,7 +2,7 @@ en:
   findings:
     index:
       title: Downstream findings
-      description: See how changes to Python, Go, Rust and Ruby packages affected the projects that use them.
+      description: See how changes to Python, PHP, Go, Rust and Ruby packages affected the projects that use them.
       scope: Historical replays
       intro: We replayed reported regressions on public demo pull requests. For each change, Commitkin ran the downstream check on the base revision, then twice with the change. We tested each fix or revert separately.
     show:
@@ -107,6 +107,34 @@ en:
           output: https://github.com/commitkin/demo-arcgis-mcp-bridge/blob/608371429ba3c9ab8b5c8249f20276c2d135fa46/demo/evidence/production-regression.log
           control: https://github.com/commitkin/demo-arcgis-mcp-bridge/blob/608371429ba3c9ab8b5c8249f20276c2d135fa46/demo/evidence/revert-control.log
           report: https://github.com/pytest-dev/pytest/issues/15287#issuecomment-6915102048
+      - id: laravel-framework
+        language: PHP
+        package: Laravel
+        downstream: MongoDB Laravel
+        headline: Laravel’s whereNot change includes admins in a MongoDB query meant to exclude them
+        impact: A query meant to exclude three admins returned all nine users in the test database.
+        change: The test calls whereNot('title', ['$in' => ['admin']]). Laravel 13.46.0 began inserting an equals sign between the two arguments. MongoDB Laravel then wrapped the $in filter in $eq and compared each title to a literal document. No title matched, so negating the comparison kept everyone.
+        observations:
+          base: The query returned six users
+          candidate: All nine users came back, including the admins
+          retry: The same assertion counted nine users again
+          control: The query returned six users and all nine assertions passed
+        excerpt: |-
+          1) MongoDB\Laravel\Tests\QueryTest::testWhereNot
+          Failed asserting that actual size 9 matches expected size 6.
+
+          /work/tests/QueryTest.php:186
+        revisions: 2d3b2badb084 → c9b605e4a25a
+        environment: PHP 8.5.13, Composer 2.11.3, PHPUnit 12.5.48 and the MongoDB extension 2.5.10. Each run used a fresh MongoDB 8.0.17 server inside an offline Linux container.
+        test: MongoDB Laravel e1139ea4a503, running vendor/bin/phpunit --filter testWhereNot$ tests/QueryTest.php
+        scope: We ran one unchanged test against Laravel ZIPs built from 1302ed1b6172 and 67becb733665. We reconstructed the Composer lock and kept the other 116 packages fixed. The published 13.45.0 ZIP passed and 13.46.0 failed the same way.
+        fix: MongoDB Laravel preserved the two-argument form for operator documents. We applied only the two builder files from f2989adf3b15. The local arm64 control used the same Laravel ZIP and dependencies as the x86-64 GitHub runs.
+        links:
+          demo: https://github.com/commitkin/demo-laravel-framework/pull/1
+          check: https://github.com/commitkin/demo-laravel-framework/pull/1/checks?check_run_id=151295565360
+          output: https://github.com/commitkin/demo-laravel-mongodb/blob/6961768307995f7359db1288ec56cf3da619fb8b/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-laravel-mongodb/blob/6961768307995f7359db1288ec56cf3da619fb8b/demo/evidence/candidate-with-fix.log
+          report: https://github.com/mongodb/laravel-mongodb/pull/3704
       - id: client-golang
         language: Go
         package: client_golang
