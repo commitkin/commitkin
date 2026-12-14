@@ -70,6 +70,12 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_selector "pre", text: "$nextRotation must not be accessed before initialization"
     assert_link href: finding_path("laravel-framework")
     assert_no_horizontal_overflow
+    click_link "Doctrine ORM 3.8 stops Zenstruck Filesystem from replacing a file with stored metadata"
+    assert_current_path finding_path("doctrine-orm")
+    assert_selector "pre", text: "InvalidType: Could not convert PHP value"
+    assert_link href: finding_path("laravel-framework")
+    assert_link href: finding_path("monolog")
+    assert_no_horizontal_overflow
     click_link "All findings"
     assert_current_path findings_path
     assert_no_horizontal_overflow

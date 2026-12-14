@@ -107,6 +107,36 @@ en:
           output: https://github.com/commitkin/demo-arcgis-mcp-bridge/blob/608371429ba3c9ab8b5c8249f20276c2d135fa46/demo/evidence/production-regression.log
           control: https://github.com/commitkin/demo-arcgis-mcp-bridge/blob/608371429ba3c9ab8b5c8249f20276c2d135fa46/demo/evidence/revert-control.log
           report: https://github.com/pytest-dev/pytest/issues/15287#issuecomment-6915102048
+      - id: doctrine-orm
+        language: PHP
+        package: Doctrine ORM
+        downstream: Zenstruck Filesystem
+        headline: Doctrine ORM 3.8 stops Zenstruck Filesystem from replacing a file with stored metadata
+        impact: Zenstruck wrote the replacement file to disk, but saving the change to the database failed. The test stopped before it could check that the old file was gone.
+        change: To skip unnecessary updates, Doctrine began comparing the database values of the old and new objects. That comparison ran before Zenstruck’s preUpdate listener could prepare the files. The old file came back from the database as a LazyFile, which Zenstruck’s JSON type couldn’t convert back to stored metadata.
+        observations:
+          base: The new file existed and the old file was gone
+          candidate: Saving the replacement failed on the original LazyFile
+          retry: The same flush failed again at line 95
+          control: All nine assertions passed with Zenstruck’s fix
+        excerpt: |-
+          1) Zenstruck\Tests\Filesystem\Doctrine\EventListener\Entity1NodeLifecycleListenerTest::files_deleted_on_change with data set "metadata" (4)
+          Doctrine\DBAL\Types\Exception\InvalidType: Could not convert PHP value of type Zenstruck\Filesystem\Node\File\LazyFile to type Zenstruck\Filesystem\Node\File\SerializableFile. Expected one of the following types: Zenstruck\Filesystem\Node\File\SerializableFile, null.
+
+          /work/vendor/doctrine/dbal/src/Types/Exception/InvalidType.php:49
+          /work/src/Filesystem/Doctrine/Types/JsonType.php:54
+          /work/vendor/doctrine/orm/src/UnitOfWork.php:1179
+        revisions: 045fb6d32360 → dfdf6191cefa
+        environment: PHP 8.4.27, Composer 2.11.3, Symfony 7.4, DBAL 4.6.0 and PHPUnit 9.6.39. Each offline Linux x86-64 container had its own SQLite database and local files.
+        test: Zenstruck Filesystem c77460c0d081, running the metadata data set of files_deleted_on_change in Entity1NodeLifecycleListenerTest.
+        scope: We ran one unchanged data set from Zenstruck’s PHP 8.4 job. We reconstructed the Composer lock from that job’s output and kept the other 125 packages fixed. The ORM ZIPs built from e635772d60ec and 13ed8ade6b4e both used the locked 3.7.7 label. The published 3.7.7 ZIP passed and 3.8.0 failed the same way.
+        fix: Zenstruck moved file preparation to preFlush and kept the metadata it read from the database so it could convert the original file during comparison. We applied only the six source files changed in 9e80bb7b6f2c and reran the test locally with the same ORM ZIP as both failed attempts.
+        links:
+          demo: https://github.com/commitkin/demo-doctrine-orm/pull/1
+          check: https://github.com/commitkin/demo-doctrine-orm/pull/1/checks?check_run_id=151317617645
+          output: https://github.com/commitkin/demo-zenstruck-filesystem/blob/8a241239a5773312237eab9c825ad80395d55ca5/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-zenstruck-filesystem/blob/8a241239a5773312237eab9c825ad80395d55ca5/demo/evidence/candidate-with-fix.log
+          report: https://github.com/zenstruck/filesystem/pull/129
       - id: laravel-framework
         language: PHP
         package: Laravel
