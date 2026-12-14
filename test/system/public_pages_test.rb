@@ -207,8 +207,8 @@ class PublicPagesTest < ApplicationSystemTestCase
     find("li:target a").click
     assert_current_path finding_path("twig")
     assert_selector "pre", text: "Return value must be of type string, Twig\\Markup returned"
+    assert_link href: finding_path("commonmark")
     assert_link href: finding_path("composer")
-    assert_link href: finding_path("doctrine-orm")
     assert_no_horizontal_overflow
   end
 
@@ -217,17 +217,18 @@ class PublicPagesTest < ApplicationSystemTestCase
     find("li:target a").click
     assert_current_path finding_path("symfony")
     assert_selector "pre", text: "TypeError: EonX\\EasyServerless"
-    assert_link href: finding_path("doctrine-orm")
+    assert_link href: finding_path("commonmark")
     assert_no_horizontal_overflow
     click_link href: finding_path("composer")
     assert_current_path finding_path("composer")
     assert_selector "pre", text: "Pool::getAllSecurityRemovedPackageVersions()"
     assert_link href: finding_path("doctrine-orm")
     assert_no_horizontal_overflow
+    click_link "All findings"
     click_link href: finding_path("guzzle-psr7")
     assert_current_path finding_path("guzzle-psr7")
     assert_selector "pre", text: "Header value must be a string or array of strings but integer provided."
-    assert_link href: finding_path("doctrine-orm")
+    assert_link href: finding_path("commonmark")
     assert_no_horizontal_overflow
     click_link "All findings"
     click_link href: finding_path("laravel-framework")
@@ -242,11 +243,16 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_selector "pre", text: "$nextRotation must not be accessed before initialization"
     assert_link href: finding_path("composer")
     assert_no_horizontal_overflow
+    click_link href: finding_path("commonmark")
+    assert_current_path finding_path("commonmark")
+    assert_selector "pre", text: "Typed property League\\CommonMark\\Node\\Node::$data must not be accessed before initialization"
+    assert_link href: finding_path("composer")
+    assert_no_horizontal_overflow
     click_link "Doctrine ORM 3.8 stops Zenstruck Filesystem from replacing a file with stored metadata"
     assert_current_path finding_path("doctrine-orm")
     assert_selector "pre", text: "InvalidType: Could not convert PHP value"
     assert_link href: finding_path("composer")
-    assert_link href: finding_path("guzzle-psr7")
+    assert_link href: finding_path("commonmark")
     assert_no_horizontal_overflow
     click_link "All findings"
     assert_current_path findings_path
