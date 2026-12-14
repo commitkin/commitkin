@@ -3,10 +3,16 @@ name: add-findings
 description: >-
   Find and reproduce historical downstream regressions with Commitkin and add
   verified case studies to the public Findings page. Use for new findings,
-  upstream issues, or existing demo PRs. Excludes code review findings.
+  upstream issues, existing demo PRs, or drafting a comment to share an
+  existing finding with upstream maintainers. Excludes code review findings.
 ---
 
 # Add downstream findings
+
+For maintainer outreach, read [Draft an upstream comment](evidence.md#draft-an-upstream-comment).
+If asked only to share an existing finding, use its evidence and skip the
+demo and site work below. Draft only unless the owner explicitly authorizes
+posting to that thread.
 
 Default to one verified case. Honor the requested count, ecosystem, package,
 or starting URL. For example, `$add-findings find three npm regressions` selects
