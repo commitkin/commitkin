@@ -86,14 +86,25 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_no_horizontal_overflow
   end
 
-  test "all language headings share a row on desktop and the jsdom failure fits on a phone" do
+  test "visitors can jump to a language and read the full-width findings on desktop and mobile" do
     page.current_window.resize_to(1280, 900)
     visit findings_path
-    assert_selector ".findings__index h2", count: 6
-    assert_equal 1, page.evaluate_script("new Set(Array.from(document.querySelectorAll('.findings__index h2'), h => h.offsetTop)).size")
+    assert_operator find("#language-python").rect.y, :>, find("#language-javascript").rect.y
+    package = find(".findings__package", text: "@pierre/highlights")
+    assert_operator package.find("ul").rect.width, :>, package.rect.width / 2
+    assert_operator package.find("ul").rect.x, :>, package.find("h3").rect.x
+    assert_no_horizontal_overflow
+
+    page.current_window.resize_to(640, 844)
+    assert_equal find("h3", text: "jsdom").rect.height, package.find("h3").rect.height
     assert_no_horizontal_overflow
 
     page.current_window.resize_to(390, 844)
+    name = package.find("h3").rect
+    assert_operator package.find("ul").rect.y, :>=, name.y + name.height
+    assert_no_horizontal_overflow
+    click_link href: "#language-javascript"
+    assert_selector "h2:target", text: "JavaScript"
     within("#jsdom") { click_link href: finding_path("jsdom") }
     assert_current_path finding_path("jsdom")
     assert_selector "pre", text: "row-delete"

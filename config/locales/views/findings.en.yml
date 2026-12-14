@@ -4,6 +4,8 @@ en:
       title: Downstream findings
       description: See how changes to npm, Python, PHP, Go, Rust and Ruby packages affected the projects that use them.
       scope: Historical replays
+      languages: Findings by language
+      language: "%{language} (%{count})"
       intro: We replayed reported regressions on public demo pull requests. For each change, Commitkin ran the downstream check on the base revision, then twice with the change. We tested each fix or revert separately.
     show:
       back: All findings
