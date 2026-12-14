@@ -405,6 +405,31 @@ en:
           output: https://github.com/commitkin/demo-ocm/blob/6eb57d587b3de63f285da28003c70d776e32c9d8/evidence/commitkin.log
           control: https://github.com/commitkin/demo-ocm/blob/6eb57d587b3de63f285da28003c70d776e32c9d8/evidence/candidate-with-fix.log
           report: https://github.com/open-component-model/ocm/pull/2167
+      - id: pgx
+        language: Go
+        package: pgx
+        downstream: pgxmock
+        headline: A new method on pgx’s BatchResults interface stops pgxmock from compiling
+        impact: When pgx added Tx, Go rejected pgxmock v6.0.0-beta in four places before any tests could run.
+        change: pgx let callers start a transaction as the first query in a batch. It added Tx to BatchResults so callers could retrieve that transaction. The v5.12.0 release notes told authors of custom implementations to add the method. Without it, pgxmock could no longer pass its batch results to a callback or return them from SendBatch.
+        observations:
+          base: All 295 tests passed
+          candidate: Go reported four missing Tx errors
+          retry: The same four lines failed to compile
+          control: All 295 tests passed with the pgxmock fix
+        excerpt: |-
+          ./batch.go:95:16: cannot use br (variable of type *batchResults) as pgx.BatchResults value in argument to qq.Fn: *batchResults does not implement pgx.BatchResults (missing method Tx)
+        revisions: 5468aa878521 → f1593088dfac
+        environment: Go 1.27.5 on x86-64 Linux. We completed go.sum with 15 checksum lines and kept go.mod unchanged. Go replaced the required pgx v5.11.0 with each verified module ZIP. All other module versions and checksums stayed fixed.
+        test: We ran go test -race ./... on pgxmock 0a30a2e5bfb0 with its original tests.
+        scope: We compared pgx commit 20e85610511f with its parent 5e583fa7aabf. The compiler rejected the beta mock at batch.go line 95 and pgxmock.go lines 503, 530 and 533. This replay did not exercise a live database.
+        fix: pgxmock implemented Tx and tracked whether the batch began a transaction. The separate control used the same candidate ZIP and only the changes to batch.go and pgxmock.go from d4dc5e86.
+        links:
+          demo: https://github.com/commitkin/demo-pgx/pull/1
+          check: https://github.com/commitkin/demo-pgx/pull/1/checks?check_run_id=151628167288
+          output: https://github.com/commitkin/demo-pgxmock/blob/ad9d26611ec67f1d0614671325381a9e979e49b4/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-pgxmock/blob/ad9d26611ec67f1d0614671325381a9e979e49b4/demo/evidence/control.log
+          report: https://github.com/pashagolub/pgxmock/issues/341
       - id: quic-go
         language: Go
         package: quic-go
