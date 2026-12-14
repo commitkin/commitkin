@@ -4,7 +4,7 @@
 <% repository = @consumer.repository %>
 <div class="stack stack--loose">
   <% back = @consumer.enrollment ? [ t("navigation.enrollments"), enrollment_path(@consumer.enrollment) ] : [ @consumer.library.name, library_path(@consumer.library) ] %>
-  <%= render "page_header", title: repository.full_name, eyebrow: t(".eyebrow", gem: @consumer.library.name), back:,
+  <%= render "page_header", title: repository.full_name, eyebrow: t(".eyebrow", package: @consumer.library.name), back:,
     description: t(@consumer.library.requires_minimum_version? ? ".go_required" : ".lockfile", lockfile: @consumer.lockfile, version: @consumer.locked_version), actions: consumer_state_badge(@consumer.state) %>
 
   <section class="stack" aria-labelledby="environment">

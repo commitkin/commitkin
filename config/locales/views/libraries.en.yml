@@ -7,7 +7,7 @@ en:
       coverage: "%{verified} verified of %{found} found"
       no_runs: No runs yet
       columns:
-        gem: Package
+        package: Package
         repository: Repository
         coverage: Coverage
         latest: Latest run
@@ -51,7 +51,7 @@ en:
           body: Open a consumer, commit the reviewed workflow to that app, and verify its existing test command.
       consumers:
         heading: Consumers
-        empty: No repository in this installation lists %{gem} in a %{lockfile} yet. Commitkin rescans on default-branch pushes.
+        empty: No repository in this installation lists %{package} in a %{lockfile} yet. Commitkin rescans on default-branch pushes.
         lockfile_or: " or "
         app: App
         lockfile: Lockfile

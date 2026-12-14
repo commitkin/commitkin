@@ -58,7 +58,7 @@ FactoryBot.define do
     consented_visibility { app.private? ? "private" : "public" }
     lockfile { "Gemfile.lock" }
 
-    # A gem maintainer's invitation to an owner who has not yet picked an app.
+    # A package maintainer's invitation to an owner who has not yet picked an app.
     trait :invitation do
       app { nil }
       consumer_github_id { nil }

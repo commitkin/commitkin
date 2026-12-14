@@ -3,7 +3,7 @@ require "test_helper"
 class GitHub::Webhooks::PullRequestHandlerTest < ActiveJob::TestCase
   setup { @repository = repositories(:one) }
 
-  test "schedules a check for the repository's gem" do
+  test "schedules a check for the repository's package" do
     library = create(:library, repository: @repository)
 
     assert_enqueued_with(job: PullRequestCheckJob, args: [ library, 31 ]) { handle }
