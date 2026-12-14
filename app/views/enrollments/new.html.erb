@@ -9,7 +9,7 @@
       <%= form_with url: enrollments_path, class: "form card" do |form| %>
         <%= render "enrollments/errors", enrollment: @enrollment %>
         <%= form.hidden_field :side, value: "producer" %>
-        <%= render "field", form:, attribute: :repository_id, label: t(".producer.gem"), choices: options_for_select(@libraries.map { [ it.name, it.repository_id ] }, @selected&.repository_id) %>
+        <%= render "field", form:, attribute: :repository_id, label: t(".producer.package"), choices: options_for_select(@libraries.map { [ it.name, it.repository_id ] }, @selected&.repository_id) %>
         <%= render "field", form:, attribute: :target, label: t(".producer.target"), hint: t(".producer.target_hint"), value: @target, required: true, autocomplete: "off" %>
         <div class="form__actions"><%= form.submit t(".producer.submit"), class: "btn btn--primary" %></div>
       <% end %>

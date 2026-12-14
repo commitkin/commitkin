@@ -3,12 +3,12 @@ class EnrollmentsController < ApplicationController
 
   def index
     repositories = { github_installation: :account }
-    @gem_enrollments = Enrollment.where(producer: access.repositories)
+    @producer_enrollments = Enrollment.where(producer: access.repositories)
       .includes(:consumer_account, app: repositories, producer: repositories).order(:created_at).to_a
     owner_ids = access.administered_installations.map(&:account_id)
     @app_enrollments = Enrollment.where(app: access.repositories).or(Enrollment.where(consumer_github_id: nil, consumer_account_id: owner_ids))
       .includes(:producer_account, :consumer_account, app: repositories, producer: repositories).order(:created_at).to_a
-    @statuses = Enrollment.statuses(@gem_enrollments + @app_enrollments)
+    @statuses = Enrollment.statuses(@producer_enrollments + @app_enrollments)
   end
 
   def new

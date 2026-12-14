@@ -9,4 +9,4 @@ link_files:
 require_master_key: false
 seed: false
 notes:
-  - "Solid Queue runs inside Puma with bin/dev."
+  - "Linked worktrees start Rails only. Run bin/jobs in another terminal if you need background jobs."

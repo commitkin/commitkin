@@ -1,6 +1,6 @@
 <% content_for :title, t(".title") %>
 <div class="stack stack--loose">
-  <%= render "page_header", title: t(".title"), description: t(".description"), back: [ t("navigation.gems"), libraries_path ] %>
+  <%= render "page_header", title: t(".title"), description: t(".description"), back: [ t("navigation.packages"), libraries_path ] %>
 
   <% if @repositories.empty? %>
     <%= render "empty_state", title: t(".unavailable.title"), body: t(".unavailable.body"),

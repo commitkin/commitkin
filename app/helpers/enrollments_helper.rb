@@ -11,7 +11,7 @@ module EnrollmentsHelper
 
   # The app maintainer knows their own app; an owner invitation has no app until they choose one.
   def enrollment_entry_label(enrollment, side:)
-    app = side == :gem ? enrollment_app_label(enrollment) : enrollment.app&.full_name || enrollment.consumer_account.login
-    t("enrollments.labels.entry", app:, gem: enrollment.producer_full_name)
+    app = side == :producer ? enrollment_app_label(enrollment) : enrollment.app&.full_name || enrollment.consumer_account.login
+    t("enrollments.labels.entry", app:, package: enrollment.producer_full_name)
   end
 end

@@ -21,7 +21,7 @@ class LockfileScanTest < ActiveSupport::TestCase
     assert_requested tree, times: 1
   end
 
-  test "lockfiles that no longer use the gem remove their consumers" do
+  test "lockfiles that no longer use the package remove their consumers" do
     stub_branch("a" * 40)
     stub_tree("a" * 40, "Gemfile.lock" => "1" * 40)
     stub_blob("1" * 40, direct: true)

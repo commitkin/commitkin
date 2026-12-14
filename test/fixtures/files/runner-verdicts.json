@@ -151,7 +151,7 @@
       "reason": "dependencies_changed"
     },
     {
-      "name": "wrong gem",
+      "name": "wrong package",
       "base": [
         "pass"
       ],

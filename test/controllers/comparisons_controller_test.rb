@@ -24,11 +24,11 @@ class ComparisonsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "an app maintainer sees runs of public gems their app tests as advisory" do
+  test "an app maintainer sees runs of public packages their app tests as advisory" do
     app = create(:repository, github_installation: @producer.github_installation)
-    gem_repo = create(:repository)
-    enrollment = create(:enrollment, producer: gem_repo, app:)
-    comparison = create(:comparison, library: create(:library, repository: gem_repo))
+    producer = create(:repository)
+    enrollment = create(:enrollment, producer:, app:)
+    comparison = create(:comparison, library: create(:library, repository: producer))
     consumer = create(:consumer, :enabled, library: comparison.library, repository: app, enrollment:)
     create(:execution, kind: "comparison", comparison:, consumer:, advisory: true, candidate_sha: comparison.merge_sha)
     stub_github_access(@user, repositories: [ app ])
@@ -60,7 +60,7 @@ class ComparisonsControllerTest < ActionDispatch::IntegrationTest
     assert_select "p", "#{I18n.t("checks.success", count: 1)} #{I18n.t("checks.untested", count: 1)}"
   end
 
-  test "a run of an invisible gem is not found" do
+  test "a run of an invisible package is not found" do
     get comparison_path(create(:comparison, library: create(:library, repository: repositories(:two))))
 
     assert_response :not_found
