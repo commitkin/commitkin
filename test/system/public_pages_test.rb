@@ -146,11 +146,12 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_no_horizontal_overflow
   end
 
-  test "mobile visitors can follow both findings under pytest" do
+  test "mobile visitors can follow all three findings under pytest" do
     visit findings_path(anchor: "pytest-xdist-nodeid")
     within("section div", text: "pytest-xdist") do
       assert_selector "h3", exact_text: "pytest"
       assert_link href: finding_path("pytest")
+      assert_link href: finding_path("pytest-fixture-registry")
       find("li:target a").click
     end
     assert_current_path finding_path("pytest-xdist-nodeid")
@@ -158,6 +159,13 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_no_horizontal_overflow
     click_link href: finding_path("pytest")
     assert_current_path finding_path("pytest")
+    assert_link href: finding_path("pytest-xdist-nodeid")
+    assert_no_horizontal_overflow
+    click_link href: finding_path("pytest-fixture-registry")
+    assert_current_path finding_path("pytest-fixture-registry")
+    assert_selector "pre", text: "AttributeError: 'FixtureManager' object has no attribute '_arg2fixturedefs'"
+    assert_text "On pytest 9.2.0, the patched plugin printed both paths but the original test still expected line 5."
+    assert_link href: finding_path("pytest")
     assert_link href: finding_path("pytest-xdist-nodeid")
     assert_no_horizontal_overflow
   end
