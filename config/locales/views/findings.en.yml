@@ -585,6 +585,35 @@ en:
           output: https://github.com/commitkin/demo-aws-smithy-json/blob/3cf1bf00a591796c3a0e874d4aca48230f1a98e5/replay/production.log
           control: https://github.com/commitkin/demo-aws-smithy-json/blob/3cf1bf00a591796c3a0e874d4aca48230f1a98e5/replay/s3-controls.log
           report: https://github.com/awslabs/aws-sdk-rust/issues/1459
+      - id: actionview-rspec-rails
+        language: Ruby
+        package: Action View
+        downstream: rspec-rails
+        headline: Frozen Action View prefixes break view setup in rspec-rails
+        impact: A spec that checks whether a configuration-level hook can access the view failed with FrozenError. Setup stopped before the example could call view.render.
+        change: Action View froze the array of inherited paths it searches for templates. When rspec-rails set up a view spec, it tried to prepend the controller’s path to that same array. Ruby rejected the change.
+        observations:
+          base: The view hook example passed
+          candidate: View setup raised FrozenError
+          retry: The same example failed on the same frozen array
+          control: The example passed with the one-line rspec-rails fix
+        excerpt: |-
+          1) RSpec::Rails::ViewExampleGroup#view is accessible to configuration-level hooks
+             Failure/Error: expect(failure_reporter.exceptions).to eq []
+
+               expected: []
+                    got: [#<FrozenError: can't modify frozen Array: ["", "action_view/test_case/test"]>]
+        revisions: afab2cdb3ed5 → 8ec9144ca9fb
+        environment: Ruby 3.4.8, Bundler 2.6.9, Rails 8.2.0.alpha and rspec-rails 8.1.0.pre on x86-64 Linux
+        test: bundle exec rspec spec/rspec/rails/example/view_example_group_spec.rb:243 --seed 2915 --format documentation
+        scope: We packaged only Action View from Rails development commits 3e46bf2f1064 and fd5ffed45bb2 using the original gemspec and version. We reconstructed a lockfile for one unchanged example from rspec-rails 1fc6126ea2fa and kept Action Pack, Active Support and Railties at the Rails parent. This replay covers Rails main in August 2026.
+        fix: In 8c0f4f5ef6b1, rspec-rails assigned a new array with the controller path first. We applied only that line locally. The example passed with a rebuilt gem whose SHA-256 matched both failed attempts.
+        links:
+          demo: https://github.com/commitkin/demo-actionview-rspec-rails/pull/1
+          check: https://github.com/commitkin/demo-actionview-rspec-rails/pull/1/checks?check_run_id=151628774203
+          output: https://github.com/commitkin/demo-rspec-rails-actionview/blob/d0beffbdabeb807bfa30e41900e4c408351ff51a/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-rspec-rails-actionview/blob/d0beffbdabeb807bfa30e41900e4c408351ff51a/demo/evidence/candidate-with-fix.log
+          report: https://github.com/rspec/rspec-rails/pull/2915
       - id: activerecord-heya
         language: Ruby
         package: Active Record
