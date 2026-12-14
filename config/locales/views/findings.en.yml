@@ -162,6 +162,33 @@ en:
           output: https://github.com/commitkin/demo-pytest-xdist-loadgroup/blob/9892f58d553a829ce89126f4b8aa139837c6aa72/demo/evidence/commitkin.log
           control: https://github.com/commitkin/demo-pytest-xdist-loadgroup/blob/9892f58d553a829ce89126f4b8aa139837c6aa72/demo/evidence/control.log
           report: https://github.com/pytest-dev/pytest-xdist/issues/1386
+      - id: composer
+        language: PHP
+        package: Composer
+        downstream: lockrot
+        headline: Composer 2.11 stops lockrot from predicting a package update
+        impact: lockrot should have reported that updating acme/lib to 1.2.0 would also install acme/zeta 1.0.0. Instead, the check stopped before it could name either package.
+        change: When lockrot compares two update requests, it checks which package versions Composer excluded from each one. Its SolverInputs class called two methods on Composer’s internal Pool API to read separate lists for security advisories and abandoned packages. Composer replaced those lists with one map of reasons and removed both methods. Even with empty lists, lockrot still called the first missing method.
+        observations:
+          base: lockrot returned both packages and their exact versions
+          candidate: The first missing Pool method stopped the update check
+          retry: The same call failed again at line 33 of SolverInputs.php
+          control: Both assertions passed with lockrot’s two-file fix
+        excerpt: |-
+          Error: Call to undefined method Composer\DependencyResolver\Pool::getAllSecurityRemovedPackageVersions()
+
+          /work/src/Solver/SolverInputs.php:33
+        revisions: 07128d09934e → d952b2af4998
+        environment: PHP 8.5.13 and PHPUnit 11.5.58 in fresh offline Linux x86-64 containers. Composer CLI 2.11.3 installed each build of the composer/composer library.
+        test: lockrot c785b0f8f8fa on the 0.14 integration branch, running testAnUpdateInstallsTheNewestReleaseThatTheConstraintAdmitsAndItsNewDependencyByName in ComposerSolverTest.
+        scope: We ran one unchanged test with two in-memory packages. We reconstructed the root lock from lockrot’s manifest and kept the other 74 packages fixed. The ZIPs from dfda78af1ece and 8d71acb56192 both reported 2.11.999-dev+source under the locked 2.10.3 label. We also tested the published library. Version 2.10.3 passed and 2.11.0 failed the same way.
+        fix: lockrot now checks which methods the pool has and reads either format. We copied only SolverInputs.php and PolicyRemovals.php from a6b73d6b59a6, leaving the original exception handling and test intact. The same candidate ZIP produced the expected install plan, as did the published 2.11.0 release.
+        links:
+          demo: https://github.com/commitkin/demo-composer/pull/1
+          check: https://github.com/commitkin/demo-composer/pull/1/checks?check_run_id=151633220120
+          output: https://github.com/commitkin/demo-lockrot-composer/blob/9b926df58a6a856eec6fffce2c23ab6b5c406540/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-lockrot-composer/blob/9b926df58a6a856eec6fffce2c23ab6b5c406540/demo/evidence/candidate-with-fix.log
+          report: https://github.com/somework/lockrot/pull/151
       - id: doctrine-orm
         language: PHP
         package: Doctrine ORM
