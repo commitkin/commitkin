@@ -45,7 +45,7 @@ class HomeControllerTest < ActionDispatch::IntegrationTest
     assert_select "script[type=importmap][nonce]"
   end
 
-  test "redirects signed-in users to their gems" do
+  test "redirects signed-in users to their packages" do
     sign_in_as users(:one)
 
     get root_path
@@ -68,9 +68,10 @@ class HomeControllerTest < ActionDispatch::IntegrationTest
     assert_select "meta[name=description][content*='Rust crates']"
     assert_select "meta[name=description][content*='PHP Composer packages']"
     assert_select "section[aria-labelledby=outcomes] code", text: "Buffer::format"
-    %w[connect-a-library configure-an-npm-consumer configure-a-python-consumer configure-a-go-consumer
-       configure-a-rust-consumer configure-a-php-consumer].each do |anchor|
-      assert_select "section[aria-labelledby=outcomes] a[href=?]", "#{Rails.configuration.x.docs_url}##{anchor}"
+    { npm: "configure-an-npm-consumer", python: "configure-a-python-consumer", php: "configure-a-php-consumer",
+      go: "configure-a-go-consumer", rust: "configure-a-rust-consumer", rubygems: "configure-a-ruby-consumer" }.each do |ecosystem, anchor|
+      assert_select "section[aria-labelledby=outcomes] a[href=?]", "#{Rails.configuration.x.docs_url}##{anchor}",
+        text: I18n.t("package_ecosystems.#{ecosystem}")
     end
     assert_select "code", text: "Utils::streamFor()"
     assert_select "header .site-header__logo[href='/']"
@@ -108,7 +109,7 @@ class HomeControllerTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
-  test "the app root opens sign-in or the user's gems" do
+  test "the app root opens sign-in or the user's packages" do
     host! "app.commitkin.com"
     https!
     get "/"

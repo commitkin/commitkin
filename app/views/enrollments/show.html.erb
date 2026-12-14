@@ -19,8 +19,8 @@
     <% end %>
 
     <% if @producer %>
-      <section class="card stack" aria-labelledby="gem-side">
-        <h2 id="gem-side"><%= t(".producer.heading") %></h2>
+      <section class="card stack" aria-labelledby="producer-side">
+        <h2 id="producer-side"><%= t(".producer.heading") %></h2>
         <dl class="summary-list">
           <div><dt><%= t(".producer.owner") %></dt><dd><%= @enrollment.consumer_account.login %></dd></div>
           <% if @public_app_name %><div><dt><%= t(".producer.app") %></dt><dd><%= @public_app_name %></dd></div><% end %>

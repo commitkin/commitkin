@@ -5,7 +5,7 @@ en:
       description: Pull request comparisons for packages you can see and for your apps that test public packages.
       filter: Filter by package
       all: All packages
-      label: "%{gem} · PR #%{number}"
+      label: "%{package} · PR #%{number}"
       advisory: Advisory
       older: Older runs
       columns:
@@ -18,7 +18,7 @@ en:
         title: No runs yet
         body: A run starts when a ready pull request targets a package's default branch and at least one app has a verified test command.
     show:
-      title: "%{gem} · PR #%{number}"
+      title: "%{package} · PR #%{number}"
       pull_request: Pull request
       pull_request_link: "#%{number} on GitHub"
       revisions:

@@ -239,13 +239,13 @@ func TestExitCodes(t *testing.T) {
 
 func TestLocalSelectionAndMachineOutput(t *testing.T) {
 	root := t.TempDir()
-	for _, cmd := range [][]string{{"init", "-q"}, {"remote", "add", "origin", "git@github.com:acme/gem.git"}} {
+	for _, cmd := range [][]string{{"init", "-q"}, {"remote", "add", "origin", "git@github.com:acme/pricing.git"}} {
 		if _, err := git(t.Context(), root, nil, cmd...); err != nil {
 			t.Fatal(err)
 		}
 	}
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Query().Get("consumer") != "acme/billing" || r.URL.Query().Get("producer") != "acme/gem" || r.Header.Get("Authorization") != "Bearer read-only" {
+		if r.URL.Query().Get("consumer") != "acme/billing" || r.URL.Query().Get("producer") != "acme/pricing" || r.Header.Get("Authorization") != "Bearer read-only" {
 			t.Error("wrong discovery scope")
 		}
 		io.WriteString(w, `{"consumers":[]}`)

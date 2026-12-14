@@ -1,6 +1,6 @@
 require "test_helper"
 
-# A private app's team alone may see its repository, revision, command and failures. The gem
+# A private app's team alone may see its repository, revision, command and failures. The package
 # maintainer sees only its owner and counts by outcome, on every page they can open.
 class PrivateResultsTest < ActionDispatch::IntegrationTest
   setup do
@@ -19,7 +19,7 @@ class PrivateResultsTest < ActionDispatch::IntegrationTest
     stub_github_organization_membership(@maintainer, @producer.owner, role: "admin")
   end
 
-  test "the gem maintainer never sees the private app's details" do
+  test "the package maintainer never sees the private app's details" do
     [ comparisons_path, comparison_path(@comparison), library_path(@library), enrollments_path, enrollment_path(@enrollment) ].each do |path|
       get path
       assert_response :success, path

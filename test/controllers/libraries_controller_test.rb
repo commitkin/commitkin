@@ -15,7 +15,7 @@ class LibrariesControllerTest < ActionDispatch::IntegrationTest
     assert_select ".empty-state h2", I18n.t("libraries.index.install.title")
   end
 
-  test "the index lists visible gems with their coverage and latest verdict" do
+  test "the index lists visible packages with their coverage and latest verdict" do
     stub_github_access(@user)
     library = create(:library, repository: @producer, name: "billing")
     create(:consumer, :enabled, library:)
@@ -23,13 +23,14 @@ class LibrariesControllerTest < ActionDispatch::IntegrationTest
 
     get libraries_path
 
-    assert_select "a[href=?]", library_path(library), text: "billing"
+    assert_select "a[href='/packages/new']", I18n.t("libraries.index.register")
+    assert_select "a[href=?]", "/packages/#{library.id}", text: "billing"
     assert_select "td .meta", I18n.t("package_ecosystems.rubygems")
     assert_select "td", text: I18n.t("libraries.index.coverage", verified: 1, found: 1)
     assert_select ".badge--fail", I18n.t("checks.conclusions.failure")
   end
 
-  test "an invalid gem re-renders the form with inline errors" do
+  test "an invalid gemspec re-renders the form with inline errors" do
     stub_github_access(@user)
     stub_github_organization_membership(@user, @producer.owner, role: "admin")
 
@@ -46,6 +47,7 @@ class LibrariesControllerTest < ActionDispatch::IntegrationTest
 
     get new_library_path
 
+    assert_select "form[action='/packages'][method='post']"
     assert_select "select#library_ecosystem[required]" do
       assert_select "option:first-child[value='']", I18n.t("libraries.new.ecosystem_prompt")
       assert_select "option[selected]", false
@@ -63,7 +65,7 @@ class LibrariesControllerTest < ActionDispatch::IntegrationTest
     assert_select "select#library_ecosystem[aria-invalid=true]"
   end
 
-  test "registering a repository that already has a gem leaves the existing gem in place" do
+  test "registering a repository that already has a package leaves the existing package in place" do
     stub_github_access(@user)
     stub_github_organization_membership(@user, @producer.owner, role: "admin")
     library = create(:library, repository: @producer, name: "billing")
@@ -93,7 +95,7 @@ class LibrariesControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-package-registration-target=rubyName][hidden]"
   end
 
-  test "a gem in an invisible repository is not found" do
+  test "a package in an invisible repository is not found" do
     stub_github_access(@user)
 
     get library_path(create(:library, repository: repositories(:two)))
@@ -109,7 +111,7 @@ class LibrariesControllerTest < ActionDispatch::IntegrationTest
     get library_path(library)
 
     assert_select ".page-header__description", I18n.t("libraries.show.manifest", ecosystem: I18n.t("package_ecosystems.python"), path: "pyproject.toml")
-    assert_select "#consumers + p", I18n.t("libraries.show.consumers.empty", gem: library.name, lockfile: "uv.lock or requirements.txt")
+    assert_select "#consumers + p", I18n.t("libraries.show.consumers.empty", package: library.name, lockfile: "uv.lock or requirements.txt")
   end
 
   test "a Go module page lists the version each consumer requires" do
@@ -124,7 +126,7 @@ class LibrariesControllerTest < ActionDispatch::IntegrationTest
     assert_select "td", I18n.t("libraries.show.consumers.required", version: consumer.locked_version, kind:)
   end
 
-  test "a member sees the gem without the invite action" do
+  test "a member sees the package without the invite action" do
     stub_github_access(@user)
     stub_github_organization_membership(@user, @producer.owner, role: "member")
     library = create(:library, repository: @producer)
