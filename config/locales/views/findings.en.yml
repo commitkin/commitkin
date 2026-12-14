@@ -32,6 +32,32 @@ en:
       control: Passing control output
       report: Original report or fix
     cases:
+      - id: dayjs
+        language: JavaScript
+        package: Day.js
+        downstream: MUI X
+        headline: A Day.js timezone change makes MUI X count one day in August 1960
+        impact: For August 15, 1960 in New York, the date picker’s adapter returned 1 when the test expected 31.
+        change: MUI X gets the month length from the last day of the month. Day.js changed its timezone conversion to use tzOffset, which dropped milliseconds by rounding negative timestamps toward zero. At the last millisecond of August 1960, the resulting one-second error pushed the date into September. The adapter read the day of the month as 1.
+        observations:
+          base: The adapter returned 31 days
+          candidate: The adapter returned 1 day
+          retry: A fresh install also returned 1 day
+          control: Rounding down restored all 31 days
+        excerpt: |-
+          getDaysInMonth: should return the number of days in the month before 1970
+          AssertionError: expected 1 to equal 31
+        revisions: bc21b75a6eee → 4daace61a1e4
+        environment: Node.js 26.14.0, npm 11.21.3, Vitest 5.0.0 on x86-64 Linux with TZ=UTC
+        test: npm test ran one MUI X test. It starts with August 15, 2026 at 12:30 in America/New_York, sets the year to 1960 and checks the month length.
+        scope: Day.js merged the change on August 15, 2026 and released it in 1.11.22 the next day. MUI X added the test on October 1. We backported just that unchanged test from 3353a21c1c9c to the original adapter at 9084cd25c01b. We rebuilt a standalone npm lockfile and verified the loaded Day.js core and timezone plugin against builds of 98364bcebc04 and e27ee8021a51.
+        fix: MUI X worked around the error by calculating the month length from the year and month fields. Our separate control kept the original adapter and applied only the rounding change proposed in Day.js PR 3227. Rounding negative timestamps down to the previous whole second made the test pass. The proposal was open at replay time.
+        links:
+          demo: https://github.com/commitkin/demo-dayjs/pull/1
+          check: https://github.com/commitkin/demo-dayjs/pull/1/checks?check_run_id=151659886159
+          output: https://github.com/commitkin/demo-mui-x-dayjs/blob/8a09957ab36800bd9710f45a9bf65fb7839ab8aa/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-mui-x-dayjs/blob/8a09957ab36800bd9710f45a9bf65fb7839ab8aa/demo/evidence/candidate-with-fix.log
+          report: https://github.com/mui/mui-x/pull/23302
       - id: jsdom
         language: JavaScript
         package: jsdom

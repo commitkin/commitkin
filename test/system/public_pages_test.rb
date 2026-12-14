@@ -79,6 +79,15 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_no_horizontal_overflow
   end
 
+  test "a mobile visitor can follow the Day.js bookmark to the MUI X failure" do
+    visit findings_path(anchor: "dayjs")
+    find("li:target a").click
+    assert_current_path finding_path("dayjs")
+    assert_selector "pre", text: "AssertionError: expected 1 to equal 31"
+    assert_link href: finding_path("jsdom")
+    assert_no_horizontal_overflow
+  end
+
   test "all language headings share a row on desktop and the jsdom failure fits on a phone" do
     page.current_window.resize_to(1280, 900)
     visit findings_path
