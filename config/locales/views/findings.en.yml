@@ -86,6 +86,32 @@ en:
           output: https://github.com/commitkin/demo-portikus/blob/89abd80cf19ab3056ac2c496636731d0406db6cd/demo/evidence/commitkin.log
           control: https://github.com/commitkin/demo-portikus/blob/89abd80cf19ab3056ac2c496636731d0406db6cd/demo/evidence/candidate-with-fix.log
           report: https://github.com/toddawhittaker/portikus/pull/356
+      - id: react-hook-form
+        language: JavaScript
+        package: react-hook-form
+        downstream: React Multiple Image Form Manager
+        headline: React Hook Form’s new FieldArray export hid the type an image adapter used
+        impact: React Multiple Image Form Manager could no longer typecheck the helper that prepares images for a form.
+        change: The helper uses FieldArray for both its return type and a cast. React Hook Form added a component with the same name in PR 13394. When PR 13596 exported the component by name from the package root, that export took precedence over the wildcard export of the type. TypeScript could now see only the component value.
+        observations:
+          base: The package typecheck passed
+          candidate: TS2749 on lines 28 and 29
+          retry: Both errors recurred on a fresh install
+          control: The typecheck passed with the alias restored
+        excerpt: |-
+          src/react-hook-form/useRhfImageFieldAdapter.ts(28,4): error TS2749: 'FieldArray' refers to a value, but is being used as a type here. Did you mean 'typeof FieldArray'?
+          src/react-hook-form/useRhfImageFieldAdapter.ts(29,19): error TS2749: 'FieldArray' refers to a value, but is being used as a type here. Did you mean 'typeof FieldArray'?
+        revisions: aefd963f63ef → 7fa7690ae905
+        environment: Node.js 26.14.0, npm 11.21.3 and TypeScript 7.0.2 on x86-64 Linux
+        test: npm run typecheck ran tsc --noEmit on the unchanged package source and configuration at ce4beb7cdd4f, before the image manager’s workaround.
+        scope: The adapter first appeared on July 17, three days after the export change. We rebuilt a standalone npm lockfile from the pnpm workspace. Both source builds declared 7.81.0, though the export shipped in 7.82.0. The original CI logs expired, but the annotations show the same unused import on line 4 and separate Vitest diagnostics that did not recur in this focused check.
+        fix: React Hook Form PR 13619 exported a type alias alongside the component. Applying only that source change to the candidate restored both uses of FieldArray. The fix shipped in 7.84.0.
+        links:
+          demo: https://github.com/commitkin/demo-react-hook-form/pull/1
+          check: https://github.com/commitkin/demo-react-hook-form/pull/1/checks?check_run_id=151692742350
+          output: https://github.com/commitkin/demo-react-multiple-image-form-manager/blob/0901428278546758d40aecf8f8eef36dddee1e5d/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-react-multiple-image-form-manager/blob/0901428278546758d40aecf8f8eef36dddee1e5d/demo/evidence/candidate-with-fix.log
+          report: https://github.com/curry-battle/react-multiple-image-form-manager/pull/19#issuecomment-5117655216
       - id: cython
         language: Python
         package: Cython
