@@ -83,6 +83,31 @@ en:
           output: https://github.com/commitkin/demo-pandas-cython-build/blob/9b5814f9cbc4278b402c6bd759ae40a88202c403/demo/evidence/commitkin.log
           control: https://github.com/commitkin/demo-pandas-cython-build/blob/9b5814f9cbc4278b402c6bd759ae40a88202c403/demo/evidence/candidate-with-fix.log
           report: https://github.com/pandas-dev/pandas/issues/66939
+      - id: packaging
+        language: Python
+        package: packaging
+        downstream: mxdev
+        headline: A trailing newline leaves a source package pinned in mxdev
+        impact: mxdev kept my.package==1.0.0 active even though the user had selected a source checkout for that package.
+        change: packaging 26.3 intentionally tightened its parser to reject a final line feed. mxdev passed the entire line to Requirement, caught the parse error and silently kept the pin instead of commenting it out.
+        observations:
+          base: mxdev commented out the pin in both tests
+          candidate: Both tests found the pin still active
+          retry: Both tests failed again with the same pin
+          control: Both tests passed with the mxdev fix
+        excerpt: |-
+          E         At index 0 diff: 'my.package==1.0.0\n' != '# my.package==1.0.0 -> mxdev disabled (source)\n'
+        revisions: 819431ac4b6e → 3de380a3a1c3
+        environment: CPython 3.14.2, pytest 9.1.1, x86-64 Linux, reconstructed wheel pins and hashes
+        test: Two tests added in mxdev’s fix PR at 6af98540f59e. One read a requirements file. The other processed a constraint ending in LF.
+        scope: Both packaging snapshots identified as 26.3.dev0. The released 26.3 wheel reproduced both failures separately. A raw CRLF constraint already failed on the parent. No full install was attempted.
+        fix: mxdev now strips the line before parsing it. Applying only the downstream source fix made both tests pass with the same candidate wheel.
+        links:
+          demo: https://github.com/commitkin/demo-packaging/pull/1
+          check: https://github.com/commitkin/demo-packaging/pull/1/checks?check_run_id=151632789753
+          output: https://github.com/commitkin/demo-mxdev/blob/cc26e98398e23906b36677341acd1680cc84e911/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-mxdev/blob/cc26e98398e23906b36677341acd1680cc84e911/demo/evidence/control.log
+          report: https://github.com/mxstack/mxdev/issues/100
       - id: pandas-index
         language: Python
         package: pandas
