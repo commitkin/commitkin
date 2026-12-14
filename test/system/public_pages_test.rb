@@ -101,6 +101,16 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_no_horizontal_overflow
   end
 
+  test "a mobile visitor can open the Docutils replay from a related Python finding" do
+    visit findings_path(anchor: "cython")
+    find("li:target a").click
+    click_link href: finding_path("docutils")
+    assert_current_path finding_path("docutils")
+    assert_selector "pre", text: "KeyError: 'language'"
+    assert_link href: finding_path("cython")
+    assert_no_horizontal_overflow
+  end
+
   test "mobile visitors can read the retained mxdev pin and follow related Python findings" do
     visit findings_path(anchor: "packaging")
     find("li:target a").click

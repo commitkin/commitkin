@@ -14,10 +14,10 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select ".site-nav a[aria-current=page][href=?]", findings_path, text: "Findings", count: 2
     assert_select "main h1", "Downstream findings"
-    assert_select "main li a", 41
+    assert_select "main li a", 42
     groups = {
       "JavaScript" => %w[pierre-highlights jsdom],
-      "Python" => %w[cython packaging pandas-index pydantic-expression pytest pytest-xdist-nodeid],
+      "Python" => %w[cython docutils packaging pandas-index pydantic-expression pytest pytest-xdist-nodeid],
       "PHP" => %w[composer doctrine-orm guzzle-psr7 laravel-framework monolog phpunit symfony twig],
       "Go" => %w[client-golang confighttp inference-gateway-sdk parse pflag pgx quic-go],
       "Rust" => %w[rust-bindgen chrono flate2 rust-libc rust-object aws-smithy-types],
