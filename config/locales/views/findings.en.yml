@@ -192,6 +192,34 @@ en:
           output: https://github.com/commitkin/demo-zenstruck-filesystem/blob/8a241239a5773312237eab9c825ad80395d55ca5/demo/evidence/commitkin.log
           control: https://github.com/commitkin/demo-zenstruck-filesystem/blob/8a241239a5773312237eab9c825ad80395d55ca5/demo/evidence/candidate-with-fix.log
           report: https://github.com/zenstruck/filesystem/pull/129
+      - id: guzzle-psr7
+        language: PHP
+        package: Guzzle PSR-7
+        downstream: Ratchet RFC6455
+        headline: Guzzle PSR-7 rejects Ratchet’s WebSocket version header
+        impact: When a request lacked an Upgrade header, Ratchet should have returned HTTP 426 with the supported WebSocket version. Instead, an exception stopped it from building the response.
+        change: Ratchet passed the number 13 to withHeader() for Sec-WebSocket-Version. Guzzle PSR-7 used to convert it to the string “13” after a deprecation notice. Starting in 3.0, it requires each header value to be a string.
+        observations:
+          base: The 426 response advertised version 13
+          candidate: Guzzle rejected the integer before Ratchet could return 426
+          retry: The same exception stopped the same handshake
+          control: All six assertions passed with the version cast to a string
+        excerpt: |-
+          1) Ratchet\RFC6455\Test\Unit\Handshake\ServerNegotiatorTest::testNoUpgradeRequested
+          InvalidArgumentException: Header value must be a string or array of strings but integer provided.
+
+          /work/vendor/guzzlehttp/psr7/src/MessageTrait.php:213
+        revisions: a61f4fca1ae8 → ba07ce153ff9
+        environment: PHP 8.5.13, Composer 2.11.3, PHPUnit 9.6.39 and psr/http-message 2.0 in fresh offline Linux x86-64 containers.
+        test: Ratchet RFC6455 0.4.1 (9b05f371219c). We ran the unchanged testNoUpgradeRequested with its in-memory request.
+        scope: A Laravel Reverb contributor reported this while trying Guzzle PSR-7 3.1. Reverb still required ^2.6. We tested Ratchet alone, changing its development requirement from ^2.7 to ^3.0 and locking the other 34 packages. Both source builds (35359dd2391a and 494cb5ff6117) used 3.6.1 as a Composer label. In separate checks of published ZIPs, 2.13.7 passed while 3.0.0 and 3.1.0 rejected the integer.
+        fix: Ratchet cast the version to a string before setting the header. We applied only that server-side line from 29fb6a3337a2 and reran the test locally. The Guzzle ZIP matched both failed attempts byte for byte.
+        links:
+          demo: https://github.com/commitkin/demo-guzzle-psr7/pull/1
+          check: https://github.com/commitkin/demo-guzzle-psr7/pull/1/checks?check_run_id=151626810247
+          output: https://github.com/commitkin/demo-ratchet-rfc6455/blob/eca1acd0be95bae60faf2f5c531d6e9597f10aa8/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-ratchet-rfc6455/blob/eca1acd0be95bae60faf2f5c531d6e9597f10aa8/demo/evidence/candidate-with-fix.log
+          report: https://github.com/laravel/reverb/pull/410
       - id: laravel-framework
         language: PHP
         package: Laravel

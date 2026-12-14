@@ -80,7 +80,7 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_current_path finding_path("twig")
     assert_selector "pre", text: "Return value must be of type string, Twig\\Markup returned"
     assert_link href: finding_path("doctrine-orm")
-    assert_link href: finding_path("laravel-framework")
+    assert_link href: finding_path("guzzle-psr7")
     assert_no_horizontal_overflow
   end
 
@@ -91,21 +91,28 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_selector "pre", text: "TypeError: EonX\\EasyServerless"
     assert_link href: finding_path("doctrine-orm")
     assert_no_horizontal_overflow
+    click_link href: finding_path("guzzle-psr7")
+    assert_current_path finding_path("guzzle-psr7")
+    assert_selector "pre", text: "Header value must be a string or array of strings but integer provided."
+    assert_link href: finding_path("doctrine-orm")
+    assert_no_horizontal_overflow
     click_link href: finding_path("laravel-framework")
     assert_current_path finding_path("laravel-framework")
     assert_selector "pre", text: "Failed asserting that actual size 9 matches expected size 6."
     assert_selector "h2", text: "Related findings"
+    assert_link href: finding_path("guzzle-psr7")
     assert_no_horizontal_overflow
+    click_link "All findings"
     click_link "Monolog 3.13 makes Le Phare Import fail on its first log write"
     assert_current_path finding_path("monolog")
     assert_selector "pre", text: "$nextRotation must not be accessed before initialization"
-    assert_link href: finding_path("laravel-framework")
+    assert_link href: finding_path("guzzle-psr7")
     assert_no_horizontal_overflow
     click_link "Doctrine ORM 3.8 stops Zenstruck Filesystem from replacing a file with stored metadata"
     assert_current_path finding_path("doctrine-orm")
     assert_selector "pre", text: "InvalidType: Could not convert PHP value"
     assert_link href: finding_path("laravel-framework")
-    assert_link href: finding_path("monolog")
+    assert_link href: finding_path("guzzle-psr7")
     assert_no_horizontal_overflow
     click_link "All findings"
     assert_current_path findings_path
