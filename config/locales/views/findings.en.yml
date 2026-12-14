@@ -134,6 +134,32 @@ en:
           output: https://github.com/commitkin/demo-mxdev/blob/cc26e98398e23906b36677341acd1680cc84e911/demo/evidence/commitkin.log
           control: https://github.com/commitkin/demo-mxdev/blob/cc26e98398e23906b36677341acd1680cc84e911/demo/evidence/control.log
           report: https://github.com/mxstack/mxdev/issues/100
+      - id: packaging-markers
+        language: Python
+        package: packaging
+        downstream: tox-min-req
+        headline: A cached Linux platform hid pandas in tox-min-req’s win32 tests
+        impact: tox-min-req reads minimum dependency versions for tox. When its tests simulated win32, both setup.cfg and pyproject.toml specified pandas 0.25.0 as the minimum, but neither result included pandas.
+        change: packaging began caching the default environment used to evaluate dependency markers. The tests first parsed each file with sys.platform set to linux. Switching it to win32 in the same process left the cached sys_platform value at linux, so the pandas condition still evaluated to false.
+        observations:
+          base: All 4 tests passed, including both pandas checks
+          candidate: Both win32 assertions failed and 2 tests passed
+          retry: Both results again omitted only pandas
+          control: All 6 tests passed, including both separate win32 cases
+        excerpt: |-
+          E         Right contains 1 more item:
+          E         {'pandas': '0.25.0'}
+        revisions: 145da7863128 → 3f626cac574e
+        environment: CPython 3.14.2, pytest 9.0.2, x86-64 Linux, reconstructed wheel pins and hashes, plugin autoload disabled
+        test: The original tests/test_parsing_files.py from tox-min-req at 48b2dcc99a8b ran in a fresh process for each attempt.
+        scope: These tests simulated platform changes on Linux. They did not run on Windows or install the dependencies they selected. Both packaging snapshots reported 26.3.dev0. The released 26.3 wheel reproduced both failures separately.
+        fix: tox-min-req patched packaging.markers.default_environment in test fixtures and split out the two win32 cases. All 12 assertions passed with the same candidate wheel and the unchanged parser.
+        links:
+          demo: https://github.com/commitkin/demo-packaging-markers/pull/1
+          check: https://github.com/commitkin/demo-packaging-markers/pull/1/checks?check_run_id=151669384137
+          output: https://github.com/commitkin/demo-tox-min-req/blob/4baae7b2d29d41b135f233090441db8ca23205b8/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-tox-min-req/blob/4baae7b2d29d41b135f233090441db8ca23205b8/demo/evidence/control.log
+          report: https://github.com/Czaki/tox-min-req/pull/21
       - id: pandas-index
         language: Python
         package: pandas
