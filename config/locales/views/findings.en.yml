@@ -4,6 +4,8 @@ en:
       title: Downstream findings
       description: See how changes to npm, Python, PHP, Go, Rust and Ruby packages affected the projects that use them.
       scope: Historical replays
+      languages: Findings by language
+      language: "%{language} (%{count})"
       intro: We replayed reported regressions on public demo pull requests. For each change, Commitkin ran the downstream check on the base revision, then twice with the change. We tested each fix or revert separately.
     show:
       back: All findings
@@ -58,6 +60,32 @@ en:
           output: https://github.com/commitkin/demo-fyrden-highlights/blob/3d744f1512a2411ffbbc979a8633a66bdb2dd7eb/demo/evidence/commitkin.log
           control: https://github.com/commitkin/demo-fyrden-highlights/blob/3d744f1512a2411ffbbc979a8633a66bdb2dd7eb/demo/evidence/revert.log
           report: https://github.com/nabobery/fyrden/pull/268
+      - id: dayjs
+        language: JavaScript
+        package: Day.js
+        downstream: MUI X
+        headline: A Day.js timezone change makes MUI X count one day in August 1960
+        impact: For August 15, 1960 in New York, the date picker’s adapter returned 1 when the test expected 31.
+        change: MUI X gets the month length from the last day of the month. Day.js changed its timezone conversion to use tzOffset, which dropped milliseconds by rounding negative timestamps toward zero. At the last millisecond of August 1960, the resulting one-second error pushed the date into September. The adapter read the day of the month as 1.
+        observations:
+          base: The adapter returned 31 days
+          candidate: The adapter returned 1 day
+          retry: A fresh install also returned 1 day
+          control: Rounding down restored all 31 days
+        excerpt: |-
+          getDaysInMonth: should return the number of days in the month before 1970
+          AssertionError: expected 1 to equal 31
+        revisions: bc21b75a6eee → 4daace61a1e4
+        environment: Node.js 26.14.0, npm 11.21.3, Vitest 5.0.0 on x86-64 Linux with TZ=UTC
+        test: npm test ran one MUI X test. It starts with August 15, 2026 at 12:30 in America/New_York, sets the year to 1960 and checks the month length.
+        scope: Day.js merged the change on August 15, 2026 and released it in 1.11.22 the next day. MUI X added the test on October 1. We backported just that unchanged test from 3353a21c1c9c to the original adapter at 9084cd25c01b. We rebuilt a standalone npm lockfile and verified the loaded Day.js core and timezone plugin against builds of 98364bcebc04 and e27ee8021a51.
+        fix: MUI X worked around the error by calculating the month length from the year and month fields. Our separate control kept the original adapter and applied only the rounding change proposed in Day.js PR 3227. Rounding negative timestamps down to the previous whole second made the test pass. The proposal was open at replay time.
+        links:
+          demo: https://github.com/commitkin/demo-dayjs/pull/1
+          check: https://github.com/commitkin/demo-dayjs/pull/1/checks?check_run_id=151659886159
+          output: https://github.com/commitkin/demo-mui-x-dayjs/blob/8a09957ab36800bd9710f45a9bf65fb7839ab8aa/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-mui-x-dayjs/blob/8a09957ab36800bd9710f45a9bf65fb7839ab8aa/demo/evidence/candidate-with-fix.log
+          report: https://github.com/mui/mui-x/pull/23302
       - id: jsdom
         language: JavaScript
         package: jsdom
@@ -84,6 +112,37 @@ en:
           output: https://github.com/commitkin/demo-portikus/blob/89abd80cf19ab3056ac2c496636731d0406db6cd/demo/evidence/commitkin.log
           control: https://github.com/commitkin/demo-portikus/blob/89abd80cf19ab3056ac2c496636731d0406db6cd/demo/evidence/candidate-with-fix.log
           report: https://github.com/toddawhittaker/portikus/pull/356
+      - id: typescript-eslint
+        language: JavaScript
+        package: "@typescript-eslint/eslint-plugin"
+        downstream: JHipster
+        headline: typescript-eslint flags JavaScript variables that JHipster uses at runtime
+        impact: Eight warnings across four CommonJS files stopped JHipster’s lint step before its tests could run.
+        change: JHipster uses the unused-imports plugin, which calls the typescript-eslint no-unused-vars rule. The rule started treating a missing isValueReference flag as false. JHipster’s JavaScript parser leaves that flag undefined, so even a call to process.exit counted as using process only as a type.
+        observations:
+          base: Lint passed without warnings
+          candidate: 8 warnings in 4 CommonJS files
+          retry: The same 8 warnings on a fresh install
+          control: Lint passed with the one-file fix
+        excerpt: |-
+          /work/.mocharc.cjs
+            1:7  warning  'Module' is assigned a value but only used as a type. Allowed unused vars must match /^_[^_]/u   unused-imports/no-unused-vars
+            2:7  warning  'process' is assigned a value but only used as a type. Allowed unused vars must match /^_[^_]/u  unused-imports/no-unused-vars
+
+          ✖ 8 problems (0 errors, 8 warnings)
+
+          ESLint found too many warnings (maximum: 0).
+        revisions: 38a6e3d07694 → 5573b7da9867
+        environment: Node.js 24.24.0, npm 11.21.3, ESLint 10.12.0 and eslint-plugin-unused-imports 4.4.1 on x86-64 Linux
+        test: A Node test ran JHipster’s original npm run eslint (eslint . --max-warnings 0) at 07cc97dcbb6a.
+        scope: We ran the full lint step only. We packaged the plugin separately from its workspace at 9fbab431e518 and effa652828af. Both builds kept version 8.71.0. We traced the files loaded by unused-imports and verified their hashes. All other dependencies stayed locked.
+        fix: The regression shipped in 8.71.1. The fix in 8.71.2 checks whether isValueReference is explicitly false. Applying just that change to the candidate cleared all eight warnings.
+        links:
+          demo: https://github.com/commitkin/demo-typescript-eslint/pull/1
+          check: https://github.com/commitkin/demo-typescript-eslint/pull/1/checks?check_run_id=151642602595
+          output: https://github.com/commitkin/demo-jhipster/blob/d3d7ef11463f392894b43a2121abb0bab2693998/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-jhipster/blob/d3d7ef11463f392894b43a2121abb0bab2693998/demo/evidence/candidate-with-fix.log
+          report: https://github.com/typescript-eslint/typescript-eslint/issues/12980
       - id: cython
         language: Python
         package: Cython
@@ -161,6 +220,32 @@ en:
           output: https://github.com/commitkin/demo-mxdev/blob/cc26e98398e23906b36677341acd1680cc84e911/demo/evidence/commitkin.log
           control: https://github.com/commitkin/demo-mxdev/blob/cc26e98398e23906b36677341acd1680cc84e911/demo/evidence/control.log
           report: https://github.com/mxstack/mxdev/issues/100
+      - id: packaging-markers
+        language: Python
+        package: packaging
+        downstream: tox-min-req
+        headline: A cached Linux platform hid pandas in tox-min-req’s win32 tests
+        impact: tox-min-req reads minimum dependency versions for tox. When its tests simulated win32, both setup.cfg and pyproject.toml specified pandas 0.25.0 as the minimum, but neither result included pandas.
+        change: packaging began caching the default environment used to evaluate dependency markers. The tests first parsed each file with sys.platform set to linux. Switching it to win32 in the same process left the cached sys_platform value at linux, so the pandas condition still evaluated to false.
+        observations:
+          base: All 4 tests passed, including both pandas checks
+          candidate: Both win32 assertions failed and 2 tests passed
+          retry: Both results again omitted only pandas
+          control: All 6 tests passed, including both separate win32 cases
+        excerpt: |-
+          E         Right contains 1 more item:
+          E         {'pandas': '0.25.0'}
+        revisions: 145da7863128 → 3f626cac574e
+        environment: CPython 3.14.2, pytest 9.0.2, x86-64 Linux, reconstructed wheel pins and hashes, plugin autoload disabled
+        test: The original tests/test_parsing_files.py from tox-min-req at 48b2dcc99a8b ran in a fresh process for each attempt.
+        scope: These tests simulated platform changes on Linux. They did not run on Windows or install the dependencies they selected. Both packaging snapshots reported 26.3.dev0. The released 26.3 wheel reproduced both failures separately.
+        fix: tox-min-req patched packaging.markers.default_environment in test fixtures and split out the two win32 cases. All 12 assertions passed with the same candidate wheel and the unchanged parser.
+        links:
+          demo: https://github.com/commitkin/demo-packaging-markers/pull/1
+          check: https://github.com/commitkin/demo-packaging-markers/pull/1/checks?check_run_id=151669384137
+          output: https://github.com/commitkin/demo-tox-min-req/blob/4baae7b2d29d41b135f233090441db8ca23205b8/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-tox-min-req/blob/4baae7b2d29d41b135f233090441db8ca23205b8/demo/evidence/control.log
+          report: https://github.com/Czaki/tox-min-req/pull/21
       - id: pandas-index
         language: Python
         package: pandas
@@ -266,6 +351,34 @@ en:
           output: https://github.com/commitkin/demo-pytest-xdist-loadgroup/blob/9892f58d553a829ce89126f4b8aa139837c6aa72/demo/evidence/commitkin.log
           control: https://github.com/commitkin/demo-pytest-xdist-loadgroup/blob/9892f58d553a829ce89126f4b8aa139837c6aa72/demo/evidence/control.log
           report: https://github.com/pytest-dev/pytest-xdist/issues/1386
+      - id: commonmark
+        language: PHP
+        package: CommonMark
+        downstream: Unfenced
+        headline: CommonMark’s clone fix exposed a missing constructor call in Unfenced
+        impact: Unfenced turns Markdown code blocks into tabs. Four tests stopped before the extension could render the tabs as HTML. A code block with a filename and no tabs still rendered correctly.
+        change: CommonMark started copying each node’s data so editing a clone would leave the original alone. Unfenced clones the first code block container when it groups tabs. Its constructor skipped the parent call that initializes the data, so PHP raised an error when CommonMark tried to copy it.
+        observations:
+          base: All five HTML comparisons passed
+          candidate: All four tab tests hit an uninitialized property
+          retry: The same four tests failed at Node.php line 257
+          control: All five tests passed with the two constructor fixes
+        excerpt: |-
+          Error: Typed property League\CommonMark\Node\Node::$data must not be accessed before initialization
+
+          /work/vendor/league/commonmark/src/Node/Node.php:257
+          /work/src/UnfencedExtension.php:84
+        revisions: 4646f7b8fe19 → e74cb7453a86
+        environment: PHP 8.5.13, Composer 2.11.3 and PHPUnit 9.6.39 in fresh offline Linux x86-64 containers.
+        test: The full five-test suite from cable8mm/commonmark-unfenced at ecd02cb839ac, run with vendor/bin/phpunit. We included the original tests and fixtures that Unfenced normally excludes from archives.
+        scope: We packaged CommonMark 8a7626cdbab4 and b9f5e1a080c8 from PR 1140. Both ZIPs used the reconstructed lock’s 2.10.12 version label. We verified the installed files against each ZIP and kept 35 other packages fixed. In separate release tests, 2.9.1 passed while 2.9.2 and the reported 2.10.4 produced the same four errors.
+        fix: Unfenced v1.0.1 calls the parent constructor in FencedCodeContainer and TabbedCode. We applied only those two changes from 33e90a8561cc and reran the original suite locally with the identical candidate ZIP. We excluded the new JavaScript and TypeScript tabs test added with the fix.
+        links:
+          demo: https://github.com/commitkin/demo-commonmark/pull/1
+          check: https://github.com/commitkin/demo-commonmark/pull/1/checks?check_run_id=151668894339
+          output: https://github.com/commitkin/demo-commonmark-unfenced/blob/7fce71d5c488d5f17b7f3f56548878f3adfbf70c/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-commonmark-unfenced/blob/7fce71d5c488d5f17b7f3f56548878f3adfbf70c/demo/evidence/candidate-with-fix.log
+          report: https://github.com/cable8mm/commonmark-unfenced/pull/2
       - id: composer
         language: PHP
         package: Composer
@@ -407,6 +520,32 @@ en:
           output: https://github.com/commitkin/demo-lephare-import/blob/bfcbb4911ae93b472cb15fd5f774953c8d72043d/demo/evidence/commitkin.log
           control: https://github.com/commitkin/demo-lephare-import/blob/bfcbb4911ae93b472cb15fd5f774953c8d72043d/demo/evidence/candidate-with-fix.log
           report: https://github.com/le-phare/import/issues/46
+      - id: phpstan-infinite
+        language: PHP
+        package: PHPStan
+        downstream: Spomky-Labs/cbor-php
+        headline: PHPStan flags a redundant infinity check in CBOR’s float encoders
+        impact: CBOR’s static analysis failed on line 26 of both float classes. All 55 tests in the three suites we ran passed, including checks for how both classes encode positive and negative infinity.
+        change: PHPStan learned that is_infinite() narrows a float to INF or -INF. CBOR had already handled positive infinity in the preceding match arm. That left only -INF, so the next comparison with zero was always true.
+        observations:
+          base: Both classes passed analysis and all 55 float tests passed
+          candidate: PHPStan flagged the comparison in both classes on line 26
+          retry: Both diagnostics repeated while all 55 float tests still passed
+          control: Both classes passed analysis and the suite passed all 142 assertions
+        excerpt: |-
+          ::error file=src/OtherObject/DoublePrecisionFloatObject.php,line=26,col=0::Comparison operation "<" between -INF and 0 is always true.
+          ::error file=src/OtherObject/SinglePrecisionFloatObject.php,line=26,col=0::Comparison operation "<" between -INF and 0 is always true.
+        revisions: 6ed4a23f2e71 → 7ad460eca93b
+        environment: PHP 8.5.13, Composer 2.11.3 and PHPUnit 12.5.48 on Linux x86-64. We reconstructed the lockfile and held 40 other packages fixed. CBOR’s CI used a PHP 8.4 image.
+        test: At CBOR 4df779bcf91b, a PHPUnit adapter ran the PHPStan command behind castor phpstan on the two affected files with the original configuration and baseline. Each run used a fresh temporary directory and --debug. The full source scan had two unrelated unmatched bcmul baseline entries on both revisions.
+        scope: We packaged PHPStan from source at b77715205854 and its child eea09a9496b7 in pull request 6937. Both ZIPs used the same runtime dependencies and declared 2.3.x-dev. We also checked the published PHARs. Version 2.3.5 passed. Both 2.3.6 and 2.3.7 flagged the two lines. CBOR reported the issue on 2.3.7.
+        fix: CBOR compared the value directly with INF and -INF. We applied only the two files from 395cd5560a07 and reran the checks locally with a PHPStan ZIP whose SHA-256 matched both failures.
+        links:
+          demo: https://github.com/commitkin/demo-phpstan-infinite/pull/1
+          check: https://github.com/commitkin/demo-phpstan-infinite/pull/1/checks?check_run_id=151643990528
+          output: https://github.com/commitkin/demo-cbor-phpstan/blob/28b3dfcc411d9b20e964e98862940f8f996697cd/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-cbor-phpstan/blob/28b3dfcc411d9b20e964e98862940f8f996697cd/demo/evidence/candidate-with-fix.log
+          report: https://github.com/Spomky-Labs/cbor-php/pull/197
       - id: phpunit
         language: PHP
         package: PHPUnit
@@ -487,6 +626,56 @@ en:
           output: https://github.com/commitkin/demo-shopware-twig/blob/1a4564fd01170a3d2ec17888a1ac7d9273cf5866/demo/evidence/commitkin.log
           control: https://github.com/commitkin/demo-shopware-twig/blob/1a4564fd01170a3d2ec17888a1ac7d9273cf5866/demo/evidence/candidate-with-fix.log
           report: https://github.com/shopware/shopware/issues/18028
+      - id: chalkos
+        language: Go
+        package: chalkos
+        downstream: chalkos-k8s
+        headline: A ChalkOS image push change stops the chalkos-k8s registry test from compiling
+        impact: After chalkos-k8s upgraded to ChalkOS v0.36.0, its CI job stopped at the line that pushes a test OS image to a local registry.
+        change: ChalkOS changed the second argument of chalkbuild.Registry.Push from a single v1.Image to *ociimage.Manifests. The test still passed the image it created. Go rejected that argument before the test could run.
+        observations:
+          base: The registry test passed
+          candidate: The Push call failed to compile at line 66
+          retry: Go rejected the same argument at line 66
+          control: The test passed after resolving the image’s manifests
+        excerpt: |-
+          pkg/registry/osimage_test.go:66:92: cannot use img (variable of interface type "github.com/google/go-containerregistry/pkg/v1".Image) as *ociimage.Manifests value in argument to chalkbuild.Registry{…}.Push
+        revisions: deb4b472092c → 0bf73740cffa
+        environment: Go 1.27.5 on x86-64 Linux. We completed go.sum for offline testing without changing go.mod. The other 333 dependencies kept the same versions and checksums.
+        test: We ran go test -run ^TestOSImageThroughTheClusterRegistry$ ./pkg/registry on chalkos-k8s 68966f1ec59d with the original test unchanged.
+        scope: The original CI job reported the mismatch during go vet. We ran one test against module ZIPs built from ChalkOS aa8c65df3348 and 5d607e1ba7f0. The compiler stopped both candidate runs before any registry request.
+        fix: In osimage_test.go, chalkos-k8s called ociimage.NewManifests on the test image and checked the error before passing the result to Push. That single-file fix passed with the same candidate ZIP.
+        links:
+          demo: https://github.com/commitkin/demo-chalkos/pull/1
+          check: https://github.com/commitkin/demo-chalkos/pull/1/checks?check_run_id=151653760796
+          output: https://github.com/commitkin/demo-chalkos-k8s/blob/436692d309818d79318e964b063f060dd4feaf1b/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-chalkos-k8s/blob/436692d309818d79318e964b063f060dd4feaf1b/evidence/candidate-with-fix.log
+          report: https://github.com/chalkos-dev/chalkos-k8s/pull/111
+      - id: chi
+        language: Go
+        package: chi
+        downstream: Adele Framework
+        headline: Adding Query to chi’s Router interface breaks Adele Framework’s mux build
+        impact: Adele Framework v1.0.3 stopped compiling before any of its 27 mux tests could run, even though none of them used the new HTTP method.
+        change: Adele Framework wraps chi’s router and forwards each HTTP method individually. When chi added support for QUERY, every implementation of chi.Router needed a Query method. Go rejected the wrapper where Adele passed it to processRouter.
+        observations:
+          base: All 27 mux tests passed
+          candidate: The wrapper lacked Query at mux.go line 226
+          retry: Go reported the same missing method at line 226
+          control: All 27 tests passed with the Query forwarder
+        excerpt: |-
+          mux/mux.go:226:16: cannot use r (variable of type *Mux) as chi.Router value in argument to processRouter: *Mux does not implement chi.Router (missing method Query)
+        revisions: a03193278aab → 24ef32ba525c
+        environment: Go 1.27.5 on x86-64 Linux. We kept the original go.mod, added 222 missing checksums to go.sum and replaced the required chi v5.2.2 with each verified module ZIP. All other module versions and checksums stayed fixed.
+        test: Commitkin ran go test ./mux on Adele Framework ca806167c5df. We also ran go build ./mux separately. Both commands used the original mux package.
+        scope: We compared chi’s July 5 change caf87e6e1bd9 with its parent 7fcb8a20364d. Adele reported the failure while upgrading to v5.4.0. Separate release tests showed that v5.3.0 passed and v5.3.1 was the first release to require Query.
+        fix: Adele Framework added a Query method that strips scope annotations before forwarding the route to chi. With only that method from framework PR 56 and the same candidate ZIP, the tests and build passed on arm64 Linux. Adele upgraded to framework v1.0.14 alongside chi v5.4.0.
+        links:
+          demo: https://github.com/commitkin/demo-chi/pull/1
+          check: https://github.com/commitkin/demo-chi/pull/1/checks?check_run_id=151673627592
+          output: https://github.com/commitkin/demo-adele-framework/blob/be655dbca9c0bbc7b00dcc3a091b9013a7354644/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-adele-framework/blob/be655dbca9c0bbc7b00dcc3a091b9013a7354644/demo/evidence/control.log
+          report: https://github.com/Cidekar/adele-framework/issues/53
       - id: client-golang
         language: Go
         package: client_golang
@@ -539,6 +728,32 @@ en:
           output: https://github.com/commitkin/demo-oteldb/blob/2443ef3cdedc2139fe8edae821ab07855816f096/evidence/commitkin.log
           control: https://github.com/commitkin/demo-oteldb/blob/2443ef3cdedc2139fe8edae821ab07855816f096/evidence/candidate-with-fix.log
           report: https://github.com/oteldb/oteldb/pull/1432
+      - id: google-cloudtasks
+        language: Go
+        package: Google Cloud Tasks
+        downstream: cloud-tasks-emulator
+        headline: New Cloud Tasks server methods break the Go emulator build
+        impact: The cloud-tasks-emulator command and its in-process library both stopped compiling when they tried to register the emulator’s gRPC server.
+        change: The emulator implemented each method of CloudTasksServer itself. In cloudtasks v1.20.0, the generated Go interface gained four methods. Even though the emulator never called them, its server had to provide all four to satisfy the interface. Go reported the missing BatchCreateTasks method at three registration sites.
+        observations:
+          base: All 37 tests passed
+          candidate: Server registration failed to compile in the command, library and server test
+          retry: Go reported the same three missing-method errors
+          control: All 37 tests passed with the generated stub embedded
+        excerpt: |-
+          cmd/emulator/main.go:149:45: cannot use emulatorServer (variable of type *server.Server) as cloudtaskspb.CloudTasksServer value in argument to tasks.RegisterCloudTasksServer: *server.Server does not implement cloudtaskspb.CloudTasksServer (missing method BatchCreateTasks)
+          emulator/emulator.go:135:39: cannot use s (variable of type *server.Server) as cloudtaskspb.CloudTasksServer value in argument to taskspb.RegisterCloudTasksServer: *server.Server does not implement cloudtaskspb.CloudTasksServer (missing method BatchCreateTasks)
+        revisions: 8cc006638881 → ca7f36579038
+        environment: Go 1.27.5 on x86-64 Linux. We completed go.sum and listed the already selected longrunning v1.2.0 as an indirect requirement for both builds. All other module versions and checksums stayed fixed.
+        test: Commitkin ran go test ./... in the root module of cloud-tasks-emulator 48b7461e16b3. The separate smoke and conformance modules were excluded. The tests needed no live Cloud Tasks service.
+        scope: We replayed google-cloud-go PR 20570 by copying cloudtasks/ from d3974fa9e154 and cc91d66d3435 to the demo repository root. Go selected each verified module ZIP through a local replacement for cloud.google.com/go/cloudtasks v1.19.0.
+        fix: The emulator embedded UnimplementedCloudTasksServer. Replacing only internal/server/server.go with the file from 732bc3f07510 restored the build with the same candidate ZIP. BatchCreateTasks still returns the gRPC status Unimplemented.
+        links:
+          demo: https://github.com/commitkin/demo-google-cloudtasks/pull/1
+          check: https://github.com/commitkin/demo-google-cloudtasks/pull/1/checks?check_run_id=151684886311
+          output: https://github.com/commitkin/demo-cloud-tasks-emulator/blob/cca284056675df63f25a83d22c1853d646cd1bf9/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-cloud-tasks-emulator/blob/cca284056675df63f25a83d22c1853d646cd1bf9/evidence/candidate-with-fix.log
+          report: https://github.com/aertje/cloud-tasks-emulator/pull/150
       - id: inference-gateway-sdk
         language: Go
         package: Inference Gateway SDK
@@ -927,6 +1142,34 @@ en:
           output: https://github.com/commitkin/demo-fluent-plugin-s3/blob/4cb4a1c5210761189a0a04bdedd1ca17d93e3e89/demo/evidence/commitkin.log
           control: https://github.com/commitkin/demo-fluent-plugin-s3/blob/4cb4a1c5210761189a0a04bdedd1ca17d93e3e89/demo/evidence/candidate-with-fix.log
           report: https://github.com/fluent/fluent-plugin-s3/pull/491
+      - id: grape
+        language: Ruby
+        package: Grape
+        downstream: grape-swagger
+        headline: Grape’s new route keyword breaks a grape-swagger test helper
+        impact: Fifteen examples stopped before they could check how grape-swagger documents operation IDs and request parameters.
+        change: The grape-swagger tests build routes directly. Grape used to read forward_match from the route options to decide whether to match a path by prefix. When Grape made it a required keyword, its own endpoints supplied it. The test helper still called Grape::Router::Route.new with just four positional arguments.
+        observations:
+          base: All 40 examples passed
+          candidate: 11 operation ID and 4 parameter examples failed
+          retry: The same 15 failed on the missing keyword
+          control: All 40 passed after one change to the helper
+        excerpt: |-
+          Failure/Error: Grape::Router::Route.new(nil, method, pattern_obj, options)
+
+          ArgumentError:
+            missing keyword: :forward_match
+        revisions: f97fa2e29332 → 56d0536a3ce3
+        environment: Ruby 3.4.8, Bundler 2.6.9 and RSpec 3.13.2 on x86-64 Linux
+        test: bundle exec rspec --require ./demo/provenance.rb spec/lib/operation_id_spec.rb spec/lib/move_params_spec.rb
+        scope: We ran two unchanged spec files from grape-swagger 76dd115eaa1a with a reconstructed lockfile and verified the loaded route source. Grape development commits 927feecf7e1a and 4b086380903b both reported 4.0.0. The July 2026 report concerned a test helper on Grape’s unreleased branch. We didn’t test applications or released gems.
+        fix: "We applied just the route call from grape-swagger’s fix aee6aa08e7cf without its version check. The helper passed forward_match: options.fetch(:forward_match, false) and kept format: nil because the pattern still required it. All 40 examples passed locally with the same candidate gem and lockfile. The later pattern and endpoint changes were outside this replay."
+        links:
+          demo: https://github.com/commitkin/demo-grape/pull/1
+          check: https://github.com/commitkin/demo-grape/pull/1/checks?check_run_id=151655325983
+          output: https://github.com/commitkin/demo-grape-swagger/blob/704bd02c0ccfddd85fe3bc022713f2f479ca0c09/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-grape-swagger/blob/704bd02c0ccfddd85fe3bc022713f2f479ca0c09/demo/evidence/candidate-with-fix.log
+          report: https://github.com/ruby-grape/grape-swagger/pull/982
       - id: i18n-discourse
         language: Ruby
         package: i18n
@@ -1173,3 +1416,31 @@ en:
           output: https://github.com/commitkin/demo-activeagent-ruby-llm/blob/6be625d95b0ab21227c9c0493e17082f836aa10b/demo/evidence/comparison.log
           control: https://github.com/commitkin/demo-activeagent-ruby-llm/blob/6be625d95b0ab21227c9c0493e17082f836aa10b/demo/evidence/control.log
           report: https://github.com/activeagents/activeagent/pull/587
+      - id: websocket-driver-actioncable
+        language: Ruby
+        package: websocket-driver
+        downstream: Rails Action Cable
+        headline: A stricter WebSocket handshake leaves Action Cable’s mock socket closed
+        impact: Action Cable processes buffered messages when a connection opens. The test expected one call to process! and saw none.
+        change: The mock request omitted Sec-WebSocket-Version and Sec-WebSocket-Key. With neither header, websocket-driver used to fall back to the draft-75 protocol. Once draft support required an explicit opt-in, the driver tried the modern WebSocket handshake and rejected the incomplete request. Browsers already send both headers.
+        observations:
+          base: The mock socket opened and all 4 assertions passed
+          candidate: The message buffer received zero calls to process! instead of one
+          retry: The same assertion failed again at line 110
+          control: Adding both headers restored all 4 assertions
+        excerpt: |-
+          ActionCable::Server::SocketTest#test_on_connection_open [actioncable/test/server/socket_test.rb:110]:
+          Expected process! to be called 1 times, but was called 0 times.
+          Expected: 1
+            Actual: 0
+        revisions: 4d9d7aeccd0b → d786bb8ed3e6
+        environment: Ruby 3.4.8, Bundler 2.6.9 and websocket-extensions 0.2.0 on x86-64 Linux
+        test: bundle exec rake test TESTOPTS=--include=test_on_connection_open
+        scope: We compared the November 15 change d2152940fae6 with its parent 31188c15cfbb. Both builds reported 0.8.2 and loaded the native extension. The November 16 release of 0.9.0 included later changes. The demo ran one unchanged test from Rails 32cec215162d in consumer 8d4671e5b302. We pinned websocket-extensions 0.2.0 because Rails’ locked 0.1.5 rejected an argument the parent already passed.
+        fix: Rails added the WebSocket version and key to the mock request. Applying just that change to open_socket from 8b5af639242b let the socket open with the same candidate gem. No Rails runtime code changed.
+        links:
+          demo: https://github.com/commitkin/demo-websocket-driver-actioncable/pull/1
+          check: https://github.com/commitkin/demo-websocket-driver-actioncable/pull/1/checks?check_run_id=151672853557
+          output: https://github.com/commitkin/demo-actioncable-websocket-driver/blob/c57645c39551d6a56eaabae826bc5a9d029c1aa5/demo/evidence/comparison.log
+          control: https://github.com/commitkin/demo-actioncable-websocket-driver/blob/c57645c39551d6a56eaabae826bc5a9d029c1aa5/demo/evidence/control.log
+          report: https://github.com/rails/rails/pull/59835
