@@ -99,6 +99,18 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_no_horizontal_overflow
   end
 
+  test "a mobile visitor can read both Cloud Tasks registration errors from a bookmarked finding" do
+    visit findings_path(anchor: "google-cloudtasks")
+    find("li:target a").click
+    assert_current_path finding_path("google-cloudtasks")
+    assert_selector "pre", text: "cmd/emulator/main.go:149:45"
+    assert_selector "pre", text: "emulator/emulator.go:135:39"
+    assert_selector "pre", text: "missing method BatchCreateTasks"
+    assert_link href: finding_path("chalkos")
+    assert_link href: finding_path("chi")
+    assert_no_horizontal_overflow
+  end
+
   test "a mobile visitor can read the WebMock failure from a bookmarked finding" do
     visit findings_path(anchor: "protocol-http1")
     find("li:target a").click

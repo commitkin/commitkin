@@ -728,6 +728,32 @@ en:
           output: https://github.com/commitkin/demo-oteldb/blob/2443ef3cdedc2139fe8edae821ab07855816f096/evidence/commitkin.log
           control: https://github.com/commitkin/demo-oteldb/blob/2443ef3cdedc2139fe8edae821ab07855816f096/evidence/candidate-with-fix.log
           report: https://github.com/oteldb/oteldb/pull/1432
+      - id: google-cloudtasks
+        language: Go
+        package: Google Cloud Tasks
+        downstream: cloud-tasks-emulator
+        headline: New Cloud Tasks server methods break the Go emulator build
+        impact: The cloud-tasks-emulator command and its in-process library both stopped compiling when they tried to register the emulator’s gRPC server.
+        change: The emulator implemented each method of CloudTasksServer itself. In cloudtasks v1.20.0, the generated Go interface gained four methods. Even though the emulator never called them, its server had to provide all four to satisfy the interface. Go reported the missing BatchCreateTasks method at three registration sites.
+        observations:
+          base: All 37 tests passed
+          candidate: Server registration failed to compile in the command, library and server test
+          retry: Go reported the same three missing-method errors
+          control: All 37 tests passed with the generated stub embedded
+        excerpt: |-
+          cmd/emulator/main.go:149:45: cannot use emulatorServer (variable of type *server.Server) as cloudtaskspb.CloudTasksServer value in argument to tasks.RegisterCloudTasksServer: *server.Server does not implement cloudtaskspb.CloudTasksServer (missing method BatchCreateTasks)
+          emulator/emulator.go:135:39: cannot use s (variable of type *server.Server) as cloudtaskspb.CloudTasksServer value in argument to taskspb.RegisterCloudTasksServer: *server.Server does not implement cloudtaskspb.CloudTasksServer (missing method BatchCreateTasks)
+        revisions: 8cc006638881 → ca7f36579038
+        environment: Go 1.27.5 on x86-64 Linux. We completed go.sum and listed the already selected longrunning v1.2.0 as an indirect requirement for both builds. All other module versions and checksums stayed fixed.
+        test: Commitkin ran go test ./... in the root module of cloud-tasks-emulator 48b7461e16b3. The separate smoke and conformance modules were excluded. The tests needed no live Cloud Tasks service.
+        scope: We replayed google-cloud-go PR 20570 by copying cloudtasks/ from d3974fa9e154 and cc91d66d3435 to the demo repository root. Go selected each verified module ZIP through a local replacement for cloud.google.com/go/cloudtasks v1.19.0.
+        fix: The emulator embedded UnimplementedCloudTasksServer. Replacing only internal/server/server.go with the file from 732bc3f07510 restored the build with the same candidate ZIP. BatchCreateTasks still returns the gRPC status Unimplemented.
+        links:
+          demo: https://github.com/commitkin/demo-google-cloudtasks/pull/1
+          check: https://github.com/commitkin/demo-google-cloudtasks/pull/1/checks?check_run_id=151684886311
+          output: https://github.com/commitkin/demo-cloud-tasks-emulator/blob/cca284056675df63f25a83d22c1853d646cd1bf9/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-cloud-tasks-emulator/blob/cca284056675df63f25a83d22c1853d646cd1bf9/evidence/candidate-with-fix.log
+          report: https://github.com/aertje/cloud-tasks-emulator/pull/150
       - id: inference-gateway-sdk
         language: Go
         package: Inference Gateway SDK
