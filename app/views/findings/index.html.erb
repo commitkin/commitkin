@@ -7,14 +7,20 @@
     <p><%= t(".intro") %></p>
   </header>
 
+  <nav class="findings__languages cluster" aria-label="<%= t(".languages") %>" data-turbo="false">
+    <% @groups.each do |language, packages| %>
+      <%= link_to t(".language", language:, count: packages.values.sum(&:size)), "#language-#{language.downcase}", class: "text-link" %>
+    <% end %>
+  </nav>
+
   <div class="findings__index">
     <% @groups.each do |language, packages| %>
-      <section class="stack stack--loose">
-        <h2><%= language %></h2>
+      <section>
+        <h2 id="language-<%= language.downcase %>"><%= language %></h2>
         <% packages.each do |package, findings| %>
-          <div>
+          <div class="findings__package">
             <h3><%= package %></h3>
-            <ul>
+            <ul class="stack">
               <% findings.each do |finding| %>
                 <li id="<%= finding[:id] %>">
                   <%= link_to finding[:headline], finding_path(finding[:id]), class: "text-link" %>
