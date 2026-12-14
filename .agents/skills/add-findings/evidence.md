@@ -1,5 +1,19 @@
 # Evidence for a public finding
 
+## Explain the demo to maintainers
+
+- [ ] Set the GitHub About website on both demo repositories to
+  `https://www.commitkin.com`. In each description, name Commitkin, the
+  intended maintainers, the library and the downstream project. Say which
+  repo supplies the library change and which runs the downstream test or build.
+- [ ] Start the PR title with “Commitkin demo” and name the upstream change
+  and downstream test or build for readers on the Checks tab. For example,
+  [Commitkin demo · Laravel #62805 against MongoDB Laravel’s whereNot test](https://github.com/commitkin/demo-laravel-framework/pull/1).
+- [ ] Start the PR body with a brief explanation before the evidence, such as
+  “[Commitkin](https://www.commitkin.com) runs downstream tests against a
+  library PR so maintainers can spot breakage before merging.” Include the
+  homepage link from the start. Edit existing copy without duplicating it.
+
 ## Publication checklist
 
 - [ ] Trace the original report or fix to the upstream revisions. Record the
@@ -19,11 +33,27 @@
 - [ ] Run a separate control with the documented fix or revert. Keep everything
   else fixed when possible and disclose any other differences. Preserve its
   passing output separately from the three Commitkin attempts.
+- [ ] Only after verifying the production comparison and passing control,
+  update the PR introduction to explain the historical change, its observed
+  downstream impact and why the red check is expected.
+- [ ] Signed out, read both About descriptions and the PR introduction.
+  Follow all three homepage links and confirm the PR title appears on the
+  Checks tab at the specific check URL.
 - [ ] Review logs for secrets and private data before publishing. Open all five
   links signed out. Confirm the intended content is visible after redirects,
   including the specific check and both logs. A login page returning 200 fails
   this check. Replace transient Actions URLs with public commit permalinks
   for the recorded output and control.
+
+## Link the live case
+
+- [ ] Open `https://www.commitkin.com/findings/<id>` signed out. If the case
+  isn't live yet, keep the homepage link. In the release handoff, list the
+  demo PR and intended case URLs and flag verification and linking as pending
+  after publication. This follow-up does not block the site PR.
+- [ ] Once the public page shows the right comparison and editing is authorized,
+  add the exact case link alongside the homepage in the PR introduction,
+  avoiding duplicates. Follow it signed out from the PR to verify the case.
 
 ## Field guide
 
