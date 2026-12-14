@@ -196,6 +196,31 @@ en:
           output: https://github.com/commitkin/demo-jhipster/blob/d3d7ef11463f392894b43a2121abb0bab2693998/demo/evidence/commitkin.log
           control: https://github.com/commitkin/demo-jhipster/blob/d3d7ef11463f392894b43a2121abb0bab2693998/demo/evidence/candidate-with-fix.log
           report: https://github.com/typescript-eslint/typescript-eslint/issues/12980
+      - id: click-kedro
+        language: Python
+        package: Click
+        downstream: Kedro
+        headline: Click’s interrupt fix hides a pipeline error and a project hint in Kedro
+        impact: "Kedro printed “NoneType: None” instead of listing available pipelines when a pipeline was missing. Outside a project, the kedro run command stopped showing the hint to look for pyproject.toml."
+        change: Click moved error display and exit outside the exception handler so a late keyboard interrupt would preserve the exit code. By the time Kedro formatted the error, Python had no active exception. The exit traceback also lost the unknown command that Kedro used to recognize a missing project.
+        observations:
+          base: Both CLI tests passed
+          candidate: The pipeline list and project hint disappeared
+          retry: The same two assertions failed
+          control: Both tests passed with Kedro’s fix
+        excerpt: |-
+          E   assert "Error: 'missing' pipeline not found. Existing pipelines: [__default__, data_engineering, data_processing, data_science]\n" in 'NoneType: None\nRun with --verbose to see the full exception\n'
+        revisions: d8b6cbea69eb → 52236a85dc65
+        environment: Linux x86-64, CPython 3.14.2, pytest 9.2.0, reconstructed dependencies pinned by hash
+        test: Kedro 0c01507b41c8, test_kedro_run_no_project and test_registered_pipeline_not_found
+        scope: "We replayed two of the 61 CLI failures reported in Kedro #5847. Both Click builds from source (08a7bc6d to fc518e41) declared 8.5.0. In a separate check of published wheels, both tests passed on 8.5.0 and failed on 8.5.1."
+        fix: Kedro formatted the exception object directly and recorded unknown commands during lookup. Applying only the two CLI files from c3233c80 made both tests pass locally with a byte-identical copy of the candidate wheel.
+        links:
+          demo: https://github.com/commitkin/demo-click-kedro/pull/1
+          check: https://github.com/commitkin/demo-click-kedro/pull/1/checks?check_run_id=151809592167
+          output: https://github.com/commitkin/demo-kedro-click/blob/26ab0cdceb8e72d0799356c22806ed8a43418982/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-kedro-click/blob/26ab0cdceb8e72d0799356c22806ed8a43418982/demo/evidence/candidate-with-fix.log
+          report: https://github.com/kedro-org/kedro/pull/5847
       - id: cython
         language: Python
         package: Cython

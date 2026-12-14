@@ -177,6 +177,19 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_no_horizontal_overflow
   end
 
+  test "a mobile visitor can read both Kedro symptoms and open a related Python finding" do
+    visit findings_path(anchor: "click-kedro")
+    find("li:target a").click
+    assert_current_path finding_path("click-kedro")
+    assert_selector "pre", text: "NoneType: None"
+    assert_text "hint to look for pyproject.toml"
+    assert_text "both tests passed on 8.5.0 and failed on 8.5.1"
+    assert_no_horizontal_overflow
+    click_link href: finding_path("cython")
+    assert_current_path finding_path("cython")
+    assert_link href: finding_path("click-kedro")
+  end
+
   test "a mobile visitor can open the Docutils replay from a related Python finding" do
     visit findings_path(anchor: "cython")
     find("li:target a").click
@@ -198,9 +211,9 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_selector "pre", text: "{'pandas': '0.25.0'}"
     assert_link href: finding_path("packaging")
     assert_no_horizontal_overflow
-    click_link href: finding_path("cython")
-    assert_current_path finding_path("cython")
-    assert_link href: finding_path("packaging")
+    click_link href: finding_path("click-kedro")
+    assert_current_path finding_path("click-kedro")
+    assert_link href: finding_path("cython")
   end
 
   test "mobile visitors can read JHipster’s lint warnings and follow the related Day.js finding" do
