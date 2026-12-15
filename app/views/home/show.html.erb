@@ -86,6 +86,7 @@
         <p><%= t(".local.description") %></p>
         <%= render "code_block", code: "commitkin check" %>
         <p><%= t(".local.agent_html", command: tag.code("commitkin check --json")) %></p>
+        <p><%= t(".local.investigate") %> <%= link_to t(".local.guide"), app_link(cli_path(anchor: "investigate")), class: "text-link" %></p>
       </div>
       <figure class="terminal">
         <div class="terminal__bar" aria-hidden="true"><span></span><span></span><span></span><%= t(".local.terminal.title") %></div>

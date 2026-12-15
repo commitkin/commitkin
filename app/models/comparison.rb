@@ -21,6 +21,10 @@ class Comparison < ApplicationRecord
     where(library: Library.where(repository: repositories)).or(where(id: consumer_comparisons))
   end
 
+  def self.current_for(producer)
+    joins(library: :repository).merge(Repository.with_full_name(producer)).where.not(status: :superseded)
+  end
+
   # Brings the PR's comparisons up to date and returns the one for its current revision, if any.
   # An approval applies only while that same comparison is still current.
   def self.refresh(library, number, approval: nil, approver: nil)
@@ -92,7 +96,10 @@ class Comparison < ApplicationRecord
 
       output = CheckOutput.new(self, fresh: true)
       repository.github_installation.with_rest_client do |api|
-        publish_check(api, CHECK_NAME, :check_run_id, verdict, output.summary) unless fork?
+        unless fork?
+          result = verdict
+          publish_check(api, CHECK_NAME, :check_run_id, result, output.github_summary(result))
+        end
         if advisory?
           state = executions.advisory.pending.exists? ? "in_progress" : "neutral"
           publish_check(api, ADVISORY_NAME, :advisory_check_run_id, state, output.advisory_summary)

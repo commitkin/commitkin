@@ -89,7 +89,7 @@ func check(ctx context.Context, client *http.Client, r *result, selection string
 	}
 	token := os.Getenv("COMMITKIN_TOKEN")
 	if token == "" {
-		return errors.New("set COMMITKIN_TOKEN to a read-only token from the Coverage page")
+		return errors.New("set COMMITKIN_TOKEN from " + addr + "/cli")
 	}
 	params := url.Values{"producer": {name}}
 	if selection != "" {
@@ -175,7 +175,7 @@ func check(ctx context.Context, client *http.Client, r *result, selection string
 	return nil
 }
 
-const usage = "Usage: commitkin check [--consumer owner/repo] [--json] | commitkin ci | commitkin version"
+const usage = "Usage: commitkin investigate [--run UUID | --pr URL] [--human] | commitkin check [--consumer owner/repo] [--json] | commitkin ci | commitkin version"
 
 // version is set at build time from runner/VERSION.
 var version = "dev"
@@ -206,6 +206,8 @@ func run(ctx context.Context, args []string, client *http.Client) int {
 			return 2
 		}
 		return 0
+	case "investigate":
+		return investigate(ctx, client, args[1:])
 	case "check":
 		fs := flag.NewFlagSet("check", flag.ContinueOnError)
 		filter := fs.String("consumer", "", "run one owner/repo")

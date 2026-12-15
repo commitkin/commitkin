@@ -29,8 +29,10 @@ en:
         php_example_html: Guzzle’s middleware test passed with the original PSR-7 library. Removing %{method} made the same PHPUnit test fail on both attempts.
         setup: Setup guides
       local:
-        heading: Before you open a PR
+        heading: Check and investigate locally
         description: Run the CLI from your package checkout. It fetches verified apps with your Git credentials and tests your uncommitted changes locally in Docker.
+        investigate: When a PR check fails, your coding agent can trace the cause, recommend who should act and test a proposed fix locally.
+        guide: Investigate a failed check
         agent_html: A coding agent can read the results as JSON with %{command}.
         terminal:
           title: "~/your-package"

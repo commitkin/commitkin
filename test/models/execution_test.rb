@@ -64,6 +64,20 @@ class ExecutionTest < ActiveSupport::TestCase
     assert_equal "setup_failed", @consumer.reload.state
   end
 
+  test "reports retain only supported evidence and well-formed optional diagnostics" do
+    pass = JSON.parse(file_fixture("runner-verdicts.json").read).fetch("attempts").fetch("pass")
+    locations = (1..6).map { "test/request.rb:#{it}" }
+    attempt = pass.merge("tests" => 6, "skipped" => 0, "assertions" => -1, "locations" => [ nil, *locations ],
+      "selected_version" => [ "bad" ], "extra" => "unexpected")
+    @execution.report!("base" => [ attempt ], "candidate" => [ pass.merge("selected_version" => "1.2.3") ],
+      "environment" => { "image" => "a" * 129, "postgres" => false, "other" => "ignored" })
+
+    assert_predicate @execution.reload, :pass?
+    assert_equal pass.merge("tests" => 6, "skipped" => 0, "locations" => locations.first(5)), @execution.attempts("base").sole
+    assert_equal "1.2.3", @execution.selected_version("candidate")
+    assert_not @execution.evidence.key?("environment")
+  end
+
   test "unknown and legacy runner errors are recorded as runner errors" do
     %w[execution_error something_new].each do |code|
       execution = create(:execution, consumer: @consumer)

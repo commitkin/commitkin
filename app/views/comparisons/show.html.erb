@@ -29,6 +29,17 @@
     </section>
   <% end %>
 
+  <% if @investigation %>
+    <section class="card stack investigation" aria-labelledby="investigate">
+      <h2 id="investigate"><%= t(".investigate.heading") %></h2>
+      <p><%= t(".investigate.body_html", cli: link_to(t(".investigate.cli"), cli_path(anchor: "investigate"), class: "text-link")) %></p>
+      <%= render "code_block", code: @investigation.command %>
+      <h3><%= t(".investigate.prompt") %></h3>
+      <%= render "code_block", code: @investigation.prompt %>
+      <p class="meta"><%= t(".investigate.privacy") %></p>
+    </section>
+  <% end %>
+
   <% if @can_approve %>
     <section class="card stack" aria-labelledby="approval">
       <h2 id="approval"><%= t(".approval.heading") %></h2>

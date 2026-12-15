@@ -103,6 +103,8 @@ class Execution < ApplicationRecord
       return unless pending?
       if require_access && !(available? && repository_access?)
         result, cause, evidence = "incomplete", "coverage_changed", {}
+      elsif require_access && comparison
+        evidence["inputs"] = owner.library.runner_package.merge(framework: owner.framework, lockfile: owner.lockfile)
       end
       update!(status: result, reason: cause, evidence: evidence, finished_at: Time.current, runner_seconds: evidence["seconds"])
       if comparison
@@ -130,13 +132,21 @@ class Execution < ApplicationRecord
       result, reason = "incomplete", RUNNER_ERRORS.include?(code) ? code : "runner_error"
       evidence = { "detail" => payload["detail"].to_s.first(1024).presence }.compact
     else
-      result, reason = CompatibilityEvidence.new(payload).verdict
-      evidence = reason == "setup_error" ? {} : payload.slice("base", "candidate")
+      report = CompatibilityEvidence.new(payload)
+      result, reason = report.verdict
+      evidence = report.attempts.dup
+    end
+    if (environment = payload["environment"]).is_a?(Hash)
+      settings = environment.slice("image", "postgres", "platform").select do |_, value|
+        value.is_a?(String) && value.present? && value.bytesize <= 128
+      end
+      evidence["environment"] = settings if settings.any?
     end
     seconds = payload["seconds"]
     evidence["seconds"] = seconds if seconds.is_a?(Integer) && seconds.between?(0, 7200)
-    finish!(result, reason, evidence: evidence, require_access: true)
+    finish!(result, reason, evidence:, require_access: true)
   end
+
   private
 
   # Verification and revocation lock the consumer before its execution.

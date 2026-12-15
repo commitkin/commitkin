@@ -17,7 +17,7 @@ en:
         details: Your browser reports errors and page performance to AppSignal. It stores random identifiers in local and session storage so related events can be grouped across pages and visits.
       results:
         heading: Test results and visibility
-        body: Commitkin records connected repositories, lockfile paths, package versions, enrollment approvals and test commands. Check history includes commit IDs, workflow run IDs, verdicts and evidence such as failing test names or diagnostic messages. Full workflow logs are hosted by GitHub under the consuming repository’s access settings.
+        body: Commitkin records connected repositories, lockfile paths, package versions, enrollment approvals and test commands. Check history includes commit IDs, workflow run IDs, verdicts and evidence such as failing test names or diagnostic messages. The investigation CLI can retrieve authorized evidence, including test counts and image identities. Your own agent may share data with its provider according to your settings. Commitkin does not send code to AI providers. Full workflow logs are hosted by GitHub under the consuming repository’s access settings.
         details: When an independently owned private app opts in, the package maintainer sees the enrolling owner. The PR check reports private apps as counts by result. Only people with access to the private app can see its repository name, command and failure details. A count of one can reveal that app’s result.
       retention:
         heading: How long records are kept

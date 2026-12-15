@@ -30,6 +30,14 @@
     </section>
   <% end %>
 
+  <section class="stack" aria-labelledby="investigate">
+    <h2 id="investigate"><%= t(".investigate.heading") %></h2>
+    <p><%= t(".investigate.intro") %></p>
+    <%= render "code_block", code: "commitkin investigate" %>
+    <p><%= t(".investigate.verification") %></p>
+    <p><%= link_to t(".investigate.docs"), docs_url("investigate-a-failed-check"), class: "text-link" %></p>
+  </section>
+
   <section class="stack" aria-labelledby="cli-usage">
     <h2 id="cli-usage"><%= t(".usage.heading") %></h2>
     <p><%= t(".usage.description") %></p>

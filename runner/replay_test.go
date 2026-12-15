@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -161,7 +162,7 @@ func TestDockerLifecycle(t *testing.T) {
 	config := inputs{packageFields: packageFields{Ecosystem: "rubygems", Package: "concurrent-ruby", Manifest: "concurrent-ruby.gemspec"}, Lockfile: "Gemfile.lock", Command: []string{"bundle", "exec", "rake", "test"}, Verify: true}
 	preparation := settings{Image: image, Postgres: "postgres:18", BuildSetup: os.Getenv("COMMITKIN_RUBYGEMS_BUILD_SETUP"), Setup: `ruby -rsocket -e 'TCPSocket.new("db", 5432).close'`}
 	report, err := compare(t.Context(), config, preparation, src)
-	if verdict, _ := report.verdict(); err != nil || verdict != "pass" || len(report.Base) != 1 || report.Base[0] != report.Candidate[0] {
+	if verdict, _ := report.verdict(); err != nil || verdict != "pass" || len(report.Base) != 1 || !reflect.DeepEqual(report.Base[0], report.Candidate[0]) {
 		t.Fatalf("consumer verification with bundle preparation and PostgreSQL: %s, %v", verdict, err)
 	}
 	tampered := preparation

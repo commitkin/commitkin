@@ -15,6 +15,10 @@ class Comparison::Advisory
     end
   end
 
+  def executions
+    @comparison.executions.advisory.includes(consumer: [ :enrollment, { library: :repository, repository: { github_installation: :account } } ])
+  end
+
   def public_results
     disclosed.first
   end
@@ -28,7 +32,7 @@ class Comparison::Advisory
   def disclosed
     @disclosed ||= begin
       public, counts = [], Hash.new(0)
-      @comparison.executions.advisory.includes(consumer: [ :enrollment, :repository ]).order(:created_at).each do |execution|
+      executions.order(:created_at).each do |execution|
         consumer = execution.consumer
         next unless consumer&.authorized?
 

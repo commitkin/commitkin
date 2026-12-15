@@ -46,9 +46,13 @@ class Repository < ApplicationRecord
     installation.repositories.active.find_by(github_id: payload.dig(:repository, :id))
   end
 
-  def self.find_by_full_name(full_name)
+  def self.with_full_name(full_name)
     owner, name = full_name.split("/", 2)
-    joins(github_installation: :account).where("LOWER(github_accounts.login) = LOWER(?)", owner).find_by("LOWER(repositories.name) = LOWER(?)", name)
+    joins(github_installation: :account).where("LOWER(github_accounts.login) = LOWER(?) AND LOWER(repositories.name) = LOWER(?)", owner, name)
+  end
+
+  def self.find_by_full_name(full_name)
+    with_full_name(full_name).take
   end
 
   def with_current_installation
