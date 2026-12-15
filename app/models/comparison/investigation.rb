@@ -13,7 +13,7 @@ class Comparison::Investigation
     counts = {}
     if @producer_visible && !@comparison.fork?
       entries = @comparison.executions.internal.where(consumer: Consumer.authorized.where(repository: @visible))
-        .includes(consumer: :repository).order(:id).map { |execution| entry(execution) }
+        .includes(consumer: { repository: { github_installation: :account } }).order(:id).map { |execution| entry(execution) }
     end
 
     if @comparison.advisory? && @producer.github_visibility_matches?(fresh: true)
@@ -21,7 +21,7 @@ class Comparison::Investigation
       counts = advisory.private_counts if @producer_visible
       public_ids = advisory.public_results.map { it.execution.id }.to_set
       visible_ids = @visible.pluck(:id).to_set
-      @comparison.executions.advisory.includes(consumer: [ :repository, :enrollment ]).order(:id).each do |execution|
+      advisory.executions.order(:id).each do |execution|
         consumer = execution.consumer
         next unless consumer&.authorized?
 

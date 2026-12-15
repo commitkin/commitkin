@@ -38,6 +38,16 @@ class CLIInvestigationsTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
+  test "multiple visible consumers share a single installation lookup" do
+    other = create(:consumer, :enabled, library: @library)
+    record(other)
+    visible = Repository.where(id: [ @producer.id, @consumer.repository_id, other.repository_id ])
+    investigation = Comparison::Investigation.new(@run, visible)
+    assert_queries_match(/FROM "github_installations"/, count: 1) do
+      assert_equal [ @consumer.repository.full_name, other.repository.full_name ].sort, investigation.document[:consumers].pluck(:repository).sort
+    end
+  end
+
   test "legacy discovery tokens cannot access evidence and rotation invalidates tokens immediately" do
     @user.rotate_cli_token!
     investigate
