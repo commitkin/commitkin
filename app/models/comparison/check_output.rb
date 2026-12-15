@@ -32,7 +32,7 @@ class Comparison::CheckOutput
   end
 
   def command
-    "commitkin investigate --run #{@comparison.id} --json"
+    "commitkin investigate --run #{@comparison.id}"
   end
 
   def prompt

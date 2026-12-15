@@ -13,6 +13,35 @@ import (
 
 const testRun = "01a241d0-7d4f-78bb-8b20-b3aa50133b91"
 
+func investigationOutput(t *testing.T, args ...string) (int, string, string) {
+	t.Helper()
+	dir := t.TempDir()
+	capture := func(name string) *os.File {
+		t.Helper()
+		f, err := os.Create(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f
+	}
+	read := func(f *os.File) string {
+		t.Helper()
+		if err := f.Close(); err != nil {
+			t.Fatal(err)
+		}
+		data, err := os.ReadFile(f.Name())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	out, diagnostics := os.Stdout, os.Stderr
+	defer func() { os.Stdout, os.Stderr = out, diagnostics }()
+	os.Stdout, os.Stderr = capture("stdout"), capture("stderr")
+	code := run(t.Context(), append([]string{"investigate"}, args...), httpClient())
+	return code, read(os.Stdout), read(os.Stderr)
+}
+
 func TestInvestigationSelection(t *testing.T) {
 	ctx := t.Context()
 	t.Setenv("COMMITKIN_TOKEN", "fixture")
@@ -20,6 +49,10 @@ func TestInvestigationSelection(t *testing.T) {
 		q := r.URL.Query()
 		if r.Header.Get("Authorization") != "Bearer fixture" || r.URL.Path != "/api/cli/investigations" {
 			t.Error("invalid request")
+		}
+		if q.Get("number") == "401" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
 		}
 		if q.Get("number") == "404" {
 			http.NotFound(w, r)
@@ -32,34 +65,40 @@ func TestInvestigationSelection(t *testing.T) {
 	}))
 	defer server.Close()
 	t.Setenv("COMMITKIN_URL", server.URL)
-	for _, machine := range []bool{false, true} {
-		output, err := os.CreateTemp(t.TempDir(), "out")
-		if err != nil {
-			t.Fatal(err)
+	code, out, diagnostics := investigationOutput(t, "--run", testRun)
+	var decoded investigation
+	if err := json.Unmarshal([]byte(out), &decoded); err != nil || code != 0 || decoded.Version != 1 || len(decoded.Consumers) != 2 || decoded.Consumers[0].Repository != "owner/app" || strings.Contains(out, "fixture") || diagnostics != "" {
+		t.Fatal(code, out, diagnostics, err)
+	}
+	code, out, diagnostics = investigationOutput(t, "--run", testRun, "--human")
+	if code != 0 || !strings.Contains(out, "owner/app") || json.Valid([]byte(out)) || strings.Contains(out, "fixture") || diagnostics != "" {
+		t.Fatal(code, out, diagnostics)
+	}
+	code, out, diagnostics = investigationOutput(t, "--help")
+	if code != 0 || !strings.Contains(out+diagnostics, "-human") || !strings.Contains(out+diagnostics, "JSON") || strings.Contains(out+diagnostics, "-json") {
+		t.Fatal(code, out, diagnostics)
+	}
+	for _, tc := range []struct {
+		args    []string
+		message string
+	}{
+		{[]string{"--json"}, "flag provided but not defined"},
+		{[]string{"--run", "invalid"}, "UUID"},
+		{[]string{"--pr", "https://github.com/owner/lib/pull/401"}, "CLI token"},
+		{[]string{"--pr", "https://github.com/owner/lib/pull/404"}, "no matching visible run"},
+		{[]string{"--run", testRun, "--consumer", "owner/app", "--reproduce"}, "insufficient recorded evidence"},
+		{[]string{"--run", testRun, "--consumer", "owner/app", "--producer-patch", "fix.diff"}, "insufficient recorded evidence"},
+		{[]string{"--run", testRun, "--consumer", "owner/app", "--consumer-patch", "fix.diff"}, "insufficient recorded evidence"},
+	} {
+		code, out, diagnostics := investigationOutput(t, tc.args...)
+		var result investigation
+		if err := json.Unmarshal([]byte(out), &result); err != nil || code != 2 || result.Version != 1 || !strings.Contains(result.Error, tc.message) || strings.Contains(out+diagnostics, "fixture") {
+			t.Fatalf("%v: %d %s %s %v", tc.args, code, out, diagnostics, err)
 		}
-		args := []string{"investigate", "--run", testRun}
-		if machine {
-			args = append(args, "--json")
-		}
-		code := func() int {
-			saved := os.Stdout
-			defer func() { os.Stdout = saved }()
-			os.Stdout = output
-			return run(ctx, args, httpClient())
-		}()
-		if err := output.Close(); err != nil {
-			t.Fatal(err)
-		}
-		data, err := os.ReadFile(output.Name())
-		if err != nil || code != 0 || !strings.Contains(string(data), "owner/app") || strings.Contains(string(data), "fixture") {
-			t.Fatal(code, string(data), err)
-		}
-		if machine {
-			var decoded investigation
-			if err := json.Unmarshal(data, &decoded); err != nil || decoded.Version != 1 || len(decoded.Consumers) != 2 {
-				t.Fatal(err, decoded)
-			}
-		}
+	}
+	code, out, diagnostics = investigationOutput(t, "--human", "--run", "invalid")
+	if code != 2 || out != "" || !strings.Contains(diagnostics, "UUID") {
+		t.Fatal(code, out, diagnostics)
 	}
 	var d investigation
 	load := func(o investigationOptions) error { return d.load(ctx, httpClient(), o) }
@@ -159,12 +198,20 @@ func TestInvestigationUsesOnlyPinnedGitObjects(t *testing.T) {
 	t.Setenv("GIT_CONFIG_COUNT", "1")
 	t.Setenv("GIT_CONFIG_KEY_0", "url.file://"+root+".insteadOf")
 	t.Setenv("GIT_CONFIG_VALUE_0", "https://github.com/owner/lib.git")
-	d := investigation{Producer: "owner/lib", Base: base, Candidate: candidate}
-	if err = d.retrieve(ctx, investigationOptions{diff: true}); err != nil || !strings.Contains(d.Diff, "+assert old") {
-		t.Fatal(d.Diff, err)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(investigation{Version: 1, Run: testRun, Producer: "owner/lib", Base: base, Head: candidate, Candidate: candidate})
+	}))
+	defer server.Close()
+	t.Setenv("COMMITKIN_URL", server.URL)
+	t.Setenv("COMMITKIN_TOKEN", "fixture")
+	code, out, diagnostics := investigationOutput(t, "--diff")
+	var d investigation
+	if err := json.Unmarshal([]byte(out), &d); err != nil || code != 0 || !strings.Contains(d.Diff, "+assert old") {
+		t.Fatal(code, out, diagnostics, err)
 	}
-	if err = d.retrieve(ctx, investigationOptions{source: "base:file"}); err != nil || d.Source != "base\n" {
-		t.Fatal(d.Source, err)
+	code, out, diagnostics = investigationOutput(t, "--source", "base:file", "--human")
+	if code != 0 || !strings.HasSuffix(out, "base\n\n") {
+		t.Fatal(code, out, diagnostics)
 	}
 	scratch := t.TempDir()
 	if err = fetchRevision(ctx, scratch, d.Producer, candidate, false); err != nil {

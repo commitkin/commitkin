@@ -11,7 +11,6 @@ import (
 	"net/url"
 	"os"
 	"regexp"
-	"slices"
 	"strings"
 )
 
@@ -60,7 +59,7 @@ type investigationEntry struct {
 
 type investigationOptions struct {
 	run, pr, consumer, execution, source, producerPatch, consumerPatch string
-	diff, reproduce, machine, ssh                                      bool
+	diff, reproduce, ssh                                               bool
 }
 
 var prURL = regexp.MustCompile(`^https://github\.com/([^/]+/[^/]+)/pull/([1-9][0-9]*)/?$`)
@@ -107,7 +106,7 @@ func investigate(ctx context.Context, client *http.Client, args []string) int {
 	f.StringVar(&o.pr, "pr", "", "GitHub pull request URL (default: origin and HEAD)")
 	f.StringVar(&o.consumer, "consumer", "", "filter by owner/repo")
 	f.StringVar(&o.execution, "execution", "", "select a single execution UUID")
-	f.BoolVar(&o.machine, "json", false, "emit one versioned JSON document")
+	human := f.Bool("human", false, "show a readable summary instead of the default versioned JSON document")
 	f.BoolVar(&o.ssh, "ssh", false, "use SSH for GitHub fetches")
 	f.BoolVar(&o.diff, "diff", false, "include the tested producer diff")
 	f.StringVar(&o.source, "source", "", "read base:path, candidate:path or consumer:path")
@@ -116,9 +115,6 @@ func investigate(ctx context.Context, client *http.Client, args []string) int {
 	f.StringVar(&o.consumerPatch, "consumer-patch", "", "verify a consumer unified diff")
 	d := investigation{Version: 1}
 	err := f.Parse(args)
-	if err != nil && slices.Contains(args, "--json") {
-		o.machine = true
-	}
 	if errors.Is(err, flag.ErrHelp) {
 		return 0
 	}
@@ -142,15 +138,13 @@ func investigate(ctx context.Context, client *http.Client, args []string) int {
 	} else if d.Local != nil {
 		code = d.Local.exitCode()
 	}
-	if o.machine {
-		if json.NewEncoder(os.Stdout).Encode(d) != nil {
-			return 2
-		}
-	} else {
+	if *human {
 		d.print()
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 		}
+	} else if json.NewEncoder(os.Stdout).Encode(d) != nil {
+		return 2
 	}
 	return code
 }

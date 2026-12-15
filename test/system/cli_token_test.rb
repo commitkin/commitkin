@@ -14,7 +14,8 @@ class CLITokenTest < ApplicationSystemTestCase
     within("section[aria-labelledby=investigate]") do
       all(".code-block", count: 2).each do |block|
         within(block) do
-          assert_text "commitkin investigate --run #{run.id} --json"
+          assert_text "commitkin investigate --run #{run.id}"
+          assert_no_text "--json"
           find("button[aria-label='#{I18n.t("shared.copy")}']").click
           assert_selector "[data-clipboard-target=status]", text: I18n.t("shared.copied"), visible: :all
         end

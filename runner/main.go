@@ -175,7 +175,7 @@ func check(ctx context.Context, client *http.Client, r *result, selection string
 	return nil
 }
 
-const usage = "Usage: commitkin investigate [--run UUID | --pr URL] [--json] | commitkin check [--consumer owner/repo] [--json] | commitkin ci | commitkin version"
+const usage = "Usage: commitkin investigate [--run UUID | --pr URL] [--human] | commitkin check [--consumer owner/repo] [--json] | commitkin ci | commitkin version"
 
 // version is set at build time from runner/VERSION.
 var version = "dev"

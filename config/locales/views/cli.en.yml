@@ -16,7 +16,7 @@ en:
         unavailable_body: Run bin/build-runner and bin/install-runner on this installation.
       investigate:
         heading: Investigate a failed check
-        intro: Copy the command from a failing check or run this from the PR branch. The CLI retrieves the evidence your account can see.
+        intro: Copy the command from a failing check or run this from the PR branch. The CLI returns JSON for your agent. Add --human for a readable summary.
         verification: Your coding agent can trace the failure and test a proposed patch in disposable Docker containers. You provide the agent and local compute. Commitkin sends no code to an AI provider.
         docs: Install the skill and learn how to verify a fix
       usage:

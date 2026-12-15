@@ -73,7 +73,7 @@ class Comparison::Investigation
       result.merge!(framework: inputs["framework"], lockfile: inputs["lockfile"], command: Shellwords.split(execution.command))
       result[:package_inputs] = inputs.slice("ecosystem", "package", "manifest") unless public_only
       if !public_only && execution.regression? && !@comparison.superseded?
-        result[:reproduce] = "commitkin investigate --run #{@comparison.id} --execution #{execution.id} --reproduce --json"
+        result[:reproduce] = "commitkin investigate --run #{@comparison.id} --execution #{execution.id} --reproduce"
       end
     else
       missing << "configuration"

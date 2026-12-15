@@ -12,7 +12,7 @@ curl -fsSL https://app.commitkin.com/install.sh | sh
 
 Run `commitkin check` from a package checkout to test uncommitted edits against verified consumers. [Configure and run the CLI](DOCS.md#check-a-working-tree-locally)
 
-For a failed PR check, run `commitkin investigate --json` from the PR branch or copy the command from the check. [Install the investigation skill](DOCS.md#investigate-a-failed-check) to have your coding agent trace the failure and verify a proposed fix locally.
+For a failed PR check, run `commitkin investigate` from the PR branch or copy the command from the check. The CLI returns JSON by default. Add `--human` for a readable summary. [Install the investigation skill](DOCS.md#investigate-a-failed-check) to have your coding agent trace the failure and verify a proposed fix locally.
 
 ## Local development
 

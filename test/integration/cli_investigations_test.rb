@@ -22,6 +22,7 @@ class CLIInvestigationsTest < ActionDispatch::IntegrationTest
     app = data.fetch("consumers").sole
     assert_equal [ @execution.id, @execution.consumer_sha, @consumer.command_arguments ], app.values_at("execution", "revision", "command")
     assert_equal @library.runner_package.stringify_keys, app.fetch("package_inputs")
+    assert_equal "commitkin investigate --run #{@run.id} --execution #{@execution.id} --reproduce", app.fetch("reproduce")
     assert_equal %w[fail fail], app.fetch("candidate").pluck("status")
     assert_equal "linux/amd64", app.dig("environment", "platform")
     assert_not_includes response.body, "ignored"
@@ -98,14 +99,18 @@ class CLIInvestigationsTest < ActionDispatch::IntegrationTest
   end
 
   test "the check and page provide a copyable command without disclosing app details" do
-    command = "commitkin investigate --run #{@run.id} --json"
+    command = "commitkin investigate --run #{@run.id}"
     summary = Comparison::CheckOutput.new(@run).github_summary
     assert_includes summary, command
+    assert_not_includes summary, "--json"
     assert_not_includes summary, "sensitive"
     sign_in_as @user
     get comparison_path(@run)
     assert_select "section[aria-labelledby=investigate] code", count: 2 do |blocks|
-      blocks.each { |block| assert_includes block.text, command }
+      blocks.each do |block|
+        assert_includes block.text, command
+        assert_not_includes block.text, "--json"
+      end
     end
   end
 

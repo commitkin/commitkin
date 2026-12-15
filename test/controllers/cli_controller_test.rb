@@ -21,6 +21,7 @@ class CLIControllerTest < ActionDispatch::IntegrationTest
     host! PublicHosts::APP
     https!
     get cli_path
+    assert_select "section[aria-labelledby=investigate] code", text: /\Acommitkin investigate\z/
     assert_select "code", text: "curl -fsSL https://app.commitkin.com/install.sh | sh"
 
     get cli_installer_path
