@@ -182,6 +182,7 @@ func TestLocalVerification(t *testing.T) {
 	}{
 		{"replay", "reproduced", func(_ *evidence, p *patch) { p.archive = "" }},
 		{"consumer", "verified_local", func(*evidence, *patch) {}},
+		{"unchanged producer artifact", "review_required", func(_ *evidence, p *patch) { p.producer = true }},
 		{"producer", "verified_local", func(e *evidence, p *patch) {
 			p.producer = true
 			e.Patched[0].Installed = strings.Repeat("b", 64)
@@ -203,7 +204,7 @@ func TestLocalVerification(t *testing.T) {
 			fix := patch{archive: "fix", failure: fail.Failure}
 			tc.change(&local, &fix)
 			v := verify(original, local, fix)
-			if v.Outcome != tc.want {
+			if v.Outcome != tc.want || (tc.want == "review_required" && v.exitCode() != 2) {
 				t.Fatal(v)
 			}
 		})

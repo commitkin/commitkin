@@ -86,6 +86,9 @@ func verify(recorded, local evidence, fix patch) verification {
 		v.Outcome = "provenance_changed"
 	case a.Status != "pass" || a.Failure != "" || len(local.Patched) != 1:
 		v.Outcome = "patch_failed"
+	case fix.producer && a.Artifact == local.Candidate[0].Artifact:
+		v.Outcome = "review_required"
+		v.Note += " The producer patch left the tested package unchanged."
 	case fix.review || a.Tests == 0 || b.Tests == 0 || a.Tests-a.Skipped < b.Tests-b.Skipped || a.Assertions < b.Assertions || a.Skipped > b.Skipped:
 		v.Outcome = "review_required"
 		v.Note += " Check test selection, skips and assertions before accepting this patch."
