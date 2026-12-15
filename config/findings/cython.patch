@@ -1,0 +1,31 @@
+diff --git a/pandas/_libs/parsers.pyx b/pandas/_libs/parsers.pyx
+index 279ae84c3be6f..ea817f71b38e1 100644
+--- a/pandas/_libs/parsers.pyx
++++ b/pandas/_libs/parsers.pyx
+@@ -588,7 +588,10 @@ cdef class TextReader:
+         self.warning_sink = None
+         self.na_left_literal = False
+ 
+-        if float_precision in ("round_trip", "legacy", "high", None):
++        # None by identity, not in the tuple; see tzconversion.pyx (GH#66939)
++        if float_precision is None or float_precision in (
++            "round_trip", "legacy", "high"
++        ):
+             self.parser.double_converter = precise_xstrtod_wrapper
+         else:
+             raise ValueError(f"Unrecognized float_precision option: "
+diff --git a/pandas/_libs/tslibs/tzconversion.pyx b/pandas/_libs/tslibs/tzconversion.pyx
+index 5f31ecb7473e1..d164587b62fd2 100644
+--- a/pandas/_libs/tslibs/tzconversion.pyx
++++ b/pandas/_libs/tslibs/tzconversion.pyx
+@@ -341,7 +341,9 @@ timedelta-like}
+     elif PyDelta_Check(nonexistent):
+         from .timedeltas import delta_to_nanoseconds
+         shift_delta = delta_to_nanoseconds(nonexistent, reso=creso)
+-    elif nonexistent not in ("raise", None):
++    # `is not None` rather than `in (..., None)`: comparing an object against
++    # Py_None trips GCC -Warray-bounds in Cython's inline compare helper (GH#66939)
++    elif nonexistent is not None and nonexistent != "raise":
+         msg = ("nonexistent must be one of {'NaT', 'raise', 'shift_forward', "
+                "'shift_backward'} or a timedelta object")
+         raise ValueError(msg)

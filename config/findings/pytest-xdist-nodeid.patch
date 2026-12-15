@@ -1,0 +1,190 @@
+diff --git a/src/xdist/dsession.py b/src/xdist/dsession.py
+index 41e62d4..9862a45 100644
+--- a/src/xdist/dsession.py
++++ b/src/xdist/dsession.py
+@@ -279,7 +279,10 @@ class DSession:
+             terminalreporter.write_sep("=", f"xdist: {self._summary_report}")
+ 
+     def worker_collectionfinish(
+-        self, node: WorkerController, ids: Sequence[str]
++        self,
++        node: WorkerController,
++        ids: Sequence[str],
++        group_names: Sequence[str | None] | None = None,
+     ) -> None:
+         """Worker has finished test collection.
+ 
+@@ -297,7 +300,7 @@ class DSession:
+         assert self._session is not None
+         self._session.testscollected = len(ids)
+         assert self.sched is not None
+-        self.sched.add_node_collection(node, ids)
++        self.sched.add_node_collection(node, ids, group_names)
+         if self.terminal:
+             self.trdist.setstatus(
+                 node.gateway.spec, WorkerStatus.CollectionDone, tests_collected=len(ids)
+diff --git a/src/xdist/remote.py b/src/xdist/remote.py
+index 4d7c926..ce535bc 100644
+--- a/src/xdist/remote.py
++++ b/src/xdist/remote.py
+@@ -248,8 +248,9 @@ class WorkerInteractor:
+         config: pytest.Config,
+         items: list[pytest.Item],
+     ) -> None:
+-        # add the group name to nodeid as suffix if --dist=loadgroup
++        # Send group names separately so pytest owns test node IDs.
+         if config.getvalue("loadgroup"):
++            self._group_names: list[str | None] = []
+             for item in items:
+                 gnames: set[str] = set()
+                 for mark in item.iter_markers("xdist_group"):
+@@ -260,8 +261,9 @@ class WorkerInteractor:
+                     )
+                     gnames.add(str(name))
+                 if not gnames:
++                    self._group_names.append(None)
+                     continue
+-                item._nodeid = f"{item.nodeid}@{'_'.join(sorted(gnames))}"
++                self._group_names.append("_".join(sorted(gnames)))
+ 
+     @pytest.hookimpl
+     def pytest_collection_finish(self, session: pytest.Session) -> None:
+@@ -269,6 +271,7 @@ class WorkerInteractor:
+             "collectionfinish",
+             topdir=str(self.config.rootpath),
+             ids=[item.nodeid for item in session.items],
++            group_names=getattr(self, "_group_names", None),
+         )
+ 
+     @pytest.hookimpl
+diff --git a/src/xdist/scheduler/each.py b/src/xdist/scheduler/each.py
+index bf91451..bacb3e8 100644
+--- a/src/xdist/scheduler/each.py
++++ b/src/xdist/scheduler/each.py
+@@ -71,7 +71,10 @@ class EachScheduling:
+         self.node2pending[node] = []
+ 
+     def add_node_collection(
+-        self, node: WorkerController, collection: Sequence[str]
++        self,
++        node: WorkerController,
++        collection: Sequence[str],
++        group_names: Sequence[str | None] | None = None,
+     ) -> None:
+         """Add the collected test items from a node.
+ 
+diff --git a/src/xdist/scheduler/load.py b/src/xdist/scheduler/load.py
+index 95094fd..b33d647 100644
+--- a/src/xdist/scheduler/load.py
++++ b/src/xdist/scheduler/load.py
+@@ -125,7 +125,10 @@ class LoadScheduling:
+         self.node2pending[node] = []
+ 
+     def add_node_collection(
+-        self, node: WorkerController, collection: Sequence[str]
++        self,
++        node: WorkerController,
++        collection: Sequence[str],
++        group_names: Sequence[str | None] | None = None,
+     ) -> None:
+         """Add the collected test items from a node.
+ 
+diff --git a/src/xdist/scheduler/loadgroup.py b/src/xdist/scheduler/loadgroup.py
+index 798c712..0ab3ef4 100644
+--- a/src/xdist/scheduler/loadgroup.py
++++ b/src/xdist/scheduler/loadgroup.py
+@@ -1,8 +1,11 @@
+ from __future__ import annotations
+ 
++from collections.abc import Sequence
++
+ import pytest
+ 
+ from xdist.remote import Producer
++from xdist.workermanage import WorkerController
+ 
+ from .loadscope import LoadScopeScheduling
+ 
+@@ -21,6 +24,20 @@ class LoadGroupScheduling(LoadScopeScheduling):
+         else:
+             self.log = log.loadgroupsched
+ 
++    def add_node_collection(
++        self,
++        node: WorkerController,
++        collection: Sequence[str],
++        group_names: Sequence[str | None] | None = None,
++    ) -> None:
++        if group_names is not None:
++            assert len(collection) == len(group_names)
++            collection = [
++                f"{nodeid}@{group_name}" if group_name is not None else nodeid
++                for nodeid, group_name in zip(collection, group_names)
++            ]
++        super().add_node_collection(node, collection)
++
+     def _split_scope(self, nodeid: str) -> str:
+         """Determine the scope (grouping) of a nodeid.
+ 
+diff --git a/src/xdist/scheduler/loadscope.py b/src/xdist/scheduler/loadscope.py
+index 3ff1403..61ce509 100644
+--- a/src/xdist/scheduler/loadscope.py
++++ b/src/xdist/scheduler/loadscope.py
+@@ -207,7 +207,10 @@ class LoadScopeScheduling:
+         return crashitem
+ 
+     def add_node_collection(
+-        self, node: WorkerController, collection: Sequence[str]
++        self,
++        node: WorkerController,
++        collection: Sequence[str],
++        group_names: Sequence[str | None] | None = None,
+     ) -> None:
+         """Add the collected test items from a node.
+ 
+diff --git a/src/xdist/scheduler/protocol.py b/src/xdist/scheduler/protocol.py
+index 2e9129c..9158c5d 100644
+--- a/src/xdist/scheduler/protocol.py
++++ b/src/xdist/scheduler/protocol.py
+@@ -25,6 +25,7 @@ class Scheduling(Protocol):
+         self,
+         node: WorkerController,
+         collection: Sequence[str],
++        group_names: Sequence[str | None] | None = None,
+     ) -> None: ...
+ 
+     def mark_test_complete(
+diff --git a/src/xdist/scheduler/worksteal.py b/src/xdist/scheduler/worksteal.py
+index 550372e..92010fc 100644
+--- a/src/xdist/scheduler/worksteal.py
++++ b/src/xdist/scheduler/worksteal.py
+@@ -134,7 +134,10 @@ class WorkStealingScheduling:
+         self.node2pending[node] = []
+ 
+     def add_node_collection(
+-        self, node: WorkerController, collection: Sequence[str]
++        self,
++        node: WorkerController,
++        collection: Sequence[str],
++        group_names: Sequence[str | None] | None = None,
+     ) -> None:
+         """Add the collected test items from a node.
+ 
+diff --git a/src/xdist/workermanage.py b/src/xdist/workermanage.py
+index c79cdd6..d2efcee 100644
+--- a/src/xdist/workermanage.py
++++ b/src/xdist/workermanage.py
+@@ -439,7 +439,12 @@ class WorkerController:
+                     rep.item_index = item_index
+                 self.notify_inproc(eventname, node=self, rep=rep)
+             elif eventname == "collectionfinish":
+-                self.notify_inproc(eventname, node=self, ids=kwargs["ids"])
++                self.notify_inproc(
++                    eventname,
++                    node=self,
++                    ids=kwargs["ids"],
++                    group_names=kwargs.get("group_names"),
++                )
+             elif eventname == "runtest_protocol_complete":
+                 self.notify_inproc(eventname, node=self, **kwargs)
+             elif eventname == "unscheduled":

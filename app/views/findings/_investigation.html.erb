@@ -6,7 +6,7 @@
 <% outcome = investigation.fetch(:outcome) %>
 <% separate_control = outcome == "separate_control" %>
 <% side = investigation.fetch(:side) %>
-<% target = side == "producer" ? finding[:package] : finding[:downstream] %>
+<% target = investigation.fetch(:patch_label) { side == "producer" ? finding[:package] : finding[:downstream] } %>
 <% focus = investigation.fetch(:focus) %>
 <% focus = t(".amd64_focus", focus:) if investigation[:amd64_rerun] %>
 
@@ -23,7 +23,8 @@
   </div>
 
   <% if investigation[:repair] %>
-    <p><%= t(investigation[:test_command] ? ".go_replay_html" : ".historical_html",
+    <% comparison = investigation[:test_command] ? "go_replay" : investigation.fetch(:comparison, "historical") %>
+    <p><%= t(".#{comparison}_html",
              command: investigation[:test_command],
              pr: link_to(t(".hosted_pr"), pr, class: "text-link"),
              check: link_to(t(".check"), check, class: "text-link"),
@@ -39,7 +40,9 @@
   <% elsif investigation[:amd64_retry] %>
     <p><%= t(".amd64_retry") %></p>
   <% elsif separate_control %>
-    <p><%= t(".control", setup: investigation.fetch(:setup)) %></p>
+    <p><%= investigation[:control] || t(".control", setup: investigation.fetch(:setup)) %></p>
+  <% elsif investigation[:dependency_fingerprint] %>
+    <p><%= t(".dependency_fingerprint") %></p>
   <% elsif investigation[:archive_changed] %>
     <p><%= t(".archive_changed") %></p>
   <% end %>
@@ -51,17 +54,29 @@
     <summary><%= t(".proposal", target:, side:) %></summary>
     <% if investigation[:test_command] %>
       <p class="meta"><%= t(".go_patch_html", consumer: link_to(t(".consumer"), investigation.fetch(:consumer), class: "text-link")) %></p>
+    <% elsif investigation[:target] %>
+      <p class="meta"><%= t(".target", revision: investigation[:target]) %></p>
     <% elsif investigation[:composer_image] %>
       <p class="meta"><%= t(".composer_image") %></p>
     <% end %>
     <%= render "patch", patch: %>
-    <p class="meta"><%= t(separate_control ? ".control_outcome" : ".outcome", outcome:) %></p>
+    <% if separate_control %>
+      <p class="meta"><%= t(".control_outcome") %></p>
+    <% elsif investigation[:dependency_fingerprint] %>
+      <p class="meta"><%= t(".fingerprint_outcome", outcome:) %></p>
+    <% else %>
+      <p class="meta"><%= t(".outcome", outcome:) %></p>
+    <% end %>
   </details>
 
   <details class="disclosure">
     <summary><%= t(".repeat") %></summary>
     <div class="stack">
-      <p><%= t(separate_control ? ".control_tools" : ".tools") %></p>
+      <% if investigation[:control] %>
+        <p><%= t(".independent_tools") %></p>
+      <% else %>
+        <p><%= t(separate_control ? ".control_tools" : ".tools") %></p>
+      <% end %>
       <p><%= t(".access_html",
                cli: link_to(t(".cli"), app_link(cli_path), class: "text-link"),
                guide: link_to(t(".guide"), docs_url("investigate-a-failed-check"), class: "text-link")) %></p>
