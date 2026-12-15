@@ -5,9 +5,7 @@ class CLIInvestigationsController < ActionController::API
 
   def show
     no_store
-    user = authenticate_with_http_token do |token, _options|
-      User.for_cli_token(token) if token.start_with?("commitkin_v2_")
-    end
+    user = authenticate_with_http_token { |token, _options| User.for_cli_token(token) }
     return head :unauthorized unless user
 
     visible = User::Access.new(user, fresh: true).repositories

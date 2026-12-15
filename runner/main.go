@@ -89,7 +89,7 @@ func check(ctx context.Context, client *http.Client, r *result, selection string
 	}
 	token := os.Getenv("COMMITKIN_TOKEN")
 	if token == "" {
-		return errors.New("set COMMITKIN_TOKEN to a read-only token from the Coverage page")
+		return errors.New("set COMMITKIN_TOKEN from " + addr + "/cli")
 	}
 	params := url.Values{"producer": {name}}
 	if selection != "" {

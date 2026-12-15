@@ -223,13 +223,10 @@ func (d *investigation) retrieve(ctx context.Context, o investigationOptions) er
 	}
 	a := selected[0]
 	verdict, _ := a.verdict()
-	if verdict != "regression" || len(a.Command) == 0 || a.Lockfile == "" {
+	if verdict != "regression" || a.PackageInputs == nil || len(a.Command) == 0 || a.Lockfile == "" {
 		return errors.New("insufficient recorded evidence or permissions for a verified replay")
 	}
-	pkg := d.packageFields
-	if a.PackageInputs != nil {
-		pkg = *a.PackageInputs
-	}
+	pkg := *a.PackageInputs
 	src := sources{filepath.Join(work, "base.tar"), filepath.Join(work, "candidate.tar"), filepath.Join(work, "consumer.tar")}
 	for _, item := range []struct{ dir, repo, rev, dest string }{{producer, d.Producer, d.Base, src.Base}, {producer, d.Producer, d.Candidate, src.Candidate}, {consumer, a.Repository, a.Revision, src.Consumer}} {
 		if err = fetchRevision(ctx, item.dir, item.repo, item.rev, o.ssh); err != nil {

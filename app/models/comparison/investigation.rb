@@ -52,7 +52,6 @@ class Comparison::Investigation
   def entry(execution, public_only: false)
     consumer = execution.consumer
     repo = consumer.repository.full_name
-    current = consumer.enabled? && consumer.configuration_key == execution.configuration_key && consumer.command == execution.command
     inputs = execution.evidence["inputs"]
     missing = []
     result = {
@@ -63,18 +62,16 @@ class Comparison::Investigation
     missing << "log" unless execution.workflow_run_id?
     if public_only
       missing << "restricted_diagnostics"
-      inputs = nil
+      inputs = nil unless consumer.enabled? && consumer.configuration_key == execution.configuration_key && consumer.command == execution.command
     else
       result.merge!(locked_version: execution.locked_version, reason: execution.reason,
         detail: execution.evidence["detail"], runner: execution.runner_version,
         environment: execution.evidence["environment"], seconds: execution.runner_seconds)
       missing << "environment" unless result[:environment]
     end
-    if inputs || current
-      result.merge!(framework: inputs ? inputs["framework"] : consumer.framework,
-        lockfile: inputs ? inputs["lockfile"] : consumer.lockfile, command: Shellwords.split(execution.command))
-      result[:package_inputs] = inputs.slice("ecosystem", "package", "manifest") if inputs
-      result[:configuration] = inputs ? "recorded" : "matching_current"
+    if inputs
+      result.merge!(framework: inputs["framework"], lockfile: inputs["lockfile"], command: Shellwords.split(execution.command))
+      result[:package_inputs] = inputs.slice("ecosystem", "package", "manifest") unless public_only
       if !public_only && execution.regression? && !@comparison.superseded?
         result[:reproduce] = "commitkin investigate --run #{@comparison.id} --execution #{execution.id} --reproduce --json"
       end

@@ -20,7 +20,8 @@ class CLIInvestigationsTest < ActionDispatch::IntegrationTest
     data = response.parsed_body
     assert_equal [ 1, @run.id, @run.base_sha, @run.head_sha, @run.merge_sha ], data.values_at("version", "run", "base", "head", "candidate")
     app = data.fetch("consumers").sole
-    assert_equal [ @execution.id, @execution.consumer_sha, @consumer.command_arguments, "recorded" ], app.values_at("execution", "revision", "command", "configuration")
+    assert_equal [ @execution.id, @execution.consumer_sha, @consumer.command_arguments ], app.values_at("execution", "revision", "command")
+    assert_equal @library.runner_package.stringify_keys, app.fetch("package_inputs")
     assert_equal %w[fail fail], app.fetch("candidate").pluck("status")
     assert_equal "linux/amd64", app.dig("environment", "platform")
     assert_not_includes response.body, "ignored"
@@ -48,16 +49,22 @@ class CLIInvestigationsTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "legacy discovery tokens cannot access evidence and rotation invalidates tokens immediately" do
-    @user.rotate_cli_token!
-    investigate
-    assert_response :unauthorized
-    @token = "commitkin_#{SecureRandom.hex(32)}"
-    @user.update!(cli_token_digest: Digest::SHA256.hexdigest(@token))
-    investigate
-    assert_response :unauthorized
+  test "discovery and investigation use the same revocable token" do
     get "/api/cli/consumers", params: { producer: @producer.full_name }, headers: { "Authorization" => "Bearer #{@token}" }
     assert_response :success
+    investigate
+    assert_response :success
+
+    replacement = @user.rotate_cli_token!
+    investigate
+    assert_response :unauthorized
+    @token = replacement
+    investigate
+    assert_response :success
+    sign_in_as @user
+    delete cli_token_path
+    investigate
+    assert_response :unauthorized
   end
 
   test "ambiguous heads require selection and superseded runs are historical only" do
@@ -71,13 +78,19 @@ class CLIInvestigationsTest < ActionDispatch::IntegrationTest
     assert_equal other.id, response.parsed_body["run"]
   end
 
+  test "missing inputs leave evidence readable without substituting the current configuration" do
+    @execution.update!(evidence: @execution.evidence.except("inputs"))
+    investigate
+    app = response.parsed_body.fetch("consumers").sole
+    assert_equal %w[fail fail], app.fetch("candidate").pluck("status")
+    assert_includes app.fetch("missing"), "configuration"
+    assert_empty app.slice("reproduce", "package_inputs", "command", "lockfile", "framework")
+  end
+
   test "recorded inputs survive reconfiguration and detached evidence is erased" do
     @consumer.disable!
     investigate
     assert_equal "Gemfile.lock", response.parsed_body.fetch("consumers").sole["lockfile"]
-    @execution.update!(evidence: @execution.evidence.except("inputs"))
-    investigate
-    assert_includes response.parsed_body.fetch("consumers").sole["missing"], "configuration"
     @consumer.destroy!
     assert_empty @execution.reload.evidence
     investigate

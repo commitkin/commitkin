@@ -99,7 +99,7 @@ The public check contains a generic summary with counts but no repository names.
 
 Open **Details** on the failing check. Copy the run-specific command to inspect the evidence, or copy the prompt into your coding agent. Investigation is optional. The check itself needs no AI.
 
-Use Commitkin CLI 1.1 or newer. [Install the CLI](#check-a-working-tree-locally) and create a read-only token on the [CLI page](https://app.commitkin.com/cli). Store it as `COMMITKIN_TOKEN` in the environment. Tokens issued before investigation support still work for `check`. Replace one to enable investigation and update any other tools using the old token.
+Use Commitkin CLI 1.1 or newer. [Install the CLI](#check-a-working-tree-locally) and create a read-only token on the [CLI page](https://app.commitkin.com/cli). Store it as `COMMITKIN_TOKEN` in the environment. The same token works for `check` and `investigate`.
 
 ```sh
 commitkin investigate
@@ -125,7 +125,7 @@ Start a new session and ask “Investigate the failing Commitkin check on this P
 
 ### Read the evidence
 
-JSON version 1 identifies the run, PR, package, base, PR head, tested merge (`candidate`), checks and visible consumers. Each consumer has a verdict, advisory flag, available attempts and a `missing` list. Each full attempt includes the built and installed artifact fingerprints and a fingerprint of unrelated dependencies. Counts, versions and diagnostics depend on the runner. Older runs can use matching current configuration when the original configuration key and command still match. A missing setting is never proof of a passing test.
+JSON version 1 identifies the run, PR, package, base, PR head, tested merge (`candidate`), checks and visible consumers. Each consumer has a verdict, advisory flag, available attempts and a `missing` list. Each full attempt includes the built and installed artifact fingerprints and a fingerprint of unrelated dependencies. Counts, versions and diagnostics depend on the runner. Local verification requires the package inputs, lockfile and command recorded for that execution. If the configuration is missing, you can still inspect the available evidence.
 
 ```sh
 commitkin investigate --run RUN_UUID --diff --json
@@ -159,7 +159,7 @@ Commitkin remains free and open source. Your agent uses your subscription or pro
 
 On macOS and Linux, `curl -fsSL https://app.commitkin.com/install.sh | sh` installs the latest public CLI in `~/.local/bin` after verifying its SHA-256 checksum. Run it again to upgrade. The machine needs Git 2.38 or later, Docker with Linux containers, and Git credentials that can fetch the repositories. The package toolchain runs inside Docker.
 
-Choose **Create token** on the [Commitkin CLI page](https://app.commitkin.com/cli). Set `COMMITKIN_TOKEN` in your shell or agent's secret store. Replacing or revoking it takes effect on the next discovery request.
+Choose **Create token** on the [Commitkin CLI page](https://app.commitkin.com/cli). Set `COMMITKIN_TOKEN` in your shell or agent's secret store. Replacing or revoking it takes effect on the next CLI request.
 
 ```sh
 commitkin check

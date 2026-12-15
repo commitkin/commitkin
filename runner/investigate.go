@@ -53,7 +53,6 @@ type investigationEntry struct {
 	Lockfile      string         `json:"lockfile,omitempty"`
 	Framework     string         `json:"framework,omitempty"`
 	PackageInputs *packageFields `json:"package_inputs,omitempty"`
-	Configuration string         `json:"configuration,omitempty"`
 	Reproduce     string         `json:"reproduce,omitempty"`
 	Missing       []string       `json:"missing"`
 	evidence
@@ -181,7 +180,7 @@ func (d *investigation) load(ctx context.Context, client *http.Client, o investi
 		}
 		switch status.code {
 		case http.StatusUnauthorized:
-			return errors.New("create or replace your investigation token at " + origin + "/cli")
+			return errors.New("check your read-only CLI token at " + origin + "/cli")
 		case http.StatusNotFound:
 			return errors.New("no matching visible run, check your access or use --run from the check")
 		case http.StatusConflict:

@@ -85,6 +85,25 @@ func TestInvestigationSelection(t *testing.T) {
 	}
 }
 
+func TestReplayRequiresRecordedPackageInputs(t *testing.T) {
+	sum := strings.Repeat("a", 64)
+	pass := attempt{Status: "pass", Artifact: sum, Installed: sum, Dependencies: sum}
+	fail := failedAttempt(pass, []string{"expected 42"})
+	d := investigation{
+		packageFields: packageFields{Ecosystem: "rubygems", Package: "lib", Manifest: "lib.gemspec"},
+		Consumers: []investigationEntry{{
+			Verdict: "regression", Command: []string{"rake"}, Lockfile: "Gemfile.lock",
+			evidence: evidence{Base: []attempt{pass}, Candidate: []attempt{fail, fail}},
+		}},
+	}
+	for _, options := range []investigationOptions{{reproduce: true}, {producerPatch: "fix.diff"}, {consumerPatch: "fix.diff"}} {
+		err := d.retrieve(t.Context(), options)
+		if err == nil || !strings.Contains(err.Error(), "insufficient recorded evidence") || d.Local != nil {
+			t.Fatalf("expected incomplete evidence before fetching revisions, got %v, %v", err, d.Local)
+		}
+	}
+}
+
 func TestGitTextLimit(t *testing.T) {
 	dir := t.TempDir()
 	if _, err := git(t.Context(), dir, nil, "init", "--bare", "-q"); err != nil {

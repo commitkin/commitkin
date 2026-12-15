@@ -251,6 +251,7 @@ class EnrollmentsTest < ActionDispatch::IntegrationTest
     entry = response.parsed_body.fetch("consumers").sole
     assert_equal public_app.full_name, entry["repository"]
     assert_includes entry["missing"], "restricted_diagnostics"
+    assert_empty entry.slice("package_inputs", "reproduce")
     assert_equal [ { "status" => "pass" } ], entry["base"]
     assert_not_includes response.body, "internal text"
   end

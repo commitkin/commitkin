@@ -16,7 +16,7 @@ en:
         unavailable_body: Run bin/build-runner and bin/install-runner on this installation.
       investigate:
         heading: Investigate a failed check
-        intro: Copy the command from a failing check or run this from the PR branch. The CLI retrieves the evidence your account can see. Replace a token created before investigation support to enable this command.
+        intro: Copy the command from a failing check or run this from the PR branch. The CLI retrieves the evidence your account can see.
         verification: Your coding agent can trace the failure and test a proposed patch in disposable Docker containers. You provide the agent and local compute. Commitkin sends no code to an AI provider.
         docs: Install the skill and learn how to verify a fix
       usage:
@@ -35,7 +35,7 @@ en:
     token:
       heading: Read-only token
       none: Create a token to let the CLI read the consumers, commands and investigation evidence visible to your account.
-      active: You have an active token. A replacement can read visible commands and investigation evidence. Replacing it disables the old token immediately.
+      active: Your active token can read the consumers, commands and investigation evidence visible to your account. Replacing it disables the current token immediately.
       created: Copy this token now. It will not be shown again. Set it as COMMITKIN_TOKEN in your shell or your agent's secret store.
       label: Token
       create: Create token
