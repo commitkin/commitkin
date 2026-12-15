@@ -1,0 +1,13 @@
+diff --git a/lib/rspec/rails/example/view_example_group.rb b/lib/rspec/rails/example/view_example_group.rb
+--- a/lib/rspec/rails/example/view_example_group.rb
++++ b/lib/rspec/rails/example/view_example_group.rb
+@@ -186,7 +186,8 @@
+ 
+         before do
+           _include_controller_helpers
+-          view.lookup_context.prefixes.prepend(_controller_path)
++          context = view.lookup_context
++          context.prefixes = [_controller_path] + context.prefixes
+ 
+           controller.controller_path = _controller_path
+ 

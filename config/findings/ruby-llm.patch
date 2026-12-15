@@ -1,0 +1,15 @@
+diff --git a/test/evals/support/ruby_llm_conversation_script.rb b/test/evals/support/ruby_llm_conversation_script.rb
+--- a/test/evals/support/ruby_llm_conversation_script.rb
++++ b/test/evals/support/ruby_llm_conversation_script.rb
+@@ -115,4 +115,11 @@
+   internals = if V2
++    begin
++      require "ruby_llm/active_record/record"
++    rescue LoadError => e
++      # Earlier RubyLLM 2 builds inherit directly from ActiveRecord::Base.
++      raise unless e.path == "ruby_llm/active_record/record"
++    end
++
+     %w[payload_helpers model tool_call usage batch chat_methods message_methods acts_as]
+   else
+     %w[payload_helpers chat_methods message_methods model_methods tool_call_methods acts_as]

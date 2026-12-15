@@ -42,6 +42,10 @@
 
     <%= render "evidence", links: @finding[:links] %>
 
+    <% if @investigation %>
+      <%= render "investigation", finding: @finding, investigation: @investigation, patch: @patch %>
+    <% end %>
+
     <% if @related.any? %>
       <section class="stack">
         <h2><%= t(".related") %></h2>

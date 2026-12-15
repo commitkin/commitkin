@@ -1,0 +1,23 @@
+diff --git a/lib/puma/cluster.rb b/lib/puma/cluster.rb
+--- a/lib/puma/cluster.rb
++++ b/lib/puma/cluster.rb
+@@ -252,7 +252,6 @@
+       @status = :stop if @status == :run
+       wakeup!
+       @control&.stop true
+-      Process.waitall
+     end
+ 
+     def halt
+diff --git a/lib/puma/launcher.rb b/lib/puma/launcher.rb
+--- a/lib/puma/launcher.rb
++++ b/lib/puma/launcher.rb
+@@ -282,6 +282,8 @@
+     def do_graceful_stop
+       @runner.stop_blocked
+       @events.fire_after_stopped!
++      # Plugins may need the shutdown hook to stop their child processes.
++      Process.waitall if clustered?
+     end
+ 
+     def do_restart(previous_env)

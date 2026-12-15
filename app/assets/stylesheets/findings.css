@@ -91,6 +91,26 @@
 		color: var(--text-secondary);
 	}
 
+	.finding__investigation {
+		border-block-start: 1px solid var(--border);
+		padding-block-start: var(--space-l);
+		scroll-margin-block-start: var(--space-3xl);
+
+		& .disclosure {
+			border-block-start: 1px solid var(--border);
+			padding-block: var(--space-xs);
+		}
+
+		& .finding__output {
+			background: var(--surface-sunken);
+			color: var(--text);
+		}
+
+		& .code-block pre {
+			padding-inline-end: var(--space-2xl);
+		}
+	}
+
 	.finding__comparison {
 		font-size: var(--font-size-small);
 		border: 1px solid var(--border);

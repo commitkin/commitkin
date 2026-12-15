@@ -89,6 +89,50 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_no_horizontal_overflow
   end
 
+  test "a mobile visitor can inspect a proposal and copy its command and agent prompt by keyboard" do
+    visit finding_path("minitest", anchor: "investigation")
+    within("#investigation") do
+      assert_text "Review required"
+      patch, instructions = all("summary", count: 2)
+      patch.send_keys(:enter)
+      assert_selector "pre", text: "+++ b/test/unit/transloadit/test_transport_compatibility.rb"
+      assert_no_horizontal_overflow
+      patch.send_keys(:space)
+      assert_no_selector "pre"
+      instructions.send_keys(:enter)
+      assert_text "COMMITKIN_TOKEN"
+      assert_no_horizontal_overflow
+      [ "Copy investigation command", "Copy agent prompt" ].each do |label|
+        button = find("button[aria-label='#{label}']")
+        button.send_keys(:enter)
+        within(button.ancestor(".code-block")) do
+          assert_selector "[aria-live=polite]", text: I18n.t("shared.copied"), visible: :all
+        end
+      end
+    end
+  end
+
+  test "a denied clipboard write selects the command for manual copying" do
+    visit finding_path("rdoc", anchor: "investigation")
+    within("#investigation") do
+      find("summary", text: "Investigate with your coding agent").click
+      page.execute_script(<<~JS)
+        navigator.clipboard.writeText = async () => {
+          delete navigator.clipboard.writeText
+          throw new DOMException("Clipboard denied", "NotAllowedError")
+        }
+      JS
+      button = find("button[aria-label='Copy investigation command']")
+      button.click
+      assert_text I18n.t("shared.copy_manually")
+      assert_equal "commitkin investigate --pr https://github.com/commitkin/demo-rdoc/pull/2",
+        page.evaluate_script("window.getSelection().toString()")
+      button.click
+      assert_selector "[aria-live=polite]", text: I18n.t("shared.copied"), visible: :all
+      assert_no_text I18n.t("shared.copy_manually")
+    end
+  end
+
   test "a mobile visitor can read the Action Cable socket assertion from a bookmarked finding" do
     visit findings_path(anchor: "websocket-driver-actioncable")
     find("li:target a").click

@@ -1,5 +1,5 @@
 @layer pages {
-	.investigation .code-block:has([data-clipboard-target="status"]:not(:empty)) {
+	.investigation .code-block:has([data-clipboard-target="status"].visually-hidden:not(:empty)) {
 		border-inline-start-color: var(--success-fg);
 		background-color: var(--success-soft);
 	}

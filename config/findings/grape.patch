@@ -1,0 +1,17 @@
+diff --git a/spec/support/route_helper.rb b/spec/support/route_helper.rb
+--- a/spec/support/route_helper.rb
++++ b/spec/support/route_helper.rb
+@@ -12,7 +12,12 @@ module RouteHelper
+         version: nil,
+         requirements: options.fetch(:requirements, {})
+       )
+-      Grape::Router::Route.new(nil, method, pattern_obj, options)
++      route_class = Grape::Router::Route
++      if route_class.instance_method(:initialize).parameters.include?([:keyreq, :forward_match])
++        route_class.new(nil, method, pattern_obj, options, forward_match: options.fetch(:forward_match, false))
++      else
++        route_class.new(nil, method, pattern_obj, options)
++      end
+     elsif GrapeVersion.satisfy?('>= 2.3.0')
+       Grape::Router::Route.new(method, origin || pattern, pattern, options)
+     else

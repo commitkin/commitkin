@@ -1,0 +1,7 @@
+diff --git a/core/array.rbs b/core/array.rbs
+--- a/core/array.rbs
++++ b/core/array.rbs
+@@ -3829,2 +3829,3 @@
+   def to_h: () -> Hash[untyped, untyped]
++          | [K, V] () { (E element) -> [K, V] } -> Hash[K, V]
+           | [K, V] () { (E element) -> Hash::_Pair[K, V] } -> Hash[K, V]

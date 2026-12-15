@@ -1,0 +1,13 @@
+diff --git a/lib/puma/client_env.rb b/lib/puma/client_env.rb
+--- a/lib/puma/client_env.rb
++++ b/lib/puma/client_env.rb
+@@ -22,6 +22,9 @@
+       end
+ 
+       if @env[HTTP_HOST].empty?
++        # A Unix socket URI can have no authority and send an empty Host field.
++        return if defined?(::UNIXServer) && @listener.is_a?(::UNIXServer)
++
+         @error_status_code = 400
+         @env[HTTP_CONNECTION] = CLOSE
+         raise HttpParserError, "Invalid Host header"

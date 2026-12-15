@@ -1,0 +1,17 @@
+diff --git a/lib/heya/active_record_extension.rb b/lib/heya/active_record_extension.rb
+--- a/lib/heya/active_record_extension.rb
++++ b/lib/heya/active_record_extension.rb
+@@ -22,7 +22,12 @@
+         if values.any?
++          steps_table = if Arel::Table.instance_method(:initialize).parameters.include?([:key, :name])
++            Arel::Table.new(name: :heya_steps)
++          else
++            Arel::Table.new(:heya_steps)
++          end
+           arel.with(
+             Arel::Nodes::As.new(
+-              Arel::Table.new(:heya_steps),
++              steps_table,
+               Arel::Nodes::SqlLiteral.new("(SELECT * FROM (VALUES #{values.join(", ")}) AS heya_steps (gid,wait))")
+             )
+           )
