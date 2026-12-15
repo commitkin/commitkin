@@ -55,6 +55,10 @@
 		}
 	}
 
+	.finding-page {
+		container-type: inline-size;
+	}
+
 	.finding {
 		max-width: 68ch;
 		margin-inline: auto;
@@ -101,9 +105,8 @@
 			padding-block: var(--space-xs);
 		}
 
-		& .finding__output {
-			background: var(--surface-sunken);
-			color: var(--text);
+		& .patch {
+			margin-inline: calc(50% - 50cqi);
 		}
 
 		& .code-block pre {

@@ -95,10 +95,16 @@ class PublicPagesTest < ApplicationSystemTestCase
       assert_text "Review required"
       patch, instructions = all("summary", count: 2)
       patch.send_keys(:enter)
-      assert_selector "pre", text: "+++ b/test/unit/transloadit/test_transport_compatibility.rb"
+      assert_selector ".patch__path", count: 6
+      assert_selector ".patch__path", text: "test/unit/transloadit/test_transport_compatibility.rb"
       assert_no_horizontal_overflow
+      page.execute_script("navigator.clipboard.writeText = async text => { window.copiedPatch = text }")
+      find_button("Copy patch").send_keys(:enter)
+      assert_selector ".patch [aria-live=polite]", text: I18n.t("shared.copied")
+      assert_equal Rails.root.join("config/findings/minitest.patch").read, page.evaluate_script("window.copiedPatch")
+      page.execute_script("delete navigator.clipboard.writeText")
       patch.send_keys(:space)
-      assert_no_selector "pre"
+      assert_no_selector ".patch"
       instructions.send_keys(:enter)
       assert_text "COMMITKIN_TOKEN"
       assert_no_horizontal_overflow
@@ -118,7 +124,7 @@ class PublicPagesTest < ApplicationSystemTestCase
       assert_text "Separate Docker control"
       patch, instructions = all("summary", count: 2)
       patch.send_keys(:enter)
-      assert_selector "pre", text: "RegisterDoctrineListenerPass.php"
+      assert_selector ".patch__path", text: "RegisterDoctrineListenerPass.php"
       assert_no_horizontal_overflow
       patch.send_keys(:space)
       instructions.send_keys(:enter)
@@ -126,6 +132,32 @@ class PublicPagesTest < ApplicationSystemTestCase
       assert_no_horizontal_overflow
       find("button[aria-label='Copy agent prompt']").send_keys(:enter)
       assert_selector "[aria-live=polite]", text: I18n.t("shared.copied"), visible: :all
+    end
+  end
+
+  test "the mobile patch scrolls independently and clipboard denial selects the original diff" do
+    visit finding_path("ruby-llm", anchor: "investigation")
+    find("summary", text: "Proposed patch").click
+    within(".patch") do
+      assert_selector ".patch__addition", count: 7
+      assert_selector ".patch__added", text: "+7"
+      assert_no_horizontal_overflow
+      assert page.evaluate_script("document.querySelector('.patch__scroll').scrollWidth > document.querySelector('.patch__scroll').clientWidth")
+      page.execute_script(<<~JS)
+        navigator.clipboard.writeText = async () => {
+          delete navigator.clipboard.writeText
+          throw new DOMException("Clipboard denied", "NotAllowedError")
+        }
+      JS
+      click_button "Copy patch"
+      assert_text I18n.t("shared.copy_manually")
+      assert_no_selector "table"
+      assert_equal Rails.root.join("config/findings/ruby-llm.patch").read, page.evaluate_script("window.getSelection().toString()")
+      assert_no_horizontal_overflow
+      click_button "Copy patch"
+      assert_selector "table"
+      assert_no_selector ".patch__raw"
+      assert_text I18n.t("shared.copied")
     end
   end
 

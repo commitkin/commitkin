@@ -1,5 +1,15 @@
 en:
   findings:
+    patch:
+      files:
+        one: 1 file changed
+        other: "%{count} files changed"
+      raw: Unified diff
+      copy: Copy patch
+      before: Original line
+      after: Patched line
+      change: Change
+      code: Code
     investigation:
       title: Investigation
       verified_local: Verified locally

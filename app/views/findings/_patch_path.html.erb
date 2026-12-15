@@ -1,0 +1,7 @@
+<%# locals: (file:) %>
+<% directory, separator, name = file.path.rpartition("/") %>
+<code class="patch__path"><%= directory + separator %><wbr><strong><%= name %></strong></code>
+<span class="patch__counts">
+  <span class="patch__added">+<%= file.additions %></span>
+  <span class="patch__removed">−<%= file.deletions %></span>
+</span>

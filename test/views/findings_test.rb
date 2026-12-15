@@ -1,6 +1,24 @@
 require "test_helper"
 
 class FindingsTest < ActionView::TestCase
+  test "the patch viewer escapes file names and source code" do
+    source = "--- a/<img>\n+++ b/<img>\n@@ -1 +1 @@\n-old\n+<script>alert(1)</script>\n"
+    render partial: "findings/patch", locals: { patch: FindingPatch.new(source) }
+
+    assert_select ".patch img, .patch script", count: 0
+    assert_select ".patch__path", "<img>"
+    assert_select ".patch__addition code", "<script>alert(1)</script>"
+    assert_equal source, css_select(".patch__raw").sole.text
+  end
+
+  test "an unsupported patch shows escaped, copyable raw text" do
+    source = "<script>unexpected</script>\n"
+    render partial: "findings/patch", locals: { patch: FindingPatch.new(source) }
+
+    assert_select ".patch table, .patch script", count: 0
+    assert_equal source, css_select(".patch__raw:not([hidden])[data-clipboard-target=source]").sole.text
+  end
+
   test "one package can list multiple findings" do
     @groups = { "Ruby" => { "Puma" => [
       { id: "puma", headline: "Shutdown change" },

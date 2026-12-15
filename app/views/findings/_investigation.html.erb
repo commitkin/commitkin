@@ -45,7 +45,7 @@
     <% if investigation[:composer_image] %>
       <p class="meta"><%= t(".composer_image") %></p>
     <% end %>
-    <pre class="finding__output"><code><%= patch %></code></pre>
+    <%= render "patch", patch: %>
     <p class="meta"><%= t(separate_control ? ".control_outcome" : ".outcome", outcome:) %></p>
   </details>
 
