@@ -16,7 +16,7 @@ class CompatibilityEvidence
     return [ "incomplete", "setup_error" ] if @attempts.empty?
 
     left, right = @attempts.values_at("base", "candidate")
-    return [ "incomplete", "dependencies_changed" ] unless (left + right).pluck("dependencies").uniq.one?
+    return [ "incomplete", "dependencies_changed" ] unless (left + right).pluck("dependency_schema", "dependencies").uniq.one?
     return [ "incomplete", "missing_retry" ] if [ left, right ].any? { |runs| runs.first["status"] == "fail" && runs.one? }
     return [ "flaky", "unstable_failure" ] unless [ left, right ].all? { |runs| stable?(runs) }
     return [ "incomplete", "changed_failure" ] if left.first["failure"] && right.first["failure"] && left.first["failure"] != right.first["failure"]
@@ -30,6 +30,7 @@ class CompatibilityEvidence
   def valid?(runs)
     runs.is_a?(Array) && runs.length.in?(1..2) && runs.all? do |attempt|
       attempt.is_a?(Hash) && digest?(attempt["artifact"]) &&
+        (!attempt.key?("dependency_schema") || attempt["dependency_schema"].is_a?(String) && attempt["dependency_schema"].match?(/\A[a-z0-9-]{1,64}\z/)) &&
         attempt["installed"] == attempt["artifact"] && digest?(attempt["dependencies"]) &&
         (attempt["status"] == "pass" && attempt["failure"].nil? ||
           attempt["status"] == "fail" && attempt["failure"].is_a?(String) && attempt["failure"].present?)
@@ -41,7 +42,7 @@ class CompatibilityEvidence
   end
 
   def attempt_details(attempt)
-    fields = attempt.slice("status", "failure", "artifact", "installed", "dependencies")
+    fields = attempt.slice("status", "failure", "artifact", "installed", "dependencies", "dependency_schema")
     fields["selected_version"] = attempt["selected_version"] if attempt["selected_version"].is_a?(String)
     %w[tests assertions skipped].each do |key|
       count = attempt[key]

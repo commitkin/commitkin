@@ -1,6 +1,44 @@
-require "fileutils"
 require "json"
 require "digest"
+
+module BundleFingerprint
+  SCHEMA = "rubygems-v2"
+
+  def self.digest(specs, lockfile)
+    dependencies = specs.map do |spec|
+      [ spec.full_name, spec.source.to_s, (spec.source.revision if spec.source.respond_to?(:revision)), contents(spec) ]
+    end
+    Digest::SHA256.hexdigest(JSON.generate([ SCHEMA, Digest::SHA256.file(lockfile).hexdigest, dependencies.sort_by(&:first) ]))
+  end
+
+  def self.contents(spec)
+    # Path gems include the app and its per-attempt Gemfile.
+    return unless spec.source.is_a?(Bundler::Source::Rubygems) || spec.source.is_a?(Bundler::Source::Git)
+
+    [ spec.full_gem_path, spec.extension_dir ].uniq.select { File.directory?(_1) }.flat_map do |dir|
+      native = dir == spec.extension_dir && dir != spec.full_gem_path && spec.extensions.any? &&
+        File.file?(File.join(dir, "gem.build_complete"))
+      Dir.glob("**/*", File::FNM_DOTMATCH, base: dir).sort.filter_map do |entry|
+        next if entry.split("/").include?(".git")
+        file = File.join(dir, entry)
+        if File.symlink?(file)
+          [ file, "link", File.readlink(file) ]
+        elsif File.file?(file)
+          # RubyGems writes random build paths here. Preserve the log's presence.
+          if native && %w[gem_make.out mkmf.log].include?(entry)
+            [ file, "build_log" ]
+          else
+            [ file, "file", Digest::SHA256.file(file).hexdigest ]
+          end
+        end
+      end
+    end
+  end
+end
+
+return unless $PROGRAM_NAME == __FILE__
+
+require "fileutils"
 require "rubygems/package"
 require "open3"
 require "tmpdir"
@@ -61,28 +99,14 @@ run!("sh", "-ec", ENV.fetch("COMMITKIN_SETUP")) unless ENV.fetch("COMMITKIN_SETU
 abort "Setup changed the installed target" unless installed_tree.call == before_setup
 verify = <<~'RUBY'
   require "bundler"
-  require "digest"
-  require "json"
+  require "/suite.rb"
   name, root, installed_archive = ARGV
   specs = Bundler.load.specs
   gem = specs.find { |s| s.name == name } or abort "Test bundle excludes target gem"
   abort "Wrong gem selected" unless File.realpath(gem.full_gem_path) == File.realpath(root)
-  # Setup can edit an installed gem's files without changing its spec, so their contents count too.
-  # Path gems are the app's own code, and their directory also holds the per-attempt Gemfile.
-  contents = lambda do |spec|
-    next unless spec.source.is_a?(Bundler::Source::Rubygems) || spec.source.is_a?(Bundler::Source::Git)
-    [ spec.full_gem_path, spec.extension_dir ].uniq.select { File.directory?(_1) }.flat_map do |dir|
-      Dir.glob("**/*", File::FNM_DOTMATCH, base: dir).sort.filter_map do |entry|
-        next if entry.split("/").include?(".git")
-        file = File.join(dir, entry)
-        if File.symlink?(file) then [ file, File.readlink(file) ]
-        elsif File.file?(file) then [ file, Digest::SHA256.file(file).hexdigest ]
-        end
-      end
-    end
-  end
-  deps = specs.reject { |s| s.name == name }.map { |s| [s.full_name, s.source.to_s, (s.source.revision if s.source.respond_to?(:revision)), contents.call(s)] }.sort_by(&:first)
-  puts JSON.generate(installed: Digest::SHA256.file(installed_archive).hexdigest, dependencies: Digest::SHA256.hexdigest(JSON.generate(deps)))
+  deps = specs.reject { |s| s.name == name }
+  puts JSON.generate(installed: Digest::SHA256.file(installed_archive).hexdigest,
+    dependency_schema: BundleFingerprint::SCHEMA, dependencies: BundleFingerprint.digest(deps, "Gemfile.lock"))
 RUBY
 output, status = Open3.capture2("bundle", "exec", "ruby", "-e", verify, name, source, File.join(install_dir, "cache", package.spec.file_name))
 abort "Could not verify the active bundle" unless status.success?

@@ -1,6 +1,16 @@
 require "test_helper"
 
 class CompatibilityEvidenceTest < ActiveSupport::TestCase
+  test "matching digests with different dependency schemas do not establish stable dependencies" do
+    legacy = JSON.parse(file_fixture("runner-verdicts.json").read).fetch("attempts").fetch("pass")
+    current = legacy.merge("dependency_schema" => "rubygems-v2")
+    report = CompatibilityEvidence.new("base" => [ legacy ], "candidate" => [ current ])
+    assert_equal [ "incomplete", "dependencies_changed" ], report.verdict
+
+    malformed = current.merge("dependency_schema" => [ "rubygems-v2" ])
+    assert_empty CompatibilityEvidence.new("base" => [ malformed ], "candidate" => [ malformed ]).attempts
+  end
+
   test "numeric fingerprints cannot be serialized as verified package evidence" do
     pass = JSON.parse(file_fixture("runner-verdicts.json").read).fetch("attempts").fetch("pass")
     numeric = pass.merge("dependencies" => 10**63)

@@ -92,7 +92,7 @@ func TestInvestigationReplays(t *testing.T) {
 			if verdict, _ := recorded.verdict(); verdict != "regression" {
 				t.Fatalf("earlier comparison was %s", verdict)
 			}
-			v := verify(recorded, e, patch{archive: "control", producer: producer, failure: recorded.Candidate[0].Failure})
+			v := verify(recorded, e, patch{archive: "control", producer: producer, failure: recorded.Candidate[0].Failure}, "rubygems")
 			t.Logf("%s %s %.1fs, %d tests, %d assertions", v.Side, v.Outcome, elapsed, results[3].Tests, results[3].Assertions)
 			if v.Outcome != "verified_local" {
 				t.Errorf("%s %s", v.Outcome, v.Note)

@@ -126,8 +126,9 @@ func compareWithPatch(ctx context.Context, c inputs, s settings, src sources, fi
 		}
 	}
 	e.Environment = &environment{Image: r.image, Postgres: r.dbImage}
-	if platform, inspectErr := exec.CommandContext(ctx, "docker", "image", "inspect", "--format", "{{.Os}}/{{.Architecture}}", r.image).Output(); inspectErr == nil {
-		e.Environment.Platform = strings.TrimSpace(string(platform))
+	e.Environment.Platform, e.Environment.ImageConfig = inspectImage(ctx, s.Image, r.image)
+	if r.dbImage != "" {
+		e.Environment.PostgresPlatform, e.Environment.PostgresConfig = inspectImage(ctx, s.Postgres, r.dbImage)
 	}
 	if !s.Prepared {
 		tag := r.label + ":prepared"
