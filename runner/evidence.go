@@ -6,26 +6,39 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 )
 
 type attempt struct {
-	SelectedVersion string `json:"selected_version,omitempty"`
-	Artifact        string `json:"artifact"`
-	Installed       string `json:"installed"`
-	Dependencies    string `json:"dependencies"`
-	Status          string `json:"status"`
-	Failure         string `json:"failure,omitempty"`
+	Locations       []string `json:"locations,omitempty"`
+	Tests           int      `json:"tests,omitempty"`
+	Assertions      int      `json:"assertions,omitempty"`
+	Skipped         int      `json:"skipped,omitempty"`
+	SelectedVersion string   `json:"selected_version,omitempty"`
+	Artifact        string   `json:"artifact,omitempty"`
+	Installed       string   `json:"installed,omitempty"`
+	Dependencies    string   `json:"dependencies,omitempty"`
+	Status          string   `json:"status"`
+	Failure         string   `json:"failure,omitempty"`
+}
+
+type environment struct {
+	Image    string `json:"image"`
+	Postgres string `json:"postgres,omitempty"`
+	Platform string `json:"platform,omitempty"`
 }
 
 type evidence struct {
-	Base      []attempt `json:"base"`
-	Candidate []attempt `json:"candidate"`
-	Seconds   int       `json:"seconds"`
-	Error     string    `json:"error,omitempty"`
-	Detail    string    `json:"detail,omitempty"`
+	Environment *environment `json:"environment,omitempty"`
+	Patched     []attempt    `json:"patched,omitempty"`
+	Base        []attempt    `json:"base"`
+	Candidate   []attempt    `json:"candidate"`
+	Seconds     int          `json:"seconds,omitempty"`
+	Error       string       `json:"error,omitempty"`
+	Detail      string       `json:"detail,omitempty"`
 }
 
 var (
@@ -37,7 +50,7 @@ var (
 	// Runtime and service errors can also abort spec loading. Only recognize Ruby
 	// diagnostics that identify a missing constant or method in the loaded code.
 	loadDiagnostic = regexp.MustCompile(loadHeader.String() + `\nFailure/Error: [^\n]+\n\n(?:NameError:\n  uninitialized constant [^\n]+|NoMethodError:\n  undefined method [^\n]+)(?:\n  [^\n]*)*\n# `)
-	miniSummary    = regexp.MustCompile(`(?m)^\s*(\d+) runs?, \d+ assertions?, (\d+) failures?, (\d+) errors?, (\d+) skips?\s*$`)
+	miniSummary    = regexp.MustCompile(`(?m)^\s*(\d+) runs?, (\d+) assertions?, (\d+) failures?, (\d+) errors?, (\d+) skips?\s*$`)
 	numbered       = regexp.MustCompile(`^\s*\d+\) (.*)$`)
 	railsTestName  = regexp.MustCompile(`^[^\s#]+#[^:]+(?: \[[^\n]+:\d+\])?:$`)
 )
@@ -67,16 +80,22 @@ func testResult(log string, code int, digest string) (attempt, error) {
 			return attempt{}, fail("unrecognized_output", errors.New("inconsistent RSpec load error report"))
 		}
 		summary := summaries[0]
+		result.Locations = locations(tests)
 		return rspecLoadResult(result, tests[:summary[0]], count(tests[summary[2]:summary[3]]))
 	}
 	passed, failed := false, false
 	for _, m := range rspecSummary.FindAllStringSubmatch(tests, -1) {
+		result.Tests += count(m[1])
+		result.Skipped += count(m[3])
 		passed = passed || count(m[2]) == 0 && count(m[1]) > count(m[3])
 		failed = failed || count(m[2]) > 0
 	}
 	for _, m := range miniSummary.FindAllStringSubmatch(tests, -1) {
-		passed = passed || count(m[2])+count(m[3]) == 0 && count(m[1]) > count(m[4])
-		failed = failed || count(m[2])+count(m[3]) > 0
+		result.Tests += count(m[1])
+		result.Assertions += count(m[2])
+		result.Skipped += count(m[5])
+		passed = passed || count(m[3])+count(m[4]) == 0 && count(m[1]) > count(m[5])
+		failed = failed || count(m[3])+count(m[4]) > 0
 	}
 	if code == 0 && passed && !failed {
 		result.Status = "pass"
@@ -118,7 +137,21 @@ func testResult(log string, code int, digest string) (attempt, error) {
 	if len(failures) == 0 {
 		return attempt{}, fail("unrecognized_output", errors.New("test failure could not be identified"))
 	}
+	result.Locations = locations(tests)
 	return failedAttempt(result, failures), nil
+}
+
+func locations(text string) []string {
+	var files []string
+	for _, path := range locationPattern.FindAllString(text, 16) {
+		if len(path) <= 256 && !slices.Contains(files, path) {
+			files = append(files, path)
+		}
+		if len(files) == 5 {
+			break
+		}
+	}
+	return files
 }
 
 func rspecLoadResult(result attempt, output string, expected int) (attempt, error) {
@@ -132,9 +165,14 @@ func rspecLoadResult(result attempt, output string, expected int) (attempt, erro
 	return failedAttempt(result, blocks), nil
 }
 
+var locationPattern = regexp.MustCompile(`(?:[A-Za-z0-9_@.-]+/)*[A-Za-z0-9_@.-]+\.(?:rb|php|py|go|rs|[cm]?[jt]sx?):[0-9]+(?::[0-9]+)?`)
+
 func failedAttempt(result attempt, failures []string) attempt {
 	sort.Strings(failures)
 	signature := strings.Join(failures, " | ")
+	if len(result.Locations) == 0 {
+		result.Locations = locations(signature)
+	}
 	chars := []rune(signature)
 	if len(chars) > 900 {
 		chars = chars[:900]

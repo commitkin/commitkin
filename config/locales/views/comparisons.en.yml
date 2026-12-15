@@ -19,6 +19,12 @@ en:
         body: A run starts when a ready pull request targets a package's default branch and at least one app has a verified test command.
     show:
       title: "%{package} · PR #%{number}"
+      investigate:
+        heading: Investigate this regression
+        cli: Set up the CLI and skill
+        body_html: "%{cli}, then copy this command to read the evidence."
+        prompt: Ask your coding agent
+        privacy: Your account determines which apps and logs you can see. Private app details stay with their team. Your agent uses your own subscription.
       pull_request: Pull request
       pull_request_link: "#%{number} on GitHub"
       revisions:

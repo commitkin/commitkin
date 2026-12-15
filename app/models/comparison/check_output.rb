@@ -18,8 +18,25 @@ class Comparison::CheckOutput
     end
   end
 
+  def github_summary
+    @comparison.verdict == "failure" ? with_investigation(summary) : summary
+  end
+
   def advisory_summary
-    advisory_entries.map { |entry| entry.url ? "[#{entry.text}](#{entry.url})" : entry.text }.join("\n\n")
+    text = advisory_entries.map { |entry| entry.url ? "[#{entry.text}](#{entry.url})" : entry.text }.join("\n\n")
+    advisory_regression? ? with_investigation(text) : text
+  end
+
+  def advisory_regression?
+    !@advisory.notice && (@advisory.public_results.any? { it.execution.regression? } || @advisory.private_counts["regression"].positive?)
+  end
+
+  def command
+    "commitkin investigate --run #{@comparison.id} --json"
+  end
+
+  def prompt
+    I18n.t("checks.investigate.prompt", command:)
   end
 
   def advisory_entries
@@ -35,6 +52,11 @@ class Comparison::CheckOutput
   end
 
   private
+
+  def with_investigation(text)
+    cli = Rails.configuration.x.compatibility_origin + Rails.application.routes.url_helpers.cli_path
+    [ text, I18n.t("checks.investigate.guide", cli:), "```sh\n#{command}\n```", "```text\n#{prompt}\n```" ].join("\n\n")
+  end
 
   # Counts only: the producer's PR may be public while the untested apps are private.
   def with_untested(summary)

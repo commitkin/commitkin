@@ -1,0 +1,265 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+)
+
+type patch struct {
+	archive, failure string
+	producer, review bool
+}
+
+type verification struct {
+	Differences []string `json:"ci_differences,omitempty"`
+	evidence
+	Outcome string `json:"outcome"`
+	Note    string `json:"note,omitempty"`
+	Side    string `json:"patch_side,omitempty"`
+}
+
+func (v verification) exitCode() int {
+	switch v.Outcome {
+	case "reproduced", "verified_local":
+		return 0
+	case "patch_failed":
+		return 1
+	default:
+		return 2
+	}
+}
+
+func reproduced(e evidence, failure string) bool {
+	verdict, _ := e.verdict()
+	if verdict != "regression" || failure == "" {
+		return false
+	}
+	observed := e.Candidate[0].Failure
+	if observed == failure {
+		return true
+	}
+	// A bounded CI report may shorten the diagnostic but keeps its full SHA-256.
+	_, suffix, ok := strings.Cut(failure, "… [")
+	return ok && strings.HasSuffix(suffix, "]") && digestPattern.MatchString(strings.TrimSuffix(suffix, "]")) && strings.HasSuffix(observed, " ["+suffix)
+}
+
+func verify(recorded, local evidence, fix patch) verification {
+	v := verification{evidence: local, Outcome: "not_reproduced"}
+	if !reproduced(local, fix.failure) {
+		v.Note = "Expected a passing baseline and the original failure twice with unchanged dependencies."
+		return v
+	}
+	if recorded.Base[0].Dependencies != local.Base[0].Dependencies {
+		v.Differences = append(v.Differences, "dependency_fingerprint")
+	}
+	if recorded.Environment == nil {
+		v.Differences = append(v.Differences, "original_image_unknown")
+	} else if local.Environment == nil || *recorded.Environment != *local.Environment {
+		v.Differences = append(v.Differences, "image_or_platform")
+	}
+	if local.Base[0].Artifact != recorded.Base[0].Artifact || local.Candidate[0].Artifact != recorded.Candidate[0].Artifact {
+		v.Differences = append(v.Differences, "rebuilt_package_bytes")
+	}
+	if len(v.Differences) > 0 {
+		v.Note = "Local replay only. CI parity is unconfirmed (" + strings.Join(v.Differences, ", ") + ")."
+	}
+	v.Outcome = "reproduced"
+	if fix.archive == "" {
+		return v
+	}
+	v.Side = "consumer"
+	if fix.producer {
+		v.Side = "producer"
+	}
+	if len(local.Patched) == 0 {
+		v.Outcome = "incomplete"
+		return v
+	}
+	a, b := local.Patched[0], local.Base[0]
+	switch {
+	case a.Installed != a.Artifact || !digestPattern.MatchString(a.Artifact) || a.Dependencies != b.Dependencies || !fix.producer && a.Artifact != local.Candidate[0].Artifact:
+		v.Outcome = "provenance_changed"
+	case a.Status != "pass" || a.Failure != "" || len(local.Patched) != 1:
+		v.Outcome = "patch_failed"
+	case fix.review || a.Tests == 0 || b.Tests == 0 || a.Tests-a.Skipped < b.Tests-b.Skipped || a.Assertions < b.Assertions || a.Skipped > b.Skipped:
+		v.Outcome = "review_required"
+		v.Note += " Check test selection, skips and assertions before accepting this patch."
+	default:
+		v.Outcome = "verified_local"
+		v.Note += " Local tests passed. Review the diff for semantic weakening."
+	}
+	v.Note = strings.TrimSpace(v.Note)
+	return v
+}
+
+var revisionPattern = regexp.MustCompile(`^[0-9a-f]{40}$`)
+
+func fetchRevision(ctx context.Context, dir, repo, sha string, ssh bool) error {
+	if !validRepo(repo) || !revisionPattern.MatchString(sha) {
+		return errors.New("missing or invalid repository or pinned revision")
+	}
+	if _, err := git(ctx, dir, nil, "init", "--bare", "-q"); err != nil {
+		return err
+	}
+	if _, err := git(ctx, dir, nil, "fetch", "--depth=1", "--no-tags", "--", repoURL(repo, ssh), sha); err != nil {
+		return fmt.Errorf("cannot fetch %s at %s with your Git access. Check credentials and whether the pinned commit still exists", repo, sha)
+	}
+	out, err := git(ctx, dir, nil, "rev-parse", "FETCH_HEAD^{commit}")
+	if err != nil || strings.TrimSpace(string(out)) != sha {
+		return errors.New("fetched commit does not match the recorded revision")
+	}
+	return nil
+}
+
+var suspicious = regexp.MustCompile(`(?im)^(?:-[^\n]*(?:assert|refute|expect|should|test_|it\s|describe|raises|require[.(])|\+[^\n]*\b(?:skip|pending|xfail|xdescribe|xit|ignore|disabled|only|focus|todo|omit|exit)\b)`)
+
+func applyPatch(ctx context.Context, dir, sha, file, archivePath string) (bool, error) {
+	info, err := os.Lstat(file)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > 1<<20 {
+		return false, errors.New("provide a regular unified diff up to 1 MiB")
+	}
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return false, err
+	}
+	if _, err = git(ctx, dir, nil, "read-tree", sha); err != nil {
+		return false, err
+	}
+	if _, err = git(ctx, dir, data, "apply", "--cached", "--whitespace=nowarn", "-"); err != nil {
+		return false, errors.New("patch does not apply to the recorded revision")
+	}
+	names, err := git(ctx, dir, nil, "diff", "--cached", "--no-renames", "--name-only", "-z", sha)
+	if err != nil || len(names) == 0 {
+		return false, errors.New("empty patch")
+	}
+	for _, name := range strings.Split(strings.TrimSuffix(string(names), "\x00"), "\x00") {
+		if !filepath.IsLocal(name) || strings.HasPrefix(name, ".github/") || strings.HasPrefix(name, ".git") {
+			return false, errors.New("patch changes a protected path")
+		}
+		switch filepath.Base(name) {
+		case "Gemfile", "Gemfile.lock", "package-lock.json", "package.json", "composer.json", "composer.lock", "Cargo.lock", "Cargo.toml", "go.mod", "go.sum", "uv.lock", "requirements.txt", "pyproject.toml", ".gitattributes", ".gitmodules":
+			return false, errors.New("patch changes dependency inputs or archive configuration")
+		}
+	}
+	diff, err := git(ctx, dir, nil, "diff", "--cached", "--no-ext-diff", "--no-textconv", "--no-renames", sha)
+	if err != nil {
+		return false, err
+	}
+	tree, err := git(ctx, dir, nil, "write-tree")
+	if err != nil {
+		return false, err
+	}
+	return suspicious.Match(diff) || strings.Contains(string(diff), "deleted file mode") || strings.Contains(string(diff), "Binary files"), archive(ctx, dir, strings.TrimSpace(string(tree)), archivePath)
+}
+
+func (d *investigation) retrieve(ctx context.Context, o investigationOptions) error {
+	work, err := os.MkdirTemp("", "commitkin-investigate-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(work)
+	producer := filepath.Join(work, "producer.git")
+	consumer := filepath.Join(work, "consumer.git")
+	for _, dir := range []string{producer, consumer} {
+		if err = os.Mkdir(dir, 0700); err != nil {
+			return err
+		}
+	}
+	if o.diff {
+		for _, rev := range []string{d.Base, d.Candidate} {
+			if err = fetchRevision(ctx, producer, d.Producer, rev, o.ssh); err != nil {
+				return err
+			}
+		}
+		d.Diff, d.Truncated, err = gitText(ctx, producer, "diff", "--no-ext-diff", "--no-textconv", d.Base, d.Candidate, "--")
+		return err
+	}
+	if o.source != "" {
+		side, path, ok := strings.Cut(o.source, ":")
+		if !ok || !filepath.IsLocal(path) || filepath.Clean(path) != path || path == "." {
+			return errors.New("use --source base:path, candidate:path or consumer:path")
+		}
+		dir, repo, rev := producer, d.Producer, d.Candidate
+		switch side {
+		case "base":
+			rev = d.Base
+		case "candidate":
+		case "consumer":
+			if len(d.Consumers) != 1 {
+				return errors.New("select a visible consumer with --execution")
+			}
+			dir, repo, rev = consumer, d.Consumers[0].Repository, d.Consumers[0].Revision
+		default:
+			return errors.New("unknown source side")
+		}
+		if err = fetchRevision(ctx, dir, repo, rev, o.ssh); err != nil {
+			return err
+		}
+		d.Source, d.Truncated, err = gitText(ctx, dir, "cat-file", "blob", rev+":"+path)
+		return err
+	}
+	if d.Status == "superseded" || d.Status == "conflict" {
+		return errors.New("stale comparison, select a current run")
+	}
+	var selected []investigationEntry
+	for _, a := range d.Consumers {
+		if a.Verdict == "regression" {
+			selected = append(selected, a)
+		}
+	}
+	if len(selected) != 1 {
+		return errors.New("select one visible confirmed regression with --execution")
+	}
+	a := selected[0]
+	verdict, _ := a.verdict()
+	if verdict != "regression" || len(a.Command) == 0 || a.Lockfile == "" {
+		return errors.New("insufficient recorded evidence or permissions for a verified replay")
+	}
+	pkg := d.packageFields
+	if a.PackageInputs != nil {
+		pkg = *a.PackageInputs
+	}
+	src := sources{filepath.Join(work, "base.tar"), filepath.Join(work, "candidate.tar"), filepath.Join(work, "consumer.tar")}
+	for _, item := range []struct{ dir, repo, rev, dest string }{{producer, d.Producer, d.Base, src.Base}, {producer, d.Producer, d.Candidate, src.Candidate}, {consumer, a.Repository, a.Revision, src.Consumer}} {
+		if err = fetchRevision(ctx, item.dir, item.repo, item.rev, o.ssh); err != nil {
+			return err
+		}
+		if err = archive(ctx, item.dir, item.rev, item.dest); err != nil {
+			return err
+		}
+	}
+	workflow, trunc, err := gitText(ctx, consumer, "cat-file", "blob", a.Revision+":.github/workflows/commitkin-compatibility.yml")
+	if err != nil || trunc {
+		return errors.New("pinned consumer workflow unavailable or too large")
+	}
+	s, err := workflowSettings([]byte(workflow), pkg.Ecosystem)
+	if err != nil {
+		return err
+	}
+	fix := patch{failure: a.Candidate[0].Failure}
+	if !o.reproduce {
+		dir, sha, file := consumer, a.Revision, o.consumerPatch
+		if o.producerPatch != "" {
+			dir, sha, file = producer, d.Candidate, o.producerPatch
+			fix.producer = true
+		}
+		fix.archive = filepath.Join(work, "patched.tar")
+		fix.review, err = applyPatch(ctx, dir, sha, file, fix.archive)
+		if err != nil {
+			return err
+		}
+	}
+	e, err := compareWithPatch(ctx, inputs{packageFields: pkg, Lockfile: a.Lockfile, Framework: a.Framework, Command: a.Command}, s, src, fix)
+	if err != nil {
+		d.Local = &verification{evidence: e, Outcome: "incomplete", Note: errorCode(err)}
+		return err
+	}
+	v := verify(a.evidence, e, fix)
+	d.Local = &v
+	return nil
+}

@@ -86,6 +86,10 @@ type runtime struct {
 }
 
 func compare(ctx context.Context, c inputs, s settings, src sources) (e evidence, err error) {
+	return compareWithPatch(ctx, c, s, src, patch{})
+}
+
+func compareWithPatch(ctx context.Context, c inputs, s settings, src sources, fix patch) (e evidence, err error) {
 	start := time.Now()
 	defer func() { e.Seconds = int(time.Since(start).Round(time.Second).Seconds()) }()
 	eco, ok := ecosystems[c.Ecosystem]
@@ -121,6 +125,10 @@ func compare(ctx context.Context, c inputs, s settings, src sources) (e evidence
 			return e, err
 		}
 	}
+	e.Environment = &environment{Image: r.image, Postgres: r.dbImage}
+	if platform, inspectErr := exec.CommandContext(ctx, "docker", "image", "inspect", "--format", "{{.Os}}/{{.Architecture}}", r.image).Output(); inspectErr == nil {
+		e.Environment.Platform = strings.TrimSpace(string(platform))
+	}
 	if !s.Prepared {
 		tag := r.label + ":prepared"
 		defer cleanupDocker("image", "rm", "--no-prune", tag)
@@ -137,6 +145,19 @@ func compare(ctx context.Context, c inputs, s settings, src sources) (e evidence
 		return e, nil
 	}
 	e.Candidate, err = r.side(ctx, "candidate", src.Candidate, src.Consumer)
+	if err != nil || fix.archive == "" || !reproduced(e, fix.failure) {
+		return e, err
+	}
+	if fix.producer {
+		e.Patched, err = r.side(ctx, "patched", fix.archive, src.Consumer)
+	} else {
+		path := filepath.Join(work, "candidate", eco.artifact)
+		a, testErr := r.test(ctx, path, e.Candidate[0].Artifact, fix.archive)
+		if testErr != nil {
+			return e, testErr
+		}
+		e.Patched = []attempt{a}
+	}
 	return e, err
 }
 

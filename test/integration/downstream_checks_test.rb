@@ -75,7 +75,9 @@ class DownstreamChecksTest < ActionDispatch::IntegrationTest
     get comparison_path(run)
     assert_response :success
     assert_select "#results ~ article", count: 1
-    assert_select "pre", count: 0
+    assert_select "#results ~ article pre", count: 0
+    assert_select "section[aria-labelledby=investigate] code", count: 2
+    assert_not_includes response.body, "broken test"
     assert_no_match hidden.name, response.body
   end
 

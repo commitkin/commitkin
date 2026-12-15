@@ -35,6 +35,7 @@ Rails.application.routes.draw do
 
   # Machine endpoints: GitHub webhooks, the CLI, and the runner in GitHub Actions.
   post "/webhooks/github", to: "webhooks#github"
+  get "/api/cli/investigations", to: "cli_investigations#show"
   get "/api/cli/consumers", to: "cli_discovery#show"
   get "/runner/workflow", to: "runner#workflow"
   get "/runner/releases/:digest/commitkin-:platform", to: ->(env) { RunnerRelease.serve(env) }, as: :runner_binary, format: false,

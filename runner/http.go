@@ -30,6 +30,15 @@ func httpClient() *http.Client {
 	return &http.Client{Timeout: 90 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 }
 
+type httpStatusError struct {
+	host string
+	code int
+}
+
+func (e httpStatusError) Error() string {
+	return fmt.Sprintf("%s returned HTTP %d", e.host, e.code)
+}
+
 func request(ctx context.Context, client *http.Client, method, addr, token string, body any) (*http.Response, error) {
 	var reader io.Reader
 	if body != nil {
@@ -56,7 +65,7 @@ func request(ctx context.Context, client *http.Client, method, addr, token strin
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		resp.Body.Close()
-		return nil, fmt.Errorf("%s returned HTTP %d", req.URL.Host, resp.StatusCode)
+		return nil, httpStatusError{req.URL.Host, resp.StatusCode}
 	}
 	return resp, nil
 }
@@ -183,8 +192,31 @@ func runCI(ctx context.Context, s ciSession, interval time.Duration) error {
 	if err != nil {
 		e.Error, e.Detail = errorCode(err), errorDetail(err)
 	}
-	if reportErr := s.api(ctx, "result", map[string]any{"report": e}, nil); reportErr != nil {
+	if reportErr := s.api(ctx, "result", boundedReport(e), nil); reportErr != nil {
 		return reportErr
 	}
 	return err
+}
+
+// Preserve the verdict and the digest of each complete failure within the runner endpoint's limit.
+func boundedReport(e evidence) map[string]any {
+	body := map[string]any{"report": e}
+	data, _ := json.Marshal(body)
+	if len(data) <= 32<<10 {
+		return body
+	}
+	for _, side := range [][]attempt{e.Base, e.Candidate} {
+		for i, a := range side {
+			side[i].Locations = nil
+			if len(a.SelectedVersion) > 256 {
+				side[i].SelectedVersion = ""
+			}
+			if chars := []rune(a.Failure); len(chars) > 320 {
+				side[i].Failure = string(chars[:240]) + "…" + string(chars[len(chars)-68:])
+			}
+		}
+	}
+	e.Detail = string([]rune(e.Detail)[:min(256, len([]rune(e.Detail)))])
+	body["report"] = e
+	return body
 }

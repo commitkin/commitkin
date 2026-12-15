@@ -8,12 +8,17 @@ en:
     show:
       title: Commitkin CLI
       description: Test uncommitted package changes against your verified consumer apps before you open a pull request. The CLI runs each app's tests in Docker on your machine.
-      signed_out_token: Sign in to create a read-only token. The CLI uses it to read which apps and test commands your account can see.
+      signed_out_token: Sign in to create a read-only token. The CLI uses it to read which apps, commands and investigation evidence your account can see.
       download:
         heading: Download
         requirements: You need Git 2.38 or later, Docker with Linux containers, and Git credentials that can fetch the consumer repositories. The package toolchain runs inside Docker.
         unavailable: The CLI has not been built yet
         unavailable_body: Run bin/build-runner and bin/install-runner on this installation.
+      investigate:
+        heading: Investigate a failed check
+        intro: Copy the command from a failing check or run this from the PR branch. The CLI retrieves the evidence your account can see. Replace a token created before investigation support to enable this command.
+        verification: Your coding agent can trace the failure and test a proposed patch in disposable Docker containers. You provide the agent and local compute. Commitkin sends no code to an AI provider.
+        docs: Install the skill and learn how to verify a fix
       usage:
         heading: Run a check
         description: From your package checkout, set the token, then run a check. Commitkin compares your working tree against the default branch for every verified consumer you can see. Your code and results stay on your machine.
@@ -29,8 +34,8 @@ en:
       install: Install commands
     token:
       heading: Read-only token
-      none: Create a token to let the CLI read the consumers and test commands visible to your account.
-      active: You have an active token. Replacing it signs out the old one immediately.
+      none: Create a token to let the CLI read the consumers, commands and investigation evidence visible to your account.
+      active: You have an active token. A replacement can read visible commands and investigation evidence. Replacing it disables the old token immediately.
       created: Copy this token now. It will not be shown again. Set it as COMMITKIN_TOKEN in your shell or your agent's secret store.
       label: Token
       create: Create token

@@ -92,7 +92,7 @@ class Comparison < ApplicationRecord
 
       output = CheckOutput.new(self, fresh: true)
       repository.github_installation.with_rest_client do |api|
-        publish_check(api, CHECK_NAME, :check_run_id, verdict, output.summary) unless fork?
+        publish_check(api, CHECK_NAME, :check_run_id, verdict, output.github_summary) unless fork?
         if advisory?
           state = executions.advisory.pending.exists? ? "in_progress" : "neutral"
           publish_check(api, ADVISORY_NAME, :advisory_check_run_id, state, output.advisory_summary)

@@ -14,6 +14,10 @@ import (
 )
 
 func git(ctx context.Context, dir string, input []byte, args ...string) ([]byte, error) {
+	return gitCommand(ctx, dir, input, args...).Output()
+}
+
+func gitCommand(ctx context.Context, dir string, input []byte, args ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = dir
 	cmd.Stdin = bytes.NewReader(input)
@@ -28,7 +32,35 @@ func git(ctx context.Context, dir string, input []byte, args ...string) ([]byte,
 		cmd.Env = append(cmd.Env, entry)
 	}
 	cmd.Env = append(cmd.Env, "GIT_TERMINAL_PROMPT=0", "GIT_AUTHOR_NAME=Commitkin", "GIT_AUTHOR_EMAIL=local@commitkin.invalid", "GIT_COMMITTER_NAME=Commitkin", "GIT_COMMITTER_EMAIL=local@commitkin.invalid")
-	return cmd.Output()
+	return cmd
+}
+
+type textBuffer struct {
+	bytes.Buffer
+	truncated bool
+}
+
+func (b *textBuffer) Write(p []byte) (int, error) {
+	n := len(p)
+	if left := (128 << 10) - b.Len(); n > left {
+		p = p[:left]
+		b.truncated = true
+	}
+	_, _ = b.Buffer.Write(p)
+	return n, nil
+}
+
+func gitText(ctx context.Context, dir string, args ...string) (string, bool, error) {
+	cmd := gitCommand(ctx, dir, nil, args...)
+	var out textBuffer
+	cmd.Stdout = &out
+	if err := cmd.Run(); err != nil {
+		return "", false, errors.New("requested text unavailable at the pinned revision")
+	}
+	if bytes.IndexByte(out.Bytes(), 0) >= 0 {
+		return "", false, errors.New("binary source is unavailable")
+	}
+	return out.String(), out.truncated, nil
 }
 
 var repoName = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)

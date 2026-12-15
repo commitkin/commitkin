@@ -87,11 +87,20 @@ class EnrollmentsTest < ActionDispatch::IntegrationTest
     get "/api/cli/consumers", params: { producer: @producer.full_name }, headers: { "Authorization" => "Bearer #{@maintainer.rotate_cli_token!}" }
     assert_empty response.parsed_body.fetch("consumers")
 
+    get "/api/cli/investigations", params: { run: run.id }, headers: { "Authorization" => "Bearer #{@maintainer.rotate_cli_token!}" }
+    assert_response :success
+    assert_equal({ "regression" => 1 }, response.parsed_body.fetch("private_counts"))
+    assert_empty response.parsed_body.fetch("consumers")
+    [ @app.name, @app.owner, "secret assertion", @revision, "spec/secret", "actions/runs/733", execution.id ].each { |secret| assert_not_includes response.body, secret }
+    get "/api/cli/investigations", params: { run: run.id }, headers: { "Authorization" => "Bearer #{@owner.rotate_cli_token!}" }
+    assert_equal "secret assertion", response.parsed_body.fetch("consumers").sole.dig("candidate", 0, "failure")
+
     run.update!(advisory_check_run_id: 91, check_run_id: 92)
     stub_request(:patch, repo_url(@producer, "check-runs/92")).with(body: hash_including(conclusion: "neutral")).to_return_json(body: {})
     advisory = stub_request(:patch, repo_url(@producer, "check-runs/91")).with do |req|
       check = JSON.parse(req.body)
-      check["conclusion"] == "neutral" && check.dig("output", "summary") == "#{private_regression}\n\n#{I18n.t("checks.advisory_scope")}"
+      check["conclusion"] == "neutral" && check.dig("output", "summary").start_with?("#{private_regression}\n\n#{I18n.t("checks.advisory_scope")}") &&
+        check.dig("output", "summary").include?("commitkin investigate --run #{run.id}") && !req.body.include?("secret assertion")
     end.to_return_json(body: {})
     run.publish!
     assert_requested advisory
@@ -190,6 +199,9 @@ class EnrollmentsTest < ActionDispatch::IntegrationTest
     assert_includes Comparison::CheckOutput.new(run, fresh: true).advisory_summary, @revision.first(10)
     payload = { id: @app.github_id, name: @app.name, private: true, default_branch: "main" }
     repository_lookup(@app, "private")
+    get "/api/cli/investigations", params: { run: run.id }, headers: { "Authorization" => "Bearer #{@maintainer.rotate_cli_token!}" }
+    assert_response :success
+    assert_not_includes response.body, @app.name
     assert_not_includes Comparison::CheckOutput.new(run, fresh: true).advisory_summary, @app.name, "hide the app even before its visibility webhook arrives"
     clear_enqueued_jobs
     Repository.upsert_from_payload!(payload, @app.github_installation)
@@ -235,6 +247,12 @@ class EnrollmentsTest < ActionDispatch::IntegrationTest
     [ @app.name, @app.owner, "internal text", internal.full_name ].each { |hidden| assert_not_includes summary, hidden }
     get "/api/cli/consumers", params: { producer: @producer.full_name }, headers: { "Authorization" => "Bearer #{@maintainer.rotate_cli_token!}" }
     assert_equal [ public_app.full_name ], response.parsed_body.fetch("consumers").pluck("repository")
+    get "/api/cli/investigations", params: { run: run.id }, headers: { "Authorization" => "Bearer #{@maintainer.rotate_cli_token!}" }
+    entry = response.parsed_body.fetch("consumers").sole
+    assert_equal public_app.full_name, entry["repository"]
+    assert_includes entry["missing"], "restricted_diagnostics"
+    assert_equal [ { "status" => "pass" } ], entry["base"]
+    assert_not_includes response.body, "internal text"
   end
 
   test "a duplicate request and an owner invitation resolve to one enrollment, and a missing dependency cannot enable it" do

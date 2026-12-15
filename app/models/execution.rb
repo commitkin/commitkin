@@ -104,6 +104,9 @@ class Execution < ApplicationRecord
       if require_access && !(available? && repository_access?)
         result, cause, evidence = "incomplete", "coverage_changed", {}
       end
+      if comparison && require_access && cause != "coverage_changed"
+        evidence["inputs"] = owner.library.runner_package.merge(framework: owner.framework, lockfile: owner.lockfile)
+      end
       update!(status: result, reason: cause, evidence: evidence, finished_at: Time.current, runner_seconds: evidence["seconds"])
       if comparison
         PublishCheckJob.perform_later(comparison)
@@ -132,6 +135,11 @@ class Execution < ApplicationRecord
     else
       result, reason = CompatibilityEvidence.new(payload).verdict
       evidence = reason == "setup_error" ? {} : payload.slice("base", "candidate")
+    end
+    if (environment = payload["environment"]).is_a?(Hash)
+      evidence["environment"] = environment.slice("image", "postgres", "platform").select do |_, value|
+        value.is_a?(String) && value.bytesize <= 128
+      end
     end
     seconds = payload["seconds"]
     evidence["seconds"] = seconds if seconds.is_a?(Integer) && seconds.between?(0, 7200)

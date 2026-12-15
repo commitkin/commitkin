@@ -1,11 +1,8 @@
 package main
 
 import (
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"sort"
 	"strings"
 )
 
@@ -24,20 +21,13 @@ func structuredResult(log string, code int, digest string) (attempt, error) {
 		Failures []string
 	}
 	if json.Unmarshal([]byte(marker(after, "COMMITKIN_RESULTS ")), &report) == nil {
+		result.Tests = report.Passed + len(report.Failures)
 		if code == 0 && report.Passed > 0 && len(report.Failures) == 0 {
 			result.Status = "pass"
 			return result, nil
 		}
 		if code == 1 && len(report.Failures) > 0 {
-			sort.Strings(report.Failures)
-			signature := strings.Join(report.Failures, " | ")
-			chars := []rune(signature)
-			if len(chars) > 900 {
-				chars = chars[:900]
-			}
-			result.Failure = fmt.Sprintf("%s [%x]", string(chars), sha256.Sum256([]byte(signature)))
-			result.Status = "fail"
-			return result, nil
+			return failedAttempt(result, report.Failures), nil
 		}
 	}
 	return attempt{}, fail("unrecognized_output", errors.New("missing or inconclusive test report"))

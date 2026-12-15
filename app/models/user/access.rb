@@ -22,7 +22,8 @@ class User::Access
     end
   end
 
-  def initialize(user)
+  def initialize(user, fresh: false)
+    @fresh = fresh
     @user = user
   end
 
@@ -80,14 +81,14 @@ class User::Access
   private
 
   def installation_ids
-    cached(:installations) do
+    cached(:installations, fresh: @fresh) do
       app_id = Rails.configuration.x.github_app.id
       client.find_user_installations.installations.select { |installation| installation.app_id == app_id }.map(&:id)
     end
   end
 
   def repository_ids
-    cached(:repositories) do
+    cached(:repositories, fresh: @fresh) do
       installations.active.flat_map do |installation|
         GitHub::API.unless_denied([]) { client.find_installation_repositories_for_user(installation.github_id).repositories.map(&:id) }
       end
