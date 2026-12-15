@@ -1,0 +1,100 @@
+name: Isolated Ruby replay
+on:
+  push:
+    branches: [justinko/parity-validation-4281185c41]
+permissions: {}
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - name: Build the exact PR revision and run the pinned public comparison
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -sm)" = "Linux x86_64"
+          git init -q
+          git fetch -q --no-tags --depth=1 https://github.com/commitkin/commitkin.git 4281185c4164eada02fec0e6164fa3c85992f8d5
+          test "$(git rev-parse FETCH_HEAD)" = "4281185c4164eada02fec0e6164fa3c85992f8d5"
+          git checkout -q --detach FETCH_HEAD
+          go -C runner build -o ../commitkin .
+          git fetch -q --no-tags --depth=1 https://github.com/commitkin/demo-ruby-llm.git ae182daec1902072b6f2117b9d60b80946d14847
+          test "$(git rev-parse 'FETCH_HEAD^{tree}')" = "65d5d0a19617c781ce9345cda40fabbeefd09d98"
+          curl -fsSL https://raw.githubusercontent.com/commitkin/demo-activeagent-ruby-llm/73195ae2b10218a6ad575f93ee10bec0428cefda/Gemfile.lock | sha256sum | grep '^ce25b574cc845de861d7f7b1f311167822ed01c068c21eed99f1ffbdfe11ac06 '
+          docker version --format '{{.Server.Version}}'
+          docker buildx version
+      - name: Capture comparison from runner via loopback fixture
+        shell: python
+        run: |
+          import sys
+          sys.argv = ["probe.py","ci","4281185c4164eada02fec0e6164fa3c85992f8d5"]
+          import base64, hashlib, http.server, json, os, re, subprocess, sys, threading, time
+          from pathlib import Path
+
+          base = "79f21b6db3f7779db74e55199afe7e9bbf0daad2"
+          head = "030462cfaf6bef36b04ac0ea3d3e5be34c9947bc"
+          merge = "ae182daec1902072b6f2117b9d60b80946d14847"
+          consumer = "73195ae2b10218a6ad575f93ee10bec0428cefda"
+          producer = "commitkin/demo-ruby-llm"
+          app = "commitkin/demo-activeagent-ruby-llm"
+          pkg = dict(ecosystem="rubygems", package="ruby_llm", manifest="ruby_llm.gemspec")
+          command = ["bundle", "exec", "rake", "test"]
+          image = "ruby:3.4.8-bookworm@sha256:414d93f64867bcb587aefa61cb77141a2464f0bb9cff30a05044c6341c0a9450"
+          run = "11111111-1111-4111-8111-111111111111"
+          execution = "22222222-2222-4222-8222-222222222222"
+          url = lambda repo, rev: f"https://codeload.github.com/{repo}/tar.gz/{rev}"
+          payload = dict(**pkg, command=command, lockfile="Gemfile.lock", base=url(producer,base), candidate=url(producer,merge), consumer=url(app,consumer))
+          report = {}
+          class Handler(http.server.BaseHTTPRequestHandler):
+              def log_message(self, *args): pass
+              def reply(self, obj):
+                  self.send_response(200)
+                  self.end_headers()
+                  self.wfile.write(json.dumps(obj).encode())
+              def do_GET(self):
+                  if self.path.startswith("/oidc?"):
+                      self.reply({"value":"fixture"})
+                  elif self.path == "/api/cli/investigations?run="+run:
+                      self.reply(doc)
+                  else: self.send_error(404)
+              def do_POST(self):
+                  body = json.loads(self.rfile.read(int(self.headers["content-length"])))
+                  action = self.path.split("/")[-1]
+                  if action == "result":
+                      report.update(body["report"])
+                  elif action not in ("inputs","heartbeat"):
+                      self.send_error(404)
+                      return
+                  self.reply(payload if action == "inputs" else {})
+          server = http.server.HTTPServer(("127.0.0.1",0),Handler)
+          threading.Thread(target=server.serve_forever,daemon=True).start()
+          endpoint = f"http://127.0.0.1:{server.server_port}"
+          env = dict(PATH=os.environ["PATH"], HOME=os.environ["HOME"], GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1",
+              COMMITKIN_URL=endpoint, COMMITKIN_TOKEN="fixture", ACTIONS_ID_TOKEN_REQUEST_URL=endpoint+"/oidc",
+              EXECUTION_ID=execution, COMMITKIN_RUBYGEMS_IMAGE=image)
+          if sys.platform == "darwin": env["DOCKER_DEFAULT_PLATFORM"]="linux/amd64"
+          def digest(path): return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+          def invoke(label, args):
+              start=time.monotonic()
+              with open(label+".err","wb") as err, open(label+".json","wb") as out:
+                  p=subprocess.run(["./commitkin",*args],env=env,stdout=out,stderr=err)
+              logs=Path(label+".err").read_text(errors="replace")
+              metrics=dict(wall=round(time.monotonic()-start,3),exit=p.returncode,
+                  counts=re.findall(r"(\d+) runs, (\d+) assertions, (\d+) failures, (\d+) errors, (\d+) skips",logs),
+                  name_errors=logs.count("uninitialized constant RubyLLM::ActiveRecord::Record (NameError)"),
+                  timings=re.findall(r"Finished in ([.\d]+)s",logs))
+              Path(label+"-metrics.json").write_text(json.dumps(metrics))
+              print(label,metrics,report.get("error",""))
+              assert p.returncode==0
+              return metrics
+          if sys.argv[1]=="ci":
+              metrics=invoke("ci",["ci"])
+              assert metrics["counts"]==[("2","46","0","0","0"),("2","2","2","0","0") ,("2","2","2","0","0")]
+              assert report["candidate"][0]["failure"]==report["candidate"][1]["failure"] and "c42a0aae64f1a1a84369584d12b010978078d7320f817c9c174be629afd2f282" in report["candidate"][0]["failure"]
+              data=json.dumps(dict(report=report,metrics=metrics,runner=digest("commitkin"),revision=sys.argv[2]),sort_keys=True).encode()
+              Path("capture.json").write_bytes(data)
+              print("CAPTURE",hashlib.sha256(data).hexdigest(),base64.b64encode(data).decode())
