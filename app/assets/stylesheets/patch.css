@@ -1,0 +1,138 @@
+@layer components {
+	.patch {
+		margin-block-end: var(--space-s);
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+		background: var(--surface-raised);
+		font-size: var(--font-size-small);
+
+		& [aria-live]:not(:empty) {
+			padding: var(--space-xs) var(--space-s);
+			border-block-end: 1px solid var(--border);
+			background: var(--surface-sunken);
+		}
+	}
+
+	.patch__header {
+		display: flex;
+		align-items: center;
+		gap: var(--space-s);
+		padding: var(--space-xs) var(--space-s);
+		border-block-end: 1px solid var(--border);
+		background: var(--surface-muted);
+
+		& .btn {
+			flex: none;
+			margin-inline-start: auto;
+			padding: var(--space-2xs) var(--space-s);
+		}
+
+		@media (width < 40rem) {
+			flex-wrap: wrap;
+		}
+	}
+
+	.patch__path {
+		flex: 1;
+		color: var(--text-secondary);
+		overflow-wrap: anywhere;
+
+		& strong {
+			color: var(--text-strong);
+		}
+
+		@media (width < 40rem) {
+			flex-basis: 100%;
+			font-size: var(--font-size-caption);
+		}
+	}
+
+	.patch__counts {
+		display: flex;
+		gap: var(--space-xs);
+		font-family: var(--font-code);
+		font-weight: 600;
+	}
+
+	.patch__added,
+	.patch__addition .patch__sign {
+		color: var(--success-fg);
+	}
+
+	.patch__removed,
+	.patch__deletion .patch__sign {
+		color: var(--danger-fg);
+	}
+
+	.patch__scroll,
+	.patch__raw {
+		overflow-x: auto;
+		font-family: var(--font-code);
+	}
+
+	.patch__raw {
+		white-space: pre;
+		padding: var(--space-s);
+	}
+
+	.patch__scroll {
+		& table {
+			white-space: pre;
+			width: max-content;
+			min-width: 100%;
+		}
+
+		& + .patch__header {
+			border-block-start: 1px solid var(--border);
+		}
+	}
+
+	.patch__hunk {
+		background: var(--surface-sunken);
+		color: var(--text-secondary);
+		font-size: var(--font-size-caption);
+
+		& td {
+			padding: var(--space-2xs) var(--space-s);
+		}
+	}
+
+	.patch__addition {
+		background: var(--success-soft);
+
+		& .patch__number {
+			background: var(--success-border);
+		}
+	}
+
+	.patch__deletion {
+		background: var(--danger-soft);
+
+		& .patch__number {
+			background: var(--danger-border);
+		}
+	}
+
+	.patch__number,
+	.patch__sign {
+		width: 1%;
+		padding-inline: var(--space-xs);
+		user-select: none;
+	}
+
+	.patch__number {
+		font-size: var(--font-size-caption);
+		text-align: end;
+		color: var(--text-secondary);
+		background: var(--surface-muted);
+	}
+
+	.patch__sign {
+		font-weight: 600;
+		text-align: center;
+	}
+
+	.patch__code {
+		padding-inline-end: var(--space-s);
+	}
+}

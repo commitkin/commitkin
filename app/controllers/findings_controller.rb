@@ -14,7 +14,7 @@ class FindingsController < ApplicationController
     return head :not_found unless @finding
 
     @investigation = t("findings.investigations.#{@finding[:id]}", default: nil)
-    @patch = Rails.root.join("config/findings/#{@finding[:id]}.patch").read if @investigation
+    @patch = FindingPatch.new(Rails.root.join("config/findings/#{@finding[:id]}.patch").read) if @investigation
 
     related = cases.select { it[:language] == @finding[:language] && it != @finding }
     same_package, others = related.partition { it[:package] == @finding[:package] }

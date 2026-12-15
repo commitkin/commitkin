@@ -1,0 +1,55 @@
+<%# locals: (patch:) %>
+<div class="patch" data-controller="clipboard" data-clipboard-preserve-whitespace-value="true"
+     data-clipboard-copied-label-value="<%= t("shared.copied") %>"
+     data-clipboard-manual-label-value="<%= t("shared.copy_manually") %>">
+  <div class="patch__header">
+    <% if patch.files.one? %>
+      <%= render "findings/patch_path", file: patch.files.first %>
+    <% elsif patch.files.any? %>
+      <strong><%= t(".files", count: patch.files.size) %></strong>
+    <% else %>
+      <strong><%= t(".raw") %></strong>
+    <% end %>
+    <button type="button" class="btn btn--secondary" data-action="clipboard#copy">
+      <%= icon "copy", "aria-hidden": true %>
+      <%= t(".copy") %>
+    </button>
+  </div>
+  <p class="meta" aria-live="polite" data-clipboard-target="status"></p>
+  <%= tag.pre patch.source, class: "patch__raw", hidden: patch.files.any?, data: { clipboard_target: "source" } %>
+  <% if patch.files.any? %>
+    <div data-clipboard-target="preview">
+      <% patch.files.each do |file| %>
+        <% unless patch.files.one? %>
+          <div class="patch__header"><%= render "findings/patch_path", file: %></div>
+        <% end %>
+        <div class="patch__scroll" tabindex="0" role="region" aria-label="<%= file.path %>">
+          <table>
+            <thead class="visually-hidden">
+              <tr>
+                <th scope="col"><%= t(".before") %></th>
+                <th scope="col"><%= t(".after") %></th>
+                <th scope="col"><%= t(".change") %></th>
+                <th scope="col"><%= t(".code") %></th>
+              </tr>
+            </thead>
+            <tbody>
+              <% file.lines.each do |line| %>
+                <% if line.kind == :hunk %>
+                  <tr class="patch__hunk"><td colspan="4"><%= line.text %></td></tr>
+                <% else %>
+                  <tr class="patch__<%= line.kind %>">
+                    <td class="patch__number"><%= line.before %></td>
+                    <td class="patch__number"><%= line.after %></td>
+                    <td class="patch__sign"><%= { addition: "+", deletion: "−" }[line.kind] %></td>
+                    <td class="patch__code"><code><%= line.text %></code></td>
+                  </tr>
+                <% end %>
+              <% end %>
+            </tbody>
+          </table>
+        </div>
+      <% end %>
+    </div>
+  <% end %>
+</div>

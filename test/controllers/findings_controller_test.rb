@@ -127,9 +127,11 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
           sources.each { assert_match %r{/blob/[0-9a-f]{40}/.+#L\d+}, it["href"] }
         end
         assert_select "details summary", /Proposed patch for .+ \(#{side}\)/
-        assert_select "details pre.finding__output code", count: 1 do |blocks|
-          assert_equal digest, Digest::SHA256.hexdigest(blocks.first.text), id
-        end
+        assert_select ".patch button", text: "Copy patch", count: 1
+        source = css_select(".patch__raw[hidden][data-clipboard-target=source]").sole.text
+        assert_equal digest, Digest::SHA256.hexdigest(source), id
+        assert_select ".patch__scroll", count: source.scan(/^\+\+\+ b\//).size
+        assert_select ".patch__hunk", count: source.scan(/^@@ /).size
         assert_select "code[data-clipboard-target=source]", count: 2 do |blocks|
           assert_equal command, blocks.first.text
           assert_includes blocks.last.text, command
