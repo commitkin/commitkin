@@ -216,9 +216,26 @@ func TestBoundedReport(t *testing.T) {
 	if strings.Join(got, ",") != "test/request.rb:44,lib/handler.rb:25" {
 		t.Fatal(got)
 	}
-	a := failedAttempt(attempt{}, []string{strings.Repeat("<", 1024)})
-	b, err := json.Marshal(boundedReport(evidence{Base: []attempt{a, a}, Candidate: []attempt{a, a}, Detail: strings.Repeat("<", 4096)}))
-	if err != nil || len(b) > 32<<10 || !strings.Contains(string(b), a.Failure[len(a.Failure)-65:]) {
+	sum := strings.Repeat("a", 64)
+	pass := attempt{Status: "pass", Artifact: sum, Installed: sum, Dependencies: sum}
+	diagnostic := strings.Repeat("<", 1024)
+	a := failedAttempt(pass, []string{diagnostic})
+	b, err := json.Marshal(boundedReport(evidence{Base: []attempt{pass}, Candidate: []attempt{a, a}, Detail: strings.Repeat("<", 4096)}))
+	if err != nil || len(b) > 32<<10 {
 		t.Fatal(len(b), err)
+	}
+	var body struct{ Report evidence }
+	if err = json.Unmarshal(b, &body); err != nil {
+		t.Fatal(err)
+	}
+	recorded := body.Report.Candidate[0].Failure
+	local := evidence{Base: []attempt{pass}, Candidate: []attempt{a, a}}
+	if recorded == a.Failure || !reproduced(local, recorded) {
+		t.Fatal("bounded diagnostic did not match its original")
+	}
+	other := failedAttempt(pass, []string{diagnostic + "different"})
+	local.Candidate = []attempt{other, other}
+	if reproduced(local, recorded) {
+		t.Fatal("matched a different failure with the same diagnostic prefix")
 	}
 }

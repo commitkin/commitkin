@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -212,7 +213,8 @@ func boundedReport(e evidence) map[string]any {
 				side[i].SelectedVersion = ""
 			}
 			if chars := []rune(a.Failure); len(chars) > 320 {
-				side[i].Failure = string(chars[:240]) + "…" + string(chars[len(chars)-68:])
+				const suffixLength = len(" []") + 2*sha256.Size
+				side[i].Failure = string(chars[:240]) + "…" + string(chars[len(chars)-suffixLength:])
 			}
 		}
 	}
