@@ -48,19 +48,21 @@ func reproduced(e evidence, failure string) bool {
 	return ok && strings.HasSuffix(suffix, "]") && digestPattern.MatchString(strings.TrimSuffix(suffix, "]")) && strings.HasSuffix(observed, " ["+suffix)
 }
 
-func verify(recorded, local evidence, fix patch) verification {
+func verify(recorded, local evidence, fix patch, ecosystem string) verification {
 	v := verification{evidence: local, Outcome: "not_reproduced"}
 	if !reproduced(local, fix.failure) {
 		v.Note = "Expected a passing baseline and the original failure twice with unchanged dependencies."
 		return v
 	}
-	if recorded.Base[0].Dependencies != local.Base[0].Dependencies {
+	before, after := recorded.Base[0], local.Base[0]
+	if before.DependencySchema != after.DependencySchema || ecosystem == "rubygems" && after.DependencySchema != "rubygems-v2" {
+		v.Differences = append(v.Differences, "dependency_schema")
+	}
+	if before.Dependencies != after.Dependencies {
 		v.Differences = append(v.Differences, "dependency_fingerprint")
 	}
-	if recorded.Environment == nil {
-		v.Differences = append(v.Differences, "original_image_unknown")
-	} else if local.Environment == nil || *recorded.Environment != *local.Environment {
-		v.Differences = append(v.Differences, "image_or_platform")
+	if difference := recorded.Environment.difference(local.Environment); difference != "" {
+		v.Differences = append(v.Differences, difference)
 	}
 	if local.Base[0].Artifact != recorded.Base[0].Artifact || local.Candidate[0].Artifact != recorded.Candidate[0].Artifact {
 		v.Differences = append(v.Differences, "rebuilt_package_bytes")
@@ -82,7 +84,7 @@ func verify(recorded, local evidence, fix patch) verification {
 	}
 	a, b := local.Patched[0], local.Base[0]
 	switch {
-	case a.Installed != a.Artifact || !digestPattern.MatchString(a.Artifact) || a.Dependencies != b.Dependencies || !fix.producer && a.Artifact != local.Candidate[0].Artifact:
+	case a.Installed != a.Artifact || !digestPattern.MatchString(a.Artifact) || a.Dependencies != b.Dependencies || a.DependencySchema != b.DependencySchema || !fix.producer && a.Artifact != local.Candidate[0].Artifact:
 		v.Outcome = "provenance_changed"
 	case a.Status != "pass" || a.Failure != "" || len(local.Patched) != 1:
 		v.Outcome = "patch_failed"
@@ -262,7 +264,7 @@ func (d *investigation) retrieve(ctx context.Context, o investigationOptions) er
 		d.Local = &verification{evidence: e, Outcome: "incomplete", Note: errorCode(err)}
 		return err
 	}
-	v := verify(a.evidence, e, fix)
+	v := verify(a.evidence, e, fix, pkg.Ecosystem)
 	d.Local = &v
 	return nil
 }

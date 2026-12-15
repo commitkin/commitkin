@@ -269,7 +269,7 @@ func TestLocalVerification(t *testing.T) {
 			local.Patched = []attempt{pass}
 			fix := patch{archive: "fix", failure: fail.Failure}
 			tc.change(&local, &fix)
-			v := verify(original, local, fix)
+			v := verify(original, local, fix, "rubygems")
 			if v.Outcome != tc.want || (tc.want == "review_required" && v.exitCode() != 2) {
 				t.Fatal(v)
 			}

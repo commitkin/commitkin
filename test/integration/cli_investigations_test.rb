@@ -24,7 +24,9 @@ class CLIInvestigationsTest < ActionDispatch::IntegrationTest
     assert_equal @library.runner_package.stringify_keys, app.fetch("package_inputs")
     assert_equal "commitkin investigate --run #{@run.id} --execution #{@execution.id} --reproduce", app.fetch("reproduce")
     assert_equal %w[fail fail], app.fetch("candidate").pluck("status")
-    assert_equal "linux/amd64", app.dig("environment", "platform")
+    assert_equal "rubygems-v2", app.fetch("base").sole["dependency_schema"]
+    assert_equal [ "linux/amd64", "sha256:" + "a" * 64, "sha256:" + "b" * 64, "linux/arm64" ],
+      app.fetch("environment").values_at("platform", "image_config", "postgres_config", "postgres_platform")
     assert_not_includes response.body, "ignored"
     [ { number: @run.number }, { head: @run.head_sha } ].each do |selector|
       investigate(producer: @producer.full_name, **selector)
@@ -143,9 +145,12 @@ class CLIInvestigationsTest < ActionDispatch::IntegrationTest
   def record(consumer)
     execution = create(:execution, consumer:, comparison: @run, kind: "comparison", candidate_sha: @run.merge_sha,
       base_sha: @run.base_sha, consumer_sha: generate(:git_sha))
-    pass = { "status" => "pass", "artifact" => "a" * 64, "installed" => "a" * 64, "dependencies" => "b" * 64 }
+    pass = { "status" => "pass", "artifact" => "a" * 64, "installed" => "a" * 64, "dependencies" => "b" * 64, "dependency_schema" => "rubygems-v2" }
     failure = pass.merge("status" => "fail", "failure" => "sensitive")
-    execution.report!("base" => [ pass ], "candidate" => [ failure, failure ], "environment" => { "platform" => "linux/amd64", "ignored" => "ignored" })
+    execution.report!("base" => [ pass ], "candidate" => [ failure, failure ], "environment" => {
+      "platform" => "linux/amd64", "ignored" => "ignored", "image" => "sha256:" + "c" * 64, "image_config" => "sha256:" + "a" * 64,
+      "postgres" => "sha256:" + "d" * 64, "postgres_config" => "sha256:" + "b" * 64, "postgres_platform" => "linux/arm64"
+    })
     execution
   end
 

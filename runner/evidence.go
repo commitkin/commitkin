@@ -13,22 +13,49 @@ import (
 )
 
 type attempt struct {
-	Locations       []string `json:"locations,omitempty"`
-	Tests           int      `json:"tests,omitempty"`
-	Assertions      int      `json:"assertions,omitempty"`
-	Skipped         int      `json:"skipped,omitempty"`
-	SelectedVersion string   `json:"selected_version,omitempty"`
-	Artifact        string   `json:"artifact,omitempty"`
-	Installed       string   `json:"installed,omitempty"`
-	Dependencies    string   `json:"dependencies,omitempty"`
-	Status          string   `json:"status"`
-	Failure         string   `json:"failure,omitempty"`
+	Locations        []string `json:"locations,omitempty"`
+	Tests            int      `json:"tests,omitempty"`
+	Assertions       int      `json:"assertions,omitempty"`
+	Skipped          int      `json:"skipped,omitempty"`
+	SelectedVersion  string   `json:"selected_version,omitempty"`
+	Artifact         string   `json:"artifact,omitempty"`
+	Installed        string   `json:"installed,omitempty"`
+	Dependencies     string   `json:"dependencies,omitempty"`
+	DependencySchema string   `json:"dependency_schema,omitempty"`
+	Status           string   `json:"status"`
+	Failure          string   `json:"failure,omitempty"`
 }
 
 type environment struct {
-	Image    string `json:"image"`
-	Postgres string `json:"postgres,omitempty"`
-	Platform string `json:"platform,omitempty"`
+	Image            string `json:"image"`
+	ImageConfig      string `json:"image_config,omitempty"`
+	Postgres         string `json:"postgres,omitempty"`
+	PostgresConfig   string `json:"postgres_config,omitempty"`
+	PostgresPlatform string `json:"postgres_platform,omitempty"`
+	Platform         string `json:"platform,omitempty"`
+}
+
+func (e *environment) comparable() bool {
+	if e == nil || !imageDigest.MatchString(e.Image) || !imageDigest.MatchString(e.ImageConfig) || !platformName.MatchString(e.Platform) {
+		return false
+	}
+	if e.Postgres == "" {
+		return e.PostgresConfig == "" && e.PostgresPlatform == ""
+	}
+	return imageDigest.MatchString(e.Postgres) && imageDigest.MatchString(e.PostgresConfig) && platformName.MatchString(e.PostgresPlatform)
+}
+
+func (e *environment) difference(local *environment) string {
+	switch {
+	case !e.comparable():
+		return "original_image_unknown"
+	case !local.comparable():
+		return "local_image_unknown"
+	case e.ImageConfig != local.ImageConfig || e.Platform != local.Platform ||
+		e.PostgresConfig != local.PostgresConfig || e.PostgresPlatform != local.PostgresPlatform:
+		return "image_or_platform"
+	}
+	return ""
 }
 
 type evidence struct {
@@ -198,7 +225,7 @@ func (e evidence) verdict() (string, string) {
 	}
 	for _, side := range sides {
 		for _, a := range side {
-			if a.Dependencies != e.Base[0].Dependencies {
+			if a.Dependencies != e.Base[0].Dependencies || a.DependencySchema != e.Base[0].DependencySchema {
 				return "incomplete", "dependencies_changed"
 			}
 		}
