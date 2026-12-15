@@ -1,0 +1,119 @@
+--- a/src/Solver/SolverInputs.php
++++ b/src/Solver/SolverInputs.php
+@@ -4,7 +4,6 @@
+ 
+ namespace Lockrot\Solver;
+ 
+-use Composer\Advisory\PartialSecurityAdvisory;
+ use Composer\DependencyResolver\Pool;
+ use Composer\DependencyResolver\Request;
+ use Composer\Package\BasePackage;
+@@ -30,21 +29,8 @@
+             array_map($id, array_values($request->getFixedPackages())),
+             array_map($id, $request->getLockedPackages()),
+             array_map(static fn (ConstraintInterface $constraint): array => [$constraint->__toString(), $constraint->getPrettyString()], $request->getRequires()),
+-            self::removed($pool->getAllSecurityRemovedPackageVersions()),
+-            self::removed($pool->getAllAbandonedRemovedPackageVersions()),
++            // Composer's problem text names the versions that a policy filter removed, so a pool with other removals gets another answer.
++            PolicyRemovals::of($pool),
+         ]);
+     }
+-
+-    /**
+-     * Composer's problem text names the versions that the advisory filter removed, so a pool with
+-     * other removals gets another answer.
+-     *
+-     * @param array<string, array<string, array<PartialSecurityAdvisory>|string>> $removed name => version => the advisories, or the pretty version of an abandoned package
+-     *
+-     * @return array<string, list<string>>
+-     */
+-    private static function removed(array $removed): array
+-    {
+-        return array_map(static fn (array $versions): array => array_map('strval', array_keys($versions)), $removed);
+-    }
+ }
+diff --git a/src/Solver/PolicyRemovals.php b/src/Solver/PolicyRemovals.php
+new file mode 100644
+--- /dev/null
++++ b/src/Solver/PolicyRemovals.php
+@@ -0,0 +1,80 @@
++<?php
++
++declare(strict_types=1);
++
++namespace Lockrot\Solver;
++
++use Composer\Advisory\PartialSecurityAdvisory;
++use Composer\Advisory\SecurityAdvisory;
++use Composer\DependencyResolver\Pool;
++
++/**
++ * The versions that Composer's policy filters removed from a pool. `Pool` is Composer's internal
++ * API, and its shape differs between the Composer minors that lockrot supports: Composer 2.10 keeps
++ * one map per policy, and Composer 2.11 keeps one map of `PolicyRemovalReason`. This class is the
++ * one place that reads either shape. It tells them apart by the methods of the pool.
++ *
++ * @internal
++ */
++final class PolicyRemovals
++{
++    public const ADVISORIES = 'advisories';
++    public const ABANDONED = 'abandoned';
++
++    /**
++     * @return array<string, array<string, string>> name => normalized version => the policy that
++     *                                              removed it, in key order of name and then of version. The
++     *                                              policy is {@see ADVISORIES} or {@see ABANDONED},
++     *                                              or another type of Composer's `PolicyRemovalReason`.
++     */
++    public static function of(Pool $pool): array
++    {
++        $removals = method_exists($pool, 'getAllSecurityRemovedPackageVersions') ? self::byMap($pool) : self::byReason($pool);
++        ksort($removals);
++
++        return array_map(static function (array $versions): array {
++            ksort($versions);
++
++            return $versions;
++        }, $removals);
++    }
++
++    /** @return array<string, array<string, string>> */
++    private static function byReason(Pool $pool): array
++    {
++        $removals = [];
++        foreach ($pool->getAllPolicyRemovedVersions() as $name => $versions) {
++            foreach ($versions as $version => $reason) {
++                $removals[$name][$version] = $reason->getType();
++            }
++        }
++
++        return $removals;
++    }
++
++    /** @return array<string, array<string, string>> */
++    private static function byMap(Pool $pool): array
++    {
++        $maps = [];
++        if (method_exists($pool, 'getAllSecurityRemovedPackageVersions')) {
++            /** @var array<string, array<string, array<SecurityAdvisory|PartialSecurityAdvisory>>> $security name => version => the advisories */
++            $security = $pool->getAllSecurityRemovedPackageVersions();
++            $maps[self::ADVISORIES] = $security;
++        }
++        if (method_exists($pool, 'getAllAbandonedRemovedPackageVersions')) {
++            /** @var array<string, array<string, string>> $abandoned name => version => the pretty version */
++            $abandoned = $pool->getAllAbandonedRemovedPackageVersions();
++            $maps[self::ABANDONED] = $abandoned;
++        }
++        $removals = [];
++        foreach ($maps as $policy => $map) {
++            foreach ($map as $name => $versions) {
++                foreach (array_keys($versions) as $version) {
++                    $removals[$name][$version] = $policy;
++                }
++            }
++        }
++
++        return $removals;
++    }
++}

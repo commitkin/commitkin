@@ -4,6 +4,7 @@
 <% check = "#{pr}/checks?check_run_id=#{check_id}" %>
 <% command = "commitkin investigate --pr #{pr}" %>
 <% outcome = investigation.fetch(:outcome) %>
+<% separate_control = outcome == "separate_control" %>
 <% side = investigation.fetch(:side) %>
 <% target = side == "producer" ? finding[:package] : finding[:downstream] %>
 
@@ -19,24 +20,39 @@
     <% end %>
   </div>
 
-  <p><%= t(".comparison_html",
-           pr: link_to(t(".pr"), pr, class: "text-link"),
-           check: link_to(t(".check"), check, class: "text-link")) %></p>
+  <% if investigation[:repair] %>
+    <p><%= t(".historical_html",
+             pr: link_to(t(".hosted_pr"), pr, class: "text-link"),
+             check: link_to(t(".check"), check, class: "text-link"),
+             repair: link_to(t(".repair"), investigation[:repair], class: "text-link")) %></p>
+  <% else %>
+    <p><%= t(".comparison_html",
+             pr: link_to(t(".pr"), pr, class: "text-link"),
+             check: link_to(t(".check"), check, class: "text-link")) %></p>
+  <% end %>
   <p><%= investigation[:result] %></p>
+  <% if separate_control %>
+    <p><%= t(".control", setup: investigation.fetch(:setup)) %></p>
+  <% elsif investigation[:archive_changed] %>
+    <p><%= t(".archive_changed") %></p>
+  <% end %>
   <% if investigation[:review] %>
     <p><strong><%= t(".review") %></strong> <%= investigation[:review] %></p>
   <% end %>
 
   <details class="disclosure">
     <summary><%= t(".proposal", target:, side:) %></summary>
+    <% if investigation[:composer_image] %>
+      <p class="meta"><%= t(".composer_image") %></p>
+    <% end %>
     <pre class="finding__output"><code><%= patch %></code></pre>
-    <p class="meta"><%= t(".outcome", outcome:) %></p>
+    <p class="meta"><%= t(separate_control ? ".control_outcome" : ".outcome", outcome:) %></p>
   </details>
 
   <details class="disclosure">
     <summary><%= t(".repeat") %></summary>
     <div class="stack">
-      <p><%= t(".tools") %></p>
+      <p><%= t(separate_control ? ".control_tools" : ".tools") %></p>
       <p><%= t(".access_html",
                cli: link_to(t(".cli"), app_link(cli_path), class: "text-link"),
                guide: link_to(t(".guide"), docs_url("investigate-a-failed-check"), class: "text-link")) %></p>
@@ -44,7 +60,7 @@
       <%= render "code_block", code: command, copy_label: t(".copy_command") %>
       <h3><%= t(".agent") %></h3>
       <%= render "code_block", copy_label: t(".copy_prompt"),
-            code: t(".prompt", command:, check_id:, focus: investigation[:focus], side:) %>
+            code: t(separate_control ? ".control_prompt" : ".prompt", command:, check_id:, focus: investigation[:focus], side:) %>
     </div>
   </details>
 </section>

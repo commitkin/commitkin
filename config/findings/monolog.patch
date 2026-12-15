@@ -1,0 +1,13 @@
+diff --git a/Handler/RotatingFileHandlerTrait.php b/Handler/RotatingFileHandlerTrait.php
+index 0e9abeb..d5c43f1 100644
+--- a/Handler/RotatingFileHandlerTrait.php
++++ b/Handler/RotatingFileHandlerTrait.php
+@@ -18,6 +18,8 @@ trait RotatingFileHandlerTrait
+         $this->filenameFormat = $filenameFormat;
+         $this->dateFormat = $dateFormat;
+         $this->url = $this->getTimedFilename();
++        // Monolog >= 3.13 initializes nextRotation here instead of in the constructor
++        $this->nextRotation = method_exists($this, 'getNextRotation') ? $this->getNextRotation() : new \DateTimeImmutable('tomorrow');
+         $this->close();
+ 
+         return $this;

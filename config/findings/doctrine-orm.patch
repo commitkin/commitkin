@@ -1,0 +1,260 @@
+diff --git a/src/Filesystem/Doctrine/EventListener/NodeLifecycleListener.php b/src/Filesystem/Doctrine/EventListener/NodeLifecycleListener.php
+index 70d37ca..27b931a 100644
+--- a/src/Filesystem/Doctrine/EventListener/NodeLifecycleListener.php
++++ b/src/Filesystem/Doctrine/EventListener/NodeLifecycleListener.php
+@@ -12,6 +12,7 @@
+ namespace Zenstruck\Filesystem\Doctrine\EventListener;
+ 
+ use Doctrine\ORM\EntityManagerInterface;
++use Doctrine\ORM\Event\PreFlushEventArgs;
+ use Doctrine\ORM\Event\PreUpdateEventArgs as ORMPreUpdateEventArgs;
+ use Doctrine\ORM\Mapping\ClassMetadata;
+ use Doctrine\Persistence\Event\LifecycleEventArgs;
+@@ -154,28 +155,27 @@ final class NodeLifecycleListener
+      */
+     public function prePersist(LifecycleEventArgs $event): void
+     {
+-        [$object, $metadata, $collection] = self::extract($event->getObject(), $event->getObjectManager());
++        $object = $event->getObject();
++        $manager = $event->getObjectManager();
+ 
+-        if (!$collection) {
++        $this->prepareFiles($object, $manager);
++    }
++
++    /**
++     * ORM 3.8 converts file values during change detection, before preUpdate.
++     */
++    public function preFlush(object $object, PreFlushEventArgs $event): void
++    {
++        $manager = $event->getObjectManager();
++        $unitOfWork = $manager->getUnitOfWork();
++
++        if ($unitOfWork->isScheduledForInsert($object)) {
+             return;
+         }
+ 
+-        foreach ($collection->statefulMappings as $field => $mapping) {
+-            $original = $metadata->getFieldValue($object, $field);
+-            $new = null;
+-
+-            if (self::needsToBeSaved($original, $mapping)) {
+-                $new = $this->saveFile($mapping, $original, $object, $field);
+-            }
++        $originalData = $unitOfWork->getOriginalEntityData($object);
+ 
+-            if ($original && $mapping instanceof StoreWithMetadata && !$original instanceof SerializableFile) {
+-                $new = self::createSerialized($mapping, $new ?? $original);
+-            }
+-
+-            if ($new) {
+-                $metadata->setFieldValue($object, $field, $new);
+-            }
+-        }
++        $this->prepareFiles($object, $manager, $originalData);
+     }
+ 
+     /**
+@@ -197,25 +197,6 @@ final class NodeLifecycleListener
+             $old = $event->getOldValue($field);
+             $new = $event->getNewValue($field);
+ 
+-            if (self::needsToBeSaved($new, $mapping)) {
+-                $new = $this->saveFile($mapping, $new, $object, $field);
+-
+-                // just setting the new value does not update the property so refresh the object on flush
+-                $this->postFlushOperations[] = static fn() => $event->getObjectManager()->refresh($object);
+-
+-                // because the above refresh clears the values, reload them
+-                // todo is there a better method to do this?
+-                $this->postFlushOperations[] = fn(EntityManagerInterface $em) => $this->load($object, $em, force: true);
+-            }
+-
+-            if ($new && $mapping instanceof StoreWithMetadata && !$new instanceof SerializableFile) {
+-                $new = self::createSerialized($mapping, $new);
+-            }
+-
+-            if ($new) {
+-                $event->setNewValue($field, $new);
+-            }
+-
+             if (self::shouldOldFileBeRemoved($mapping, $old, $new)) {
+                 $this->postFlushOperations[] = fn() => $this->filesystemFor($mapping, $old)->delete($old->path());
+             }
+@@ -243,6 +224,40 @@ final class NodeLifecycleListener
+         $this->postFlushOperations = $this->onFailureOperations = [];
+     }
+ 
++    /**
++     * @param array<string,mixed> $originalData
++     */
++    private function prepareFiles(object $object, ObjectManager $manager, array $originalData = []): void
++    {
++        [$object, $metadata, $collection] = self::extract($object, $manager);
++
++        if (!$collection) {
++            return;
++        }
++
++        foreach ($collection->statefulMappings as $field => $mapping) {
++            $original = $metadata->getFieldValue($object, $field);
++
++            if ($original === ($originalData[$field] ?? null)) {
++                continue;
++            }
++
++            $new = null;
++
++            if (self::needsToBeSaved($original, $mapping)) {
++                $new = $this->saveFile($mapping, $original, $object, $field);
++            }
++
++            if ($original && $mapping instanceof StoreWithMetadata && !$original instanceof SerializableFile) {
++                $new = self::createSerialized($mapping, $new ?? $original);
++            }
++
++            if ($new) {
++                $metadata->setFieldValue($object, $field, $new);
++            }
++        }
++    }
++
+     private static function needsToBeSaved(?File $file, Mapping $mapping): bool
+     {
+         if (!$file) {
+diff --git a/src/Filesystem/Doctrine/EventListener/NodeMappingListener.php b/src/Filesystem/Doctrine/EventListener/NodeMappingListener.php
+index 3b3867a..b7502b7 100644
+--- a/src/Filesystem/Doctrine/EventListener/NodeMappingListener.php
++++ b/src/Filesystem/Doctrine/EventListener/NodeMappingListener.php
+@@ -11,6 +11,7 @@
+ 
+ namespace Zenstruck\Filesystem\Doctrine\EventListener;
+ 
++use Doctrine\ORM\Events;
+ use Doctrine\ORM\Mapping\ClassMetadata as ORMClassMetadata;
+ use Doctrine\Persistence\Event\LoadClassMetadataEventArgs;
+ use Doctrine\Persistence\Mapping\ClassMetadata;
+@@ -138,6 +139,10 @@ final class NodeMappingListener
+         }
+ 
+         $metadata->table['options'][self::OPTION_KEY] = $collection;
++
++        if ($collection->statefulMappings && !\in_array(['class' => NodeLifecycleListener::class, 'method' => 'preFlush'], $metadata->entityListeners[Events::preFlush] ?? [], true)) {
++            $metadata->addEntityListener(Events::preFlush, NodeLifecycleListener::class, 'preFlush');
++        }
+     }
+ 
+     /**
+diff --git a/src/Filesystem/Doctrine/Types/JsonType.php b/src/Filesystem/Doctrine/Types/JsonType.php
+index 950e84a..8bf21ba 100644
+--- a/src/Filesystem/Doctrine/Types/JsonType.php
++++ b/src/Filesystem/Doctrine/Types/JsonType.php
+@@ -49,6 +49,10 @@ abstract class JsonType extends BaseJsonType
+             return parent::convertToDatabaseValue($value->serialize(), $platform);
+         }
+ 
++        if ($value instanceof LazyFile && null !== $metadata = $value->serialize()) {
++            return parent::convertToDatabaseValue($metadata, $platform);
++        }
++
+         if (\class_exists(InvalidType::class)) {
+             // dbal 4+
+             throw InvalidType::new($value, SerializableFile::class, [SerializableFile::class, 'null']);
+diff --git a/src/Filesystem/Node/File/LazyFile.php b/src/Filesystem/Node/File/LazyFile.php
+index a2d712a..c523281 100644
+--- a/src/Filesystem/Node/File/LazyFile.php
++++ b/src/Filesystem/Node/File/LazyFile.php
+@@ -24,6 +24,27 @@ class LazyFile extends LazyNode implements File
+ {
+     use DecoratedFile;
+ 
++    /** @var array<array-key,mixed>|null */
++    private readonly ?array $serializedMetadata;
++
++    /**
++     * @param null|string|array<string,mixed>|callable():string $attributes
++     */
++    public function __construct(string|callable|array|null $attributes = null)
++    {
++        parent::__construct($attributes);
++
++        $this->serializedMetadata = \is_array($attributes) && !\is_callable($attributes) ? $attributes : null;
++    }
++
++    /**
++     * @return array<array-key,mixed>|null
++     */
++    public function serialize(): ?array
++    {
++        return $this->serializedMetadata;
++    }
++
+     public function mimeType(): string
+     {
+         return $this->attributes[Mapping::MIME_TYPE] ?? $this->inner()->mimeType();
+diff --git a/src/Filesystem/Symfony/DependencyInjection/Compiler/RegisterDoctrineListenerPass.php b/src/Filesystem/Symfony/DependencyInjection/Compiler/RegisterDoctrineListenerPass.php
+new file mode 100644
+index 0000000..cb3399b
+--- /dev/null
++++ b/src/Filesystem/Symfony/DependencyInjection/Compiler/RegisterDoctrineListenerPass.php
+@@ -0,0 +1,37 @@
++<?php
++
++/*
++ * This file is part of the zenstruck/filesystem package.
++ *
++ * (c) Kevin Bond <kevinbond@gmail.com>
++ *
++ * For the full copyright and license information, please view the LICENSE
++ * file that was distributed with this source code.
++ */
++
++namespace Zenstruck\Filesystem\Symfony\DependencyInjection\Compiler;
++
++use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
++use Symfony\Component\DependencyInjection\ContainerBuilder;
++
++/**
++ * @internal
++ */
++final class RegisterDoctrineListenerPass implements CompilerPassInterface
++{
++    public function process(ContainerBuilder $container): void
++    {
++        if (!$container->hasDefinition('.zenstruck_filesystem.doctrine.lifecycle_listener') || !$container->hasParameter('doctrine.entity_managers')) {
++            return;
++        }
++
++        $listener = $container->getDefinition('.zenstruck_filesystem.doctrine.lifecycle_listener');
++        $managers = $container->getParameter('doctrine.entity_managers');
++
++        \assert(\is_array($managers));
++
++        foreach (\array_keys($managers) as $name) {
++            $listener->addTag('doctrine.orm.entity_listener', ['entity_manager' => $name]);
++        }
++    }
++}
+diff --git a/src/Filesystem/Symfony/ZenstruckFilesystemBundle.php b/src/Filesystem/Symfony/ZenstruckFilesystemBundle.php
+index 8c18dd0..633cfba 100644
+--- a/src/Filesystem/Symfony/ZenstruckFilesystemBundle.php
++++ b/src/Filesystem/Symfony/ZenstruckFilesystemBundle.php
+@@ -11,8 +11,10 @@
+ 
+ namespace Zenstruck\Filesystem\Symfony;
+ 
++use Symfony\Component\DependencyInjection\Compiler\PassConfig;
+ use Symfony\Component\DependencyInjection\ContainerBuilder;
+ use Symfony\Component\HttpKernel\Bundle\Bundle;
++use Zenstruck\Filesystem\Symfony\DependencyInjection\Compiler\RegisterDoctrineListenerPass;
+ use Zenstruck\Filesystem\Symfony\DependencyInjection\Compiler\RegisterDoctrineTypePass;
+ 
+ /**
+@@ -25,5 +27,7 @@ final class ZenstruckFilesystemBundle extends Bundle
+         parent::build($container);
+ 
+         $container->addCompilerPass(new RegisterDoctrineTypePass());
++        // Register entity listeners before Doctrine resolves their service tags.
++        $container->addCompilerPass(new RegisterDoctrineListenerPass(), PassConfig::TYPE_BEFORE_OPTIMIZATION, 1);
+     }
+ }
