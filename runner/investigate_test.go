@@ -85,6 +85,25 @@ func TestInvestigationSelection(t *testing.T) {
 	}
 }
 
+func TestGitTextLimit(t *testing.T) {
+	dir := t.TempDir()
+	if _, err := git(t.Context(), dir, nil, "init", "--bare", "-q"); err != nil {
+		t.Fatal(err)
+	}
+	const limit = 128 << 10
+	for _, size := range []int{limit, 150000} {
+		blob := strings.Repeat("x", size)
+		hash, err := git(t.Context(), dir, []byte(blob), "hash-object", "-w", "--stdin")
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, truncated, err := gitText(t.Context(), dir, "cat-file", "blob", strings.TrimSpace(string(hash)))
+		if err != nil || got != blob[:limit] || truncated != (size > limit) {
+			t.Fatalf("blob %d: got %d bytes, truncated=%t, err=%v", size, len(got), truncated, err)
+		}
+	}
+}
+
 func TestInvestigationUsesOnlyPinnedGitObjects(t *testing.T) {
 	root := t.TempDir()
 	t.Chdir(root)

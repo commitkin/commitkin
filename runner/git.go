@@ -36,17 +36,17 @@ func gitCommand(ctx context.Context, dir string, input []byte, args ...string) *
 }
 
 type textBuffer struct {
-	bytes.Buffer
+	buffer    bytes.Buffer
 	truncated bool
 }
 
 func (b *textBuffer) Write(p []byte) (int, error) {
 	n := len(p)
-	if left := (128 << 10) - b.Len(); n > left {
+	if left := (128 << 10) - b.buffer.Len(); n > left {
 		p = p[:left]
 		b.truncated = true
 	}
-	_, _ = b.Buffer.Write(p)
+	_, _ = b.buffer.Write(p)
 	return n, nil
 }
 
@@ -57,10 +57,10 @@ func gitText(ctx context.Context, dir string, args ...string) (string, bool, err
 	if err := cmd.Run(); err != nil {
 		return "", false, errors.New("requested text unavailable at the pinned revision")
 	}
-	if bytes.IndexByte(out.Bytes(), 0) >= 0 {
+	if bytes.IndexByte(out.buffer.Bytes(), 0) >= 0 {
 		return "", false, errors.New("binary source is unavailable")
 	}
-	return out.String(), out.truncated, nil
+	return out.buffer.String(), out.truncated, nil
 }
 
 var repoName = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
