@@ -145,7 +145,7 @@ func (s ciSession) execute(ctx context.Context) (e evidence, err error) {
 			return
 		}
 	}
-	runtime, err := readSettings(os.Getenv, in.Ecosystem)
+	runtime, err := readSettings(os.Getenv, in.Ecosystem, nil)
 	if err != nil {
 		err = fail("invalid_settings", err)
 		return

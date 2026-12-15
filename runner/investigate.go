@@ -58,6 +58,7 @@ type investigationEntry struct {
 }
 
 type investigationOptions struct {
+	buildImage                                                         string
 	run, pr, consumer, execution, source, producerPatch, consumerPatch string
 	diff, reproduce, ssh                                               bool
 }
@@ -110,6 +111,7 @@ func investigate(ctx context.Context, client *http.Client, args []string) int {
 	f.BoolVar(&o.ssh, "ssh", false, "use SSH for GitHub fetches")
 	f.BoolVar(&o.diff, "diff", false, "include the tested producer diff")
 	f.StringVar(&o.source, "source", "", "read base:path, candidate:path or consumer:path")
+	f.StringVar(&o.buildImage, "build-image", "", "allow a networked Docker build from this reviewed consumer commit SHA with --reproduce or a patch")
 	f.BoolVar(&o.reproduce, "reproduce", false, "replay the comparison locally in Docker")
 	f.StringVar(&o.producerPatch, "producer-patch", "", "verify a producer unified diff")
 	f.StringVar(&o.consumerPatch, "consumer-patch", "", "verify a consumer unified diff")
@@ -125,7 +127,9 @@ func investigate(ctx context.Context, client *http.Client, args []string) int {
 				actions++
 			}
 		}
-		if f.NArg() != 0 || actions > 1 || o.consumer != "" && !validRepo(o.consumer) || o.execution != "" && !uuid.MatchString(o.execution) {
+		if o.buildImage != "" && (!revisionPattern.MatchString(o.buildImage) || !o.reproduce && o.producerPatch == "" && o.consumerPatch == "") {
+			err = errors.New("--build-image requires the full reviewed consumer commit SHA and a replay or patch action")
+		} else if f.NArg() != 0 || actions > 1 || o.consumer != "" && !validRepo(o.consumer) || o.execution != "" && !uuid.MatchString(o.execution) {
 			err = errors.New("choose one investigation action and valid selectors, see investigate --help")
 		} else {
 			err = d.load(ctx, client, o)
@@ -254,6 +258,12 @@ func (d investigation) print() {
 		}
 	}
 	if d.Local != nil {
+		if b := d.Local.Build; b != nil {
+			fmt.Printf("Reconstructed from %s (SHA-256 %s), context %s\n", b.Dockerfile, b.Digest, b.Context)
+			if len(b.Skipped) > 0 {
+				fmt.Printf("Skipped wrapper and separate control: %s\n", strings.Join(b.Skipped, ", "))
+			}
+		}
 		fmt.Printf("Local result: %s %s\n", d.Local.Outcome, d.Local.Note)
 		for _, a := range d.Local.Patched {
 			fmt.Printf("Patched %s · %s", d.Local.Side, a.Status)

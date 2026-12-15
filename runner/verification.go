@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"os"
@@ -16,7 +17,8 @@ type patch struct {
 }
 
 type verification struct {
-	Differences []string `json:"ci_differences,omitempty"`
+	Build       *imageBuild `json:"image_build,omitempty"`
+	Differences []string    `json:"ci_differences,omitempty"`
 	evidence
 	Outcome string `json:"outcome"`
 	Note    string `json:"note,omitempty"`
@@ -228,6 +230,9 @@ func (d *investigation) retrieve(ctx context.Context, o investigationOptions) er
 	if verdict != "regression" || a.PackageInputs == nil || len(a.Command) == 0 || a.Lockfile == "" {
 		return errors.New("insufficient recorded evidence or permissions for a verified replay")
 	}
+	if o.buildImage != "" && o.buildImage != a.Revision {
+		return errors.New("--build-image must match the selected consumer revision, review its pinned workflow, Dockerfile and context first")
+	}
 	pkg := *a.PackageInputs
 	src := sources{filepath.Join(work, "base.tar"), filepath.Join(work, "candidate.tar"), filepath.Join(work, "consumer.tar")}
 	for _, item := range []struct{ dir, repo, rev, dest string }{{producer, d.Producer, d.Base, src.Base}, {producer, d.Producer, d.Candidate, src.Candidate}, {consumer, a.Repository, a.Revision, src.Consumer}} {
@@ -242,9 +247,16 @@ func (d *investigation) retrieve(ctx context.Context, o investigationOptions) er
 	if err != nil || trunc {
 		return errors.New("pinned consumer workflow unavailable or too large")
 	}
-	s, err := workflowSettings([]byte(workflow), pkg.Ecosystem)
+	s, err := parseWorkflow([]byte(workflow), pkg.Ecosystem, o.buildImage != "")
 	if err != nil {
 		return err
+	}
+	if b := s.Build; b != nil {
+		data, truncated, err := gitText(ctx, consumer, "cat-file", "blob", a.Revision+":"+b.Dockerfile)
+		if err != nil || truncated {
+			return errors.New("pinned Dockerfile missing or over 128 KiB")
+		}
+		b.Digest = fmt.Sprintf("%x", sha256.Sum256([]byte(data)))
 	}
 	fix := patch{failure: a.Candidate[0].Failure}
 	if !o.reproduce {
@@ -261,10 +273,19 @@ func (d *investigation) retrieve(ctx context.Context, o investigationOptions) er
 	}
 	e, err := compareWithPatch(ctx, inputs{packageFields: pkg, Lockfile: a.Lockfile, Framework: a.Framework, Command: a.Command}, s, src, fix)
 	if err != nil {
-		d.Local = &verification{evidence: e, Outcome: "incomplete", Note: errorCode(err)}
+		d.Local = &verification{Build: s.Build, evidence: e, Outcome: "incomplete", Note: errorCode(err)}
 		return err
 	}
 	v := verify(a.evidence, e, fix, pkg.Ecosystem)
+	if s.Build != nil {
+		v.Build = s.Build
+		v.Differences = append(v.Differences, "reconstructed_image")
+		v.Note = strings.TrimSpace(v.Note + " Reconstructed from the pinned consumer Dockerfile.")
+		if len(s.Build.Skipped) > 0 {
+			v.Differences = append(v.Differences, "skipped_workflow_steps")
+			v.Note += " Skipped the CI wrapper and its separate control."
+		}
+	}
 	d.Local = &v
 	return nil
 }

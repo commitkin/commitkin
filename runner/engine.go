@@ -20,6 +20,7 @@ import (
 )
 
 type settings struct {
+	Build                              *imageBuild
 	Image, Postgres, Setup, BuildSetup string
 	Prepared                           bool
 }
@@ -80,6 +81,7 @@ func resolveImage(ctx context.Context, ref string) (string, error) {
 }
 
 type runtime struct {
+	dockerEnv                          []string
 	work, suite, image, dbImage, label string
 	config                             inputs
 	settings                           settings
@@ -117,7 +119,14 @@ func compareWithPatch(ctx context.Context, c inputs, s settings, src sources, fi
 	if r.suite, err = eco.installSuite(work); err != nil {
 		return e, err
 	}
-	if r.image, err = resolveImage(ctx, s.Image); err != nil {
+	if s.Build != nil {
+		tag := r.label + ":reviewed"
+		defer cleanupDocker("image", "rm", "--no-prune", tag)
+		if err = r.buildImage(ctx, src.Consumer, tag); err != nil {
+			return e, fail("image_build_failed", err)
+		}
+		s.Image = r.image
+	} else if r.image, err = resolveImage(ctx, s.Image); err != nil {
 		return e, err
 	}
 	if s.Postgres != "" {
@@ -127,6 +136,9 @@ func compareWithPatch(ctx context.Context, c inputs, s settings, src sources, fi
 	}
 	e.Environment = &environment{Image: r.image, Postgres: r.dbImage}
 	e.Environment.Platform, e.Environment.ImageConfig = inspectImage(ctx, s.Image, r.image)
+	if s.Build != nil && e.Environment.Platform != "linux/amd64" {
+		return e, fail("image_build_failed", errors.New("could not verify the built linux/amd64 image"))
+	}
 	if r.dbImage != "" {
 		e.Environment.PostgresPlatform, e.Environment.PostgresConfig = inspectImage(ctx, s.Postgres, r.dbImage)
 	}
@@ -185,7 +197,11 @@ func (r runtime) prepare(ctx context.Context, consumer, tag string) error {
 }
 
 func (r runtime) sandbox(name, network, memory string) []string {
-	return []string{"run", "--name", name, "--label", "commitkin.execution=" + r.label, "--network", network, "--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=512", "--memory=" + memory, "-v", r.suite + ":" + r.eco().mount + ":ro"}
+	args := []string{"run"}
+	if r.settings.Build != nil {
+		args = append(args, "--pull=never", "--platform=linux/amd64", "--cpus=2")
+	}
+	return append(args, "--name", name, "--label", "commitkin.execution="+r.label, "--network", network, "--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=512", "--memory="+memory, "-v", r.suite+":"+r.eco().mount+":ro")
 }
 
 func (r runtime) side(ctx context.Context, side, archive, consumer string) ([]attempt, error) {
@@ -198,7 +214,9 @@ func (r runtime) side(ctx context.Context, side, archive, consumer string) ([]at
 	eco := r.eco()
 	args := append(r.sandbox(name, "none", "3g"), "-v", archive+":/inputs/source.tar:ro", "--volume", "/output", "-e", "COMMITKIN_BUILD_SETUP="+r.settings.BuildSetup, "--entrypoint", eco.interpreter, r.image, eco.script, "build", r.config.Manifest, r.config.Package)
 	build, cancel := context.WithTimeout(ctx, 10*time.Minute)
-	err := docker(build, args...)
+	cmd := r.dockerCommand(build, args...)
+	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
+	err := cmd.Run()
 	cancel()
 	if err != nil {
 		return nil, fail("build_failed", fmt.Errorf("package build: %w", err))
@@ -295,7 +313,7 @@ func (r runtime) test(ctx context.Context, artifact, digest, consumer string) (a
 	args = append(args, "-v", consumer+":/inputs/source.tar:ro", "-v", artifact+":/inputs/"+eco.artifact+":ro", "-e", "COMMITKIN_COMMAND="+string(command), "-e", "COMMITKIN_SETUP="+r.settings.Setup, "--entrypoint", eco.interpreter, r.image, eco.script, "test", r.config.Lockfile, r.config.Package)
 	defer cleanupDocker("rm", "-fv", name)
 	var log limitedLog
-	cmd := exec.CommandContext(ctx, "docker", args...)
+	cmd := r.dockerCommand(ctx, args...)
 	out := io.MultiWriter(os.Stderr, &log)
 	cmd.Stdout = out
 	cmd.Stderr = out
@@ -341,9 +359,9 @@ func settingKey(key, ecosystem string) string {
 	return strings.Replace(key, "COMMITKIN_", "COMMITKIN_"+strings.ToUpper(ecosystem)+"_", 1)
 }
 
-func readSettings(lookup func(string) string, ecosystem string) (settings, error) {
+func readSettings(lookup func(string) string, ecosystem string, build *imageBuild) (settings, error) {
 	env := func(key string) string { return lookup(settingKey(key, ecosystem)) }
-	s := settings{Image: env("COMMITKIN_IMAGE"), Postgres: env("COMMITKIN_POSTGRES"), Setup: env("COMMITKIN_SETUP"), BuildSetup: env("COMMITKIN_BUILD_SETUP")}
+	s := settings{Build: build, Image: env("COMMITKIN_IMAGE"), Postgres: env("COMMITKIN_POSTGRES"), Setup: env("COMMITKIN_SETUP"), BuildSetup: env("COMMITKIN_BUILD_SETUP")}
 	raw := env("COMMITKIN_PREPARED")
 	if raw != "" {
 		v, err := strconv.ParseBool(raw)
@@ -352,7 +370,7 @@ func readSettings(lookup func(string) string, ecosystem string) (settings, error
 		}
 		s.Prepared = v
 	}
-	if s.Image == "" {
+	if s.Image == "" && build == nil {
 		return s, errors.New("missing " + settingKey("COMMITKIN_IMAGE", ecosystem))
 	}
 	return s, nil
