@@ -92,8 +92,12 @@ class EnrollmentsTest < ActionDispatch::IntegrationTest
     assert_equal({ "regression" => 1 }, response.parsed_body.fetch("private_counts"))
     assert_empty response.parsed_body.fetch("consumers")
     [ @app.name, @app.owner, "secret assertion", @revision, "spec/secret", "actions/runs/733", execution.id ].each { |secret| assert_not_includes response.body, secret }
-    get "/api/cli/investigations", params: { run: run.id }, headers: { "Authorization" => "Bearer #{@owner.rotate_cli_token!}" }
-    assert_equal "secret assertion", response.parsed_body.fetch("consumers").sole.dig("candidate", 0, "failure")
+    token = @owner.rotate_cli_token!
+    [ { run: run.id }, { producer: @producer.full_name, number: run.number } ].each do |selector|
+      get "/api/cli/investigations", params: selector, headers: { "Authorization" => "Bearer #{token}" }
+      assert_response :success
+      assert_equal "secret assertion", response.parsed_body.fetch("consumers").sole.dig("candidate", 0, "failure")
+    end
 
     run.update!(advisory_check_run_id: 91, check_run_id: 92)
     stub_request(:patch, repo_url(@producer, "check-runs/92")).with(body: hash_including(conclusion: "neutral")).to_return_json(body: {})

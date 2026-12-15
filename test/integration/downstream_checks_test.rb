@@ -268,6 +268,7 @@ class DownstreamChecksTest < ActionDispatch::IntegrationTest
     execution.report!({ "base" => [ attempt.stringify_keys ], "candidate" => [ attempt.stringify_keys ] })
     assert_equal "incomplete", execution.reload.status
     assert_equal "coverage_changed", execution.reason
+    assert_empty execution.evidence
   end
 
   private

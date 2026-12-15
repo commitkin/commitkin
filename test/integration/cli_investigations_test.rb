@@ -40,6 +40,30 @@ class CLIInvestigationsTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
+  test "PR lookup only matches the requested producer inside the current access scope" do
+    other = create(:comparison, number: @run.number, head_sha: @run.head_sha)
+    stub_github_access(@user, repositories: [ @producer, @consumer.repository, other.repository ])
+    investigate(producer: @producer.full_name.upcase, number: @run.number)
+    assert_equal @run.id, response.parsed_body.fetch("run")
+
+    stub_github_access(@user, repositories: [ @producer, @consumer.repository ])
+    investigate(producer: other.repository.full_name, number: other.number)
+    assert_response :not_found
+    investigate(producer: @producer.full_name, number: [ @run.number ])
+    assert_response :bad_request
+  end
+
+  test "a fresh investigation ignores previously cached access to an app" do
+    with_memory_cache do
+      @user.access.prime(installations: [ @producer.github_installation ], repositories: [ @producer, @consumer.repository ])
+      stub_github_access(@user, repositories: [ @producer ])
+      investigate
+      assert_response :success
+      assert_empty response.parsed_body.fetch("consumers")
+      assert_not_includes response.body, "sensitive"
+    end
+  end
+
   test "multiple visible consumers share a single installation lookup" do
     other = create(:consumer, :enabled, library: @library)
     record(other)

@@ -18,8 +18,9 @@ class Comparison::CheckOutput
     end
   end
 
-  def github_summary
-    @comparison.verdict == "failure" ? with_investigation(summary) : summary
+  def github_summary(conclusion = @comparison.verdict)
+    text = summary(conclusion)
+    conclusion == "failure" ? with_investigation(text) : text
   end
 
   def advisory_summary
