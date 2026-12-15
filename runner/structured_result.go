@@ -21,12 +21,14 @@ func structuredResult(log string, code int, digest string) (attempt, error) {
 		Failures []string
 	}
 	if json.Unmarshal([]byte(marker(after, "COMMITKIN_RESULTS ")), &report) == nil {
-		result.Tests = report.Passed + len(report.Failures)
 		if code == 0 && report.Passed > 0 && len(report.Failures) == 0 {
 			result.Status = "pass"
+			result.Tests = report.Passed
 			return result, nil
 		}
 		if code == 1 && len(report.Failures) > 0 {
+			// Some adapters report compiler or collection diagnostics before tests run.
+			result.Tests = 0
 			return failedAttempt(result, report.Failures), nil
 		}
 	}

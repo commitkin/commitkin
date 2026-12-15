@@ -263,7 +263,14 @@ func (d investigation) print() {
 	if d.Local != nil {
 		fmt.Printf("Local result: %s %s\n", d.Local.Outcome, d.Local.Note)
 		for _, a := range d.Local.Patched {
-			fmt.Printf("Patched %s · %s · %d tests %q\n", d.Local.Side, a.Status, a.Tests, a.Failure)
+			fmt.Printf("Patched %s · %s", d.Local.Side, a.Status)
+			if a.Tests > 0 {
+				fmt.Printf(" · %d tests", a.Tests)
+			}
+			if a.Failure != "" {
+				fmt.Printf(" %q", a.Failure)
+			}
+			fmt.Println()
 		}
 	}
 	if d.Source != "" || d.Diff != "" {

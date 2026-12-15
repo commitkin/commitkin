@@ -10,6 +10,30 @@ import (
 	"testing"
 )
 
+func TestStructuredExecutionCounts(t *testing.T) {
+	digest := strings.Repeat("a", 64)
+	record, _ := json.Marshal(attempt{Artifact: digest, Installed: digest, Dependencies: digest})
+	setup := "COMMITKIN_PACKAGE " + string(record) + "\nCOMMITKIN_TEST_START\nCOMMITKIN_RESULTS "
+	for _, tc := range []struct {
+		report string
+		code   int
+		want   int
+	}{
+		{`{"passed":2,"failures":[]}`, 0, 2},
+		{`{"passed":0,"failures":["downstream build failed"]}`, 1, 0},
+		{`{"passed":1,"failures":["compiler error","second diagnostic"]}`, 1, 0},
+	} {
+		a, err := structuredResult(setup+tc.report, tc.code, digest)
+		if err != nil || a.Tests != tc.want {
+			t.Fatalf("%s: %+v %v", tc.report, a, err)
+		}
+		data, err := json.Marshal(a)
+		if err != nil || strings.Contains(string(data), `"tests":`) != (tc.want > 0) {
+			t.Fatalf("unexpected execution count: %s %v", data, err)
+		}
+	}
+}
+
 func TestNpmEvidence(t *testing.T) {
 	digest := strings.Repeat("a", 64)
 	record, _ := json.Marshal(attempt{Artifact: digest, Installed: digest, Dependencies: digest})
