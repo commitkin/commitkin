@@ -144,6 +144,9 @@ func applyPatch(ctx context.Context, dir, sha, file, archivePath string) (bool, 
 		if !filepath.IsLocal(name) || strings.HasPrefix(name, ".github/") || strings.HasPrefix(name, ".git") {
 			return false, errors.New("patch changes a protected path")
 		}
+		if filepath.Ext(name) == ".gemspec" {
+			return false, errors.New("patch changes a Ruby gem specification")
+		}
 		switch filepath.Base(name) {
 		case "Gemfile", "Gemfile.lock", "package-lock.json", "package.json", "composer.json", "composer.lock", "Cargo.lock", "Cargo.toml", "go.mod", "go.sum", "uv.lock", "requirements.txt", "pyproject.toml", ".gitattributes", ".gitmodules":
 			return false, errors.New("patch changes dependency inputs or archive configuration")

@@ -157,7 +157,7 @@ func TestInvestigationUsesOnlyPinnedGitObjects(t *testing.T) {
 	if err != nil || !review {
 		t.Fatal(review, err)
 	}
-	for _, name := range []string{"../outside", ".github/workflows/test.yml", "Gemfile.lock"} {
+	for _, name := range []string{"../outside", ".github/workflows/test.yml", "Gemfile.lock", "lib.gemspec", "nested/app.gemspec"} {
 		write(file, "--- /dev/null\n+++ b/"+name+"\n@@ -0,0 +1 @@\n+bad\n")
 		if _, err = applyPatch(ctx, scratch, candidate, file, filepath.Join(scratch, "bad.tar")); err == nil {
 			t.Fatal(name)
