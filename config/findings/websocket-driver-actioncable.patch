@@ -1,0 +1,13 @@
+diff --git a/actioncable/test/server/socket_test.rb b/actioncable/test/server/socket_test.rb
+--- a/actioncable/test/server/socket_test.rb
++++ b/actioncable/test/server/socket_test.rb
+@@ -286,7 +286,8 @@
+   private
+     def open_socket
+       env = Rack::MockRequest.env_for "/test", "HTTP_CONNECTION" => "upgrade", "HTTP_UPGRADE" => "websocket",
+-        "HTTP_HOST" => "localhost", "HTTP_ORIGIN" => "http://rubyonrails.com"
++        "HTTP_HOST" => "localhost", "HTTP_ORIGIN" => "http://rubyonrails.com",
++        "HTTP_SEC_WEBSOCKET_VERSION" => "13", "HTTP_SEC_WEBSOCKET_KEY" => "AAECAwQFBgcICQoLDA0ODw=="
+ 
+       ActionCable::Server::Socket.new(@server, env)
+     end

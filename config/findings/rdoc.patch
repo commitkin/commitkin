@@ -1,0 +1,19 @@
+--- a/lib/github/markup/rdoc.rb
++++ b/lib/github/markup/rdoc.rb
+@@ -10,12 +10,13 @@
+       end
+ 
+       def render(filename, content, options: {})
+-        if ::RDoc::VERSION.to_i >= 4
+-          h = ::RDoc::Markup::ToHtml.new(::RDoc::Options.new)
++        formatter = ::RDoc::Markup::ToHtml
++        if ::RDoc::VERSION.to_i < 4 || formatter.instance_method(:initialize).parameters.include?([:key, :pipe])
++          h = formatter.new
+         else
+           # :nocov: RDoc < 4 has been unsupported since Ruby 2.4 (2016); modern RDoc requires Options.
+-          h = ::RDoc::Markup::ToHtml.new
+           # :nocov:
++          h = formatter.new(::RDoc::Options.new)
+         end
+         h.convert(content)
+       end

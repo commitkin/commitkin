@@ -1,0 +1,11 @@
+diff --git a/spec/spec_helper.rb b/spec/spec_helper.rb
+--- a/spec/spec_helper.rb
++++ b/spec/spec_helper.rb
+@@ -12,6 +12,7 @@
+ end
+ 
+ require 'jp_prefecture'
++require 'logger'
+ require 'active_record'
+ 
+ RSpec.configure do |config|

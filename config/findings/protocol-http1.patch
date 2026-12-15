@@ -1,0 +1,43 @@
+diff --git a/lib/webmock/http_lib_adapters/async_http_client_adapter.rb b/lib/webmock/http_lib_adapters/async_http_client_adapter.rb
+--- a/lib/webmock/http_lib_adapters/async_http_client_adapter.rb
++++ b/lib/webmock/http_lib_adapters/async_http_client_adapter.rb
+@@ -109,11 +109,14 @@
+           body = response.read
+           response.body = ::Protocol::HTTP::Body::Buffered.wrap(body)
+ 
++          reason = if defined?(::Protocol::HTTP1::Reason::DESCRIPTIONS)
++            ::Protocol::HTTP1::Reason::DESCRIPTIONS[response.status]
++          else
++            ::Protocol::HTTP::Status.description(response.status)
++          end
++
+           webmock_response = WebMock::Response.new
+-          webmock_response.status = [
+-            response.status,
+-            ::Protocol::HTTP1::Reason::DESCRIPTIONS[response.status]
+-          ]
++          webmock_response.status = [response.status, reason]
+           webmock_response.headers = build_webmock_response_headers(response)
+           webmock_response.body = body
+           webmock_response
+diff --git a/spec/acceptance/async_http_client/async_http_client_spec_helper.rb b/spec/acceptance/async_http_client/async_http_client_spec_helper.rb
+--- a/spec/acceptance/async_http_client/async_http_client_spec_helper.rb
++++ b/spec/acceptance/async_http_client/async_http_client_spec_helper.rb
+@@ -59,10 +59,15 @@
+   private
+ 
+   def build_hash_response(response)
+-    {
++    message = if defined?(::Protocol::HTTP1::Reason::DESCRIPTIONS)
++      ::Protocol::HTTP1::Reason::DESCRIPTIONS[response.status]
++    else
++      ::Protocol::HTTP::Status.description(response.status)
++    end
+ 
++    {
+       status: response.status.to_s,
+-      message: Protocol::HTTP1::Reason::DESCRIPTIONS[response.status],
++      message: message,
+       headers: build_response_headers(response),
+       body: response.read
+     }

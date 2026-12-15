@@ -1,0 +1,50 @@
+<%# locals: (finding:, investigation:, patch:) %>
+<% pr = investigation.fetch(:pr) %>
+<% check_id = investigation.fetch(:check_id) %>
+<% check = "#{pr}/checks?check_run_id=#{check_id}" %>
+<% command = "commitkin investigate --pr #{pr}" %>
+<% outcome = investigation.fetch(:outcome) %>
+<% side = investigation.fetch(:side) %>
+<% target = side == "producer" ? finding[:package] : finding[:downstream] %>
+
+<section class="finding__investigation investigation stack" id="investigation" aria-labelledby="investigation-title">
+  <div class="cluster">
+    <h2 id="investigation-title"><%= t(".title") %></h2>
+    <%= render "badge", tone: outcome == "verified_local" ? :pass : :caution, label: t(".#{outcome}") %>
+  </div>
+  <p><strong><%= investigation[:impact] %>.</strong> <%= investigation[:diagnosis] %></p>
+  <div class="cluster">
+    <% investigation.fetch(:sources).each do |source| %>
+      <%= link_to source.fetch(:label), source.fetch(:url), class: "text-link" %>
+    <% end %>
+  </div>
+
+  <p><%= t(".comparison_html",
+           pr: link_to(t(".pr"), pr, class: "text-link"),
+           check: link_to(t(".check"), check, class: "text-link")) %></p>
+  <p><%= investigation[:result] %></p>
+  <% if investigation[:review] %>
+    <p><strong><%= t(".review") %></strong> <%= investigation[:review] %></p>
+  <% end %>
+
+  <details class="disclosure">
+    <summary><%= t(".proposal", target:, side:) %></summary>
+    <pre class="finding__output"><code><%= patch %></code></pre>
+    <p class="meta"><%= t(".outcome", outcome:) %></p>
+  </details>
+
+  <details class="disclosure">
+    <summary><%= t(".repeat") %></summary>
+    <div class="stack">
+      <p><%= t(".tools") %></p>
+      <p><%= t(".access_html",
+               cli: link_to(t(".cli"), app_link(cli_path), class: "text-link"),
+               guide: link_to(t(".guide"), docs_url("investigate-a-failed-check"), class: "text-link")) %></p>
+      <h3><%= t(".command") %></h3>
+      <%= render "code_block", code: command, copy_label: t(".copy_command") %>
+      <h3><%= t(".agent") %></h3>
+      <%= render "code_block", copy_label: t(".copy_prompt"),
+            code: t(".prompt", command:, check_id:, focus: investigation[:focus], side:) %>
+    </div>
+  </details>
+</section>

@@ -1,0 +1,29 @@
+diff --git a/lib/i18n.rb b/lib/i18n.rb
+--- a/lib/i18n.rb
++++ b/lib/i18n.rb
+@@ -57,5 +57,8 @@
+     def config
+-      current = Fiber[:i18n_config] || self.config = I18n::Config.new
++      # New threads inherit fiber storage, but should start with their own config.
++      current = Fiber[:i18n_config] if Fiber[:i18n_config_thread].equal?(Thread.current)
++      current ||= self.config = I18n::Config.new
++
+       if current.respond_to?(:owned_by?) && !current.owned_by?(Fiber.current)
+         current = current.dup
+         Fiber[:i18n_config] = current
+@@ -78,4 +81,5 @@
+     def config=(value)
++      Fiber[:i18n_config_thread] = Thread.current
+       Fiber[:i18n_config] = value
+       value.owner = Fiber.current if value.respond_to?(:owner=) && !value.frozen?
+     end
+diff --git a/lib/i18n/middleware.rb b/lib/i18n/middleware.rb
+--- a/lib/i18n/middleware.rb
++++ b/lib/i18n/middleware.rb
+@@ -10,5 +10,5 @@
+     def call(env)
+       @app.call(env)
+     ensure
+-      Fiber[:i18n_config] = I18n::Config.new
++      I18n.config = I18n::Config.new
+     end

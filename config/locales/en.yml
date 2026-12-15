@@ -37,6 +37,7 @@ en:
     hosted_cost: Commitkin is free. PR checks run on the consuming app’s GitHub Actions runners and use its Actions minutes.
     copy: Copy
     copied: Copied
+    copy_manually: Clipboard unavailable. Copy the text manually.
   time_ago: "%{time} ago"
   github:
     manage_access: Manage GitHub access
