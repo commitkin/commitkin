@@ -1,0 +1,26 @@
+diff --git a/src/Node/FencedCodeContainer.php b/src/Node/FencedCodeContainer.php
+index 215e751..c8261d4 100644
+--- a/src/Node/FencedCodeContainer.php
++++ b/src/Node/FencedCodeContainer.php
+@@ -12,6 +12,8 @@ class FencedCodeContainer extends AbstractBlock
+ 
+     public function __construct(FencedCode $fencedCode)
+     {
++        parent::__construct();
++
+         $this->attributes = $this->parseAttributes($fencedCode);
+ 
+         $this->appendChild($fencedCode);
+diff --git a/src/Node/TabbedCode.php b/src/Node/TabbedCode.php
+index 432291f..d0f73cd 100644
+--- a/src/Node/TabbedCode.php
++++ b/src/Node/TabbedCode.php
+@@ -13,6 +13,8 @@ class TabbedCode extends AbstractBlock
+      */
+     public function __construct(array $children)
+     {
++        parent::__construct();
++
+         $this->group = $this->generateTabHash($children);
+ 
+         $this->replaceChildren($children);

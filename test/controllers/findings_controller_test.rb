@@ -73,14 +73,25 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
         original = css_select("article a[href^='https://github.com/']").reject { it.ancestors("#investigation").any? }
         assert_equal 5, original.size
         assert_equal 2, original.count { it["href"].match?(%r{/(blob|tree)/}) }
-        assert_select "#investigation", count: groups["Ruby"].include?(id) ? 1 : 0
+        assert_select "#investigation", count: %w[PHP Ruby].include?(finding[:language]) ? 1 : 0
       end
     end
   end
 
   test "public investigations preserve the tested diffs and point to the matching replay" do
-    # PR number, App check and SHA-256 of the proposal passed to the CLI.
+    # PR number, App check and SHA-256 of the proposal tested locally.
     replays = {
+      "commonmark" => [ 2, 152873835389, "fe3557d1343d1c86c2686683b7692714b6bd7ce6f0629b482fb178e9cc38751b" ],
+      "composer" => [ 2, 152874956487, "5c9888fd53db16f4afb1f5faceef39c079292ef64d22053682e48e1b121e4071" ],
+      "doctrine-orm" => [ 2, 152874853720, "10287291794f458d6f79cb7281c86ecdcf98de18c79bc6d0848d3ff837ec6b7c" ],
+      "guzzle-psr7" => [ 2, 152874403453, "883f6838e34188dc65199c802e6e710169c6b24e4aa1cd8516be1926c126b418" ],
+      "laravel-framework" => [ 2, 152874842356, "cb3a3f9265fc861fa8f31eac5f5844b5a004c61a416435e791970ce507287ca3" ],
+      "monolog" => [ 2, 152876402692, "d55e702372bb9a8cb8bd3d005c7002fdecc0003eba5ffe9c64a43d435fa939e7" ],
+      "php-parser" => [ 2, 152873848160, "7210da84a74c057d3a5759404f6be245744101baabe9c5725bd2275e22d67262" ],
+      "phpstan-infinite" => [ 2, 152875627023, "faf9d634ab4c07f7dd3b01cf22ad55e9cb003529ea8b65eb29286cb63769362b" ],
+      "phpunit" => [ 2, 152875776166, "10451a7817ad018f60ab8cf1767aeab49f044253e0a26140aa01ee9e2f0b6602" ],
+      "symfony" => [ 2, 152875076975, "f9ec56113ec11ff7c121b9215ee913b41acb9e3698528e4c34f6212674161728" ],
+      "twig" => [ 2, 152876668444, "7f49e0e54d638d27afef0cd1674dd214344759a2b9aeffde8c67e8a41f80e323" ],
       "actionview-rspec-rails" => [ 2, 152718819017, "040d058ebc4197cc5a07ca1c7332548f08eba55f5665c16ac518bf401635e09a" ],
       "activerecord-heya" => [ 2, 152717713111, "7c782c44a5712d0df118c26fda08d5d9fa1848ce3e47a2ead73a0ced4941c705" ],
       "concurrent-ruby" => [ 3, 152740484432, "0a2aaae39d2f0461cc6592d5efb0fe912fb67936896be69d5c849566ddf09c7f" ],
@@ -104,11 +115,11 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
       pr = "https://github.com/commitkin/demo-#{id}/pull/#{number}"
       command = "commitkin investigate --pr #{pr}"
       side = %w[i18n-discourse puma puma-excon rbs].include?(id) ? "producer" : "consumer"
-      review = %w[fluentd minitest].include?(id)
+      review = %w[php-parser fluentd minitest].include?(id)
+      separate_control = %w[doctrine-orm laravel-framework monolog].include?(id)
 
       assert_select "section#investigation[aria-labelledby=investigation-title]" do
         assert_select "h2#investigation-title", "Investigation"
-        assert_select ".badge", review ? "Review required" : "Verified locally"
         assert_select "strong", text: "Review needed.", count: review ? 1 : 0
         assert_select "a[href=?]", pr
         assert_select "a[href=?]", "#{pr}/checks?check_run_id=#{check_id}"
@@ -116,7 +127,6 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
           sources.each { assert_match %r{/blob/[0-9a-f]{40}/.+#L\d+}, it["href"] }
         end
         assert_select "details summary", /Proposed patch for .+ \(#{side}\)/
-        assert_select "details .meta", /#{review ? "review_required" : "verified_local"}/
         assert_select "details pre.finding__output code", count: 1 do |blocks|
           assert_equal digest, Digest::SHA256.hexdigest(blocks.first.text), id
         end
@@ -124,10 +134,48 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
           assert_equal command, blocks.first.text
           assert_includes blocks.last.text, command
           assert_includes blocks.last.text, "GitHub check #{check_id}"
-          assert_includes blocks.last.text, "--#{side}-patch"
+          assert_includes blocks.last.text, "--run and --execution"
+          assert_includes blocks.last.text, "publish nothing"
+          if separate_control
+            assert_includes blocks.last.text, "Do not execute workflow steps or run Docker"
+            refute_match(/--reproduce|--\w+-patch/, blocks.last.text)
+          else
+            assert_includes blocks.last.text, "--reproduce"
+            assert_includes blocks.last.text, "--#{side}-patch"
+          end
         end
+        if separate_control
+          assert_select ".badge--caution", "Separate Docker control"
+          assert_select "p", /exited 2 before Docker.*image IDs differed/
+          assert_select "details .meta", /The CLI couldn’t reproduce/
+          assert_select "details", text: /CLI result|verified_local|reported no differences/, count: 0
+        else
+          assert_select ".badge", review ? "Review required" : "Verified locally"
+          assert_select "details .meta", /#{review ? "review_required" : "verified_local"}/
+        end
+        assert_select "details code", "COMMITKIN_TOKEN"
         assert_select "a[href=?]", "https://app.commitkin.com/cli"
         assert_select "a[href$='#investigate-a-failed-check']"
+      end
+    end
+  end
+
+  test "PHP investigations distinguish historical fixes, fresh artifacts and review limits" do
+    I18n.t("findings.cases").select { it[:language] == "PHP" }.each do |finding|
+      id = finding.fetch(:id)
+      get finding_path(id)
+      assert_select "#investigation" do
+        assert_select "a[href*='/commit/']", text: "historical fix" do |links|
+          assert_match %r{/commit/[0-9a-f]{40}\z}, links.first["href"]
+        end
+        assert_select "p", /unpatched change failed twice.*historical fix only in local Docker/
+        changed = %w[composer guzzle-psr7 phpunit twig].include?(id)
+        assert_select "p", text: /different ZIP digest/, count: changed ? 1 : 0
+        assert_select "details .meta", text: %r{linux/amd64}, count: %w[doctrine-orm laravel-framework monolog].include?(id) ? 0 : 1
+        if id == "php-parser"
+          assert_select "p", /89 files.*289 fixtures/
+          assert_select "p", /PHPDoc line ending in \$unit/
+        end
       end
     end
   end

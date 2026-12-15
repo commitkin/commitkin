@@ -1,0 +1,180 @@
+diff --git a/src/AbstractRector.php b/src/AbstractRector.php
+index 5d00fe7..0f9c239 100644
+--- a/src/AbstractRector.php
++++ b/src/AbstractRector.php
+@@ -7,6 +7,7 @@ namespace Pest\Rector;
+ use Pest\Rector\Contract\DocumentedRuleInterface;
+ use PhpParser\Node;
+ use PhpParser\Node\Arg;
++use PhpParser\Node\ArgPlaceholder;
+ use PhpParser\Node\Expr;
+ use PhpParser\Node\Expr\Closure;
+ use PhpParser\Node\Expr\FuncCall;
+@@ -226,7 +227,7 @@ abstract class AbstractRector extends BaseAbstractRector implements DocumentedRu
+     }
+ 
+     /**
+-     * @return array<array{name: Expr|Identifier|string, args: array<Arg|VariadicPlaceholder>, is_property?: bool}>
++     * @return array<array{name: Expr|Identifier|string, args: array<Arg|VariadicPlaceholder|ArgPlaceholder>, is_property?: bool}>
+      */
+     protected function collectChainMethods(MethodCall $methodCall): array
+     {
+@@ -265,7 +266,7 @@ abstract class AbstractRector extends BaseAbstractRector implements DocumentedRu
+     }
+ 
+     /**
+-     * @param  array<array{name: Expr|Identifier|string, args: array<Arg|VariadicPlaceholder>, is_property?: bool}>  $methods
++     * @param  array<array{name: Expr|Identifier|string, args: array<Arg|VariadicPlaceholder|ArgPlaceholder>, is_property?: bool}>  $methods
+      */
+     protected function rebuildMethodChain(Expr $base, array $methods): Expr
+     {
+diff --git a/src/Rules/EnsureTypeChecksFirstRector.php b/src/Rules/EnsureTypeChecksFirstRector.php
+index 77ea562..f99e69e 100644
+--- a/src/Rules/EnsureTypeChecksFirstRector.php
++++ b/src/Rules/EnsureTypeChecksFirstRector.php
+@@ -9,6 +9,7 @@ use Pest\Rector\ValueObject\CodeSample\CodeSample;
+ use Pest\Rector\ValueObject\RuleDefinition;
+ use PhpParser\Node;
+ use PhpParser\Node\Arg;
++use PhpParser\Node\ArgPlaceholder;
+ use PhpParser\Node\Expr;
+ use PhpParser\Node\Expr\MethodCall;
+ use PhpParser\Node\Identifier;
+@@ -164,7 +165,7 @@ CODE_SAMPLE
+     }
+ 
+     /**
+-     * @param  array{name: Expr|Identifier|string, args: array<Arg|VariadicPlaceholder>}  $method
++     * @param  array{name: Expr|Identifier|string, args: array<Arg|VariadicPlaceholder|ArgPlaceholder>}  $method
+      */
+     private function resolveMethodName(array $method): ?string
+     {
+@@ -174,8 +175,8 @@ CODE_SAMPLE
+     }
+ 
+     /**
+-     * @param  array<array{name: Expr|Identifier|string, args: array<Arg|VariadicPlaceholder>}>  $methods
+-     * @return array<array<array{name: Expr|Identifier|string, args: array<Arg|VariadicPlaceholder>}>>
++     * @param  array<array{name: Expr|Identifier|string, args: array<Arg|VariadicPlaceholder|ArgPlaceholder>}>  $methods
++     * @return array<array<array{name: Expr|Identifier|string, args: array<Arg|VariadicPlaceholder|ArgPlaceholder>}>>
+      */
+     private function groupIntoUnits(array $methods): array
+     {
+@@ -199,7 +200,7 @@ CODE_SAMPLE
+     }
+ 
+     /**
+-     * @param  array<array{name: Expr|Identifier|string, args: array<Arg|VariadicPlaceholder>}>  $unit
++     * @param  array<array{name: Expr|Identifier|string, args: array<Arg|VariadicPlaceholder|ArgPlaceholder>}>  $unit
+      */
+     private function isTypeUnit(array $unit): bool
+     {
+@@ -215,8 +216,8 @@ CODE_SAMPLE
+     }
+ 
+     /**
+-     * @param  array<array{name: Expr|Identifier|string, args: array<Arg|VariadicPlaceholder>}>  $methods
+-     * @return array{type: array<array{name: Expr|Identifier|string, args: array<Arg|VariadicPlaceholder>}>, non_type: array<array{name: Expr|Identifier|string, args: array<Arg|VariadicPlaceholder>}>}
++     * @param  array<array{name: Expr|Identifier|string, args: array<Arg|VariadicPlaceholder|ArgPlaceholder>}>  $methods
++     * @return array{type: array<array{name: Expr|Identifier|string, args: array<Arg|VariadicPlaceholder|ArgPlaceholder>}>, non_type: array<array{name: Expr|Identifier|string, args: array<Arg|VariadicPlaceholder|ArgPlaceholder>}>}
+      */
+     private function partitionTypeAndNonType(array $methods): array
+     {
+@@ -271,13 +272,13 @@ CODE_SAMPLE
+     }
+ 
+     /**
+-     * @param  array<array{name: Expr|Identifier|string, args: array<Arg|VariadicPlaceholder>}>  $methods
+-     * @return array<array{name: Expr|Identifier|string, args: array<Arg|VariadicPlaceholder>}>
++     * @param  array<array{name: Expr|Identifier|string, args: array<Arg|VariadicPlaceholder|ArgPlaceholder>}>  $methods
++     * @return array<array{name: Expr|Identifier|string, args: array<Arg|VariadicPlaceholder|ArgPlaceholder>}>
+      */
+     private function reorderWithinAndSegments(array $methods): array
+     {
+         $result = [];
+-        /** @var array<array{name: Expr|Identifier|string, args: array<Arg|VariadicPlaceholder>}> $segment */
++        /** @var array<array{name: Expr|Identifier|string, args: array<Arg|VariadicPlaceholder|ArgPlaceholder>}> $segment */
+         $segment = [];
+ 
+         $flushSegment = function () use (&$segment, &$result): void {
+diff --git a/src/Rules/Pest2ToPest3/UsesToExtendRector.php b/src/Rules/Pest2ToPest3/UsesToExtendRector.php
+index f5f8354..197cda5 100644
+--- a/src/Rules/Pest2ToPest3/UsesToExtendRector.php
++++ b/src/Rules/Pest2ToPest3/UsesToExtendRector.php
+@@ -10,6 +10,7 @@ use Pest\Rector\ValueObject\CodeSample\CodeSample;
+ use Pest\Rector\ValueObject\RuleDefinition;
+ use PhpParser\Node;
+ use PhpParser\Node\Arg;
++use PhpParser\Node\ArgPlaceholder;
+ use PhpParser\Node\Expr;
+ use PhpParser\Node\Expr\ClassConstFetch;
+ use PhpParser\Node\Expr\FuncCall;
+@@ -130,7 +131,7 @@ CODE_SAMPLE
+     }
+ 
+     /**
+-     * @return array<array{name: Identifier|Expr, args: array<Arg|VariadicPlaceholder>}>
++     * @return array<array{name: Identifier|Expr, args: array<Arg|VariadicPlaceholder|ArgPlaceholder>}>
+      */
+     private function collectMethodsFromFuncCall(MethodCall $outermost): array
+     {
+@@ -149,8 +150,8 @@ CODE_SAMPLE
+     }
+ 
+     /**
+-     * @param  array<Arg|VariadicPlaceholder>  $args
+-     * @param  array<array{name: Identifier|Expr, args: array<Arg|VariadicPlaceholder>}>  $methodsAfter
++     * @param  array<Arg|VariadicPlaceholder|ArgPlaceholder>  $args
++     * @param  array<array{name: Identifier|Expr, args: array<Arg|VariadicPlaceholder|ArgPlaceholder>}>  $methodsAfter
+      */
+     private function transformUsesArgs(array $args, array $methodsAfter): ?Node
+     {
+@@ -223,7 +224,7 @@ CODE_SAMPLE
+     }
+ 
+     /**
+-     * @return array<array{name: Identifier|Expr, args: array<Arg|VariadicPlaceholder>}>
++     * @return array<array{name: Identifier|Expr, args: array<Arg|VariadicPlaceholder|ArgPlaceholder>}>
+      */
+     private function collectMethodsUntilUses(MethodCall $outermost): array
+     {
+@@ -246,7 +247,7 @@ CODE_SAMPLE
+     }
+ 
+     /**
+-     * @param  array<array{name: Identifier|Expr, args: array<Arg|VariadicPlaceholder>}>  $methodsAfter
++     * @param  array<array{name: Identifier|Expr, args: array<Arg|VariadicPlaceholder|ArgPlaceholder>}>  $methodsAfter
+      */
+     private function transformPestUsesCall(MethodCall $usesCall, array $methodsAfter): ?Node
+     {
+@@ -283,7 +284,7 @@ CODE_SAMPLE
+     }
+ 
+     /**
+-     * @param  array<Arg|VariadicPlaceholder>  $args
++     * @param  array<Arg|VariadicPlaceholder|ArgPlaceholder>  $args
+      * @return array{0: array<Arg>, 1: array<Arg>}
+      */
+     private function separateClassesAndTraits(array $args): array
+diff --git a/src/Rules/RemoveRedundantPestUsesRector.php b/src/Rules/RemoveRedundantPestUsesRector.php
+index 5e04d5c..f03db96 100644
+--- a/src/Rules/RemoveRedundantPestUsesRector.php
++++ b/src/Rules/RemoveRedundantPestUsesRector.php
+@@ -378,7 +378,7 @@ CODE_SAMPLE
+     }
+ 
+     /**
+-     * @param  array<Arg|Node\VariadicPlaceholder>  $args
++     * @param  array<Arg|Node\VariadicPlaceholder|Node\ArgPlaceholder>  $args
+      * @return list<string>
+      */
+     private function resolveStaticClassNames(array $args): array
+@@ -420,7 +420,7 @@ CODE_SAMPLE
+     }
+ 
+     /**
+-     * @param  array<Arg|Node\VariadicPlaceholder>  $args
++     * @param  array<Arg|Node\VariadicPlaceholder|Node\ArgPlaceholder>  $args
+      * @return list<string>
+      */
+     private function resolveStaticPaths(array $args): array

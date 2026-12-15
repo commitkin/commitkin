@@ -112,6 +112,23 @@ class PublicPagesTest < ApplicationSystemTestCase
     end
   end
 
+  test "a mobile visitor can inspect a separate Docker control and copy the diagnosis prompt" do
+    visit finding_path("doctrine-orm", anchor: "investigation")
+    within("#investigation") do
+      assert_text "Separate Docker control"
+      patch, instructions = all("summary", count: 2)
+      patch.send_keys(:enter)
+      assert_selector "pre", text: "RegisterDoctrineListenerPass.php"
+      assert_no_horizontal_overflow
+      patch.send_keys(:space)
+      instructions.send_keys(:enter)
+      assert_text "Use the CLI for diagnosis only"
+      assert_no_horizontal_overflow
+      find("button[aria-label='Copy agent prompt']").send_keys(:enter)
+      assert_selector "[aria-live=polite]", text: I18n.t("shared.copied"), visible: :all
+    end
+  end
+
   test "a denied clipboard write selects the command for manual copying" do
     visit finding_path("rdoc", anchor: "investigation")
     within("#investigation") do
