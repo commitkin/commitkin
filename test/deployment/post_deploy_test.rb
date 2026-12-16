@@ -48,6 +48,12 @@ class PostDeployTest < ActiveSupport::TestCase
     assert_check_fails "www.commitkin.com missing font stylesheet"
   end
 
+  test "rejects an off-site stylesheet even with a matching fingerprinted path" do
+    link = %(<link rel="stylesheet" href="https://example.org#{STYLESHEET}">)
+    stub_request(:get, "#{SITE}/").to_return(body: link)
+    assert_check_fails "www.commitkin.com missing font stylesheet"
+  end
+
   test "rejects a missing stylesheet response" do
     stub_request(:get, APP + STYLESHEET).to_return(status: 404)
     assert_check_fails "#{STYLESHEET} returned 404"
