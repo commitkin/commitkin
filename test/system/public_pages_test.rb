@@ -135,18 +135,27 @@ class PublicPagesTest < ApplicationSystemTestCase
     end
   end
 
-  test "a mobile visitor can copy the Cython diagnosis prompt without requesting a Docker replay" do
+  test "a mobile visitor can inspect both Cython targets and copy the release replay prompt" do
     visit finding_path("cython", anchor: "investigation")
     within("#investigation") do
-      assert_text "Separate Docker control"
-      patch, instructions = all("summary", count: 2)
+      assert_text "Review required"
+      evidence, patch, harness, instructions = all("summary", count: 4)
+      evidence.send_keys(:enter)
+      assert_text "SHA-256 fingerprints"
+      assert_no_horizontal_overflow
+      evidence.send_keys(:space)
       patch.send_keys(:enter)
       assert_text "pandas-dev/pandas@1026aa1ba6d0"
       assert_selector ".patch__path", count: 2
       assert_no_horizontal_overflow
       patch.send_keys(:space)
+      harness.send_keys(:enter)
+      assert_text "demo-pandas-cython-build@c14920e63d57"
+      assert_selector ".patch__path", text: "test_pandas_build.py"
+      assert_no_horizontal_overflow
+      harness.send_keys(:space)
       instructions.send_keys(:enter)
-      assert_text "Use the CLI for diagnosis only"
+      assert_text "Use Commitkin CLI v1.2.0"
       page.execute_script("navigator.clipboard.writeText = async text => { window.copiedPrompt = text }")
       find("button[aria-label='Copy agent prompt']").send_keys(:enter)
       assert_selector "[aria-live=polite]", text: I18n.t("shared.copied"), visible: :all
@@ -157,7 +166,8 @@ class PublicPagesTest < ApplicationSystemTestCase
       assert_includes prompt, "both Meson targets"
       assert_includes prompt, "Target the unpacked pandas source"
       assert_includes prompt, "APPLY_PANDAS_FIX=1"
-      refute_includes prompt, "--reproduce"
+      assert_includes prompt, "--reproduce --build-image c14920e63d57"
+      assert_includes prompt, "--consumer-patch ../proposals/cython-harness.patch"
       assert_no_horizontal_overflow
     end
   end

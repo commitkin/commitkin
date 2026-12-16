@@ -16,6 +16,10 @@ class FindingsController < ApplicationController
     @investigation = t("findings.investigations.#{@finding[:id]}", default: nil)
     @patch = FindingPatch.new(Rails.root.join("config/findings/#{@finding[:id]}.patch").read) if @investigation
 
+    if (harness = @investigation&.dig(:python_build, :harness))
+      @harness = FindingPatch.new(Rails.root.join("config/findings", harness).read)
+    end
+
     related = cases.select { it[:language] == @finding[:language] && it != @finding }
     same_package, others = related.partition { it[:package] == @finding[:package] }
     @related = (same_package + others).first(2)
