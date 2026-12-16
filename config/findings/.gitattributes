@@ -1,2 +1,2 @@
-# Unified diffs use a single space for blank context lines.
-*.patch whitespace=-trailing-space
+# Unified diffs prefix context lines with a space, including blank lines and tab-indented code.
+*.patch whitespace=-trailing-space,-space-before-tab

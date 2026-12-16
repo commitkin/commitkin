@@ -204,6 +204,34 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_no_horizontal_overflow
   end
 
+  test "mobile visitors can copy the Go investigation matching the new check by keyboard" do
+    visit finding_path("inference-gateway-sdk", anchor: "investigation")
+    within("#investigation") do
+      patch, instructions = all("summary", count: 2)
+      patch.send_keys(:enter)
+      assert_selector ".patch__path", text: "server/agent_streamable.go"
+      assert_no_horizontal_overflow
+      patch.send_keys(:space)
+      instructions.send_keys(:enter)
+      assert_text "COMMITKIN_TOKEN"
+      assert_no_horizontal_overflow
+
+      check = find("a[href*='/checks?check_run_id=']")[:href]
+      pr, check_id = check.split("/checks?check_run_id=")
+      command = "commitkin investigate --pr #{pr}"
+      page.execute_script("navigator.clipboard.writeText = async text => { window.copied = text }")
+      find("button[aria-label='Copy investigation command']").send_keys(:enter)
+      assert_equal command, page.evaluate_script("window.copied")
+      find("button[aria-label='Copy agent prompt']").send_keys(:enter)
+      prompt = page.evaluate_script("window.copied")
+      assert_includes prompt, command
+      assert_includes prompt, "GitHub check #{check_id}"
+      assert_includes prompt, "fixture"
+    ensure
+      page.execute_script("delete navigator.clipboard.writeText")
+    end
+  end
+
   test "a mobile visitor can read the S3 test error from the Fluentd bookmark" do
     visit findings_path(anchor: "fluentd")
     find("li:target a").click

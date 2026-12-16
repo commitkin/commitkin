@@ -1,0 +1,333 @@
+en:
+  findings:
+    investigation:
+      go_replay_html: >-
+        The %{pr} ran <code>%{command}</code>. The base passed and the change failed twice.
+        The %{check} stays red. We used the released v1.1.1 CLI locally to reproduce the
+        failure twice and test the changes below from the downstream project’s %{repair}.
+        No upstream change is needed.
+      platform_difference: >-
+        Both --reproduce and --consumer-patch reported image_or_platform.
+        Docker ran Linux arm64 locally and Linux amd64 in CI. The results don’t establish CI parity.
+      platform_outcome: "CLI result · %{outcome}. Both local runs used a different platform from CI."
+      go_patch_html: >-
+        Apply this diff at the root of the %{consumer}. The patched run used the same
+        candidate module ZIP. Other module versions and checksums stayed fixed.
+      consumer: pinned demo consumer
+      amd64_retry: >-
+        Docker couldn’t load the image on the first attempt for either CLI command.
+        Both comparisons completed after we selected linux/amd64 under emulation.
+    investigations:
+      chalkos:
+        pr: https://github.com/commitkin/demo-chalkos/pull/2
+        check_id: 153037587399
+        side: consumer
+        outcome: verified_local
+        repair: https://github.com/chalkos-dev/chalkos-k8s/commit/5d9d6b736d739842a376422f85b19d9bd1cbf8d5
+        test_command: go test -run '^TestOSImageThroughTheClusterRegistry$' ./pkg/registry
+        consumer: https://github.com/commitkin/demo-chalkos-k8s/tree/bdb45cb90ecb8500b1a541a81cb5a065649503e7
+        impact: Test compilation
+        diagnosis: >-
+          The chalkos-k8s registry test passed a single image to Push after ChalkOS changed it to
+          accept manifests. The upgrade report came from go vet. Here the compiler stopped the
+          test before it contacted the registry. The fix belongs in the test setup.
+        result: >-
+          The one selected test passed on the base and with the patch. It now resolves manifests
+          from the same image and checks the error. It still checks mirror access and refusal
+          without the reader CA. We used a local registry. The replay didn’t cover
+          production traffic, a live cluster or vet.
+        focus: >-
+          Follow the image passed to Registry.Push. Check manifest conversion and its error handling,
+          then distinguish the registry test from the original vet failure.
+        sources:
+          - label: Push signature
+            url: https://github.com/commitkin/demo-chalkos/blob/b438aea6a4df3cba52ae97890fdcf0ce46aaae1a/pkg/chalkbuild/registry.go#L112-L120
+          - label: Test image
+            url: https://github.com/commitkin/demo-chalkos-k8s/blob/bdb45cb90ecb8500b1a541a81cb5a065649503e7/pkg/registry/osimage_test.go#L54-L70
+          - label: Access checks
+            url: https://github.com/commitkin/demo-chalkos-k8s/blob/bdb45cb90ecb8500b1a541a81cb5a065649503e7/pkg/registry/osimage_test.go#L86-L115
+      chi:
+        pr: https://github.com/commitkin/demo-chi/pull/2
+        check_id: 153035532825
+        side: consumer
+        outcome: verified_local
+        repair: https://github.com/Cidekar/adele-framework/commit/684469c5cf53b445bd3e308c4d7c68ab6e1db475
+        test_command: go test ./mux
+        consumer: https://github.com/commitkin/demo-adele-framework/tree/5824e325adb5c09a08ffdbb99f9bcf8220a0013c
+        image_or_platform: true
+        impact: Build failure
+        diagnosis: >-
+          Adele’s Mux stopped satisfying chi.Router at processRouter. Adele restored the missing
+          Query method by stripping scope annotations and forwarding the route and handler to chi.
+        result: >-
+          The base and patched wrapper passed all 27 mux tests. We took only the Query method
+          from Adele’s fix and adjusted the diff context for v1.0.3. A separate go build ./mux
+          also failed twice and passed with the patch. We didn’t send a QUERY request or run
+          the whole application.
+        focus: >-
+          Trace the missing Query method through processRouter. Compare route scoping in the adjacent
+          forwarders and check whether the tests exercise QUERY requests.
+        sources:
+          - label: Router interface
+            url: https://github.com/commitkin/demo-chi/blob/34103b4046fb76169424ccc179a2831eb41c00e1/chi.go#L98-L109
+          - label: Wrapper
+            url: https://github.com/commitkin/demo-adele-framework/blob/5824e325adb5c09a08ffdbb99f9bcf8220a0013c/mux/mux.go#L220-L228
+          - label: QUERY handler
+            url: https://github.com/commitkin/demo-chi/blob/34103b4046fb76169424ccc179a2831eb41c00e1/mux.go#L190-L193
+      client-golang:
+        pr: https://github.com/commitkin/demo-client-golang/pull/2
+        check_id: 153034673779
+        side: consumer
+        outcome: verified_local
+        repair: https://github.com/openchoreo/community-modules/commit/5eb75c9baac2f1028ad60bcbb2e2dd09863edf6f
+        test_command: go test ./internal/prometheus
+        consumer: https://github.com/commitkin/demo-openchoreo/tree/6ebde4f192630f6fe46120aea4b818c3680dfdc2
+        impact: Build failure
+        diagnosis: >-
+          The Prometheus client added Infos to its return values. OpenChoreo’s adapter had to
+          accept a fourth result at all three call sites. It now discards Infos while keeping
+          its existing warning and error handling.
+        result: >-
+          The base and patched adapter each had 84 runner-reported passes. An independent count
+          found 83 leaf cases. Slashes in four subtest names made the runner count their parent,
+          TestPrometheusLabelName, too. Local HTTP tests exercised health and range queries.
+          QueryInstant compiled without a direct test. We didn’t query a live server.
+        focus: >-
+          Check all three Query and QueryRange assignments. Explain what happens to Infos, warnings
+          and errors and where the tests use local HTTP servers.
+        sources:
+          - label: Query signatures
+            url: https://github.com/commitkin/demo-client-golang/blob/fac39d4b47fa24c6dab14c695c58576d9fc9a535/api/prometheus/v1/api.go#L484-L486
+          - label: Three calls
+            url: https://github.com/commitkin/demo-openchoreo/blob/6ebde4f192630f6fe46120aea4b818c3680dfdc2/internal/prometheus/client.go#L74-L130
+          - label: HTTP tests
+            url: https://github.com/commitkin/demo-openchoreo/blob/6ebde4f192630f6fe46120aea4b818c3680dfdc2/internal/prometheus/client_integration_test.go#L15-L180
+          - label: Label subtests
+            url: https://github.com/commitkin/demo-openchoreo/blob/6ebde4f192630f6fe46120aea4b818c3680dfdc2/internal/prometheus/queries_test.go#L11-L28
+      confighttp:
+        pr: https://github.com/commitkin/demo-confighttp/pull/2
+        check_id: 153036143594
+        side: consumer
+        outcome: verified_local
+        repair: https://github.com/oteldb/oteldb/commit/fe599797fa486b43ccbaaef9d88a74571e4bbc60
+        test_command: go test -v -run '^TestConfigUnmarshalCustomFields$' ./otelcolmod/prometheusremotewritereceiver
+        consumer: https://github.com/commitkin/demo-oteldb/tree/b65ef5f81a30ff03d1c0cc16664ba7fae4d2e4db
+        impact: Runtime configuration error
+        diagnosis: >-
+          Go promoted the embedded HTTP decoder to OTelDB’s receiver. It silently left the
+          backfill limit at 24 hours. OTelDB fixed its receiver by reading its own fields
+          before delegating to the HTTP decoder.
+        result: >-
+          One adapted test passed on the base and with the patch. It checked successful decoding,
+          100,000 hours and localhost:19300. Both failures stopped before the endpoint assertion.
+          We omitted the later test’s keepalive input and two assertions because the parent
+          lacked that field. We didn’t test ingestion or measure data loss.
+        focus: >-
+          Trace method promotion from ServerConfig to the receiver. Check the endpoint and time_threshold
+          assertions and identify which keepalive checks the adapted test omits.
+        sources:
+          - label: HTTP decoder
+            url: https://github.com/commitkin/demo-confighttp/blob/4e556749856061265485914abc63be2f87997741/server.go#L180-L197
+          - label: Embedded config
+            url: https://github.com/commitkin/demo-oteldb/blob/b65ef5f81a30ff03d1c0cc16664ba7fae4d2e4db/otelcolmod/prometheusremotewritereceiver/config.go#L24-L27
+          - label: Adapted test
+            url: https://github.com/commitkin/demo-oteldb/blob/b65ef5f81a30ff03d1c0cc16664ba7fae4d2e4db/otelcolmod/prometheusremotewritereceiver/config_custom_test.go#L11-L20
+          - label: Later test
+            url: https://github.com/oteldb/oteldb/blob/fe599797fa486b43ccbaaef9d88a74571e4bbc60/otelcolmod/prometheusremotewritereceiver/config_custom_test.go#L11-L23
+      google-cloudtasks:
+        pr: https://github.com/commitkin/demo-google-cloudtasks/pull/2
+        check_id: 153037117263
+        side: consumer
+        outcome: verified_local
+        repair: https://github.com/aertje/cloud-tasks-emulator/commit/732bc3f075101d5f9594daf109856400fe6fa1ce
+        test_command: go test ./...
+        consumer: https://github.com/commitkin/demo-cloud-tasks-emulator/tree/8d5c01d7696235ea2b88b7c179be3ca65520a35a
+        image_or_platform: true
+        impact: Build failure
+        diagnosis: >-
+          The emulator lacked four new CloudTasksServer methods. All three registrations failed
+          on BatchCreateTasks. The emulator fixed its implementation by embedding the generated
+          stub. The new RPCs still return Unimplemented.
+        result: >-
+          On the base and with the patch, Commitkin counted 37 eligible tests in the emulator
+          and server packages. An independent count found 142 passing cases across the root
+          module, including 105 in packages that don’t use Cloud Tasks. Smoke and conformance
+          modules and the live service were outside this check.
+        focus: >-
+          Compare CloudTasksServer with all three registration sites. Distinguish interface compliance
+          from support for the new RPCs and identify excluded modules.
+        sources:
+          - label: Server interface
+            url: https://github.com/commitkin/demo-google-cloudtasks/blob/7f2339f5dd4751695386f2536055a48ad43ab958/apiv2/cloudtaskspb/cloudtasks_grpc.pb.go#L596-L644
+          - label: Command
+            url: https://github.com/commitkin/demo-cloud-tasks-emulator/blob/8d5c01d7696235ea2b88b7c179be3ca65520a35a/cmd/emulator/main.go#L149
+          - label: Emulator
+            url: https://github.com/commitkin/demo-cloud-tasks-emulator/blob/8d5c01d7696235ea2b88b7c179be3ca65520a35a/emulator/emulator.go#L135
+          - label: Server test
+            url: https://github.com/commitkin/demo-cloud-tasks-emulator/blob/8d5c01d7696235ea2b88b7c179be3ca65520a35a/internal/server/server_test.go#L46
+          - label: Default methods
+            url: https://github.com/commitkin/demo-google-cloudtasks/blob/7f2339f5dd4751695386f2536055a48ad43ab958/apiv2/cloudtaskspb/cloudtasks_grpc.pb.go#L692-L709
+      inference-gateway-sdk:
+        pr: https://github.com/commitkin/demo-inference-gateway-sdk/pull/2
+        check_id: 153037895227
+        side: consumer
+        outcome: review_required
+        repair: https://github.com/inference-gateway/adk/commit/0009ec09043c0f7abc3c3fded1f39036a9c7d6f4
+        test_command: go test ./server
+        consumer: https://github.com/commitkin/demo-inference-gateway-adk/tree/86eee106820c8e6f725a744d2d10e7e25ce16d0d
+        amd64_retry: true
+        impact: Build failure
+        diagnosis: >-
+          The SDK made stream content and finish reasons optional. The ADK server still read
+          them as values. ADK added nil checks and dereferenced the pointers while keeping
+          its empty-value checks.
+        result: >-
+          Four production lines restored the standalone go build ./server in a separate control.
+          The tests still failed to compile until ADK also updated fixtures and a read in five
+          test files. The base and the full six-file patch passed 438 tests. These changes
+          add no coverage of missing values. We didn’t build the CLI or call a model service.
+        review: >-
+          The CLI flagged “Disabled” in two fixture strings. Both strings survived the pointer
+          conversion. Reversing just the 33 test-line conversions restored all five original
+          files, including their assertions.
+        focus: >-
+          Trace missing content and finish reasons through the stream handler. Separate the standalone
+          server build from the fixture updates needed to compile the tests. Check that all assertions survive.
+        sources:
+          - label: Nullable fields
+            url: https://github.com/commitkin/demo-inference-gateway-sdk/blob/7cc5a1bd501a6ccfccff4f98c342257fe495dad8/generated_types.go#L1603-L1634
+          - label: Content
+            url: https://github.com/commitkin/demo-inference-gateway-adk/blob/86eee106820c8e6f725a744d2d10e7e25ce16d0d/server/agent_streamable.go#L267-L272
+          - label: Finish reason
+            url: https://github.com/commitkin/demo-inference-gateway-adk/blob/86eee106820c8e6f725a744d2d10e7e25ce16d0d/server/agent_streamable.go#L318
+          - label: Test fixtures
+            url: https://github.com/commitkin/demo-inference-gateway-adk/blob/86eee106820c8e6f725a744d2d10e7e25ce16d0d/server/usage_metadata_integration_test.go#L199-L208
+      parse:
+        pr: https://github.com/commitkin/demo-parse/pull/2
+        check_id: 153036973017
+        side: consumer
+        outcome: verified_local
+        repair: https://github.com/a-h/templ/commit/e75f7a4366dedfad9c00e1eb7fb09250ee2af44e
+        test_command: go test ./internal/jstokenizer
+        consumer: https://github.com/commitkin/demo-templ-parse/tree/ada6705060bc427b2602d5b601688fdd15ffa766
+        amd64_retry: true
+        impact: Build failure
+        diagnosis: >-
+          Parser now requires Match. Three conversions of templ’s UTF-8 rune parser failed.
+          templ added a method that delegates to parse.Match, preserving how Parse advances
+          through the input. The original version pin still worked.
+        result: >-
+          The base and patched tokenizer passed 31 slash-classifier cases. The standalone
+          tokenizer build also passed with the patch. Every test run set aside commentreader_test.go
+          and jstokenizer_test.go because both passed strings where even the parent required
+          byte slices. This check covered neither template rendering nor the full suite.
+        focus: >-
+          Trace the three uses of utf8RuneParser and how Match consumes input. Check the retained
+          slash tests and explain why two tokenizer test files were set aside.
+        sources:
+          - label: Matcher
+            url: https://github.com/commitkin/demo-parse/blob/8ef9e867e88e55966cfd36ea83001fec6bdc31c6/types.go#L35-L54
+          - label: Rune parser
+            url: https://github.com/commitkin/demo-templ-parse/blob/ada6705060bc427b2602d5b601688fdd15ffa766/internal/jstokenizer/utf8runeparser.go#L9-L27
+          - label: Comment reader
+            url: https://github.com/commitkin/demo-templ-parse/blob/ada6705060bc427b2602d5b601688fdd15ffa766/internal/jstokenizer/commentreader.go#L76
+          - label: Lexer
+            url: https://github.com/commitkin/demo-templ-parse/blob/ada6705060bc427b2602d5b601688fdd15ffa766/internal/jstokenizer/lexer.go#L290-L301
+      pflag:
+        pr: https://github.com/commitkin/demo-pflag/pull/2
+        check_id: 153034860930
+        side: consumer
+        outcome: review_required
+        repair: https://github.com/open-component-model/ocm/commit/b0407f94bcff563b60cf2c5189d94a0b33828121
+        test_command: go test -v ./api/utils/cobrautils/groups
+        consumer: https://github.com/commitkin/demo-ocm/tree/a8af905a178611e4a0d7a0d789952812c46a3e4d
+        impact: Runtime panic
+        diagnosis: >-
+          OCM treated the boolean help suffix as part of the flag name and dereferenced a
+          missing flag. OCM fixed its renderer to stop at the bracket, check the lookup and
+          render from copies so the real flags stay available for parsing.
+        result: >-
+          One Go test adapted from a later Ginkgo spec passed on the base and with the full
+          flagusages.go repair. Its four expectations check that -h parses as true and
+          --help=false as false after rendering. The panic came before those checks.
+          The earlier one-line control was separate. We didn’t run the documentation generator
+          or test plugin output.
+        review: >-
+          The CLI matched “only” in two new comments in the renderer. Neither changes which
+          tests run. The test and all four expectations stayed intact.
+        focus: >-
+          Follow the boolean help suffix into DetermineGroups. Check which annotations survive
+          and distinguish the adapted spec from running the documentation generator.
+        sources:
+          - label: Boolean suffix
+            url: https://github.com/commitkin/demo-pflag/blob/2c71367b4548d1f6239ad0301d7d0b141e802dd4/flag.go#L718-L729
+          - label: Flag lookup
+            url: https://github.com/commitkin/demo-ocm/blob/a8af905a178611e4a0d7a0d789952812c46a3e4d/api/utils/cobrautils/groups/flagusages.go#L60-L78
+          - label: Adapted test
+            url: https://github.com/commitkin/demo-ocm/blob/a8af905a178611e4a0d7a0d789952812c46a3e4d/api/utils/cobrautils/groups/flagusages_test.go#L12-L29
+          - label: Ginkgo spec
+            url: https://github.com/open-component-model/ocm/blob/b0407f94bcff563b60cf2c5189d94a0b33828121/api/utils/cobrautils/groups/flagusages_test.go#L24-L50
+      pgx:
+        pr: https://github.com/commitkin/demo-pgx/pull/2
+        check_id: 153035389835
+        side: consumer
+        outcome: review_required
+        repair: https://github.com/pashagolub/pgxmock/commit/d4dc5e867fd45b84e7e26f1d31fcae21cee7c659
+        test_command: go test -race ./...
+        consumer: https://github.com/commitkin/demo-pgxmock/tree/e9c6874b961431410f78d4b4224f616374b15b0e
+        image_or_platform: true
+        impact: Build failure
+        diagnosis: >-
+          Adding Tx to BatchResults broke one callback and three returns in pgxmock.
+          The mock now distinguishes batches without a transaction, transactions closed
+          by early errors and live mock transactions.
+        result: >-
+          The base and the two-file pgxmock repair passed all 295 tests with the race
+          detector. The existing tests don’t establish every new transaction behavior.
+          We didn’t connect to a database.
+        review: >-
+          The CLI matched “expect” in expectedBatch in the removed initializer.
+          The replacement still sets that field. All 35 Go test files stayed unchanged.
+        focus: >-
+          Trace the four BatchResults errors. Check what Tx returns with and without a batch
+          transaction and whether the race tests cover the new method.
+        sources:
+          - label: BatchResults.Tx
+            url: https://github.com/commitkin/demo-pgx/blob/0fe03cbcb330b86ed73a3ab58acd15d71ca39955/batch.go#L104-L137
+          - label: Callback
+            url: https://github.com/commitkin/demo-pgxmock/blob/e9c6874b961431410f78d4b4224f616374b15b0e/batch.go#L92-L96
+          - label: SendBatch
+            url: https://github.com/commitkin/demo-pgxmock/blob/e9c6874b961431410f78d4b4224f616374b15b0e/pgxmock.go#L501-L534
+      quic-go:
+        pr: https://github.com/commitkin/demo-quic-go/pull/2
+        check_id: 153036349692
+        side: consumer
+        outcome: verified_local
+        repair: https://github.com/automate-the-things/go-qrdb/commit/d944dacf8c113f1385a5e0c3dc6c409ff4572884
+        test_command: go test -run '^TestUpgradeFailures$' ./internal/webtransport
+        consumer: https://github.com/commitkin/demo-go-qrdb/tree/9b7e8cad03376cc6461ea544178f83f7fea13237
+        impact: Build failure
+        diagnosis: >-
+          HTTPStream now returns one value and leaves headers to the caller. go-qrdb updated
+          both assignments and flushes the success response before taking over the stream.
+        result: >-
+          Only two TestUpgradeFailures subtests ran. They rejected GET and HTTP/1.1 before stream
+          takeover on the base and with the patch. Neither exercises flushing or live sessions. Every comparison
+          set aside session_manager_test.go and its seven tests. With that file present,
+          even the filtered test build failed on both the base and the repaired candidate
+          because Simnet lacks Start. The separate go build ignores test files and passed
+          with the repair.
+        focus: >-
+          Trace both HTTPStream calls and who sends the response headers. Check what TestUpgradeFailures
+          exercises and why session_manager_test.go was excluded.
+        sources:
+          - label: Stream result
+            url: https://github.com/commitkin/demo-quic-go/blob/dc19e6535ad2d5c2dc8a92883701b55bafae703f/http3/response_writer.go#L19-L30
+          - label: Both assignments
+            url: https://github.com/commitkin/demo-go-qrdb/blob/9b7e8cad03376cc6461ea544178f83f7fea13237/internal/webtransport/server.go#L478-L513
+          - label: Two subtests
+            url: https://github.com/commitkin/demo-go-qrdb/blob/9b7e8cad03376cc6461ea544178f83f7fea13237/internal/webtransport/server_test.go#L52-L66
+          - label: Test setup
+            url: https://github.com/commitkin/demo-go-qrdb/blob/9b7e8cad03376cc6461ea544178f83f7fea13237/replay-setup.sh#L1-L3
+          - label: Missing Start
+            url: https://github.com/commitkin/demo-go-qrdb/blob/9b7e8cad03376cc6461ea544178f83f7fea13237/internal/webtransport/session_manager_test.go#L66-L75

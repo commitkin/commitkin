@@ -21,7 +21,8 @@
   </div>
 
   <% if investigation[:repair] %>
-    <p><%= t(".historical_html",
+    <p><%= t(investigation[:test_command] ? ".go_replay_html" : ".historical_html",
+             command: investigation[:test_command],
              pr: link_to(t(".hosted_pr"), pr, class: "text-link"),
              check: link_to(t(".check"), check, class: "text-link"),
              repair: link_to(t(".repair"), investigation[:repair], class: "text-link")) %></p>
@@ -31,7 +32,11 @@
              check: link_to(t(".check"), check, class: "text-link")) %></p>
   <% end %>
   <p><%= investigation[:result] %></p>
-  <% if separate_control %>
+  <% if investigation[:image_or_platform] %>
+    <p><%= t(".platform_difference") %></p>
+  <% elsif investigation[:amd64_retry] %>
+    <p><%= t(".amd64_retry") %></p>
+  <% elsif separate_control %>
     <p><%= t(".control", setup: investigation.fetch(:setup)) %></p>
   <% elsif investigation[:archive_changed] %>
     <p><%= t(".archive_changed") %></p>
@@ -42,11 +47,17 @@
 
   <details class="disclosure">
     <summary><%= t(".proposal", target:, side:) %></summary>
-    <% if investigation[:composer_image] %>
+    <% if investigation[:test_command] %>
+      <p class="meta"><%= t(".go_patch_html", consumer: link_to(t(".consumer"), investigation.fetch(:consumer), class: "text-link")) %></p>
+    <% elsif investigation[:composer_image] %>
       <p class="meta"><%= t(".composer_image") %></p>
     <% end %>
     <%= render "patch", patch: %>
-    <p class="meta"><%= t(separate_control ? ".control_outcome" : ".outcome", outcome:) %></p>
+    <% if investigation[:image_or_platform] %>
+      <p class="meta"><%= t(".platform_outcome", outcome:) %></p>
+    <% else %>
+      <p class="meta"><%= t(separate_control ? ".control_outcome" : ".outcome", outcome:) %></p>
+    <% end %>
   </details>
 
   <details class="disclosure">

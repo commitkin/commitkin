@@ -1,0 +1,295 @@
+diff --git a/server/agent_llm_client_test.go b/server/agent_llm_client_test.go
+index 48a16b0..c525bee 100644
+--- a/server/agent_llm_client_test.go
++++ b/server/agent_llm_client_test.go
+@@ -129,7 +129,7 @@ func TestLLMClient_StreamingRetriesConnectionOnly(t *testing.T) {
+ 			var contents []string
+ 			for response := range responses {
+ 				for _, choice := range response.Choices {
+-					contents = append(contents, choice.Delta.Content)
++					contents = append(contents, *choice.Delta.Content)
+ 				}
+ 			}
+ 
+diff --git a/server/agent_streamable.go b/server/agent_streamable.go
+index 8a88480..1cd2523 100644
+--- a/server/agent_streamable.go
++++ b/server/agent_streamable.go
+@@ -264,12 +264,12 @@ func (a *OpenAICompatibleAgentImpl) RunWithStream(ctx context.Context, messages
+ 
+ 					choice := streamResp.Choices[0]
+ 
+-					if choice.Delta.Content != "" {
+-						fullContent += choice.Delta.Content
++					if choice.Delta.Content != nil && *choice.Delta.Content != "" {
++						fullContent += *choice.Delta.Content
+ 
+ 						chunkMessage := types.NewAssistantMessage(
+ 							fmt.Sprintf("chunk-%d-%d", iteration, len(fullContent)),
+-							[]types.Part{types.NewTextPart(choice.Delta.Content)},
++							[]types.Part{types.NewTextPart(*choice.Delta.Content)},
+ 						)
+ 
+ 						select {
+@@ -315,7 +315,7 @@ func (a *OpenAICompatibleAgentImpl) RunWithStream(ctx context.Context, messages
+ 						}
+ 					}
+ 
+-					if choice.FinishReason != "" {
++					if choice.FinishReason != nil && *choice.FinishReason != "" {
+ 						assistantMessage = types.NewAssistantMessage(
+ 							fmt.Sprintf("assistant-stream-%d", iteration),
+ 							make([]types.Part, 0),
+diff --git a/server/agent_streamable_test.go b/server/agent_streamable_test.go
+index cb5f3a0..03b7cc9 100644
+--- a/server/agent_streamable_test.go
++++ b/server/agent_streamable_test.go
+@@ -740,7 +740,7 @@ func TestRunWithStream_ContextCancellation(t *testing.T) {
+ 
+ 			responseChan <- &sdk.CreateChatCompletionStreamResponse{
+ 				Choices: []sdk.ChatCompletionStreamChoice{
+-					{Delta: sdk.ChatCompletionStreamResponseDelta{Content: "Partial "}},
++					{Delta: sdk.ChatCompletionStreamResponseDelta{Content: new("Partial ")}},
+ 				},
+ 			}
+ 			time.Sleep(50 * time.Millisecond)
+@@ -803,7 +803,7 @@ func TestRunWithStream_WithInputRequiredTool(t *testing.T) {
+ 				Choices: []sdk.ChatCompletionStreamChoice{
+ 					{
+ 						Delta:        sdk.ChatCompletionStreamResponseDelta{ToolCalls: &toolCallChunks},
+-						FinishReason: "tool_calls",
++						FinishReason: new(sdk.ToolCalls),
+ 					},
+ 				},
+ 			}
+@@ -868,7 +868,7 @@ func TestRunWithStream_MaxIterationsReached(t *testing.T) {
+ 				Choices: []sdk.ChatCompletionStreamChoice{
+ 					{
+ 						Delta:        sdk.ChatCompletionStreamResponseDelta{ToolCalls: &toolCallChunks},
+-						FinishReason: "tool_calls",
++						FinishReason: new(sdk.ToolCalls),
+ 					},
+ 				},
+ 			}
+@@ -949,7 +949,7 @@ func TestRunWithStream_ToolExecutionError(t *testing.T) {
+ 				Choices: []sdk.ChatCompletionStreamChoice{
+ 					{
+ 						Delta:        sdk.ChatCompletionStreamResponseDelta{ToolCalls: &toolCallChunks},
+-						FinishReason: "tool_calls",
++						FinishReason: new(sdk.ToolCalls),
+ 					},
+ 				},
+ 			}
+@@ -1029,7 +1029,7 @@ func TestRunWithStream_InvalidToolArguments(t *testing.T) {
+ 				Choices: []sdk.ChatCompletionStreamChoice{
+ 					{
+ 						Delta:        sdk.ChatCompletionStreamResponseDelta{ToolCalls: &toolCallChunks},
+-						FinishReason: "tool_calls",
++						FinishReason: new(sdk.ToolCalls),
+ 					},
+ 				},
+ 			}
+@@ -1099,8 +1099,8 @@ func TestRunWithStream_WithSystemPrompt(t *testing.T) {
+ 			responseChan <- &sdk.CreateChatCompletionStreamResponse{
+ 				Choices: []sdk.ChatCompletionStreamChoice{
+ 					{
+-						Delta:        sdk.ChatCompletionStreamResponseDelta{Content: "Response"},
+-						FinishReason: "stop",
++						Delta:        sdk.ChatCompletionStreamResponseDelta{Content: new("Response")},
++						FinishReason: new(sdk.Stop),
+ 					},
+ 				},
+ 			}
+@@ -1166,7 +1166,7 @@ func TestRunWithStream_MultipleIterations(t *testing.T) {
+ 					Choices: []sdk.ChatCompletionStreamChoice{
+ 						{
+ 							Delta:        sdk.ChatCompletionStreamResponseDelta{ToolCalls: &toolCallChunks},
+-							FinishReason: "tool_calls",
++							FinishReason: new(sdk.ToolCalls),
+ 						},
+ 					},
+ 				}
+@@ -1174,8 +1174,8 @@ func TestRunWithStream_MultipleIterations(t *testing.T) {
+ 				responseChan <- &sdk.CreateChatCompletionStreamResponse{
+ 					Choices: []sdk.ChatCompletionStreamChoice{
+ 						{
+-							Delta:        sdk.ChatCompletionStreamResponseDelta{Content: "Final response"},
+-							FinishReason: "stop",
++							Delta:        sdk.ChatCompletionStreamResponseDelta{Content: new("Final response")},
++							FinishReason: new(sdk.Stop),
+ 						},
+ 					},
+ 				}
+@@ -1257,7 +1257,7 @@ func TestRunWithStream_AllEventTypesEmitted(t *testing.T) {
+ 				Choices: []sdk.ChatCompletionStreamChoice{
+ 					{
+ 						Delta:        sdk.ChatCompletionStreamResponseDelta{ToolCalls: &toolCallChunks},
+-						FinishReason: "tool_calls",
++						FinishReason: new(sdk.ToolCalls),
+ 					},
+ 				},
+ 			}
+@@ -1339,7 +1339,7 @@ func TestRunWithStream_ToolFailedEventEmitted(t *testing.T) {
+ 				Choices: []sdk.ChatCompletionStreamChoice{
+ 					{
+ 						Delta:        sdk.ChatCompletionStreamResponseDelta{ToolCalls: &toolCallChunks},
+-						FinishReason: "tool_calls",
++						FinishReason: new(sdk.ToolCalls),
+ 					},
+ 				},
+ 			}
+diff --git a/server/server_methods_test.go b/server/server_methods_test.go
+index c271376..f18dad3 100644
+--- a/server/server_methods_test.go
++++ b/server/server_methods_test.go
+@@ -211,7 +211,7 @@ func TestServer_UsageExtensionGatesTaskMetadata(t *testing.T) {
+ 			defer close(responses)
+ 			defer close(errs)
+ 			for _, chunk := range []*sdk.CreateChatCompletionStreamResponse{
+-				{Choices: []sdk.ChatCompletionStreamChoice{{Delta: sdk.ChatCompletionStreamResponseDelta{Content: "hi"}, FinishReason: "stop"}}},
++				{Choices: []sdk.ChatCompletionStreamChoice{{Delta: sdk.ChatCompletionStreamResponseDelta{Content: new("hi")}, FinishReason: new(sdk.Stop)}}},
+ 				{Choices: []sdk.ChatCompletionStreamChoice{}, Usage: &sdk.CompletionUsage{PromptTokens: 7, CompletionTokens: 3, TotalTokens: 10}},
+ 			} {
+ 				select {
+diff --git a/server/server_test.go b/server/server_test.go
+index c50a6c6..00bbd0b 100644
+--- a/server/server_test.go
++++ b/server/server_test.go
+@@ -620,12 +620,12 @@ func TestAgentStreamingIntegration_SimpleResponse(t *testing.T) {
+ 
+ 			responseChan <- &sdk.CreateChatCompletionStreamResponse{
+ 				Choices: []sdk.ChatCompletionStreamChoice{
+-					{Delta: sdk.ChatCompletionStreamResponseDelta{Content: "Hello"}},
++					{Delta: sdk.ChatCompletionStreamResponseDelta{Content: new("Hello")}},
+ 				},
+ 			}
+ 			responseChan <- &sdk.CreateChatCompletionStreamResponse{
+ 				Choices: []sdk.ChatCompletionStreamChoice{
+-					{Delta: sdk.ChatCompletionStreamResponseDelta{Content: " world!"}},
++					{Delta: sdk.ChatCompletionStreamResponseDelta{Content: new(" world!")}},
+ 				},
+ 			}
+ 		}()
+@@ -673,12 +673,12 @@ func TestBackgroundHandler_WithStreamingAgent(t *testing.T) {
+ 
+ 			responseChan <- &sdk.CreateChatCompletionStreamResponse{
+ 				Choices: []sdk.ChatCompletionStreamChoice{
+-					{Delta: sdk.ChatCompletionStreamResponseDelta{Content: "Task completed"}},
++					{Delta: sdk.ChatCompletionStreamResponseDelta{Content: new("Task completed")}},
+ 				},
+ 			}
+ 			responseChan <- &sdk.CreateChatCompletionStreamResponse{
+ 				Choices: []sdk.ChatCompletionStreamChoice{
+-					{FinishReason: "stop"},
++					{FinishReason: new(sdk.Stop)},
+ 				},
+ 			}
+ 		}()
+@@ -798,7 +798,7 @@ func TestAgentStreaming_WithToolCalls(t *testing.T) {
+ 			} else {
+ 				responseChan <- &sdk.CreateChatCompletionStreamResponse{
+ 					Choices: []sdk.ChatCompletionStreamChoice{
+-						{Delta: sdk.ChatCompletionStreamResponseDelta{Content: "Tool executed successfully"}},
++						{Delta: sdk.ChatCompletionStreamResponseDelta{Content: new("Tool executed successfully")}},
+ 					},
+ 				}
+ 			}
+diff --git a/server/usage_metadata_integration_test.go b/server/usage_metadata_integration_test.go
+index 84f5fdf..77040df 100644
+--- a/server/usage_metadata_integration_test.go
++++ b/server/usage_metadata_integration_test.go
+@@ -26,7 +26,7 @@ func TestUsageMetadata_BackgroundTaskHandler(t *testing.T) {
+ 				Choices: []sdk.ChatCompletionStreamChoice{
+ 					{
+ 						Delta: sdk.ChatCompletionStreamResponseDelta{
+-							Content: "Hello! I can help you.",
++							Content: new("Hello! I can help you."),
+ 						},
+ 					},
+ 				},
+@@ -35,9 +35,9 @@ func TestUsageMetadata_BackgroundTaskHandler(t *testing.T) {
+ 				Choices: []sdk.ChatCompletionStreamChoice{
+ 					{
+ 						Delta: sdk.ChatCompletionStreamResponseDelta{
+-							Content: "",
++							Content: new(""),
+ 						},
+-						FinishReason: "stop",
++						FinishReason: new(sdk.Stop),
+ 					},
+ 				},
+ 				Usage: &sdk.CompletionUsage{
+@@ -103,7 +103,7 @@ func TestUsageMetadata_StreamingTaskHandler(t *testing.T) {
+ 				Choices: []sdk.ChatCompletionStreamChoice{
+ 					{
+ 						Delta: sdk.ChatCompletionStreamResponseDelta{
+-							Content: "I'm here to help!",
++							Content: new("I'm here to help!"),
+ 						},
+ 					},
+ 				},
+@@ -112,9 +112,9 @@ func TestUsageMetadata_StreamingTaskHandler(t *testing.T) {
+ 				Choices: []sdk.ChatCompletionStreamChoice{
+ 					{
+ 						Delta: sdk.ChatCompletionStreamResponseDelta{
+-							Content: "",
++							Content: new(""),
+ 						},
+-						FinishReason: "stop",
++						FinishReason: new(sdk.Stop),
+ 					},
+ 				},
+ 				Usage: &sdk.CompletionUsage{
+@@ -196,7 +196,7 @@ func TestUsageMetadata_BackgroundTaskHandler_Disabled(t *testing.T) {
+ 				Choices: []sdk.ChatCompletionStreamChoice{
+ 					{
+ 						Delta: sdk.ChatCompletionStreamResponseDelta{
+-							Content: "Disabled response.",
++							Content: new("Disabled response."),
+ 						},
+ 					},
+ 				},
+@@ -204,8 +204,8 @@ func TestUsageMetadata_BackgroundTaskHandler_Disabled(t *testing.T) {
+ 			{
+ 				Choices: []sdk.ChatCompletionStreamChoice{
+ 					{
+-						Delta:        sdk.ChatCompletionStreamResponseDelta{Content: ""},
+-						FinishReason: "stop",
++						Delta:        sdk.ChatCompletionStreamResponseDelta{Content: new("")},
++						FinishReason: new(sdk.Stop),
+ 					},
+ 				},
+ 				Usage: &sdk.CompletionUsage{
+@@ -260,15 +260,15 @@ func TestUsageMetadata_StreamingTaskHandler_Disabled(t *testing.T) {
+ 			{
+ 				Choices: []sdk.ChatCompletionStreamChoice{
+ 					{
+-						Delta: sdk.ChatCompletionStreamResponseDelta{Content: "Disabled streaming."},
++						Delta: sdk.ChatCompletionStreamResponseDelta{Content: new("Disabled streaming.")},
+ 					},
+ 				},
+ 			},
+ 			{
+ 				Choices: []sdk.ChatCompletionStreamChoice{
+ 					{
+-						Delta:        sdk.ChatCompletionStreamResponseDelta{Content: ""},
+-						FinishReason: "stop",
++						Delta:        sdk.ChatCompletionStreamResponseDelta{Content: new("")},
++						FinishReason: new(sdk.Stop),
+ 					},
+ 				},
+ 				Usage: &sdk.CompletionUsage{
+@@ -322,11 +322,11 @@ func TestUsageMetadata_StreamingTaskHandler_Disabled(t *testing.T) {
+ // carries the usage. The usage must be counted once and the turn finish once.
+ func TestRunWithStream_CountsTrailingUsageChunk(t *testing.T) {
+ 	finish := &sdk.CreateChatCompletionStreamResponse{
+-		Choices: []sdk.ChatCompletionStreamChoice{{FinishReason: "stop"}},
++		Choices: []sdk.ChatCompletionStreamChoice{{FinishReason: new(sdk.Stop)}},
+ 	}
+ 	mockLLMClient := &MockLLMClient{
+ 		streamResponses: []*sdk.CreateChatCompletionStreamResponse{
+-			{Choices: []sdk.ChatCompletionStreamChoice{{Delta: sdk.ChatCompletionStreamResponseDelta{Content: "Hi"}}}},
++			{Choices: []sdk.ChatCompletionStreamChoice{{Delta: sdk.ChatCompletionStreamResponseDelta{Content: new("Hi")}}}},
+ 			finish,
+ 			finish,
+ 			{
