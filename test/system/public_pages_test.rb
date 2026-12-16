@@ -231,6 +231,29 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_no_horizontal_overflow
   end
 
+  test "mobile visitors can inspect a prebuilt npm patch and copy the pinned investigation" do
+    visit finding_path("dayjs", anchor: "investigation")
+    within("#investigation") do
+      patch, instructions = all("summary", count: 2)
+      patch.send_keys(:enter)
+      assert_selector ".patch__path", text: "plugin/timezone.js"
+      assert_selector ".patch__path", text: "src/plugin/timezone/index.js"
+      assert_selector ".patch__marker", text: "No newline at end of file", count: 2
+      assert_no_horizontal_overflow
+      patch.send_keys(:space)
+      instructions.send_keys(:enter)
+      assert_no_horizontal_overflow
+      page.execute_script("navigator.clipboard.writeText = async text => { window.copied = text }")
+      find("button[aria-label='Copy agent prompt']").send_keys(:enter)
+      prompt = page.evaluate_script("window.copied")
+      assert_includes prompt, "GitHub check 153394319779"
+      assert_includes prompt, "--execution 01a27eb0-9459-7f6e-83fa-30fccb59bcfb"
+      assert_includes prompt, "--producer-patch"
+    ensure
+      page.execute_script("delete navigator.clipboard.writeText")
+    end
+  end
+
   test "mobile visitors can copy the Go investigation matching the new check by keyboard" do
     visit finding_path("inference-gateway-sdk", anchor: "investigation")
     within("#investigation") do

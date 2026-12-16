@@ -1,0 +1,23 @@
+diff --git a/dist/util/isTypeOnlyReference.js b/dist/util/isTypeOnlyReference.js
+index 4b832c1..6d51ff9 100644
+--- a/dist/util/isTypeOnlyReference.js
++++ b/dist/util/isTypeOnlyReference.js
+@@ -17,5 +17,5 @@ function isTypeOnlyReference(variable, ref) {
+         return true;
+     }
+     return (variable.defs.some(def => def.type === scope_manager_1.DefinitionType.Variable) &&
+-        !ref.isValueReference);
++        ref.isValueReference === false);
+ }
+diff --git a/src/util/isTypeOnlyReference.ts b/src/util/isTypeOnlyReference.ts
+index 3492318..1c1e725 100644
+--- a/src/util/isTypeOnlyReference.ts
++++ b/src/util/isTypeOnlyReference.ts
+@@ -28,6 +28,6 @@ export function isTypeOnlyReference(
+ 
+   return (
+     variable.defs.some(def => def.type === DefinitionType.Variable) &&
+-    !ref.isValueReference
++    ref.isValueReference === false
+   );
+ }
