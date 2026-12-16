@@ -111,7 +111,7 @@ func investigate(ctx context.Context, client *http.Client, args []string) int {
 	f.BoolVar(&o.ssh, "ssh", false, "use SSH for GitHub fetches")
 	f.BoolVar(&o.diff, "diff", false, "include the tested producer diff")
 	f.StringVar(&o.source, "source", "", "read base:path, candidate:path or consumer:path")
-	f.StringVar(&o.buildImage, "build-image", "", "allow a networked Docker build from this reviewed consumer commit SHA with --reproduce or a patch")
+	f.StringVar(&o.buildImage, "build-image", "", "allow a networked checkout or stdin Docker build at this full reviewed consumer commit SHA with --reproduce or a patch")
 	f.BoolVar(&o.reproduce, "reproduce", false, "replay the comparison locally in Docker")
 	f.StringVar(&o.producerPatch, "producer-patch", "", "verify a producer unified diff")
 	f.StringVar(&o.consumerPatch, "consumer-patch", "", "verify a consumer unified diff")
@@ -259,7 +259,16 @@ func (d investigation) print() {
 	}
 	if d.Local != nil {
 		if b := d.Local.Build; b != nil {
-			fmt.Printf("Reconstructed from %s (SHA-256 %s), context %s\n", b.Dockerfile, b.Digest, b.Context)
+			fmt.Printf("Reviewed image build for %s from %s (SHA-256 %s), context %s\n", b.Platform, b.Dockerfile, b.Digest, b.ContextType)
+			if b.Context != "" {
+				fmt.Printf("Context SHA-256 %s\n", b.Context)
+			}
+			if e := d.Local.Environment; e != nil {
+				fmt.Printf("Reconstructed image %s\n", e.Image)
+			}
+			if b.PreparedImage != "" {
+				fmt.Printf("Prepared image %s\n", b.PreparedImage)
+			}
 			if len(b.Skipped) > 0 {
 				fmt.Printf("Skipped wrapper and separate control: %s\n", strings.Join(b.Skipped, ", "))
 			}

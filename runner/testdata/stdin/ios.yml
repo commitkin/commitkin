@@ -1,0 +1,7 @@
+    steps:
+      - name: Build pinned compiler with the iOS target
+        run: |
+          set -eu
+          curl -fsSL "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/replay/Dockerfile" -o "$RUNNER_TEMP/ios.Dockerfile"
+          docker build --platform linux/amd64 --iidfile "$RUNNER_TEMP/ios.iid" - < "$RUNNER_TEMP/ios.Dockerfile"
+          echo "COMMITKIN_RUST_IMAGE=$(cat "$RUNNER_TEMP/ios.iid")" >> "$GITHUB_ENV"
