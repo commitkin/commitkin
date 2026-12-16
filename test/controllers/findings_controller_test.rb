@@ -73,7 +73,7 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
         original = css_select("article a[href^='https://github.com/']").reject { it.ancestors("#investigation").any? }
         assert_equal 5, original.size
         assert_equal 2, original.count { it["href"].match?(%r{/(blob|tree)/}) }
-        assert_select "#investigation", count: %w[PHP Ruby].include?(finding[:language]) ? 1 : 0
+        assert_select "#investigation", count: %w[PHP Go Ruby].include?(finding[:language]) ? 1 : 0
       end
     end
   end
@@ -92,6 +92,16 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
       "phpunit" => [ 2, 152875776166, "10451a7817ad018f60ab8cf1767aeab49f044253e0a26140aa01ee9e2f0b6602" ],
       "symfony" => [ 2, 152875076975, "f9ec56113ec11ff7c121b9215ee913b41acb9e3698528e4c34f6212674161728" ],
       "twig" => [ 2, 152876668444, "7f49e0e54d638d27afef0cd1674dd214344759a2b9aeffde8c67e8a41f80e323" ],
+      "chalkos" => [ 2, 153037587399, "27a35d5c3a129751d240f5b1619fa1af5167a532c477889812b057aa5c76c495" ],
+      "chi" => [ 2, 153035532825, "d0ebecbc2fe94622cc4d354f1d8e8acff110757e06be019c41055e135061a155" ],
+      "client-golang" => [ 2, 153034673779, "511405957fe33e85d7ecefd9b9c130e9e8716c3496687137dd220c3e6d9da68a" ],
+      "confighttp" => [ 2, 153036143594, "4ed205eaaa23227e01a5f40360c4760761a97f1b1b973a85216ed0793049b7dd" ],
+      "google-cloudtasks" => [ 2, 153037117263, "4f7ee0c7975bcf9f21de9b64c87f03ac7a90333b4033f7c741520d7b3d603eae" ],
+      "inference-gateway-sdk" => [ 2, 153037895227, "4f7e7604ffdafd06f10bcd5d6b642c157122929ee0dbc5d36f7dc414f3630555" ],
+      "parse" => [ 2, 153036973017, "0547ec08a5606f23f28f37f412dcb34fe4e2f8d8a022302b389f598f85aa16db" ],
+      "pflag" => [ 2, 153034860930, "8331db890a651e86517957f67e67c0d111a9369950d8e4869d1e49096c8c1bfc" ],
+      "pgx" => [ 2, 153035389835, "aeb3b01dbdd917e3344c239d1fbc300cbe878f697b55d85e3cd601125ec0c14b" ],
+      "quic-go" => [ 2, 153036349692, "bb63afc246b7cbec3741813ce88a5bada7fd7c1c12adc011eec0a4dc8f730673" ],
       "actionview-rspec-rails" => [ 2, 152718819017, "040d058ebc4197cc5a07ca1c7332548f08eba55f5665c16ac518bf401635e09a" ],
       "activerecord-heya" => [ 2, 152717713111, "7c782c44a5712d0df118c26fda08d5d9fa1848ce3e47a2ead73a0ced4941c705" ],
       "concurrent-ruby" => [ 3, 152740484432, "0a2aaae39d2f0461cc6592d5efb0fe912fb67936896be69d5c849566ddf09c7f" ],
@@ -115,7 +125,7 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
       pr = "https://github.com/commitkin/demo-#{id}/pull/#{number}"
       command = "commitkin investigate --pr #{pr}"
       side = %w[i18n-discourse puma puma-excon rbs].include?(id) ? "producer" : "consumer"
-      review = %w[php-parser fluentd minitest].include?(id)
+      review = %w[php-parser inference-gateway-sdk pflag pgx fluentd minitest].include?(id)
       separate_control = %w[doctrine-orm laravel-framework monolog].include?(id)
 
       assert_select "section#investigation[aria-labelledby=investigation-title]" do
@@ -179,6 +189,52 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
           assert_select "p", /PHPDoc line ending in \$unit/
         end
       end
+    end
+  end
+
+  test "Go investigations identify the tested consumer, historical repair and local replay limits" do
+    I18n.t("findings.cases").select { it[:language] == "Go" }.each do |finding|
+      id = finding.fetch(:id)
+      get finding_path(id)
+      assert_select "#investigation" do
+        assert_select "a", "Commitkin v1.1.1 demo PR"
+        assert_select "p code", /^go test /
+        assert_select "p", /failure twice.*No upstream change is needed/
+        assert_select "a[href*='/commit/']", text: "historical fix" do |links|
+          assert_match %r{/commit/[0-9a-f]{40}\z}, links.sole["href"]
+        end
+        consumer = css_select("details a[href*='/tree/']").sole["href"]
+        assert_select ".cluster a[href^=?]", consumer.sub("/tree/", "/blob/") + "/"
+        assert_select "details .meta", /reported no differences/
+        assert_select "p", text: /couldn’t load the image/, count: %w[inference-gateway-sdk parse].include?(id) ? 1 : 0
+        assert_select "p", text: /prepare_failed.*cause is unknown.*without changes succeeded/, count: id == "google-cloudtasks" ? 1 : 0
+        rerun = %w[chi google-cloudtasks pgx].include?(id)
+        assert_select "p", text: /earlier arm64 runs flagged image_or_platform/, count: rerun ? 1 : 0
+        assert_select "details code", text: /DOCKER_DEFAULT_PLATFORM/, count: rerun ? 1 : 0
+        if rerun
+          assert_select "p", /by digest.*shared tag unchanged.*under emulation/
+          assert_select "p", /--reproduce and --consumer-patch matched the CI diagnostics and reported no differences/
+          prompt = css_select("code[data-clipboard-target=source]").last.text
+          assert_includes prompt, "golang@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f"
+          assert_includes prompt, "DOCKER_DEFAULT_PLATFORM=linux/amd64"
+          assert_includes prompt, "This selects the platform only"
+        end
+      end
+    end
+  end
+
+  test "Go investigations distinguish test counts, adaptations and independent builds" do
+    {
+      "client-golang" => /84 runner-reported passes.*83 leaf cases/,
+      "confighttp" => /omitted.*keepalive input and two assertions/,
+      "google-cloudtasks" => /37 eligible tests.*142 passing cases/,
+      "inference-gateway-sdk" => /Four production lines.*five test files.*438 tests.*Disabled/,
+      "pflag" => /Ginkgo spec.*four expectations.*two new comments/,
+      "pgx" => /295 tests.*expectedBatch/,
+      "quic-go" => /two TestUpgradeFailures subtests.*session_manager_test.go.*Simnet lacks Start/
+    }.each do |id, scope|
+      get finding_path(id)
+      assert_select "#investigation", text: scope
     end
   end
 
