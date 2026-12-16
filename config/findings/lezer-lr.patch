@@ -1,0 +1,46 @@
+diff --git a/dist/index.cjs b/dist/index.cjs
+index d66f463..b75aba6 100644
+--- a/dist/index.cjs
++++ b/dist/index.cjs
+@@ -1884,9 +1884,8 @@ class LRParser extends common.Parser {
+         if (dialect)
+             for (let part of dialect.split(" ")) {
+                 let id = values.indexOf(part);
+-                if (id < 0)
+-                    throw new Error(`Undefined dialect ${part} specified`);
+-                flags[id] = true;
++                if (id >= 0)
++                    flags[id] = true;
+             }
+         let disabled = null;
+         for (let i = 0; i < values.length; i++)
+diff --git a/dist/index.js b/dist/index.js
+index 5248a0d..ec793c6 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -1882,9 +1882,8 @@ class LRParser extends Parser {
+         if (dialect)
+             for (let part of dialect.split(" ")) {
+                 let id = values.indexOf(part);
+-                if (id < 0)
+-                    throw new Error(`Undefined dialect ${part} specified`);
+-                flags[id] = true;
++                if (id >= 0)
++                    flags[id] = true;
+             }
+         let disabled = null;
+         for (let i = 0; i < values.length; i++)
+diff --git a/src/parse.ts b/src/parse.ts
+index d7cbbd8..a187ca3 100644
+--- a/src/parse.ts
++++ b/src/parse.ts
+@@ -964,8 +964,7 @@ export class LRParser extends Parser {
+     let values = Object.keys(this.dialects), flags = values.map(() => false)
+     if (dialect) for (let part of dialect.split(" ")) {
+       let id = values.indexOf(part)
+-      if (id < 0) throw new Error(`Undefined dialect ${part} specified`)
+-      flags[id] = true
++      if (id >= 0) flags[id] = true
+     }
+     let disabled: Uint8Array | null = null
+     for (let i = 0; i < values.length; i++) if (!flags[i]) {

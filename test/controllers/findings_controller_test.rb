@@ -73,7 +73,7 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
         original = css_select("article a[href^='https://github.com/']").reject { it.ancestors("#investigation").any? }
         assert_equal 5, original.size
         assert_equal 2, original.count { it["href"].match?(%r{/(blob|tree)/}) }
-        assert_select "#investigation", count: %w[Python PHP Go Ruby].include?(finding[:language]) ? 1 : 0
+        assert_select "#investigation", count: 1
       end
     end
   end
@@ -81,6 +81,12 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
   test "public investigations preserve the tested diffs and point to the matching replay" do
     # PR number, App check and SHA-256 of the proposal tested locally.
     replays = {
+      "pierre-highlights" => [ 2, 153395030195, "06c0bc3bccb09859f4cb6a6edf8c3e15cfdd9a04a57b78899e8fe9b26df1399c" ],
+      "dayjs" => [ 2, 153394319779, "e746f09f3c4c5cf6641813c07fc17bc05c94faf72a870c086b6a1db5ae0e8562" ],
+      "jsdom" => [ 2, 153393038941, "42e6b3a6ff55e9f26d6ed237438dc121e5bc53e8f6727f546b9eb52c32720014" ],
+      "lezer-lr" => [ 2, 153392963413, "02f95926923a3f6e456b173c13ccf7840d6169452013095c6850102e501d105b" ],
+      "react-hook-form" => [ 2, 153396653620, "e54ff98b12f014f1ee4ac74f21fcb9888240cc81971465b34034ecf6585d2d44" ],
+      "typescript-eslint" => [ 2, 153398754478, "92bbea395c60bec9c6c578cc1a768f52648eac5f60c5137233bb9e563008e011" ],
       "click-kedro" => [ 2, 152946767271, "e016c3dce87995b3467bbb6f11017bf02a580d8b7d1d07bf3e89424431b2b3e4" ],
       "cython" => [ 4, 152947801022, "e66c676b3543fb7e8acfea95ef94bdd2036a417d2c4947b7705dbdb3a551bb7f" ],
       "docutils" => [ 2, 152946703628, "c73516662b4245987b6ada8472ab841f1b2ce4fca00f7df5a7d32737be409175" ],
@@ -112,6 +118,12 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
       "pflag" => [ 2, 153034860930, "8331db890a651e86517957f67e67c0d111a9369950d8e4869d1e49096c8c1bfc" ],
       "pgx" => [ 2, 153035389835, "aeb3b01dbdd917e3344c239d1fbc300cbe878f697b55d85e3cd601125ec0c14b" ],
       "quic-go" => [ 2, 153036349692, "bb63afc246b7cbec3741813ce88a5bada7fd7c1c12adc011eec0a4dc8f730673" ],
+      "rust-bindgen" => [ 2, 153483817252, "ee292ea119bfb31844b1b5d1f2a0863299164c9c1ec46ffb33ec14827aa96dac" ],
+      "chrono" => [ 2, 153483299965, "5aed9c938dc2faa97da067e1ba375e79d28a911e24072ed5eeba7f1802476fe2" ],
+      "flate2" => [ 2, 153483449350, "089d2877e8b5890daf272bca2d4dd64915dee73c458275601f65efe227475ddb" ],
+      "rust-libc" => [ 2, 153483944826, "7198f9d3e1c2ef61de417fe6867e91bde7e49f3a81311877f15b1aacb71d2830" ],
+      "rust-object" => [ 2, 153484075527, "7edc9419b019635a05e1d1b214251119024ae60452a9a4393e63f243b918f1ee" ],
+      "aws-smithy-types" => [ 2, 153483585236, "38d87246ffe6caf272c726d61a78bc829d27b9b520580a2a7309a55e9c4e929e" ],
       "actionview-rspec-rails" => [ 2, 152718819017, "040d058ebc4197cc5a07ca1c7332548f08eba55f5665c16ac518bf401635e09a" ],
       "activerecord-heya" => [ 2, 152717713111, "7c782c44a5712d0df118c26fda08d5d9fa1848ce3e47a2ead73a0ced4941c705" ],
       "concurrent-ruby" => [ 3, 152740484432, "0a2aaae39d2f0461cc6592d5efb0fe912fb67936896be69d5c849566ddf09c7f" ],
@@ -134,9 +146,10 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
       assert_response :success
       pr = "https://github.com/commitkin/demo-#{id}/pull/#{number}"
       command = "commitkin investigate --pr #{pr}"
-      side = %w[pytest i18n-discourse puma puma-excon rbs].include?(id) ? "producer" : "consumer"
-      review = %w[click-kedro packaging-markers pydantic-expression php-parser inference-gateway-sdk pflag pgx fluentd minitest].include?(id)
-      separate_control = %w[cython pandas-index doctrine-orm laravel-framework monolog].include?(id)
+      side = %w[dayjs jsdom lezer-lr react-hook-form typescript-eslint pytest rust-bindgen rust-libc i18n-discourse puma puma-excon rbs].include?(id) ? "producer" : "consumer"
+      review = %w[jsdom click-kedro packaging-markers pydantic-expression php-parser inference-gateway-sdk pflag pgx flate2 aws-smithy-types fluentd minitest].include?(id)
+      inline_build = %w[rust-bindgen rust-libc rust-object].include?(id)
+      separate_control = inline_build || %w[cython pandas-index doctrine-orm laravel-framework monolog].include?(id)
 
       assert_select "section#investigation[aria-labelledby=investigation-title]" do
         assert_select "h2#investigation-title", "Investigation"
@@ -146,7 +159,8 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
         assert_select ".cluster a[href*='/blob/']", minimum: 2 do |sources|
           sources.each { assert_match %r{/blob/[0-9a-f]{40}/.+#L\d+}, it["href"] }
         end
-        assert_select "details summary", /Proposed patch for .+ \(#{side}\)/
+        title = id == "rust-libc" ? "Diagnostic patch" : "Proposed patch"
+        assert_select "details summary", /#{title} for .+ \(#{side}\)/
         assert_select ".patch button", text: "Copy patch", count: 1
         source = css_select(".patch__raw[hidden][data-clipboard-target=source]").sole.text
         assert_equal digest, Digest::SHA256.hexdigest(source), id
@@ -169,7 +183,12 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
         if separate_control
           assert_select ".badge--caution", "Separate Docker control"
           assert_select "p", /exited 2 before Docker.*image IDs differed/
-          assert_select "details .meta", /The CLI couldn’t reproduce/
+          if inline_build
+            assert_select "details .meta", /unreleased build e0f50f0.*original_image_unknown and reconstructed_image/
+            assert_select "details", text: /released v1.2.0 CLI to retrieve evidence only/
+          else
+            assert_select "details .meta", /The CLI couldn’t reproduce/
+          end
           assert_select "details", text: /CLI result|verified_local|reported no differences/, count: 0
         elsif %w[pytest-xdist-nodeid pytest-fixture-registry].include?(id)
           assert_select ".badge--caution", "Installed package changed"
@@ -185,6 +204,31 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "npm investigations pin the command, execution and patch target to the new replay" do
+    {
+      "pierre-highlights" => %w[01a27eb1-af52-7383-84c3-1e60a80a7364 01a27eb1-af58-7ca8-beaf-b2a0d35b5aac 146447ce0f20d8c1e187a980078b5d5a481236ef],
+      "dayjs" => %w[01a27eb0-9450-7ff7-9e76-cd760e87ad0c 01a27eb0-9459-7f6e-83fa-30fccb59bcfb 7ac4ad4dd0cbc46be6e814d68e75d723d1c98a39],
+      "jsdom" => %w[01a27eae-969e-7646-8507-1821086427c8 01a27eae-96a3-7d75-af48-af8c4c5859b0 0a8b0cc9be8a62bbcdb74df28efc01bf9d2ed711],
+      "lezer-lr" => %w[01a27eae-7864-7824-bc3d-139b351eb67c 01a27eae-787e-7bf2-8d8f-13f7e01c626b a05bcabc9f378d7baaa7aa0264901786d5bc26c3],
+      "react-hook-form" => %w[01a27eb4-36e0-7b6d-8ce8-4f8e0fc4d2e4 01a27eb4-36e5-7117-88f3-e29378d22354 5b8d19dd380bfbc17e0c4e1a307ff2d59ce670f3],
+      "typescript-eslint" => %w[01a27eb7-7491-7e7a-ae57-cea3be278ce5 01a27eb7-7494-72f8-8b34-33b7d8b50fe8 7d73853766d533a6e30510450a7fe4938d8eff7e]
+    }.each do |id, (run, execution, revision)|
+      get finding_path(id)
+      repository = id == "pierre-highlights" ? "fyrden-highlights" : id
+      assert_select "#investigation" do
+        assert_select "a", "Commitkin v1.2.0 demo PR"
+        assert_select "p", /base passed.*failed twice.*only in local Docker/
+        assert_select "details a[href=?]", "https://github.com/commitkin/demo-#{repository}/tree/#{revision}"
+        assert_select "details .meta", %r{linux/amd64 emulation}
+        assert_select "details .meta", text: /amd64 manifest/, count: %w[jsdom lezer-lr typescript-eslint].include?(id) ? 1 : 0
+        prompt = css_select("code[data-clipboard-target=source]").last.text
+        assert_includes prompt, "commitkin investigate --run #{run} --execution #{execution}"
+        assert_includes prompt, "ask before running Docker"
+        assert_includes prompt, "linux/amd64"
+      end
+    end
+  end
+
   test "the three pytest replays keep both CLI differences despite the independent archive controls" do
     %w[pytest pytest-xdist-nodeid pytest-fixture-registry].each do |id|
       get finding_path(id)
@@ -195,6 +239,20 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
         assert_select "details", text: /reported no differences/, count: 0
         assert_select "details code", /Explain dependency_fingerprint on both CLI runs/
       end
+    end
+  end
+
+  test "npm investigations distinguish local fixes, controls and scope" do
+    {
+      "pierre-highlights" => /highlight.test.ts.*five unchanged tests.*later 0.6.0 update/,
+      "dayjs" => /AdapterDayjs.test.tsx.*single backported test.*rebuilt timezone plugin.*original adapter/,
+      "jsdom" => /FileTree.test.tsx.*9 tests failed twice.*24 tests passed.*focus.*TODO.*exit 2/,
+      "lezer-lr" => /parcel.test.mjs.*producer revert.*control.*override separately.*image_unavailable/,
+      "react-hook-form" => %r{typecheck.mjs.*dist/fieldArray.d.ts.*tarball differs.*tsc --noEmit},
+      "typescript-eslint" => /eight warnings.*lint.cjs.*zero warnings.*477 packed files.*Mocha/
+    }.each do |id, scope|
+      get finding_path(id)
+      assert_select "#investigation", text: scope
     end
   end
 
@@ -298,6 +356,50 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
       "pflag" => /Ginkgo spec.*four expectations.*two new comments/,
       "pgx" => /295 tests.*expectedBatch/,
       "quic-go" => /two TestUpgradeFailures subtests.*session_manager_test.go.*Simnet lacks Start/
+    }.each do |id, scope|
+      get finding_path(id)
+      assert_select "#investigation", text: scope
+    end
+  end
+
+  test "Rust investigations pin the replay and patch to the tested source" do
+    {
+      "rust-bindgen" => %w[01a27f2e-1613-7ec0-980c-840269b26e38 01a27f2e-161e-7d82-a06f-558a028f203c rust-bindgen 692535c48047fddad05be21dd4cdf4430f433b70],
+      "chrono" => %w[01a27f2d-6ef2-702a-9d4e-4e42ac74d6b1 01a27f2d-6f0c-74e9-8341-fd4eb2d8223e arrow-arith 25842aca728ae1d66b2e6cf1bfb6da5863b1f745],
+      "flate2" => %w[01a27f2d-a0c0-7305-b578-58aceb503a6d 01a27f2d-a0c7-7abe-a08f-b119e4d81587 rpgp d3be1ae8439defc2fb9ed006d94d0cb01cf98df2],
+      "rust-libc" => %w[01a27f2e-3eb7-7fb2-8af4-a7f6dcdf78e0 01a27f2e-3ebb-7cd8-897a-2448fcb0654e rust-libc 5de77da3dfd4f92be99b2773aabb86b6661a5da0],
+      "rust-object" => %w[01a27f2e-6910-77e4-a523-a2fc89a136f1 01a27f2e-6914-7db0-a669-cd59cca4359c cranelift-scalar 770ed126ce2136d4367ac3da55bd594da099261f],
+      "aws-smithy-types" => %w[01a27f2d-cc8c-7aab-9610-ebdf8749c6c1 01a27f2d-cc92-7bc9-a340-59d26cd47ff2 aws-smithy-json 21174543cf9889915983f5681eef59bca384fc21]
+    }.each do |id, (run, execution, repository, revision)|
+      get finding_path(id)
+      assert_select "#investigation" do
+        assert_select "a", "Commitkin v1.2.0 demo PR"
+        assert_select "p", /same library commit.*base passed.*failed twice.*only in local Docker/
+        assert_select "details a[href=?]", "https://github.com/commitkin/demo-#{repository}/tree/#{revision}"
+        prompt = css_select("code[data-clipboard-target=source]").last.text
+        assert_includes prompt, "commitkin investigate --run #{run} --execution #{execution}"
+        if %w[rust-bindgen rust-libc rust-object].include?(id)
+          assert_select "p", /released v1.2.0 CLI rejected.*inline Docker build.*independent Docker control.*both failures matched CI/
+          assert_select "p", /Unreleased CLI .*e0f50f0/
+          assert_select "p", /same failure twice.*empty build context.*No workflow steps were skipped.*didn’t record the original image configuration/
+          assert_includes prompt, "released v1.2.0 for diagnosis only"
+          assert_includes prompt, "unreleased e0f50f0"
+        else
+          assert_includes prompt, "ask before using Docker or networked preparation"
+          assert_includes prompt, "linux/amd64"
+        end
+      end
+    end
+  end
+
+  test "Rust investigations distinguish the exact Cargo selection and limits of each patch" do
+    {
+      "rust-bindgen" => /cargo test --test rusticl.*regenerated the Gallium bindings.*staging and immutable.*verified_local, exit 0.*didn’t build all of Mesa/,
+      "chrono" => /cargo test --lib.*181 unchanged tests.*0.4.39.*required 0.4.40/,
+      "flate2" => /cargo test --test message_test test_compression_quine -- --exact.*signature verification fails.*ran only this test.*1.1.10/,
+      "rust-libc" => /Prefer the nix fix.*cargo test --test ios.*diagnostic only.*execution on a device.*verified_local, exit 0.*jobserver/,
+      "rust-object" => /cargo test --test scalar.*without executing it.*dependency fingerprint.*provenance_changed .*exit 2.*path dependency changed.*byte-for-byte identical/,
+      "aws-smithy-types" => /cargo test --lib.*127 passed.*remained ignored.*262 passes.*public signature/
     }.each do |id, scope|
       get finding_path(id)
       assert_select "#investigation", text: scope

@@ -1,0 +1,7 @@
+    steps:
+      - name: Prepare the pinned LLVM reader
+        run: |
+          set -eu
+          curl -fsSL "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/replay/Dockerfile" -o "$RUNNER_TEMP/scalar.Dockerfile"
+          docker build --platform linux/amd64 --iidfile "$RUNNER_TEMP/scalar.iid" - < "$RUNNER_TEMP/scalar.Dockerfile"
+          echo "COMMITKIN_RUST_IMAGE=$(cat "$RUNNER_TEMP/scalar.iid")" >> "$GITHUB_ENV"

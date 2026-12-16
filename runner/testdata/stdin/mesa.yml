@@ -1,0 +1,8 @@
+    steps:
+      - name: Build the pinned Rusticl toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/replay/Dockerfile" -o "$RUNNER_TEMP/mesa.Dockerfile"
+          docker build --platform linux/amd64 --iidfile "$RUNNER_TEMP/mesa.iid" - < "$RUNNER_TEMP/mesa.Dockerfile"
+          echo "COMMITKIN_RUST_IMAGE=$(cat "$RUNNER_TEMP/mesa.iid")" >> "$GITHUB_ENV"

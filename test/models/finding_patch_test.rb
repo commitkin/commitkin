@@ -46,6 +46,22 @@ class FindingPatchTest < ActiveSupport::TestCase
     assert_equal [ 14, nil ], patch.files.last.lines.last.deconstruct[1, 2]
   end
 
+  test "missing newline markers after either side of a change do not consume hunk lines" do
+    marker = "\\ No newline at end of file"
+    source = "--- a/min.js\n+++ b/min.js\n@@ -1 +1 @@\n-old\n#{marker}\n+new\n#{marker}\n"
+    patch = FindingPatch.new(source)
+    file = patch.files.sole
+
+    assert_equal source, patch.source
+    assert_equal [ 1, 1 ], [ file.additions, file.deletions ]
+    assert_equal [
+      [ :deletion, 1, nil, "old" ],
+      [ :marker, nil, nil, marker ],
+      [ :addition, nil, 1, "new" ],
+      [ :marker, nil, nil, marker ]
+    ], file.lines.drop(1).map(&:deconstruct)
+  end
+
   test "unsupported metadata or truncated hunks leave the full original patch available" do
     valid = "--- a/example\n+++ b/example\n@@ -1 +1 @@\n-old\n+new\n"
     [ "Binary files differ", valid.delete_suffix("+new\n"), valid + "unexpected\n" ].each do |source|

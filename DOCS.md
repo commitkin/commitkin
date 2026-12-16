@@ -155,7 +155,7 @@ Exit 0 means evidence retrieved, failure reproduced or patch verified locally fo
 
 #### Replay a reviewed Docker build
 
-This option requires a CLI build that lists `--build-image` in `investigate --help`. Release 1.1.1 lacks it. First inspect the selected consumer's `revision`, workflow and Dockerfile. Review the entire Git archive at that commit, including copied files, base image, setup commands, wrapper and control scripts. Proceed only if the build can safely see this context and use the network. It can send files to external services. Don't rely on ignore rules to hide sensitive files.
+Check `investigate --help` for `--build-image` and stdin support. Release 1.2.0 supports only the checkout form. First inspect the selected consumer's `revision`, workflow, Dockerfile, base images and any setup, wrapper or control scripts. Review the entire consumer archive before authorizing network access. Depending on the workflow, either the image build or subsequent dependency preparation can read it and send data to external services. Don't rely on ignore rules to hide sensitive files.
 
 ```sh
 commitkin investigate --run RUN_UUID --execution EXECUTION_UUID --source consumer:.github/workflows/commitkin-compatibility.yml
@@ -166,16 +166,31 @@ commitkin investigate --run RUN_UUID --execution EXECUTION_UUID --build-image CO
 
 Use the actual Dockerfile path and the full reviewed consumer commit SHA. The same flag works with `--producer-patch`. Standard workflows need no flag. The CLI rejects mismatched revisions and unsupported steps. It never invokes Actions scripts on the host. This opt-in applies only to investigation.
 
-The supported job uses `ubuntu-latest`, a commit-pinned `actions/checkout` with `persist-credentials: false`, a literal image handoff like the following and the standard Bash runner. The selected ecosystem must have an empty image setting, prepared mode enabled, no database and literal setup settings. Both orders of `-f` and `--iidfile` work.
+Both supported jobs use `ubuntu-latest` and finish with the standard Bash runner.
+
+**Checkout with a prepared image.** Use a commit-pinned `actions/checkout` with `persist-credentials: false`, and a literal image handoff like the following. The selected ecosystem must have an empty image setting, prepared mode enabled, no database and literal setup settings. Both orders of `-f` and `--iidfile` work.
 
 ```sh
 docker build -f ci/Dockerfile --iidfile "$RUNNER_TEMP/image-id" .
 echo "COMMITKIN_PYTHON_IMAGE=$(cat "$RUNNER_TEMP/image-id")" >> "$GITHUB_ENV"
 ```
 
-Use local Docker with a Unix socket, Buildx and Linux amd64 support. The CLI streams the original consumer Git archive as the root context, without the local checkout, Git metadata or patches. It accepts regular files up to 512 MiB total and a Dockerfile up to 128 KiB starting with one digest-pinned `FROM`, followed by plain `ENV`, `COPY` and `RUN` instructions without flags. Buildx uses a fresh client configuration without registry credentials, proxy settings, secrets or SSH forwarding. The networked build has a 20-minute timeout and per-process CPU, data, process-count and file-size limits. Docker retains its normal layer cache. Package builds and tests use the same immutable image offline with two CPUs and the usual memory and process limits. The temporary tag is removed on exit.
+The CLI streams the original consumer Git archive as the root context, without the local checkout, Git metadata or patches. It accepts regular files up to 512 MiB total and a Dockerfile up to 128 KiB starting with one digest-pinned `FROM`, followed by plain `ENV`, `COPY` and `RUN` instructions without flags.
 
-Check `local.image_build` for the Dockerfile path, SHA-256 digests of the Dockerfile and context tar, and any skipped scripts. A recognized Python wheel-retention wrapper and its separate offline control are omitted. Review both before relying on the recorded command. The local patch attempt is independent of any hosted control. A reconstructed image does not establish CI parity. Check `local.ci_differences` alongside the image, package and dependency evidence.
+**Dockerfile on stdin with an empty context.** Use one Bash or default-shell step like this before the runner. The selected ecosystem's image must be `built-in-previous-step`, prepared mode must be `false`, and database and setup settings must be empty. The first line can also be `set -eu`.
+
+```sh
+set -euo pipefail
+curl -fsSL "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/ci/Dockerfile" -o "$RUNNER_TEMP/toolchain.Dockerfile"
+docker build --platform linux/amd64 --iidfile "$RUNNER_TEMP/image-id" - < "$RUNNER_TEMP/toolchain.Dockerfile"
+echo "COMMITKIN_RUST_IMAGE=$(cat "$RUNNER_TEMP/image-id")" >> "$GITHUB_ENV"
+```
+
+The CLI reads the regular file directly from the reviewed Git commit. Only the original Dockerfile goes to Buildx on stdin. Use a literal path and distinct temporary filenames. The 128 KiB limit applies. Start with a digest-pinned `FROM` and use plain single-line `ENV` or `RUN` instructions. An optional first pinned stage named with `AS` can supply files via `COPY --from=stage /source /destination`. A final `ENTRYPOINT []` is allowed. The CLI then prepares dependencies with network access using the original consumer archive. Patches apply only to the later offline comparison.
+
+Use local Docker with a Unix socket, Buildx and Linux amd64 support. Buildx uses a fresh client configuration without registry credentials, proxy settings, secrets or SSH forwarding. The networked build has a 20-minute timeout and per-process CPU, data, process-count and file-size limits. Docker retains its normal layer cache. Package builds and tests use the same immutable image offline with two CPUs and the usual memory and process limits. Temporary tags are removed on exit.
+
+Check `local.image_build` for the Dockerfile path and SHA-256, platform, `context_type` (`consumer_archive` or `empty`), and any skipped scripts. The checkout form includes `context_sha256` for the tar. The stdin form includes `prepared_image` after dependency preparation. `local.environment.image` identifies the reconstructed image before preparation. A recognized Python wheel-retention wrapper and its separate offline control are omitted. Review both before relying on the recorded command. The local patch attempt is independent of any hosted control. A reconstructed image does not establish CI parity. Check `local.ci_differences` alongside the image, package and dependency evidence.
 
 #### Comparing replay evidence
 

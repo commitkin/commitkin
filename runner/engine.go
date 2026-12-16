@@ -136,7 +136,7 @@ func compareWithPatch(ctx context.Context, c inputs, s settings, src sources, fi
 	}
 	e.Environment = &environment{Image: r.image, Postgres: r.dbImage}
 	e.Environment.Platform, e.Environment.ImageConfig = inspectImage(ctx, s.Image, r.image)
-	if s.Build != nil && e.Environment.Platform != "linux/amd64" {
+	if s.Build != nil && e.Environment.Platform != buildPlatform {
 		return e, fail("image_build_failed", errors.New("could not verify the built linux/amd64 image"))
 	}
 	if r.dbImage != "" {
@@ -148,7 +148,6 @@ func compareWithPatch(ctx context.Context, c inputs, s settings, src sources, fi
 		if err = r.prepare(ctx, src.Consumer, tag); err != nil {
 			return e, err
 		}
-		r.image = tag
 	}
 	if e.Base, err = r.side(ctx, "base", src.Base, src.Consumer); err != nil {
 		return e, err
@@ -178,7 +177,7 @@ func (r runtime) eco() ecosystem {
 	return ecosystems[r.config.Ecosystem]
 }
 
-func (r runtime) prepare(ctx context.Context, consumer, tag string) error {
+func (r *runtime) prepare(ctx context.Context, consumer, tag string) error {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Minute)
 	defer cancel()
 	name := r.label + "-prepare"
@@ -186,20 +185,36 @@ func (r runtime) prepare(ctx context.Context, consumer, tag string) error {
 	// The reviewed consumer can install its dependencies before either producer is mounted.
 	// Bind mounts are excluded from the resulting image.
 	eco := r.eco()
-	args := []string{"run", "--name", name, "--label", "commitkin.execution=" + r.label,
-		"--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=512", "--memory=4g",
-		"-v", r.suite + ":" + eco.mount + ":ro", "-v", consumer + ":/inputs/source.tar:ro",
-		"--entrypoint", "sh", r.image, "-ec", `"$1" "$2" prepare "$3" && rm -rf /work`, "prepare", eco.interpreter, eco.script, r.config.Lockfile}
-	if err := docker(ctx, args...); err != nil {
+	args := append(r.sandbox(name, "default", "4g"), "-v", consumer+":/inputs/source.tar:ro",
+		"--entrypoint", "sh", r.image, "-ec", `"$1" "$2" prepare "$3" && rm -rf /work`, "prepare", eco.interpreter, eco.script, r.config.Lockfile)
+	cmd := r.dockerCommand(ctx, args...)
+	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
+	if err := cmd.Run(); err != nil {
 		return fail("prepare_failed", err)
 	}
-	return fail("prepare_failed", docker(ctx, "commit", name, tag))
+	commit := r.dockerCommand(ctx, "commit", name, tag)
+	commit.Stderr = os.Stderr
+	id, err := commit.Output()
+	if err != nil {
+		return fail("prepare_failed", err)
+	}
+	if r.settings.Build == nil {
+		r.image = tag
+		return nil
+	}
+	image := strings.TrimSpace(string(id))
+	if !imageDigest.MatchString(image) {
+		return fail("prepare_failed", errors.New("expected an immutable prepared image ID"))
+	}
+	r.image = image
+	r.settings.Build.PreparedImage = image
+	return nil
 }
 
 func (r runtime) sandbox(name, network, memory string) []string {
 	args := []string{"run"}
 	if r.settings.Build != nil {
-		args = append(args, "--pull=never", "--platform=linux/amd64", "--cpus=2")
+		args = append(args, "--pull=never", "--platform="+buildPlatform, "--cpus=2")
 	}
 	return append(args, "--name", name, "--label", "commitkin.execution="+r.label, "--network", network, "--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=512", "--memory="+memory, "-v", r.suite+":"+r.eco().mount+":ro")
 }

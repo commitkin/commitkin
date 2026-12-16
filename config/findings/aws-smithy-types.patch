@@ -1,0 +1,136 @@
+diff --git a/src/codec/deserializer.rs b/src/codec/deserializer.rs
+--- a/src/codec/deserializer.rs
++++ b/src/codec/deserializer.rs
+@@ -681,7 +681,7 @@
+             }
+             Some(b'{') => {
+                 self.advance_by(1);
+-                let mut map = std::collections::HashMap::new();
++                let mut map = aws_smithy_types::document::DocumentObject::new();
+                 loop {
+                     self.skip_whitespace();
+                     if self.remaining().first() == Some(&b'}') {
+diff --git a/src/deserialize/token.rs b/src/deserialize/token.rs
+--- a/src/deserialize/token.rs
++++ b/src/deserialize/token.rs
+@@ -11,7 +11,7 @@
+ use aws_smithy_types::primitive::Parse;
+ use aws_smithy_types::{base64, Blob, DateTime, Document, Number};
+ use std::borrow::Cow;
+-use std::collections::HashMap;
++use aws_smithy_types::document::DocumentObject;
+ use std::iter::Peekable;
+ 
+ /// New-type around `&str` that indicates the string is an escaped JSON string.
+@@ -308,7 +308,7 @@
+             Ok(Document::String(value.to_unescaped()?.into_owned()))
+         }
+         Some(Token::StartObject { .. }) => {
+-            let mut object = HashMap::new();
++            let mut object = DocumentObject::new();
+             loop {
+                 match tokens.next().transpose()? {
+                     Some(Token::EndObject { .. }) => break,
+@@ -795,14 +795,14 @@
+         assert_eq!(Document::Number(Number::Float(3.2)), test(b"3.2"));
+         assert_eq!(Document::String("Foo\nBar".into()), test(b"\"Foo\\nBar\""));
+         assert_eq!(Document::Array(Vec::new()), test(b"[]"));
+-        assert_eq!(Document::Object(HashMap::new()), test(b"{}"));
++        assert_eq!(Document::Object(DocumentObject::new()), test(b"{}"));
+         assert_eq!(
+             Document::Array(vec![
+                 Document::Number(Number::PosInt(1)),
+                 Document::Bool(false),
+                 Document::String("s".into()),
+                 Document::Array(Vec::new()),
+-                Document::Object(HashMap::new()),
++                Document::Object(DocumentObject::new()),
+             ]),
+             test(b"[1,false,\"s\",[],{}]")
+         );
+diff --git a/src/serialize.rs b/src/serialize.rs
+--- a/src/serialize.rs
++++ b/src/serialize.rs
+@@ -4,6 +4,7 @@
+  */
+ 
+ use crate::escape::escape_string;
++use aws_smithy_schema::serde::SerdeError;
+ use aws_smithy_types::date_time::{DateTimeFormatError, Format};
+ use aws_smithy_types::primitive::Encoder;
+ use aws_smithy_types::{DateTime, Document, Number};
+@@ -32,12 +33,12 @@
+     }
+ 
+     /// Writes a document `value`.
+-    pub fn document(self, value: &Document) {
++    pub fn document(self, value: &Document, format: Format) -> Result<(), SerdeError> {
+         match value {
+             Document::Array(values) => {
+                 let mut array = self.start_array();
+                 for value in values {
+-                    array.value().document(value);
++                    array.value().document(value, format)?;
+                 }
+                 array.finish();
+             }
+@@ -47,12 +48,22 @@
+             Document::Object(values) => {
+                 let mut object = self.start_object();
+                 for (key, value) in values {
+-                    object.key(key).document(value);
++                    object.key(key).document(value, format)?;
+                 }
+                 object.finish();
+             }
+             Document::String(value) => self.string(value),
+-        }
++            Document::Blob(bytes) => self.string(&aws_smithy_types::base64::encode(bytes)),
++            Document::Timestamp(ts) => self.date_time(ts, format).map_err(|e| SerdeError::WriteFailed {
++                message: format!("failed to format timestamp: {e}"),
++            })?,
++            Document::BigInteger(n) => self.write_raw_value(n.as_ref()),
++            Document::BigDecimal(n) => self.write_raw_value(n.as_ref()),
++            _ => return Err(SerdeError::WriteFailed {
++                message: "unsupported Document variant".into(),
++            }),
++        }
++        Ok(())
+     }
+ 
+     /// Writes a string `value`.
+@@ -363,7 +374,7 @@
+ 
+     fn format_document(document: Document) -> String {
+         let mut output = String::new();
+-        JsonValueWriter::new(&mut output).document(&document);
++        JsonValueWriter::new(&mut output).document(&document, Format::EpochSeconds).unwrap();
+         output
+     }
+ 
+diff --git a/src/codec/serializer.rs b/src/codec/serializer.rs
+--- a/src/codec/serializer.rs
++++ b/src/codec/serializer.rs
+@@ -84,11 +84,6 @@
+         self.settings.default_timestamp_format
+     }
+ 
+-    fn write_json_value(&mut self, doc: &Document) {
+-        use crate::serialize::JsonValueWriter;
+-        let writer = JsonValueWriter::new(&mut self.output);
+-        writer.document(doc);
+-    }
+ }
+ 
+ impl aws_smithy_schema::codec::FinishSerializer for JsonSerializer {
+@@ -313,8 +308,8 @@
+ 
+     fn write_document(&mut self, schema: &Schema, value: &Document) -> Result<(), SerdeError> {
+         self.prefix(schema);
+-        self.write_json_value(value);
+-        Ok(())
++        crate::serialize::JsonValueWriter::new(&mut self.output)
++            .document(value, self.settings.default_timestamp_format)
+     }
+ 
+     fn write_null(&mut self, schema: &Schema) -> Result<(), SerdeError> {
