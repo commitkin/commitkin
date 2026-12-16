@@ -186,6 +186,9 @@ Use `Minitest::Mock` with `stub` when the test needs to inspect arguments.
 
 ## Deployment configuration
 
+- Run approved deploys with `(umask 022 && mise exec -- bin/kamal deploy)`. For private
+  logs, redirect output to a file created by `mktemp`. The deploy process also creates
+  Kamal's build checkout, so its umask affects permissions on copied assets.
 - Check the vendor's documentation for what a key authorizes and whether it is
   designed to be public. Put public deployment values in `env.clear` in `config/deploy.yml`.
 - Store private credentials in Doppler and pass them through Kamal's `env.secret`.

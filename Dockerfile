@@ -54,8 +54,11 @@ COPY . .
 # Precompile bootsnap code for faster boot times.
 RUN bundle exec bootsnap precompile app/ lib/
 
-# Precompiling assets for production without requiring secret RAILS_MASTER_KEY
-RUN SECRET_KEY_BASE_DUMMY=1 ./bin/rails assets:precompile
+# Kamal serves these assets from a root-owned volume. Copied files can
+# inherit a restrictive build checkout's permissions.
+RUN SECRET_KEY_BASE_DUMMY=1 ./bin/rails assets:precompile && \
+    find public/assets -type d -exec chmod 0755 {} + && \
+    find public/assets -type f -exec chmod 0644 {} +
 
 # Final stage for app image
 FROM base
