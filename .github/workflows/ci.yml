@@ -54,8 +54,6 @@ jobs:
 
       - name: Setup App
         uses: ./.github/actions/setup-app
-        with:
-          install_packages: 'false'
 
       - name: Scan for common Rails security vulnerabilities using static analysis
         run: bin/brakeman --no-pager
@@ -72,8 +70,6 @@ jobs:
 
       - name: Setup App
         uses: ./.github/actions/setup-app
-        with:
-          install_packages: 'false'
 
       - name: Scan for security vulnerabilities in JavaScript dependencies
         run: bin/importmap audit
@@ -88,8 +84,6 @@ jobs:
 
       - name: Setup App
         uses: ./.github/actions/setup-app
-        with:
-          install_packages: 'false'
 
       - name: Prepare RuboCop cache
         uses: actions/cache@v6
@@ -105,17 +99,7 @@ jobs:
         run: bin/rubocop -f github
 
   test:
-    runs-on: ubuntu-latest
-
-    services:
-      postgres:
-        image: postgres:18
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-        ports:
-          - 5432:5432
-        options: --health-cmd="pg_isready" --health-interval=10s --health-timeout=5s --health-retries=3
+    runs-on: ubuntu-26.04
 
     steps:
       - name: Checkout code
@@ -124,7 +108,7 @@ jobs:
       - name: Setup App
         uses: ./.github/actions/setup-app
         with:
-          install_packages: 'true'
+          setup_tests: 'true'
 
       - name: Run tests
         env:
@@ -133,17 +117,7 @@ jobs:
         run: bin/rails db:test:prepare test
 
   system-test:
-    runs-on: ubuntu-latest
-
-    services:
-      postgres:
-        image: postgres:18
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-        ports:
-          - 5432:5432
-        options: --health-cmd="pg_isready" --health-interval=10s --health-timeout=5s --health-retries=3
+    runs-on: ubuntu-26.04
 
     steps:
       - name: Checkout code
@@ -152,7 +126,7 @@ jobs:
       - name: Setup App
         uses: ./.github/actions/setup-app
         with:
-          install_packages: 'true'
+          setup_tests: 'true'
 
       - name: Run System Tests
         env:
