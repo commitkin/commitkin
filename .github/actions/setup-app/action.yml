@@ -1,9 +1,9 @@
 name: Setup App
-description: Set up Ruby and install system packages
+description: Set up Ruby and optional test dependencies
 
 inputs:
-  install_packages:
-    description: Whether to install system packages (libpq-dev)
+  setup_tests:
+    description: Install system packages and start PostgreSQL for Rails tests
     required: false
     default: 'false'
 
@@ -16,6 +16,20 @@ runs:
         bundler-cache: true
 
     - name: Install packages
-      if: inputs.install_packages == 'true'
+      if: inputs.setup_tests == 'true'
       shell: bash
       run: sudo apt-get update && sudo apt-get install --no-install-recommends -y libpq-dev build-essential pkg-config zlib1g-dev libssl-dev
+
+    - name: Start PostgreSQL 18
+      if: inputs.setup_tests == 'true'
+      shell: bash
+      run: |
+        sudo systemctl start postgresql@18-main || {
+          sudo journalctl -u postgresql@18-main --no-pager
+          exit 1
+        }
+        pg_lsclusters
+        sudo -u postgres psql -X -p 5432 -c "ALTER ROLE postgres PASSWORD 'postgres'"
+        version=$(psql -XAt postgres://postgres:postgres@localhost:5432/postgres -c 'SHOW server_version')
+        echo "PostgreSQL server version: $version"
+        [[ "$version" == 18.* ]]
