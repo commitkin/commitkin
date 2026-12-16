@@ -103,8 +103,14 @@ func repoURL(name string, ssh bool) string {
 	return "https://github.com/" + name + ".git"
 }
 
-func archive(ctx context.Context, gitdir, rev, path string) error {
-	_, err := git(ctx, gitdir, nil, "archive", "--prefix=source/", "--output", path, rev)
+// GitHub's legacy tarballs include this directory in the install path.
+// pip records the absolute URL in direct_url.json and its hash in RECORD.
+func archivePrefix(repo, sha string) string {
+	return strings.Replace(repo, "/", "-", 1) + "-" + sha[:7] + "/"
+}
+
+func archive(ctx context.Context, gitdir, rev, path, prefix string) error {
+	_, err := git(ctx, gitdir, nil, "archive", "--prefix="+prefix, "--output", path, rev)
 	if err != nil {
 		return err
 	}
@@ -184,8 +190,8 @@ func producerSnapshot(ctx context.Context, root, work, branch string) (sources, 
 	candidateTree := strings.TrimSpace(string(merged))
 	s.Base = filepath.Join(work, "base.tar")
 	s.Candidate = filepath.Join(work, "candidate.tar")
-	if err = archive(ctx, dir, baseSHA, s.Base); err == nil {
-		err = archive(ctx, dir, candidateTree, s.Candidate)
+	if err = archive(ctx, dir, baseSHA, s.Base, "source/"); err == nil {
+		err = archive(ctx, dir, candidateTree, s.Candidate, "source/")
 	}
 	return s, baseSHA, candidateTree, err
 }
@@ -213,6 +219,6 @@ func fetchConsumer(ctx context.Context, dir, name, branch string, ssh bool) (rev
 		return
 	}
 	path = filepath.Join(dir, "consumer.tar")
-	err = archive(ctx, dir, rev, path)
+	err = archive(ctx, dir, rev, path, archivePrefix(name, rev))
 	return
 }

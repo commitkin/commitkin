@@ -81,13 +81,18 @@ func TestNpmEvidence(t *testing.T) {
 
 func sourceArchive(t *testing.T, files map[string]string) string {
 	t.Helper()
+	return prefixedArchive(t, "source/", files)
+}
+
+func prefixedArchive(t *testing.T, prefix string, files map[string]string) string {
+	t.Helper()
 	file, err := os.Create(filepath.Join(t.TempDir(), "source.tar"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	tw := tar.NewWriter(file)
 	for name, data := range files {
-		if err := tw.WriteHeader(&tar.Header{Name: "source/" + name, Mode: 0644, Size: int64(len(data))}); err != nil {
+		if err := tw.WriteHeader(&tar.Header{Name: prefix + name, Mode: 0644, Size: int64(len(data))}); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := tw.Write([]byte(data)); err != nil {

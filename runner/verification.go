@@ -125,7 +125,16 @@ func fetchRevision(ctx context.Context, dir, repo, sha string, ssh bool) error {
 
 var suspicious = regexp.MustCompile(`(?im)^(?:-[^\n]*(?:assert|refute|expect|should|test_|it\s|describe|raises|require[.(])|\+[^\n]*\b(?:skip|pending|xfail|xdescribe|xit|ignore|disabled|only|focus|todo|omit|exit)\b)`)
 
-func applyPatch(ctx context.Context, dir, sha, file, archivePath string) (bool, error) {
+type pinnedRevision struct {
+	dir, repo, sha string
+}
+
+// A patch changes the exported tree but must keep its target's install path.
+func (r pinnedRevision) archive(ctx context.Context, object, path string) error {
+	return archive(ctx, r.dir, object, path, archivePrefix(r.repo, r.sha))
+}
+
+func (r pinnedRevision) applyPatch(ctx context.Context, file, archivePath string) (bool, error) {
 	info, err := os.Lstat(file)
 	if err != nil || !info.Mode().IsRegular() || info.Size() > 1<<20 {
 		return false, errors.New("provide a regular unified diff up to 1 MiB")
@@ -134,13 +143,13 @@ func applyPatch(ctx context.Context, dir, sha, file, archivePath string) (bool, 
 	if err != nil {
 		return false, err
 	}
-	if _, err = git(ctx, dir, nil, "read-tree", sha); err != nil {
+	if _, err = git(ctx, r.dir, nil, "read-tree", r.sha); err != nil {
 		return false, err
 	}
-	if _, err = git(ctx, dir, data, "apply", "--cached", "--whitespace=nowarn", "-"); err != nil {
+	if _, err = git(ctx, r.dir, data, "apply", "--cached", "--whitespace=nowarn", "-"); err != nil {
 		return false, errors.New("patch does not apply to the recorded revision")
 	}
-	names, err := git(ctx, dir, nil, "diff", "--cached", "--no-renames", "--name-only", "-z", sha)
+	names, err := git(ctx, r.dir, nil, "diff", "--cached", "--no-renames", "--name-only", "-z", r.sha)
 	if err != nil || len(names) == 0 {
 		return false, errors.New("empty patch")
 	}
@@ -156,15 +165,15 @@ func applyPatch(ctx context.Context, dir, sha, file, archivePath string) (bool, 
 			return false, errors.New("patch changes dependency inputs or archive configuration")
 		}
 	}
-	diff, err := git(ctx, dir, nil, "diff", "--cached", "--no-ext-diff", "--no-textconv", "--no-renames", sha)
+	diff, err := git(ctx, r.dir, nil, "diff", "--cached", "--no-ext-diff", "--no-textconv", "--no-renames", r.sha)
 	if err != nil {
 		return false, err
 	}
-	tree, err := git(ctx, dir, nil, "write-tree")
+	tree, err := git(ctx, r.dir, nil, "write-tree")
 	if err != nil {
 		return false, err
 	}
-	return suspicious.Match(diff) || strings.Contains(string(diff), "deleted file mode") || strings.Contains(string(diff), "Binary files"), archive(ctx, dir, strings.TrimSpace(string(tree)), archivePath)
+	return suspicious.Match(diff) || strings.Contains(string(diff), "deleted file mode") || strings.Contains(string(diff), "Binary files"), r.archive(ctx, strings.TrimSpace(string(tree)), archivePath)
 }
 
 func (d *investigation) retrieve(ctx context.Context, o investigationOptions) error {
@@ -235,11 +244,17 @@ func (d *investigation) retrieve(ctx context.Context, o investigationOptions) er
 	}
 	pkg := *a.PackageInputs
 	src := sources{filepath.Join(work, "base.tar"), filepath.Join(work, "candidate.tar"), filepath.Join(work, "consumer.tar")}
-	for _, item := range []struct{ dir, repo, rev, dest string }{{producer, d.Producer, d.Base, src.Base}, {producer, d.Producer, d.Candidate, src.Candidate}, {consumer, a.Repository, a.Revision, src.Consumer}} {
-		if err = fetchRevision(ctx, item.dir, item.repo, item.rev, o.ssh); err != nil {
+	base := pinnedRevision{producer, d.Producer, d.Base}
+	candidate := pinnedRevision{producer, d.Producer, d.Candidate}
+	app := pinnedRevision{consumer, a.Repository, a.Revision}
+	for _, item := range []struct {
+		pinnedRevision
+		dest string
+	}{{base, src.Base}, {candidate, src.Candidate}, {app, src.Consumer}} {
+		if err = fetchRevision(ctx, item.dir, item.repo, item.sha, o.ssh); err != nil {
 			return err
 		}
-		if err = archive(ctx, item.dir, item.rev, item.dest); err != nil {
+		if err = item.archive(ctx, item.sha, item.dest); err != nil {
 			return err
 		}
 	}
@@ -252,6 +267,7 @@ func (d *investigation) retrieve(ctx context.Context, o investigationOptions) er
 		return err
 	}
 	if b := s.Build; b != nil {
+		b.prefix = archivePrefix(app.repo, app.sha)
 		data, truncated, err := gitText(ctx, consumer, "cat-file", "blob", a.Revision+":"+b.Dockerfile)
 		if err != nil || truncated {
 			return errors.New("pinned Dockerfile missing or over 128 KiB")
@@ -270,13 +286,13 @@ func (d *investigation) retrieve(ctx context.Context, o investigationOptions) er
 	}
 	fix := patch{failure: a.Candidate[0].Failure}
 	if !o.reproduce {
-		dir, sha, file := consumer, a.Revision, o.consumerPatch
+		target, file := app, o.consumerPatch
 		if o.producerPatch != "" {
-			dir, sha, file = producer, d.Candidate, o.producerPatch
+			target, file = candidate, o.producerPatch
 			fix.producer = true
 		}
 		fix.archive = filepath.Join(work, "patched.tar")
-		fix.review, err = applyPatch(ctx, dir, sha, file, fix.archive)
+		fix.review, err = target.applyPatch(ctx, file, fix.archive)
 		if err != nil {
 			return err
 		}
