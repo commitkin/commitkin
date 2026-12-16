@@ -120,11 +120,16 @@ func TestBuildApproval(t *testing.T) {
 
 const testBase = "FROM python:3.13.18-bookworm@sha256:24350ce1cdf71fde4eb3d42047cb2e822b461d9ec32308138e0fec7d450c4135\n"
 
+const consumerPrefix = "Owner-App-1234567/"
+
 func TestReviewedContext(t *testing.T) {
-	b := imageBuild{Dockerfile: "ci/Dockerfile"}
+	b := imageBuild{prefix: consumerPrefix, Dockerfile: "ci/Dockerfile"}
 	doc := testBase + "COPY wheels /wheels\n"
 	var buf bytes.Buffer
-	if err := b.writeContext(sourceArchive(t, map[string]string{"ci/Dockerfile": doc, "wheels": "pinned"}), &buf); err != nil {
+	if err := b.writeContext(sourceArchive(t, map[string]string{b.Dockerfile: doc}), io.Discard); err == nil {
+		t.Fatal("accepted a different archive root")
+	}
+	if err := b.writeContext(prefixedArchive(t, consumerPrefix, map[string]string{"ci/Dockerfile": doc, "wheels": "pinned"}), &buf); err != nil {
 		t.Fatal(err)
 	}
 	if b.Context != fmt.Sprintf("%x", sha256.Sum256(buf.Bytes())) || b.Digest != fmt.Sprintf("%x", sha256.Sum256([]byte(doc))) {
@@ -140,7 +145,7 @@ func TestReviewedContext(t *testing.T) {
 	if _, err := tr.Next(); err != io.EOF {
 		t.Fatal(err)
 	}
-	if err := b.writeContext(sourceArchive(t, map[string]string{b.Dockerfile: testBase + "RUN echo changed\n"}), io.Discard); err == nil {
+	if err := b.writeContext(prefixedArchive(t, consumerPrefix, map[string]string{b.Dockerfile: testBase + "RUN echo changed\n"}), io.Discard); err == nil {
 		t.Fatal("built a modified Dockerfile")
 	}
 	for _, body := range []string{"FROM mutable:latest", "# syntax=other\n" + doc, testBase + "COPY --from=external /a /b", testBase + "RUN --mount=type=secret command", testBase + "ADD https://example.com/foo /foo", testBase + testBase} {
@@ -149,7 +154,7 @@ func TestReviewedContext(t *testing.T) {
 		}
 	}
 	for _, name := range []string{"../outside", "../../other", "dir/../file", "dir\\file"} {
-		if err := b.writeContext(sourceArchive(t, map[string]string{b.Dockerfile: doc, name: "bad"}), io.Discard); err == nil {
+		if err := b.writeContext(prefixedArchive(t, consumerPrefix, map[string]string{b.Dockerfile: doc, name: "bad"}), io.Discard); err == nil {
 			t.Errorf("accepted %q", name)
 		}
 	}
@@ -165,6 +170,7 @@ func TestReviewedImageInDocker(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	s.Build.prefix = consumerPrefix
 	s.Setup = "test -f /pinned && test -z \"$COMMITKIN_TOKEN\""
 	s.BuildSetup = "test -f /pinned"
 	pack := func(value string) string {
@@ -180,7 +186,7 @@ py-modules = ["six"]
 `, "six.py": "answer = " + value + "\n"})
 	}
 	app := func(want string) string {
-		return sourceArchive(t, map[string]string{
+		return prefixedArchive(t, consumerPrefix, map[string]string{
 			"requirements.txt": "six==1.17.0 --hash=sha256:4721f391ed90541fddacab5acf947aa0d3dc7d27b2e1e8eda2be8970586c3274\n",
 			"fixture":          randomName(),
 			"test_value.py":    "import unittest, six\nclass Check(unittest.TestCase):\n    def test_answer(self):\n        self.assertEqual(six.answer, " + want + ")\n",
@@ -200,8 +206,8 @@ RUN grep -q 'answer, 42' /test_value.py
 	if err := exec.CommandContext(ctx, "docker", "image", "inspect", e.Environment.Image).Run(); err == nil {
 		t.Fatal("temporary image leaked")
 	}
-	broken := sourceArchive(t, map[string]string{"ci/Buildfile": testBase + "RUN exit 1\n"})
-	s.Build = &imageBuild{Dockerfile: "ci/Buildfile", ContextType: "consumer_archive", Platform: buildPlatform}
+	broken := prefixedArchive(t, consumerPrefix, map[string]string{"ci/Buildfile": testBase + "RUN exit 1\n"})
+	s.Build = &imageBuild{prefix: consumerPrefix, Dockerfile: "ci/Buildfile", ContextType: "consumer_archive", Platform: buildPlatform}
 	e, err = compare(ctx, c, s, sources{Consumer: broken})
 	if errorCode(err) != "image_build_failed" || e.Environment != nil || len(e.Base) != 0 {
 		t.Fatal("expected build failure before any package attempt", e, err)

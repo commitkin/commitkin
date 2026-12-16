@@ -27,6 +27,7 @@ type imageBuild struct {
 	Context       string   `json:"context_sha256,omitempty"`
 	Skipped       []string `json:"skipped_scripts,omitempty"`
 	PreparedImage string   `json:"prepared_image,omitempty"`
+	prefix        string
 	stdin         string
 }
 
@@ -109,7 +110,7 @@ func supportedStdinDockerfile(data string) bool {
 	return !named || copied
 }
 
-// Strip only Git's source/ prefix. Never unpack a repository on the host or
+// Strip only the pinned consumer prefix. Never unpack a repository on the host or
 // let Docker use the caller's working directory as a build context.
 func (b *imageBuild) writeContext(source string, out io.Writer) error {
 	file, err := os.Open(source)
@@ -136,8 +137,8 @@ func (b *imageBuild) writeContext(source string, out io.Writer) error {
 		if h.Typeflag == tar.TypeXGlobalHeader || h.Typeflag == tar.TypeDir {
 			continue
 		}
-		name, ok := strings.CutPrefix(h.Name, "source/")
-		if !ok || !fs.ValidPath(name) || name == "." || strings.Contains(name, "\\") || h.Typeflag != tar.TypeReg {
+		name, ok := strings.CutPrefix(h.Name, b.prefix)
+		if b.prefix == "" || !ok || !fs.ValidPath(name) || name == "." || strings.Contains(name, "\\") || h.Typeflag != tar.TypeReg {
 			return errors.New("image context requires regular files with local paths and no symlinks")
 		}
 		if err := dst.WriteHeader(&tar.Header{Name: name, Size: h.Size, Mode: h.Mode, ModTime: h.ModTime}); err != nil {

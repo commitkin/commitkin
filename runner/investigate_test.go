@@ -1,8 +1,10 @@
 package main
 
 import (
+	"archive/tar"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -187,7 +189,8 @@ func TestInvestigationUsesOnlyPinnedGitObjects(t *testing.T) {
 	g("commit", "-qm", "base")
 	base := g("rev-parse", "HEAD")
 	write("file", "assert old\n")
-	g("commit", "-qam", "candidate")
+	g("add", "--chmod=+x", "file")
+	g("commit", "-qm", "candidate")
 	candidate := g("rev-parse", "HEAD")
 	write("file", "local changes\n")
 	before := g("status", "--porcelain")
@@ -217,15 +220,45 @@ func TestInvestigationUsesOnlyPinnedGitObjects(t *testing.T) {
 	if err = fetchRevision(ctx, scratch, d.Producer, candidate, false); err != nil {
 		t.Fatal(err)
 	}
+	checkArchive := func(path, want string) {
+		t.Helper()
+		f, err := os.Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		tr := tar.NewReader(f)
+		for {
+			h, err := tr.Next()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if h.Typeflag != tar.TypeReg {
+				continue
+			}
+			data, err := io.ReadAll(tr)
+			if err != nil || h.Name != "owner-lib-"+candidate[:7]+"/file" || h.Mode&0111 == 0 || string(data) != want {
+				t.Errorf("archived %s mode %o contents %q: %v", h.Name, h.Mode, data, err)
+			}
+			return
+		}
+	}
+	pin := pinnedRevision{scratch, d.Producer, candidate}
+	original := filepath.Join(scratch, "original.tar")
+	if err := pin.archive(ctx, candidate, original); err != nil {
+		t.Fatal(err)
+	}
+	checkArchive(original, "assert old\n")
 	file := filepath.Join(t.TempDir(), "fix.diff")
 	write(file, "--- a/file\n+++ b/file\n@@ -1 +1 @@\n-assert old\n+skip\n")
-	review, err := applyPatch(ctx, scratch, candidate, file, filepath.Join(scratch, "out.tar"))
+	review, err := pin.applyPatch(ctx, file, filepath.Join(scratch, "out.tar"))
 	if err != nil || !review {
 		t.Fatal(review, err)
 	}
+	checkArchive(filepath.Join(scratch, "out.tar"), "skip\n")
 	for _, name := range []string{"../outside", ".github/workflows/test.yml", "Gemfile.lock", "lib.gemspec", "nested/app.gemspec"} {
 		write(file, "--- /dev/null\n+++ b/"+name+"\n@@ -0,0 +1 @@\n+bad\n")
-		if _, err = applyPatch(ctx, scratch, candidate, file, filepath.Join(scratch, "bad.tar")); err == nil {
+		if _, err = pin.applyPatch(ctx, file, filepath.Join(scratch, "bad.tar")); err == nil {
 			t.Fatal(name)
 		}
 	}
@@ -303,5 +336,20 @@ func TestBoundedReport(t *testing.T) {
 	local.Candidate = []attempt{other, other}
 	if reproduced(local, recorded) {
 		t.Fatal("matched a different failure with the same diagnostic prefix")
+	}
+}
+
+func TestReplayReportsDependencyDrift(t *testing.T) {
+	sum := strings.Repeat("a", 64)
+	pass := attempt{Status: "pass", Artifact: sum, Installed: sum, Dependencies: sum}
+	fail := failedAttempt(pass, []string{"expected 42"})
+	env := &environment{Image: "sha256:" + sum, ImageConfig: "sha256:" + sum, Platform: "linux/amd64"}
+	recorded := evidence{Environment: env, Base: []attempt{pass}, Candidate: []attempt{fail, fail}}
+	pass.Dependencies = strings.Repeat("b", 64)
+	fail.Dependencies = pass.Dependencies
+	local := evidence{Environment: env, Base: []attempt{pass}, Candidate: []attempt{fail, fail}}
+	v := verify(recorded, local, patch{failure: fail.Failure}, "python")
+	if v.Outcome != "reproduced" || strings.Join(v.Differences, ",") != "dependency_fingerprint" {
+		t.Fatal(v)
 	}
 }
