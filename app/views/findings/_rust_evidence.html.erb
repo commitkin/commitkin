@@ -1,0 +1,26 @@
+<%# locals: (rust_build:, pr:, check:) %>
+<details class="disclosure">
+  <summary><%= t(".history") %></summary>
+  <div class="stack">
+    <p><%= t(".hosted_html", seconds: rust_build.fetch(:hosted),
+             pr: link_to(t(".pr"), pr, class: "text-link"),
+             check: link_to(t(".check"), check, class: "text-link")) %></p>
+    <p><%= t(".control") %></p>
+    <p><%= t(".development") %></p>
+    <p><%= t(".images") %></p>
+    <p><%= t(".timing") %></p>
+    <h3><%= t(".fingerprints") %></h3>
+    <dl class="summary-list">
+      <div>
+        <dt><%= link_to t(".release"), "https://github.com/commitkin/commitkin/releases/tag/v1.3.0", class: "text-link" %></dt>
+        <dd><code><%= t(".binary") %></code></dd>
+      </div>
+      <% rust_build.fetch(:hashes).each do |name, digest| %>
+        <div>
+          <dt><%= t(".hashes.#{name}") %></dt>
+          <dd><code><%= digest %></code></dd>
+        </div>
+      <% end %>
+    </dl>
+  </div>
+</details>

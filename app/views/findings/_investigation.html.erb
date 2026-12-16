@@ -5,7 +5,7 @@
 <% command = "commitkin investigate --pr #{pr}" %>
 <% npm_command = investigation[:npm_command] %>
 <% rust_command = investigation[:rust_command] %>
-<% development_result = investigation[:development_result] %>
+<% rust_build = investigation[:rust_build] %>
 <% outcome = investigation.fetch(:outcome) %>
 <% separate_control = outcome == "separate_control" %>
 <% side = investigation.fetch(:side) %>
@@ -16,7 +16,7 @@
 <section class="finding__investigation investigation stack" id="investigation" aria-labelledby="investigation-title">
   <div class="cluster">
     <h2 id="investigation-title"><%= t(".title") %></h2>
-    <%= render "badge", tone: outcome == "verified_local" ? :pass : :caution, label: t(".#{outcome}") %>
+    <%= render "badge", tone: outcome == "verified_local" ? :pass : :caution, label: t(".#{investigation.fetch(:badge, outcome)}") %>
   </div>
   <p><strong><%= investigation[:impact] %>.</strong> <%= investigation[:diagnosis] %></p>
   <div class="cluster">
@@ -25,7 +25,10 @@
     <% end %>
   </div>
 
-  <% if npm_command %>
+  <% if rust_build %>
+    <p><%= t(".rust_release_html", command: rust_command, side:,
+             replay: rust_build.fetch(:replay), patch: rust_build.fetch(:patch)) %></p>
+  <% elsif npm_command %>
     <p><%= t(".npm_replay_html", command: npm_command,
              pr: link_to(t(".npm_pr"), pr, class: "text-link"),
              check: link_to(t(".check"), check, class: "text-link")) %></p>
@@ -50,10 +53,9 @@
     <p><%= t(".amd64_rerun_html") %></p>
   <% elsif investigation[:amd64_retry] %>
     <p><%= t(".amd64_retry") %></p>
-  <% elsif development_result %>
-    <p><%= t(".rust_control") %></p>
-    <p><strong><%= t(".rust_development") %>.</strong> <%= development_result %></p>
-    <p><%= t(".rust_images") %></p>
+  <% elsif rust_build %>
+    <p><%= t(".rust_differences") %></p>
+    <%= render "rust_evidence", rust_build:, pr:, check: %>
   <% elsif separate_control %>
     <p><%= investigation[:control] || t(".control", setup: investigation.fetch(:setup)) %></p>
   <% elsif investigation[:dependency_fingerprint] %>
@@ -84,8 +86,8 @@
       <p class="meta"><%= t(".composer_image") %></p>
     <% end %>
     <%= render "patch", patch: %>
-    <% if development_result %>
-      <p class="meta"><%= t(".rust_differences") %></p>
+    <% if rust_build %>
+      <p class="meta"><%= t(".rust_patch_result", outcome:) %></p>
     <% elsif investigation[:dependency_fingerprint] %>
       <p class="meta"><%= t(".fingerprint_outcome", outcome:) %></p>
     <% else %>
@@ -96,8 +98,12 @@
   <details class="disclosure">
     <summary><%= t(".repeat") %></summary>
     <div class="stack">
-      <% if development_result %>
-        <p><%= t(".rust_tools") %></p>
+      <% if rust_build %>
+        <% file = "#{finding.fetch(:id)}.patch" %>
+        <% build = "#{investigation.fetch(:selector)} --build-image #{rust_build.fetch(:consumer)}" %>
+        <% replay = "#{build} --reproduce" %>
+        <% apply_patch = "#{build} --#{side}-patch #{file}" %>
+        <p><%= t(".rust_tools", file:) %></p>
       <% elsif investigation[:control] %>
         <p><%= t(".independent_tools") %></p>
       <% else %>
@@ -108,12 +114,18 @@
                guide: link_to(t(".guide"), docs_url("investigate-a-failed-check"), class: "text-link")) %></p>
       <h3><%= t(".command") %></h3>
       <%= render "code_block", code: command, copy_label: t(".copy_command") %>
+      <% if rust_build %>
+        <h3><%= t(".rust_reproduce") %></h3>
+        <%= render "code_block", code: replay, copy_label: t(".rust_copy_replay") %>
+        <h3><%= t(".rust_apply") %></h3>
+        <%= render "code_block", code: apply_patch, copy_label: t(".rust_copy_patch") %>
+      <% end %>
       <h3><%= t(".agent") %></h3>
       <% prompt = if npm_command
            t(".npm_prompt", command:, check_id:, focus:, side:, selector: investigation.fetch(:selector))
          elsif rust_command
            t(".rust_prompt", command:, check_id:, focus:, selector: investigation.fetch(:selector),
-             action: t(separate_control ? ".rust_diagnose" : ".rust_verify"))
+             action: rust_build ? t(".rust_build_prompt", replay:, patch: apply_patch, file:) : t(".rust_verify"))
          else
            t(separate_control ? ".control_prompt" : ".prompt", command:, check_id:, focus:, side:)
          end %>

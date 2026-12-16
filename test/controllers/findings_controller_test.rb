@@ -149,7 +149,7 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
       side = %w[dayjs jsdom lezer-lr react-hook-form typescript-eslint pytest rust-bindgen rust-libc i18n-discourse puma puma-excon rbs].include?(id) ? "producer" : "consumer"
       review = %w[jsdom click-kedro packaging-markers pydantic-expression php-parser inference-gateway-sdk pflag pgx flate2 aws-smithy-types fluentd minitest].include?(id)
       inline_build = %w[rust-bindgen rust-libc rust-object].include?(id)
-      separate_control = inline_build || %w[cython pandas-index doctrine-orm laravel-framework monolog].include?(id)
+      separate_control = %w[cython pandas-index doctrine-orm laravel-framework monolog].include?(id)
 
       assert_select "section#investigation[aria-labelledby=investigation-title]" do
         assert_select "h2#investigation-title", "Investigation"
@@ -166,7 +166,7 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
         assert_equal digest, Digest::SHA256.hexdigest(source), id
         assert_select ".patch__scroll", count: source.scan(/^\+\+\+ b\//).size
         assert_select ".patch__hunk", count: source.scan(/^@@ /).size
-        assert_select "code[data-clipboard-target=source]", count: 2 do |blocks|
+        assert_select "code[data-clipboard-target=source]", count: inline_build ? 4 : 2 do |blocks|
           assert_equal command, blocks.first.text
           assert_includes blocks.last.text, command
           assert_includes blocks.last.text, "GitHub check #{check_id}"
@@ -183,13 +183,15 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
         if separate_control
           assert_select ".badge--caution", "Separate Docker control"
           assert_select "p", /exited 2 before Docker.*image IDs differed/
-          if inline_build
-            assert_select "details .meta", /unreleased build e0f50f0.*original_image_unknown and reconstructed_image/
-            assert_select "details", text: /released v1.2.0 CLI to retrieve evidence only/
-          else
-            assert_select "details .meta", /The CLI couldn’t reproduce/
-          end
+          assert_select "details .meta", /The CLI couldn’t reproduce/
           assert_select "details", text: /CLI result|verified_local|reported no differences/, count: 0
+        elsif id == "rust-libc"
+          assert_select ".badge--pass", "Verified locally · compile only"
+          assert_select "details .meta", /verified_local/
+        elsif id == "rust-object"
+          assert_select ".badge--caution", "Dependency changed"
+          assert_select "details .meta", /provenance_changed/
+          assert_select ".badge--pass", count: 0
         elsif %w[pytest-xdist-nodeid pytest-fixture-registry].include?(id)
           assert_select ".badge--caution", "Installed package changed"
           assert_select "details .meta", /provenance_changed/
@@ -378,27 +380,46 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
         assert_select "details a[href=?]", "https://github.com/commitkin/demo-#{repository}/tree/#{revision}"
         prompt = css_select("code[data-clipboard-target=source]").last.text
         assert_includes prompt, "commitkin investigate --run #{run} --execution #{execution}"
-        if %w[rust-bindgen rust-libc rust-object].include?(id)
-          assert_select "p", /released v1.2.0 CLI rejected.*inline Docker build.*independent Docker control.*both failures matched CI/
-          assert_select "p", /Unreleased CLI .*e0f50f0/
-          assert_select "p", /same failure twice.*empty build context.*No workflow steps were skipped.*didn’t record the original image configuration/
-          assert_includes prompt, "released v1.2.0 for diagnosis only"
-          assert_includes prompt, "unreleased e0f50f0"
-        else
-          assert_includes prompt, "ask before using Docker or networked preparation"
-          assert_includes prompt, "linux/amd64"
-        end
+        assert_includes prompt, "linux/amd64"
+        assert_includes prompt, "before using Docker or networked preparation"
+      end
+    end
+  end
+
+  test "published Rust replays pin the reviewed consumer and distinguish earlier evidence" do
+    {
+      "rust-bindgen" => %w[7fc5a417d3faf14f6a75d590010f17d0673f1303 producer 185.981 247.467 3de3f138b5b04aa6066bf96358781d8d7b4135753b057266083f70de66f3423d],
+      "rust-libc" => %w[5805b55979fc5d8130c4388710c33801a769e5a9 producer 74.629 97.309 6303201957b9ce4ed4527aceb88199620f06ab61678454ad3de7f703eacfcc89],
+      "rust-object" => %w[770ed126ce2136d4367ac3da55bd594da099261f consumer 174.738 229.870 9bce821f03b44e3ce85c56b66b642c089ede2109b592aa7d0c935639fb15f4b8]
+    }.each do |id, (consumer, side, replay_time, patch_time, failure)|
+      get finding_path(id)
+      assert_select "#investigation" do
+        assert_select "p", /CLI v1.3.0.*same failure twice.*reproduced .*exit 0.*#{replay_time}s.*#{patch_time}s/
+        assert_select "p", /original_image_unknown and reconstructed_image.*No workflow steps were skipped.*can’t confirm image parity/
+        assert_select "details p", /v1.2.0 CLI.*unsupported_workflow.*exited 2 before Docker.*independent Docker control.*both failures matched CI/
+        assert_select "details p", /21 attempts matched development build e0f50f0/
+        assert_select "details p", /empty context.*different prepared_image ID/
+        assert_select "details p", /1009.994s.*Costs are unknown/
+        assert_select "dd code", failure
+        assert_select "dd code", Digest::SHA256.hexdigest(css_select(".patch__raw").sole.text)
+        _, replay, patch, prompt = css_select("code[data-clipboard-target=source]").map(&:text)
+        selector = prompt[/commitkin investigate --run [\w-]+ --execution [\w-]+/]
+        assert_equal "#{selector} --build-image #{consumer} --reproduce", replay
+        assert_equal "#{selector} --build-image #{consumer} --#{side}-patch #{id}.patch", patch
+        assert_includes prompt, replay
+        assert_includes prompt, patch
+        assert_includes prompt, "published v1.3.0 CLI"
       end
     end
   end
 
   test "Rust investigations distinguish the exact Cargo selection and limits of each patch" do
     {
-      "rust-bindgen" => /cargo test --test rusticl.*regenerated the Gallium bindings.*staging and immutable.*verified_local, exit 0.*didn’t build all of Mesa/,
+      "rust-bindgen" => /cargo test --test rusticl.*verified_local .*exit 0.*regenerated Gallium bindings.*staging and immutable.*didn’t build all of Mesa/,
       "chrono" => /cargo test --lib.*181 unchanged tests.*0.4.39.*required 0.4.40/,
       "flate2" => /cargo test --test message_test test_compression_quine -- --exact.*signature verification fails.*ran only this test.*1.1.10/,
-      "rust-libc" => /Prefer the nix fix.*cargo test --test ios.*diagnostic only.*execution on a device.*verified_local, exit 0.*jobserver/,
-      "rust-object" => /cargo test --test scalar.*without executing it.*dependency fingerprint.*provenance_changed .*exit 2.*path dependency changed.*byte-for-byte identical/,
+      "rust-libc" => /Prefer the nix fix.*cargo test --test ios.*verified_local .*exit 0.*compile-only diagnostic.*execution on a device.*jobserver/,
+      "rust-object" => /cargo test --test scalar.*without executing it.*provenance_changed .*exit 2.*backend.rs.*path dependency fingerprint.*byte-for-byte identical/,
       "aws-smithy-types" => /cargo test --lib.*127 passed.*remained ignored.*262 passes.*public signature/
     }.each do |id, scope|
       get finding_path(id)
