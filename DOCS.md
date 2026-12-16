@@ -151,7 +151,31 @@ commitkin investigate --run RUN_UUID --execution EXECUTION_UUID --producer-patch
 
 Supply one unified diff with `a/` and `b/` paths relative to the consumer or tested producer merge. Each patch command reruns the original comparison, requires a matching failure twice, then runs the original command with the patch. Consumer fixes reuse the candidate package. Producer fixes rebuild it. Changes to the workflow or dependency inputs are unsupported.
 
-Exit 0 means evidence retrieved, failure reproduced or patch verified locally for the requested operation. Exit 1 means the patch failed. Exit 2 means an error, incomplete evidence or review is required. Inspect `local.outcome`, `local.ci_differences` and the attempts. A local pass can differ from CI because native builds and image tags can change. Compare fingerprints within the replay and disclose any differences from CI. Review the actual diff for weakened assertions, changed behavior and coverage. Counts and automated checks cannot prove semantic equivalence. An unavailable image, custom workflow, changed failure or uncertain result leaves the suggestion unverified.
+Exit 0 means evidence retrieved, failure reproduced or patch verified locally for the requested operation. Exit 1 means the patch failed. Exit 2 means an error, incomplete evidence or review is required. Inspect `local.outcome`, `local.ci_differences` and the attempts. A local pass can differ from CI because native builds and image tags can change. Compare fingerprints within the replay and disclose any differences from CI. Review the actual diff for weakened assertions, changed behavior and coverage. Counts and automated checks cannot prove semantic equivalence. An unavailable image, unsupported workflow, changed failure or uncertain result leaves the suggestion unverified.
+
+#### Replay a reviewed Docker build
+
+This option requires a CLI build that lists `--build-image` in `investigate --help`. Release 1.1.1 lacks it. First inspect the selected consumer's `revision`, workflow and Dockerfile. Review the entire Git archive at that commit, including copied files, base image, setup commands, wrapper and control scripts. Proceed only if the build can safely see this context and use the network. It can send files to external services. Don't rely on ignore rules to hide sensitive files.
+
+```sh
+commitkin investigate --run RUN_UUID --execution EXECUTION_UUID --source consumer:.github/workflows/commitkin-compatibility.yml
+commitkin investigate --run RUN_UUID --execution EXECUTION_UUID --source consumer:ci/Dockerfile
+commitkin investigate --run RUN_UUID --execution EXECUTION_UUID --build-image CONSUMER_SHA --reproduce
+commitkin investigate --run RUN_UUID --execution EXECUTION_UUID --build-image CONSUMER_SHA --consumer-patch /tmp/app.diff
+```
+
+Use the actual Dockerfile path and the full reviewed consumer commit SHA. The same flag works with `--producer-patch`. Standard workflows need no flag. The CLI rejects mismatched revisions and unsupported steps. It never invokes Actions scripts on the host. This opt-in applies only to investigation.
+
+The supported job uses `ubuntu-latest`, a commit-pinned `actions/checkout` with `persist-credentials: false`, a literal image handoff like the following and the standard Bash runner. The selected ecosystem must have an empty image setting, prepared mode enabled, no database and literal setup settings. Both orders of `-f` and `--iidfile` work.
+
+```sh
+docker build -f ci/Dockerfile --iidfile "$RUNNER_TEMP/image-id" .
+echo "COMMITKIN_PYTHON_IMAGE=$(cat "$RUNNER_TEMP/image-id")" >> "$GITHUB_ENV"
+```
+
+Use local Docker with a Unix socket, Buildx and Linux amd64 support. The CLI streams the original consumer Git archive as the root context, without the local checkout, Git metadata or patches. It accepts regular files up to 512 MiB total and a Dockerfile up to 128 KiB starting with one digest-pinned `FROM`, followed by plain `ENV`, `COPY` and `RUN` instructions without flags. Buildx uses a fresh client configuration without registry credentials, proxy settings, secrets or SSH forwarding. The networked build has a 20-minute timeout and per-process CPU, data, process-count and file-size limits. Docker retains its normal layer cache. Package builds and tests use the same immutable image offline with two CPUs and the usual memory and process limits. The temporary tag is removed on exit.
+
+Check `local.image_build` for the Dockerfile path, SHA-256 digests of the Dockerfile and context tar, and any skipped scripts. A recognized Python wheel-retention wrapper and its separate offline control are omitted. Review both before relying on the recorded command. The local patch attempt is independent of any hosted control. A reconstructed image does not establish CI parity. Check `local.ci_differences` alongside the image, package and dependency evidence.
 
 #### Comparing replay evidence
 
@@ -194,7 +218,7 @@ mise exec -- go -C runner test -race ./...
 mise exec -- bin/rails test
 mise exec -- bin/rails test:system
 COMMITKIN_NPM_DOCKER=1 mise exec -- go -C runner test -run TestNpmFrameworksInDocker -timeout 15m
-COMMITKIN_PYTHON_DOCKER=1 mise exec -- go -C runner test -run TestPythonFrameworksInDocker -timeout 15m
+COMMITKIN_PYTHON_DOCKER=1 mise exec -- go -C runner test -run 'Test(PythonFrameworks|ReviewedImage)InDocker' -timeout 15m
 COMMITKIN_RUST_DOCKER=1 mise exec -- go -C runner test -run TestRustCargoInDocker -timeout 15m
 mise exec -- python3 script/compatibility/npm_acceptance.py --cache tmp/downstream-acceptance
 mise exec -- python3 script/compatibility/python_acceptance.py --cache tmp/downstream-acceptance
