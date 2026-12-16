@@ -256,6 +256,16 @@ func (d *investigation) retrieve(ctx context.Context, o investigationOptions) er
 		if err != nil || truncated {
 			return errors.New("pinned Dockerfile missing or over 128 KiB")
 		}
+		if b.ContextType == "empty" {
+			if a.Environment != nil && a.Environment.Platform != "" && a.Environment.Platform != b.Platform {
+				return errors.New("recorded platform differs from the pinned linux/amd64 stdin build")
+			}
+			entry, err := git(ctx, consumer, nil, "ls-tree", a.Revision, "--", b.Dockerfile)
+			if err != nil || !strings.HasPrefix(string(entry), "100644 blob ") && !strings.HasPrefix(string(entry), "100755 blob ") {
+				return errors.New("stdin Dockerfile must be a regular file at the reviewed consumer revision")
+			}
+			b.stdin = data
+		}
 		b.Digest = fmt.Sprintf("%x", sha256.Sum256([]byte(data)))
 	}
 	fix := patch{failure: a.Candidate[0].Failure}

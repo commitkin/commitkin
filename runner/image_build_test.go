@@ -201,7 +201,7 @@ RUN grep -q 'answer, 42' /test_value.py
 		t.Fatal("temporary image leaked")
 	}
 	broken := sourceArchive(t, map[string]string{"ci/Buildfile": testBase + "RUN exit 1\n"})
-	s.Build = &imageBuild{Dockerfile: "ci/Buildfile"}
+	s.Build = &imageBuild{Dockerfile: "ci/Buildfile", ContextType: "consumer_archive", Platform: buildPlatform}
 	e, err = compare(ctx, c, s, sources{Consumer: broken})
 	if errorCode(err) != "image_build_failed" || e.Environment != nil || len(e.Base) != 0 {
 		t.Fatal("expected build failure before any package attempt", e, err)

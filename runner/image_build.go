@@ -17,11 +17,17 @@ import (
 	"time"
 )
 
+const buildPlatform = "linux/amd64"
+
 type imageBuild struct {
-	Dockerfile string   `json:"dockerfile"`
-	Digest     string   `json:"dockerfile_sha256,omitempty"`
-	Context    string   `json:"context_sha256,omitempty"`
-	Skipped    []string `json:"skipped_scripts,omitempty"`
+	ContextType   string   `json:"context_type"`
+	Platform      string   `json:"platform"`
+	Dockerfile    string   `json:"dockerfile"`
+	Digest        string   `json:"dockerfile_sha256,omitempty"`
+	Context       string   `json:"context_sha256,omitempty"`
+	Skipped       []string `json:"skipped_scripts,omitempty"`
+	PreparedImage string   `json:"prepared_image,omitempty"`
+	stdin         string
 }
 
 var pinnedBase = regexp.MustCompile(`^FROM [a-zA-Z0-9./_:-]+@sha256:[a-f0-9]{64}$`)
@@ -52,6 +58,55 @@ func supportedDockerfile(data []byte) bool {
 		}
 	}
 	return true
+}
+
+var stageName = regexp.MustCompile(`^[a-z][a-z0-9_-]*$`)
+var stagePath = regexp.MustCompile(`^/[a-zA-Z0-9_./-]+$`)
+
+// Stdin has no filesystem context. Permit one optional named source stage,
+// and only literal copies from that stage into the final pinned image.
+func supportedStdinDockerfile(data string) bool {
+	if strings.ContainsAny(data, "\x00\r\\") || strings.Contains(data, "<<") {
+		return false
+	}
+	lines := strings.Split(strings.TrimRight(data, "\n"), "\n")
+	base, stage, named := strings.Cut(lines[0], " AS ")
+	if !pinnedBase.MatchString(base) {
+		return false
+	}
+	lines = lines[1:]
+	if named {
+		if !stageName.MatchString(stage) || len(lines) == 0 || !pinnedBase.MatchString(lines[0]) {
+			return false
+		}
+		lines = lines[1:]
+	}
+	copied := false
+	for i, line := range lines {
+		instruction, value, ok := strings.Cut(line, " ")
+		if !ok || strings.TrimSpace(value) == "" {
+			return false
+		}
+		switch instruction {
+		case "ENV", "RUN":
+			if strings.HasPrefix(strings.TrimSpace(value), "--") {
+				return false
+			}
+		case "ENTRYPOINT":
+			if value != "[]" || i != len(lines)-1 {
+				return false
+			}
+		case "COPY":
+			args := strings.Split(value, " ")
+			if !named || len(args) != 3 || args[0] != "--from="+stage || !stagePath.MatchString(args[1]) || !stagePath.MatchString(args[2]) {
+				return false
+			}
+			copied = true
+		default:
+			return false
+		}
+	}
+	return !named || copied
 }
 
 // Strip only Git's source/ prefix. Never unpack a repository on the host or
@@ -121,17 +176,34 @@ func (b *imageBuild) writeContext(source string, out io.Writer) error {
 func (r *runtime) buildImage(ctx context.Context, consumer, tag string) error {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Minute)
 	defer cancel()
-	archive, err := os.CreateTemp(r.work, "context-*.tar")
-	if err != nil {
-		return err
-	}
-	defer archive.Close()
 	b := r.settings.Build
-	if err = b.writeContext(consumer, archive); err != nil {
-		return err
-	}
-	if _, err = archive.Seek(0, io.SeekStart); err != nil {
-		return err
+	var input io.Reader
+	var fileArgs []string
+	switch b.ContextType {
+	case "empty":
+		if b.Digest != fmt.Sprintf("%x", sha256.Sum256([]byte(b.stdin))) {
+			return errors.New("stdin Dockerfile differs from the pinned source")
+		}
+		if !supportedStdinDockerfile(b.stdin) {
+			return errors.New("expected the reviewed stdin Dockerfile with digest-pinned FROM, optional named source stage and matching COPY --from, plain ENV or RUN and optional final ENTRYPOINT []")
+		}
+		input = strings.NewReader(b.stdin)
+	case "consumer_archive":
+		archive, err := os.CreateTemp(r.work, "context-*.tar")
+		if err != nil {
+			return err
+		}
+		defer archive.Close()
+		if err = b.writeContext(consumer, archive); err != nil {
+			return err
+		}
+		if _, err = archive.Seek(0, io.SeekStart); err != nil {
+			return err
+		}
+		input = archive
+		fileArgs = []string{"--file", b.Dockerfile}
+	default:
+		return errors.New("unknown image build context")
 	}
 	host, err := exec.CommandContext(ctx, "docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}").Output()
 	endpoint := strings.TrimSpace(string(host))
@@ -148,11 +220,12 @@ func (r *runtime) buildImage(ctx context.Context, consumer, tag string) error {
 		return err
 	}
 	r.dockerEnv = []string{"HOME=" + home, "DOCKER_CONFIG=" + home, "DOCKER_HOST=" + endpoint, "PATH=" + home}
-	cmd := exec.CommandContext(ctx, buildx, "build", "--builder", "default", "--platform", "linux/amd64", "--load", "--tag", tag,
-		"--ulimit", "cpu=600", "--ulimit", "data=4294967296", "--ulimit", "nproc=512", "--ulimit", "fsize=1073741824",
-		"--file", b.Dockerfile, "-")
-	cmd.Dir, cmd.Env, cmd.Stdin = home, r.dockerEnv, archive
-	fmt.Fprintf(os.Stderr, "Building reviewed %s (%s) from the pinned consumer archive for linux/amd64\n", b.Dockerfile, b.Digest)
+	args := []string{"build", "--builder", "default", "--platform", buildPlatform, "--load", "--tag", tag,
+		"--ulimit", "cpu=600", "--ulimit", "data=4294967296", "--ulimit", "nproc=512", "--ulimit", "fsize=1073741824"}
+	args = append(args, fileArgs...)
+	cmd := exec.CommandContext(ctx, buildx, append(args, "-")...)
+	cmd.Dir, cmd.Env, cmd.Stdin = home, r.dockerEnv, input
+	fmt.Fprintf(os.Stderr, "Building reviewed %s (%s) with %s context for %s\n", b.Dockerfile, b.Digest, b.ContextType, buildPlatform)
 	cmd.Stderr = os.Stderr
 	if err = cmd.Run(); err != nil {
 		return fmt.Errorf("reviewed image build failed, check Buildx, linux/amd64 support and public dependencies: %w", err)

@@ -31,7 +31,7 @@ type workflow struct {
 	}
 }
 
-var unsupportedWorkflow = errors.New("workflow needs CI-specific setup: expected the standard runner or a pinned checkout, literal Docker build and prepared runner")
+var unsupportedWorkflow = errors.New("workflow needs CI-specific setup: expected the standard runner, a pinned checkout with a prepared image, or a pinned stdin Dockerfile build followed by the standard runner")
 
 func workflowSettings(data []byte, ecosystem string) (settings, error) {
 	return parseWorkflow(data, ecosystem, false)
@@ -77,8 +77,19 @@ func parseWorkflow(data []byte, ecosystem string, build bool) (settings, error) 
 		return readSettings(func(k string) string { return env[k] }, ecosystem, nil)
 	}
 	key := settingKey("COMMITKIN_IMAGE", ecosystem)
+	if len(w.Jobs) != 1 || w.Defaults != nil || env[settingKey("COMMITKIN_POSTGRES", ecosystem)] != "" {
+		return settings{}, unsupportedWorkflow
+	}
+	if len(steps) == 2 {
+		for k := range env {
+			if _, ok := known.Jobs["downstream"].Env[k]; !ok {
+				return settings{}, fmt.Errorf("%w: unexpected environment setting for stdin build", unsupportedWorkflow)
+			}
+		}
+		return stdinBuild(steps, standard, ecosystem, env, build)
+	}
 	plan, err := preparedBuild(steps, standard, key)
-	if err != nil || len(w.Jobs) != 1 || w.Defaults != nil || env[key] != "" || env[settingKey("COMMITKIN_POSTGRES", ecosystem)] != "" {
+	if err != nil || env[key] != "" {
 		return settings{}, unsupportedWorkflow
 	}
 	s, err := readSettings(func(k string) string { return env[k] }, ecosystem, plan)
@@ -122,7 +133,7 @@ func preparedBuild(steps []workflowStep, standard, key string) (*imageBuild, err
 		export != `echo "`+key+`=$(cat `+args[5]+`)" >> "$GITHUB_ENV"` {
 		return nil, unsupportedWorkflow
 	}
-	plan := &imageBuild{Dockerfile: args[3]}
+	plan := &imageBuild{Dockerfile: args[3], ContextType: "consumer_archive", Platform: buildPlatform}
 	run := strings.TrimSpace(runner.Run)
 	if len(steps) == 3 && run == standard {
 		return plan, nil
@@ -158,4 +169,37 @@ python "$GITHUB_WORKSPACE/`)
 	}
 	plan.Skipped = []string{wrapper, control}
 	return plan, nil
+}
+
+func stdinBuild(steps []workflowStep, standard, ecosystem string, env map[string]string, approved bool) (settings, error) {
+	build, runner := steps[0], steps[1]
+	if !(build.script("", "") || build.script("bash", "")) || !runner.script("bash", "") || strings.TrimSpace(runner.Run) != standard {
+		return settings{}, unsupportedWorkflow
+	}
+	key := settingKey("COMMITKIN_IMAGE", ecosystem)
+	lines := strings.Split(strings.TrimSuffix(build.Run, "\n"), "\n")
+	if len(lines) != 4 || lines[0] != "set -eu" && lines[0] != "set -euo pipefail" {
+		return settings{}, fmt.Errorf("%w: expected strict mode, pinned download, build and image export only", unsupportedWorkflow)
+	}
+	download, ok := strings.CutPrefix(lines[1], `curl -fsSL "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/`)
+	file, input, split := strings.Cut(download, `" -o `)
+	if !ok || !split || !safePath(file) || !tempFile.MatchString(input) {
+		return settings{}, fmt.Errorf("%w: download one literal Dockerfile path at $GITHUB_SHA to $RUNNER_TEMP", unsupportedWorkflow)
+	}
+	command, ok := strings.CutPrefix(lines[2], "docker build --platform "+buildPlatform+" --iidfile ")
+	iid, stdin, split := strings.Cut(command, " - < ")
+	if !ok || !split || !tempFile.MatchString(iid) || input == iid || stdin != input ||
+		lines[3] != `echo "`+key+`=$(cat `+iid+`)" >> "$GITHUB_ENV"` {
+		return settings{}, fmt.Errorf("%w: build the downloaded file on linux/amd64 with empty context and export its distinct iidfile to %s", unsupportedWorkflow, key)
+	}
+	plan := &imageBuild{Dockerfile: file, ContextType: "empty", Platform: buildPlatform}
+	s, err := readSettings(func(k string) string { return env[k] }, ecosystem, plan)
+	if err != nil || s.Image != "built-in-previous-step" || env[settingKey("COMMITKIN_PREPARED", ecosystem)] != "false" || s.Setup != "" || s.BuildSetup != "" {
+		return settings{}, fmt.Errorf("%w: stdin builds require built-in-previous-step, prepared=false and empty setup commands", unsupportedWorkflow)
+	}
+	if !approved {
+		return settings{}, fmt.Errorf("review the pinned workflow and %s, then use investigate with --build-image CONSUMER_SHA for a networked linux/amd64 stdin build with empty context and subsequent consumer dependency preparation", file)
+	}
+	s.Image = ""
+	return s, nil
 }
