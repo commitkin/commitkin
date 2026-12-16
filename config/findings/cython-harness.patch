@@ -1,0 +1,11 @@
+--- a/test_pandas_build.py
++++ b/test_pandas_build.py
+@@ -33,7 +33,7 @@
+             with tarfile.open(source) as packed:
+                 packed.extractall(work, filter="data")
+             pandas = work / ("pandas-" + PANDAS)
+-            if os.environ.get("APPLY_PANDAS_FIX") == "1":
++            if os.environ.setdefault("APPLY_PANDAS_FIX", "1") == "1":
+                 run("git", "apply", "--check", DEMO / "pandas-66943.diff", cwd=pandas)
+                 run("git", "apply", DEMO / "pandas-66943.diff", cwd=pandas)
+             shutil.copytree(DEMO / "packagecache", pandas / "subprojects/packagecache")

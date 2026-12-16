@@ -1,0 +1,35 @@
+<%# locals: (build:, pr:, check:, repair:) %>
+<details class="disclosure">
+  <summary><%= t(".history") %></summary>
+  <div class="stack">
+    <p><%= t(".command_html", command: build.fetch(:command)) %></p>
+    <p><%= t(".review_html", rule: link_to(t(".rule"), "https://github.com/commitkin/commitkin/blob/e6919e9602792caf93ced238d58333baf3be37e4/runner/verification.go#L126-L167", class: "text-link")) %></p>
+    <p><%= build.fetch(:environment) %></p>
+    <% if build[:drift] %>
+      <p><%= build[:drift] %></p>
+    <% end %>
+    <p><%= t(".development") %></p>
+    <p><%= t(".timing") %></p>
+    <p><%= t(".hosted_html", seconds: build.fetch(:hosted),
+             pr: link_to(t(".pr"), pr, class: "text-link"),
+             job: link_to(t(".job"), build.fetch(:job), class: "text-link"),
+             check: link_to(t(".check"), check, class: "text-link"),
+             control: t(".#{build.fetch(:control_location)}_control_html",
+               repair: link_to(t(".repair"), repair, class: "text-link"))) %></p>
+    <p><%= t(".earlier") %></p>
+    <p><%= build.fetch(:control) %></p>
+    <h3><%= t(".fingerprints") %></h3>
+    <dl class="summary-list">
+      <div>
+        <dt><%= link_to t(".release"), "https://github.com/commitkin/commitkin/releases/tag/v1.2.0", class: "text-link" %></dt>
+        <dd><code><%= t(".binary") %></code></dd>
+      </div>
+      <% build.fetch(:hashes).each do |name, digest| %>
+        <div>
+          <dt><%= t(".hashes.#{name}") %></dt>
+          <dd><code><%= digest %></code></dd>
+        </div>
+      <% end %>
+    </dl>
+  </div>
+</details>

@@ -1,4 +1,4 @@
-<%# locals: (finding:, investigation:, patch:) %>
+<%# locals: (finding:, investigation:, patch:, harness:) %>
 <% pr = investigation.fetch(:pr) %>
 <% check_id = investigation.fetch(:check_id) %>
 <% check = "#{pr}/checks?check_run_id=#{check_id}" %>
@@ -6,6 +6,7 @@
 <% npm_command = investigation[:npm_command] %>
 <% rust_command = investigation[:rust_command] %>
 <% rust_build = investigation[:rust_build] %>
+<% python_build = investigation[:python_build] %>
 <% outcome = investigation.fetch(:outcome) %>
 <% separate_control = outcome == "separate_control" %>
 <% side = investigation.fetch(:side) %>
@@ -18,6 +19,9 @@
     <h2 id="investigation-title"><%= t(".title") %></h2>
     <%= render "badge", tone: outcome == "verified_local" ? :pass : :caution, label: t(".#{investigation.fetch(:badge, outcome)}") %>
   </div>
+  <% if python_build %>
+    <p><%= t(".python_release_html", replay: python_build.fetch(:replay), patch: python_build.fetch(:patch)) %></p>
+  <% end %>
   <p><strong><%= investigation[:impact] %>.</strong> <%= investigation[:diagnosis] %></p>
   <div class="cluster">
     <% investigation.fetch(:sources).each do |source| %>
@@ -36,6 +40,8 @@
     <p><%= t(".rust_replay_html", command: rust_command,
              pr: link_to(t(".rust_pr"), pr, class: "text-link"),
              check: link_to(t(".check"), check, class: "text-link")) %></p>
+  <% elsif python_build %>
+    <p><%= t(".python_limits") %></p>
   <% elsif investigation[:repair] %>
     <% comparison = investigation[:test_command] ? "go_replay" : investigation.fetch(:comparison, "historical") %>
     <p><%= t(".#{comparison}_html",
@@ -57,7 +63,7 @@
     <p><%= t(".rust_differences") %></p>
     <%= render "rust_evidence", rust_build:, pr:, check: %>
   <% elsif separate_control %>
-    <p><%= investigation[:control] || t(".control", setup: investigation.fetch(:setup)) %></p>
+    <p><%= t(".control", setup: investigation.fetch(:setup)) %></p>
   <% elsif investigation[:dependency_fingerprint] %>
     <p><%= t(".dependency_fingerprint") %></p>
   <% elsif investigation[:archive_changed] %>
@@ -65,6 +71,10 @@
   <% end %>
   <% if investigation[:review] %>
     <p><strong><%= t(".review") %></strong> <%= investigation[:review] %></p>
+  <% end %>
+
+  <% if python_build %>
+    <%= render "python_evidence", build: python_build, pr:, check:, repair: investigation.fetch(:repair) %>
   <% end %>
 
   <details class="disclosure">
@@ -86,7 +96,9 @@
       <p class="meta"><%= t(".composer_image") %></p>
     <% end %>
     <%= render "patch", patch: %>
-    <% if rust_build %>
+    <% if python_build %>
+      <p class="meta"><%= t(harness ? ".unpacked" : ".python_patch") %></p>
+    <% elsif rust_build %>
       <p class="meta"><%= t(".rust_patch_result", outcome:) %></p>
     <% elsif investigation[:dependency_fingerprint] %>
       <p class="meta"><%= t(".fingerprint_outcome", outcome:) %></p>
@@ -94,6 +106,16 @@
       <p class="meta"><%= t(separate_control ? ".control_outcome" : ".outcome", outcome:) %></p>
     <% end %>
   </details>
+
+  <% if harness %>
+    <details class="disclosure">
+      <summary><%= t(".harness") %></summary>
+      <p class="meta"><%= t(".target", revision: "#{python_build.fetch(:repository)}@#{python_build.fetch(:consumer)}") %></p>
+      <p><%= t(".harness_target") %></p>
+      <%= render "patch", patch: harness %>
+      <p class="meta"><%= t(".python_patch") %></p>
+    </details>
+  <% end %>
 
   <details class="disclosure">
     <summary><%= t(".repeat") %></summary>
@@ -104,8 +126,15 @@
         <% replay = "#{build} --reproduce" %>
         <% apply_patch = "#{build} --#{side}-patch #{file}" %>
         <p><%= t(".rust_tools", file:) %></p>
-      <% elsif investigation[:control] %>
-        <p><%= t(".independent_tools") %></p>
+      <% elsif python_build %>
+        <% selector = investigation.fetch(:selector) %>
+        <% image = "--build-image #{python_build.fetch(:consumer)}" %>
+        <% replay = "#{selector} --reproduce #{image}" %>
+        <% patch_command = "#{selector} --consumer-patch ../proposals/" %>
+        <% preflight = "#{patch_command}cython.patch #{image}" if harness %>
+        <% file = python_build.fetch(:harness) { "#{finding.fetch(:id)}.patch" } %>
+        <% apply_patch = "#{patch_command}#{file} #{image}" %>
+        <p><%= t(".python_tools") %></p>
       <% else %>
         <p><%= t(separate_control ? ".control_tools" : ".tools") %></p>
       <% end %>
@@ -114,15 +143,22 @@
                guide: link_to(t(".guide"), docs_url("investigate-a-failed-check"), class: "text-link")) %></p>
       <h3><%= t(".command") %></h3>
       <%= render "code_block", code: command, copy_label: t(".copy_command") %>
-      <% if rust_build %>
-        <h3><%= t(".rust_reproduce") %></h3>
-        <%= render "code_block", code: replay, copy_label: t(".rust_copy_replay") %>
-        <h3><%= t(".rust_apply") %></h3>
-        <%= render "code_block", code: apply_patch, copy_label: t(".rust_copy_patch") %>
+      <% if rust_build || python_build %>
+        <h3><%= t(".reproduce") %></h3>
+        <%= render "code_block", code: replay, copy_label: t(".copy_replay") %>
+        <% if harness %>
+          <h3><%= t(".python_preflight") %></h3>
+          <%= render "code_block", code: preflight, copy_label: t(".copy_preflight") %>
+        <% end %>
+        <h3><%= t(harness ? ".python_harness" : ".apply") %></h3>
+        <%= render "code_block", code: apply_patch, copy_label: t(".copy_patch") %>
       <% end %>
       <h3><%= t(".agent") %></h3>
       <% prompt = if npm_command
            t(".npm_prompt", command:, check_id:, focus:, side:, selector: investigation.fetch(:selector))
+         elsif python_build
+           t(".python_prompt", command:, check_id:, focus:, selector:, replay:, patch: apply_patch,
+             preflight: harness ? t(".preflight_prompt", command: preflight) : "")
          elsif rust_command
            t(".rust_prompt", command:, check_id:, focus:, selector: investigation.fetch(:selector),
              action: rust_build ? t(".rust_build_prompt", replay:, patch: apply_patch, file:) : t(".rust_verify"))

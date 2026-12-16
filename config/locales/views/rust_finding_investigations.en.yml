@@ -59,10 +59,6 @@ en:
         Use Commitkin CLI v1.3.0. Check the run and execution first. Review the pinned
         workflow, Dockerfile, base images and entire consumer archive before allowing
         Docker and network access. Save the exact diff above as %{file} in a clean directory.
-      rust_reproduce: Reproduce locally
-      rust_apply: Test the frozen patch
-      rust_copy_replay: Copy replay command
-      rust_copy_patch: Copy patch command
       rust_diagnostic: Verified locally · compile only
       rust_dependency_changed: Dependency changed
       rust_root: "pinned %{side} repository"

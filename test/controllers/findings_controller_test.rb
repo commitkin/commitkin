@@ -147,9 +147,9 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
       pr = "https://github.com/commitkin/demo-#{id}/pull/#{number}"
       command = "commitkin investigate --pr #{pr}"
       side = %w[dayjs jsdom lezer-lr react-hook-form typescript-eslint pytest rust-bindgen rust-libc i18n-discourse puma puma-excon rbs].include?(id) ? "producer" : "consumer"
-      review = %w[jsdom click-kedro packaging-markers pydantic-expression php-parser inference-gateway-sdk pflag pgx flate2 aws-smithy-types fluentd minitest].include?(id)
-      inline_build = %w[rust-bindgen rust-libc rust-object].include?(id)
-      separate_control = %w[cython pandas-index doctrine-orm laravel-framework monolog].include?(id)
+      review = %w[jsdom click-kedro cython pandas-index packaging-markers pydantic-expression php-parser inference-gateway-sdk pflag pgx flate2 aws-smithy-types fluentd minitest].include?(id)
+      custom_build = %w[cython pandas-index rust-bindgen rust-libc rust-object].include?(id)
+      separate_control = %w[doctrine-orm laravel-framework monolog].include?(id)
 
       assert_select "section#investigation[aria-labelledby=investigation-title]" do
         assert_select "h2#investigation-title", "Investigation"
@@ -161,12 +161,20 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
         end
         title = id == "rust-libc" ? "Diagnostic patch" : "Proposed patch"
         assert_select "details summary", /#{title} for .+ \(#{side}\)/
-        assert_select ".patch button", text: "Copy patch", count: 1
-        source = css_select(".patch__raw[hidden][data-clipboard-target=source]").sole.text
-        assert_equal digest, Digest::SHA256.hexdigest(source), id
-        assert_select ".patch__scroll", count: source.scan(/^\+\+\+ b\//).size
-        assert_select ".patch__hunk", count: source.scan(/^@@ /).size
-        assert_select "code[data-clipboard-target=source]", count: inline_build ? 4 : 2 do |blocks|
+        digests = [ digest ]
+        digests << "96a31d335f1117ec273ac998b93daa60cfa338a10d08a4fb0f97d55b09bb97fe" if id == "cython"
+        assert_select ".patch button", text: "Copy patch", count: digests.size
+        assert_select ".patch", count: digests.size do |patches|
+          patches.zip(digests).each do |patch, expected|
+            source = patch.css(".patch__raw[hidden][data-clipboard-target=source]").sole.text
+            assert_equal expected, Digest::SHA256.hexdigest(source), id
+            assert_equal source.scan(/^\+\+\+ b\//).size, patch.css(".patch__scroll").size
+            assert_equal source.scan(/^@@ /).size, patch.css(".patch__hunk").size
+          end
+        end
+        count = custom_build ? 4 : 2
+        count += 1 if id == "cython"
+        assert_select "code[data-clipboard-target=source]", count: count do |blocks|
           assert_equal command, blocks.first.text
           assert_includes blocks.last.text, command
           assert_includes blocks.last.text, "GitHub check #{check_id}"
@@ -274,25 +282,54 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
     assert_select "#investigation p", /“implicit” in a removed comment/
   end
 
-  test "Python custom builds distinguish independent controls from CLI verification" do
+  test "Python custom builds pin the release commands and keep manual review separate" do
+    {
+      "cython" => %w[01a27bb7-3b63-7939-a3d1-d1bdd12ec97a 01a27bb7-3b6b-776a-b603-ff12a2ec413b c14920e63d57c3a03bd8d4635541b4bb1b8a00c8],
+      "pandas-index" => %w[01a27bba-47d5-77cc-a61f-3d4f0b622cc5 01a27bba-47d9-73cd-80ae-8709d99e9efc 92bebe84e7b7e6b9d0aae007887be60c269a177a]
+    }.each do |id, (run, execution, consumer)|
+      get finding_path(id)
+      assert_select "#investigation" do
+        selector = "commitkin investigate --run #{run} --execution #{execution}"
+        actions = [ "--reproduce", "--consumer-patch ../proposals/#{id}.patch" ]
+        actions << "--consumer-patch ../proposals/cython-harness.patch" if id == "cython"
+        commands = actions.map { "#{selector} #{it} --build-image #{consumer}" }
+        blocks = css_select("code[data-clipboard-target=source]").map(&:text)
+        assert_equal commands, blocks[1...-1]
+        commands.each { assert_includes blocks.last, it }
+        assert_select "p", /CLI v1\.2\.0.*reproduced.*exit 0.*fourth attempt passed.*review_required.*exit 2/
+        assert_select "p", /CI parity is unconfirmed/
+        assert_select "p", /old-file header .*Manual review/
+        assert_select "details p", /header matched test_.*No changed code line matched/
+        assert_select "details p", /v1\.1\.1 demo PR.*regression .*candidate_failed/
+        assert_select "details p", /v1\.1\.1 CLI.*exited 2 before Docker/
+        assert_select "details p", /separate Docker control/
+        assert_select "details p", /five .*9ff242d.*14 attempts ran one test/
+        assert_select "details code", "4f1805d72d9961ae57a35c3cf29878885bf3f72ed2a3598d81fa98536d326688"
+      end
+    end
+  end
+
+  test "the pandas repair and the Cython demo harness have distinct targets and results" do
     get finding_path("cython")
     assert_select "#investigation" do
-      assert_select "p", /Only tzconversion failed.*both targets built/
-      assert_select "details p", /Version 1\.1\.1 couldn’t build/
-      assert_select "p", /APPLY_PANDAS_FIX=1.*inside the unpacked pandas source/
-      assert_select "summary", "Proposed patch for the unpacked pandas source (consumer)"
-      assert_select "a[href$='test_pandas_build.py#L33-L38']", "Patch location"
+      assert_select "p", /10\.186s, exit 2.*No test ran.*0, 0, 0, 1/
+      assert_select "p", /Only tzconversion failed.*No runtime tests/
       assert_select "p", /wheel and dependency hashes matched CI/
-      assert_select ".meta", /pandas-dev\/pandas@1026aa1ba6d0/
+      assert_select "a[href$='test_pandas_build.py#L33-L38']", "Patch location"
       assert_select "a[href=?]", "https://github.com/pandas-dev/pandas/commit/db12163988ce45b88f8a2528491690af6ce55b27"
+      assert_select "details", /Proposed patch for the unpacked pandas source.*pandas-dev\/pandas@1026aa1ba6d0.*rejected/m
+      assert_select "details", /Harness patch.*demo-pandas-cython-build@c14920e63d57.*pandas-66943.diff.*review_required/m
     end
+  end
 
+  test "skfolio keeps its assertions and distinguishes wheel drift from dependency metadata" do
     get finding_path("pandas-index")
     assert_select "#investigation" do
+      assert_select "p", /both sorts, the equality check and all later assertions/
       assert_select "p", /separate step in the same workflow kept the candidate wheel/
-      assert_select "details p", /Version 1\.1\.1 couldn’t build/
-      assert_select "p", /restored the CI dependency fingerprint.*image IDs differed.*pandas wheel hashes/
-      assert_select "p", text: /only in local Docker/, count: 0
+      assert_select "p", /retain_wheel.py.*control.py.*identity.py verified 1,514/
+      assert_select "p", /35 shared libraries.*raw dependency fingerprint.*content digest.*matched CI/
+      assert_select "p", /restored the CI dependency fingerprint/
       assert_select ".meta", /demo-skfolio@92bebe84e7b7/
       assert_select "a[href=?]", "https://github.com/skfolio/skfolio/commit/1aa2b483102c69807776b68ba9512d41a6258385"
     end
