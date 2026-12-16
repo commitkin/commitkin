@@ -6,10 +6,19 @@ en:
         The %{check} stays red. We used the released v1.1.1 CLI locally to reproduce the
         failure twice and test the changes below from the downstream project’s %{repair}.
         No upstream change is needed.
-      platform_difference: >-
-        Both --reproduce and --consumer-patch reported image_or_platform.
-        Docker ran Linux arm64 locally and Linux amd64 in CI. The results don’t establish CI parity.
-      platform_outcome: "CLI result · %{outcome}. Both local runs used a different platform from CI."
+      amd64_rerun_html: >-
+        The earlier arm64 runs flagged <code>image_or_platform</code>. We selected the
+        recorded Go image by digest for Docker pulls and lookups, leaving the shared tag
+        unchanged. For these runs alone, we set <code>DOCKER_DEFAULT_PLATFORM=linux/amd64</code>
+        to select amd64 under emulation. Both <code>--reproduce</code> and
+        <code>--consumer-patch</code> matched the CI diagnostics and reported no differences
+        in the inputs the CLI checks.
+      amd64_focus: >-
+        %{focus} After Docker approval, use the recorded Go image index
+        golang@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f
+        for pulls and lookups without changing the shared tag. Scope DOCKER_DEFAULT_PLATFORM=linux/amd64
+        to both runs. This selects the platform only. Stop if you can’t verify the digest
+        and the amd64 image configuration against CI.
       go_patch_html: >-
         Apply this diff at the root of the %{consumer}. The patched run used the same
         candidate module ZIP. Other module versions and checksums stayed fixed.
@@ -54,7 +63,7 @@ en:
         repair: https://github.com/Cidekar/adele-framework/commit/684469c5cf53b445bd3e308c4d7c68ab6e1db475
         test_command: go test ./mux
         consumer: https://github.com/commitkin/demo-adele-framework/tree/5824e325adb5c09a08ffdbb99f9bcf8220a0013c
-        image_or_platform: true
+        amd64_rerun: true
         impact: Build failure
         diagnosis: >-
           Adele’s Mux stopped satisfying chi.Router at processRouter. Adele restored the missing
@@ -142,7 +151,7 @@ en:
         repair: https://github.com/aertje/cloud-tasks-emulator/commit/732bc3f075101d5f9594daf109856400fe6fa1ce
         test_command: go test ./...
         consumer: https://github.com/commitkin/demo-cloud-tasks-emulator/tree/8d5c01d7696235ea2b88b7c179be3ca65520a35a
-        image_or_platform: true
+        amd64_rerun: true
         impact: Build failure
         diagnosis: >-
           The emulator lacked four new CloudTasksServer methods. All three registrations failed
@@ -151,8 +160,10 @@ en:
         result: >-
           On the base and with the patch, Commitkin counted 37 eligible tests in the emulator
           and server packages. An independent count found 142 passing cases across the root
-          module, including 105 in packages that don’t use Cloud Tasks. Smoke and conformance
-          modules and the live service were outside this check.
+          module, including 105 in packages that don’t use Cloud Tasks. We excluded the smoke,
+          conformance and nested receiver modules and didn’t call the live service.
+          The first amd64 patch attempt stopped before tests with prepare_failed.
+          The cause is unknown. Retrying without changes succeeded.
         focus: >-
           Compare CloudTasksServer with all three registration sites. Distinguish interface compliance
           from support for the new RPCs and identify excluded modules.
@@ -275,7 +286,7 @@ en:
         repair: https://github.com/pashagolub/pgxmock/commit/d4dc5e867fd45b84e7e26f1d31fcae21cee7c659
         test_command: go test -race ./...
         consumer: https://github.com/commitkin/demo-pgxmock/tree/e9c6874b961431410f78d4b4224f616374b15b0e
-        image_or_platform: true
+        amd64_rerun: true
         impact: Build failure
         diagnosis: >-
           Adding Tx to BatchResults broke one callback and three returns in pgxmock.

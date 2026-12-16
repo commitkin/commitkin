@@ -7,6 +7,8 @@
 <% separate_control = outcome == "separate_control" %>
 <% side = investigation.fetch(:side) %>
 <% target = side == "producer" ? finding[:package] : finding[:downstream] %>
+<% focus = investigation.fetch(:focus) %>
+<% focus = t(".amd64_focus", focus:) if investigation[:amd64_rerun] %>
 
 <section class="finding__investigation investigation stack" id="investigation" aria-labelledby="investigation-title">
   <div class="cluster">
@@ -32,8 +34,8 @@
              check: link_to(t(".check"), check, class: "text-link")) %></p>
   <% end %>
   <p><%= investigation[:result] %></p>
-  <% if investigation[:image_or_platform] %>
-    <p><%= t(".platform_difference") %></p>
+  <% if investigation[:amd64_rerun] %>
+    <p><%= t(".amd64_rerun_html") %></p>
   <% elsif investigation[:amd64_retry] %>
     <p><%= t(".amd64_retry") %></p>
   <% elsif separate_control %>
@@ -53,11 +55,7 @@
       <p class="meta"><%= t(".composer_image") %></p>
     <% end %>
     <%= render "patch", patch: %>
-    <% if investigation[:image_or_platform] %>
-      <p class="meta"><%= t(".platform_outcome", outcome:) %></p>
-    <% else %>
-      <p class="meta"><%= t(separate_control ? ".control_outcome" : ".outcome", outcome:) %></p>
-    <% end %>
+    <p class="meta"><%= t(separate_control ? ".control_outcome" : ".outcome", outcome:) %></p>
   </details>
 
   <details class="disclosure">
@@ -71,7 +69,7 @@
       <%= render "code_block", code: command, copy_label: t(".copy_command") %>
       <h3><%= t(".agent") %></h3>
       <%= render "code_block", copy_label: t(".copy_prompt"),
-            code: t(separate_control ? ".control_prompt" : ".prompt", command:, check_id:, focus: investigation[:focus], side:) %>
+            code: t(separate_control ? ".control_prompt" : ".prompt", command:, check_id:, focus:, side:) %>
     </div>
   </details>
 </section>

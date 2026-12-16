@@ -205,10 +205,20 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
         end
         consumer = css_select("details a[href*='/tree/']").sole["href"]
         assert_select ".cluster a[href^=?]", consumer.sub("/tree/", "/blob/") + "/"
-        different_platform = %w[chi google-cloudtasks pgx].include?(id)
-        assert_select "p", text: /--reproduce and --consumer-patch reported image_or_platform/, count: different_platform ? 1 : 0
-        assert_select "details .meta", text: /reported no differences/, count: different_platform ? 0 : 1
-        assert_select "p", text: /under emulation/, count: %w[inference-gateway-sdk parse].include?(id) ? 1 : 0
+        assert_select "details .meta", /reported no differences/
+        assert_select "p", text: /couldn’t load the image/, count: %w[inference-gateway-sdk parse].include?(id) ? 1 : 0
+        assert_select "p", text: /prepare_failed.*cause is unknown.*without changes succeeded/, count: id == "google-cloudtasks" ? 1 : 0
+        rerun = %w[chi google-cloudtasks pgx].include?(id)
+        assert_select "p", text: /earlier arm64 runs flagged image_or_platform/, count: rerun ? 1 : 0
+        assert_select "details code", text: /DOCKER_DEFAULT_PLATFORM/, count: rerun ? 1 : 0
+        if rerun
+          assert_select "p", /by digest.*shared tag unchanged.*under emulation/
+          assert_select "p", /--reproduce and --consumer-patch matched the CI diagnostics and reported no differences/
+          prompt = css_select("code[data-clipboard-target=source]").last.text
+          assert_includes prompt, "golang@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f"
+          assert_includes prompt, "DOCKER_DEFAULT_PLATFORM=linux/amd64"
+          assert_includes prompt, "This selects the platform only"
+        end
       end
     end
   end
