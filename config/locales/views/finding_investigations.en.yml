@@ -58,13 +58,16 @@ en:
       proposal: "Proposed patch for %{target} (%{side})"
       target: Patch target · %{revision}
       dependency_fingerprint: >-
-        The CLI flagged dependency_fingerprint during both reproduction and patch verification.
-        The local archive path changed the installed app’s metadata. A separate Docker run
-        using GitHub’s directory name matched the CI fingerprint and reproduced the failure.
-        The CLI flags remain.
+        CLI 1.1.1 flagged dependency_fingerprint on both local commands. Extracting the Git
+        archive to a different directory changed the installed project’s direct_url.json
+        and RECORD. A separate Docker run matched CI by changing only that directory.
+        CLI 1.3.1 uses GitHub’s directory name for the repository and revision. All six
+        unmodified attempts matched CI and development build 2b67069.
       fingerprint_outcome: >-
-        CLI result · %{outcome}. The patched tests passed locally. Matching CI inputs
-        remain unconfirmed for both CLI runs.
+        CLI 1.3.1 · %{outcome}. Both completed commands omitted ci_differences.
+        That means the unmodified attempts matched CI on test outcomes, wheel hashes,
+        dependency fingerprints and normalized diagnostics. CI never ran the patch.
+        Costs and token counts are unknown.
       outcome: >-
         CLI result · %{outcome}. The CLI reported no differences in the measured
         replay inputs. A local pass doesn’t establish upstream acceptance.
@@ -431,11 +434,14 @@ en:
           seven patches. pytest addressed this by reverting the change. This suite doesn’t exercise
           ArcGIS itself.
         result: >-
-          All 128 tests passed on the base. Both candidate attempts had 121 passes and seven setup
-          errors. Reversing the monkeypatch.py change on the tested merge restored all 128 passes
-          and rebuilt the base wheel byte for byte. The earlier control used the 9.2.x branch.
-          This replay fixes wheel timestamps, so the candidate hash differs from the original.
-          The revert risks breaking inherited attributes again.
+          With CLI 1.3.1, reproduction (93.201 seconds, exit 0) and patch verification
+          (110.526 seconds, exit 0) each repeated the same 128 tests. All passed on the
+          base. Both candidate attempts had 121 passes and seven setup errors.
+          Reverting monkeypatch.py on the tested merge restored 128 passes, rebuilt the
+          base pytest wheel byte for byte and kept the dependency fingerprint unchanged.
+          The earlier control used the 9.2.x branch. This replay fixes wheel timestamps,
+          so the candidate hash differs from the original. Inherited attributes and
+          descriptors still need review.
         focus: >-
           Trace Exists from the session mock through the first patch and teardown. Check all seven
           later setups and consider inherited attributes when reviewing a revert. Explain
@@ -465,12 +471,16 @@ en:
           the ten cases as a separate unit. pytest-xdist can send group membership separately and
           stop writing the private field.
         result: >-
-          One acceptance test passed on the base and failed twice on the candidate. In both new
-          hosted attempts gw0 ran three cases from the first file and two from the second. The
-          nine-file source backport from pytest-xdist #1388 kept all ten on one worker and the
-          unchanged test passed. Other schedulers and third-party integrations remain untested. The
-          patch also changes the installed plugin, which the CLI includes in its dependency
-          fingerprint.
+          With CLI 1.3.1, reproduction (58.400 seconds, exit 0) and patch verification
+          (68.096 seconds, exit 2) each ran one subprocess acceptance test. It passed
+          on the base and failed twice on the candidate. All ten inner tests passed,
+          but the group split across workers. In both hosted failures gw0 ran three
+          cases from the first file and two from the second. Locally gw1 took that
+          share. The nine-file backport from pytest-xdist #1388 kept all ten together and
+          the unchanged acceptance test passed. The candidate pytest wheel stayed identical.
+          Installing the patched plugin changed the dependency fingerprint, so the CLI
+          returned provenance_changed. Other schedulers and third-party integrations
+          remain untested.
         focus: >-
           Trace the group mark from collection to the loadgroup scheduler. Distinguish the outer
           acceptance assertion from the ten inner passes and check that both files share one worker.
@@ -499,11 +509,14 @@ en:
           pytest-fixture-tools can adapt its lookup without asking pytest to restore a private
           attribute.
         result: >-
-          One test passed on the base and failed twice on the candidate. With only plugin.py from
-          pytest-fixture-tools #19, both original line 5 assertions passed. On released pytest 9.2.0
-          the repaired plugin printed line 4 and the test still failed. An unknown registry could
-          leave the plugin with no names to check. The patch also changes the installed plugin,
-          which the CLI includes in its dependency fingerprint.
+          With CLI 1.3.1, reproduction (51.338 seconds, exit 0) and patch verification
+          (64.576 seconds, exit 2) each ran one duplicate fixture test. It passed
+          on the base and failed twice on the candidate. With only
+          plugin.py from pytest-fixture-tools #19, the test passed both original line 5
+          assertions. The candidate pytest wheel stayed identical. Installing the patched
+          plugin changed the dependency fingerprint, so the CLI returned provenance_changed.
+          Unknown registries could still hide duplicates. On released pytest 9.2.0,
+          a separate change moved both locations to line 4 and the test still failed.
         focus: >-
           Trace duplicate discovery from FixtureManager to both conftest.py paths. Keep both line
           assertions and separate the later decorator line change in pytest 9.2.0. Explain

@@ -239,14 +239,25 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "the three pytest replays keep both CLI differences despite the independent archive controls" do
-    %w[pytest pytest-xdist-nodeid pytest-fixture-registry].each do |id|
+  test "pytest replays distinguish the earlier archive mismatch from changes to installed plugins" do
+    {
+      "pytest" => [ "93.201", "110.526", 0, /121 passes and seven setup errors.*restored 128 passes/ ],
+      "pytest-xdist-nodeid" => [ "58.400", "68.096", 2, /ten inner tests passed.*unchanged acceptance test passed/ ],
+      "pytest-fixture-registry" => [ "51.338", "64.576", 2, /both original line 5 assertions.*line 4.*still failed/ ]
+    }.each do |id, (replay, patch, status, scope)|
       get finding_path(id)
       assert_select "#investigation" do
-        assert_select "p", /dependency_fingerprint during both reproduction and patch verification/
-        assert_select "p", /separate Docker run.*matched the CI fingerprint/
-        assert_select "details .meta", /remain unconfirmed for both CLI runs/
-        assert_select "details", text: /reported no differences/, count: 0
+        assert_select "p", /CLI 1\.1\.1 flagged dependency_fingerprint.*separate Docker run.*directory/
+        assert_select "p", /CLI 1\.3\.1.*six unmodified attempts matched CI and development build 2b67069/
+        result = assert_select("p", scope).sole.text
+        assert_includes result, "reproduction (#{replay} seconds, exit 0)"
+        assert_includes result, "patch verification (#{patch} seconds, exit #{status})"
+        if id == "pytest"
+          assert_match(/base pytest wheel byte for byte.*fingerprint unchanged/, result)
+        else
+          assert_match(/candidate pytest wheel stayed identical.*patched plugin changed the dependency fingerprint/, result)
+        end
+        assert_select "details .meta", /omitted ci_differences.*unmodified attempts matched CI.*CI never ran the patch/
         assert_select "details code", /Explain dependency_fingerprint on both CLI runs/
       end
     end
