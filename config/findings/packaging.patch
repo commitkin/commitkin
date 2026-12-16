@@ -1,0 +1,12 @@
+diff --git a/src/mxdev/processing.py b/src/mxdev/processing.py
+--- a/src/mxdev/processing.py
++++ b/src/mxdev/processing.py
+@@ -122,7 +122,7 @@
+             cache_dir=cache_dir,
+         )
+     try:
+-        parsed = Requirement(line)
++        parsed = Requirement(line.strip())
+     except Exception:
+         pass
+     else:

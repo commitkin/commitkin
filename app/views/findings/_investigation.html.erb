@@ -9,7 +9,7 @@
 <% outcome = investigation.fetch(:outcome) %>
 <% separate_control = outcome == "separate_control" %>
 <% side = investigation.fetch(:side) %>
-<% target = side == "producer" ? finding[:package] : finding[:downstream] %>
+<% target = investigation.fetch(:patch_label) { side == "producer" ? finding[:package] : finding[:downstream] } %>
 <% focus = investigation.fetch(:focus) %>
 <% focus = t(".amd64_focus", focus:) if investigation[:amd64_rerun] %>
 
@@ -34,7 +34,8 @@
              pr: link_to(t(".rust_pr"), pr, class: "text-link"),
              check: link_to(t(".check"), check, class: "text-link")) %></p>
   <% elsif investigation[:repair] %>
-    <p><%= t(investigation[:test_command] ? ".go_replay_html" : ".historical_html",
+    <% comparison = investigation[:test_command] ? "go_replay" : investigation.fetch(:comparison, "historical") %>
+    <p><%= t(".#{comparison}_html",
              command: investigation[:test_command],
              pr: link_to(t(".hosted_pr"), pr, class: "text-link"),
              check: link_to(t(".check"), check, class: "text-link"),
@@ -54,7 +55,9 @@
     <p><strong><%= t(".rust_development") %>.</strong> <%= development_result %></p>
     <p><%= t(".rust_images") %></p>
   <% elsif separate_control %>
-    <p><%= t(".control", setup: investigation.fetch(:setup)) %></p>
+    <p><%= investigation[:control] || t(".control", setup: investigation.fetch(:setup)) %></p>
+  <% elsif investigation[:dependency_fingerprint] %>
+    <p><%= t(".dependency_fingerprint") %></p>
   <% elsif investigation[:archive_changed] %>
     <p><%= t(".archive_changed") %></p>
   <% end %>
@@ -75,12 +78,16 @@
               root: link_to(t(".rust_root", side:), investigation.fetch(:patch_root), class: "text-link")) %></p>
     <% elsif investigation[:test_command] %>
       <p class="meta"><%= t(".go_patch_html", consumer: link_to(t(".consumer"), investigation.fetch(:consumer), class: "text-link")) %></p>
+    <% elsif investigation[:target] %>
+      <p class="meta"><%= t(".target", revision: investigation[:target]) %></p>
     <% elsif investigation[:composer_image] %>
       <p class="meta"><%= t(".composer_image") %></p>
     <% end %>
     <%= render "patch", patch: %>
     <% if development_result %>
       <p class="meta"><%= t(".rust_differences") %></p>
+    <% elsif investigation[:dependency_fingerprint] %>
+      <p class="meta"><%= t(".fingerprint_outcome", outcome:) %></p>
     <% else %>
       <p class="meta"><%= t(separate_control ? ".control_outcome" : ".outcome", outcome:) %></p>
     <% end %>
@@ -91,6 +98,8 @@
     <div class="stack">
       <% if development_result %>
         <p><%= t(".rust_tools") %></p>
+      <% elsif investigation[:control] %>
+        <p><%= t(".independent_tools") %></p>
       <% else %>
         <p><%= t(separate_control ? ".control_tools" : ".tools") %></p>
       <% end %>

@@ -135,6 +135,33 @@ class PublicPagesTest < ApplicationSystemTestCase
     end
   end
 
+  test "a mobile visitor can copy the Cython diagnosis prompt without requesting a Docker replay" do
+    visit finding_path("cython", anchor: "investigation")
+    within("#investigation") do
+      assert_text "Separate Docker control"
+      patch, instructions = all("summary", count: 2)
+      patch.send_keys(:enter)
+      assert_text "pandas-dev/pandas@1026aa1ba6d0"
+      assert_selector ".patch__path", count: 2
+      assert_no_horizontal_overflow
+      patch.send_keys(:space)
+      instructions.send_keys(:enter)
+      assert_text "Use the CLI for diagnosis only"
+      page.execute_script("navigator.clipboard.writeText = async text => { window.copiedPrompt = text }")
+      find("button[aria-label='Copy agent prompt']").send_keys(:enter)
+      assert_selector "[aria-live=polite]", text: I18n.t("shared.copied"), visible: :all
+      prompt = page.evaluate_script("window.copiedPrompt")
+      page.execute_script("delete navigator.clipboard.writeText")
+      assert_includes prompt, "GitHub check 152947801022"
+      assert_includes prompt, "--run and --execution"
+      assert_includes prompt, "both Meson targets"
+      assert_includes prompt, "Target the unpacked pandas source"
+      assert_includes prompt, "APPLY_PANDAS_FIX=1"
+      refute_includes prompt, "--reproduce"
+      assert_no_horizontal_overflow
+    end
+  end
+
   test "the mobile patch scrolls independently and clipboard denial selects the original diff" do
     visit finding_path("ruby-llm", anchor: "investigation")
     find("summary", text: "Proposed patch").click

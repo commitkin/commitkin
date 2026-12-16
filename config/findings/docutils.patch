@@ -1,0 +1,13 @@
+diff --git a/sphinx/transforms/__init__.py b/sphinx/transforms/__init__.py
+--- a/sphinx/transforms/__init__.py
++++ b/sphinx/transforms/__init__.py
+@@ -332,6 +332,9 @@
+     def apply(self, **kwargs: Any) -> None:
+         for node in self.document.findall(nodes.doctest_block):
+             node['classes'].append('doctest')
++        for literal in self.document.findall(nodes.literal_block):
++            if 'doctest' in literal['classes']:
++                literal.setdefault('language', 'pycon')
+ 
+ 
+ class FilterSystemMessages(SphinxTransform):
