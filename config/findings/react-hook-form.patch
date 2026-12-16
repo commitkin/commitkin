@@ -1,0 +1,34 @@
+diff --git a/dist/fieldArray.d.ts b/dist/fieldArray.d.ts
+index 094ef25..3c1f116 100644
+--- a/dist/fieldArray.d.ts
++++ b/dist/fieldArray.d.ts
+@@ -1,4 +1,5 @@
+-import type { FieldArrayPath, FieldArrayProps, FieldValues } from './types';
++import type { FieldArray as FieldArrayType, FieldArrayPath, FieldArrayProps, FieldValues } from './types';
++type FieldArray<TFieldValues extends FieldValues = FieldValues, TFieldArrayName extends FieldArrayPath<TFieldValues> = FieldArrayPath<TFieldValues>> = FieldArrayType<TFieldValues, TFieldArrayName>;
+ /**
+  * Component based on `useFieldArray` hook to work with controlled component.
+  *
+diff --git a/src/fieldArray.tsx b/src/fieldArray.tsx
+index bf14062..f6e3bb9 100644
+--- a/src/fieldArray.tsx
++++ b/src/fieldArray.tsx
+@@ -1,6 +1,17 @@
+-import type { FieldArrayPath, FieldArrayProps, FieldValues } from './types';
++import type {
++  FieldArray as FieldArrayType,
++  FieldArrayPath,
++  FieldArrayProps,
++  FieldValues,
++} from './types';
+ import { useFieldArray } from './useFieldArray';
+ 
++type FieldArray<
++  TFieldValues extends FieldValues = FieldValues,
++  TFieldArrayName extends FieldArrayPath<TFieldValues> =
++    FieldArrayPath<TFieldValues>,
++> = FieldArrayType<TFieldValues, TFieldArrayName>;
++
+ /**
+  * Component based on `useFieldArray` hook to work with controlled component.
+  *

@@ -69,6 +69,9 @@ class FindingPatch
       else
         return
       end
+      if lines.first == "\\ No newline at end of file"
+        rows << Line.new(:marker, nil, nil, lines.shift)
+      end
     end
     before == old_end && after == new_end
   end

@@ -73,7 +73,7 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
         original = css_select("article a[href^='https://github.com/']").reject { it.ancestors("#investigation").any? }
         assert_equal 5, original.size
         assert_equal 2, original.count { it["href"].match?(%r{/(blob|tree)/}) }
-        assert_select "#investigation", count: %w[PHP Go Ruby].include?(finding[:language]) ? 1 : 0
+        assert_select "#investigation", count: %w[JavaScript PHP Go Ruby].include?(finding[:language]) ? 1 : 0
       end
     end
   end
@@ -81,6 +81,12 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
   test "public investigations preserve the tested diffs and point to the matching replay" do
     # PR number, App check and SHA-256 of the proposal tested locally.
     replays = {
+      "pierre-highlights" => [ 2, 153395030195, "06c0bc3bccb09859f4cb6a6edf8c3e15cfdd9a04a57b78899e8fe9b26df1399c" ],
+      "dayjs" => [ 2, 153394319779, "e746f09f3c4c5cf6641813c07fc17bc05c94faf72a870c086b6a1db5ae0e8562" ],
+      "jsdom" => [ 2, 153393038941, "42e6b3a6ff55e9f26d6ed237438dc121e5bc53e8f6727f546b9eb52c32720014" ],
+      "lezer-lr" => [ 2, 153392963413, "02f95926923a3f6e456b173c13ccf7840d6169452013095c6850102e501d105b" ],
+      "react-hook-form" => [ 2, 153396653620, "e54ff98b12f014f1ee4ac74f21fcb9888240cc81971465b34034ecf6585d2d44" ],
+      "typescript-eslint" => [ 2, 153398754478, "92bbea395c60bec9c6c578cc1a768f52648eac5f60c5137233bb9e563008e011" ],
       "commonmark" => [ 2, 152873835389, "fe3557d1343d1c86c2686683b7692714b6bd7ce6f0629b482fb178e9cc38751b" ],
       "composer" => [ 2, 152874956487, "5c9888fd53db16f4afb1f5faceef39c079292ef64d22053682e48e1b121e4071" ],
       "doctrine-orm" => [ 2, 152874853720, "10287291794f458d6f79cb7281c86ecdcf98de18c79bc6d0848d3ff837ec6b7c" ],
@@ -124,8 +130,8 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
       assert_response :success
       pr = "https://github.com/commitkin/demo-#{id}/pull/#{number}"
       command = "commitkin investigate --pr #{pr}"
-      side = %w[i18n-discourse puma puma-excon rbs].include?(id) ? "producer" : "consumer"
-      review = %w[php-parser inference-gateway-sdk pflag pgx fluentd minitest].include?(id)
+      side = %w[dayjs jsdom lezer-lr react-hook-form typescript-eslint i18n-discourse puma puma-excon rbs].include?(id) ? "producer" : "consumer"
+      review = %w[jsdom php-parser inference-gateway-sdk pflag pgx fluentd minitest].include?(id)
       separate_control = %w[doctrine-orm laravel-framework monolog].include?(id)
 
       assert_select "section#investigation[aria-labelledby=investigation-title]" do
@@ -169,6 +175,45 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
         assert_select "a[href=?]", "https://app.commitkin.com/cli"
         assert_select "a[href$='#investigate-a-failed-check']"
       end
+    end
+  end
+
+  test "npm investigations pin the command, execution and patch target to the new replay" do
+    {
+      "pierre-highlights" => %w[01a27eb1-af52-7383-84c3-1e60a80a7364 01a27eb1-af58-7ca8-beaf-b2a0d35b5aac 146447ce0f20d8c1e187a980078b5d5a481236ef],
+      "dayjs" => %w[01a27eb0-9450-7ff7-9e76-cd760e87ad0c 01a27eb0-9459-7f6e-83fa-30fccb59bcfb 7ac4ad4dd0cbc46be6e814d68e75d723d1c98a39],
+      "jsdom" => %w[01a27eae-969e-7646-8507-1821086427c8 01a27eae-96a3-7d75-af48-af8c4c5859b0 0a8b0cc9be8a62bbcdb74df28efc01bf9d2ed711],
+      "lezer-lr" => %w[01a27eae-7864-7824-bc3d-139b351eb67c 01a27eae-787e-7bf2-8d8f-13f7e01c626b a05bcabc9f378d7baaa7aa0264901786d5bc26c3],
+      "react-hook-form" => %w[01a27eb4-36e0-7b6d-8ce8-4f8e0fc4d2e4 01a27eb4-36e5-7117-88f3-e29378d22354 5b8d19dd380bfbc17e0c4e1a307ff2d59ce670f3],
+      "typescript-eslint" => %w[01a27eb7-7491-7e7a-ae57-cea3be278ce5 01a27eb7-7494-72f8-8b34-33b7d8b50fe8 7d73853766d533a6e30510450a7fe4938d8eff7e]
+    }.each do |id, (run, execution, revision)|
+      get finding_path(id)
+      repository = id == "pierre-highlights" ? "fyrden-highlights" : id
+      assert_select "#investigation" do
+        assert_select "a", "Commitkin v1.2.0 demo PR"
+        assert_select "p", /base passed.*failed twice.*only in local Docker/
+        assert_select "details a[href=?]", "https://github.com/commitkin/demo-#{repository}/tree/#{revision}"
+        assert_select "details .meta", %r{linux/amd64 emulation}
+        assert_select "details .meta", text: /amd64 manifest/, count: %w[jsdom lezer-lr typescript-eslint].include?(id) ? 1 : 0
+        prompt = css_select("code[data-clipboard-target=source]").last.text
+        assert_includes prompt, "commitkin investigate --run #{run} --execution #{execution}"
+        assert_includes prompt, "ask before running Docker"
+        assert_includes prompt, "linux/amd64"
+      end
+    end
+  end
+
+  test "npm investigations distinguish local fixes, controls and scope" do
+    {
+      "pierre-highlights" => /highlight.test.ts.*five unchanged tests.*later 0.6.0 update/,
+      "dayjs" => /AdapterDayjs.test.tsx.*single backported test.*rebuilt timezone plugin.*original adapter/,
+      "jsdom" => /FileTree.test.tsx.*9 tests failed twice.*24 tests passed.*focus.*TODO.*exit 2/,
+      "lezer-lr" => /parcel.test.mjs.*producer revert.*control.*override separately.*image_unavailable/,
+      "react-hook-form" => %r{typecheck.mjs.*dist/fieldArray.d.ts.*tarball differs.*tsc --noEmit},
+      "typescript-eslint" => /eight warnings.*lint.cjs.*zero warnings.*477 packed files.*Mocha/
+    }.each do |id, scope|
+      get finding_path(id)
+      assert_select "#investigation", text: scope
     end
   end
 

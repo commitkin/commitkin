@@ -161,6 +161,33 @@ class PublicPagesTest < ApplicationSystemTestCase
     end
   end
 
+  test "manual copy preserves the full patch and leaves partial selections to the browser" do
+    visit finding_path("ruby-llm", anchor: "investigation")
+    find("summary", text: "Proposed patch").click
+    page.execute_script("Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true })")
+    click_button "Copy patch"
+    assert_text I18n.t("shared.copy_manually")
+
+    full, partial = page.evaluate_script(<<~JS)
+      (() => {
+        const patch = document.querySelector(".patch__raw")
+        function copy() {
+          const event = new ClipboardEvent("copy", { cancelable: true, bubbles: true, clipboardData: new DataTransfer() })
+          patch.dispatchEvent(event)
+          return [event.defaultPrevented, event.clipboardData.getData("text/plain")]
+        }
+        const full = copy()
+        window.getSelection().getRangeAt(0).setEnd(patch.firstChild, patch.textContent.length - 1)
+        return [full, copy()]
+      })()
+    JS
+    assert_equal [ true, Rails.root.join("config/findings/ruby-llm.patch").read ], full
+    assert_equal [ false, "" ], partial
+    assert_text I18n.t("shared.copy_manually")
+  ensure
+    page.execute_script("delete navigator.clipboard")
+  end
+
   test "a denied clipboard write selects the command for manual copying" do
     visit finding_path("rdoc", anchor: "investigation")
     within("#investigation") do
@@ -202,6 +229,29 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_link href: finding_path("chalkos")
     assert_link href: finding_path("chi")
     assert_no_horizontal_overflow
+  end
+
+  test "mobile visitors can inspect a prebuilt npm patch and copy the pinned investigation" do
+    visit finding_path("dayjs", anchor: "investigation")
+    within("#investigation") do
+      patch, instructions = all("summary", count: 2)
+      patch.send_keys(:enter)
+      assert_selector ".patch__path", text: "plugin/timezone.js"
+      assert_selector ".patch__path", text: "src/plugin/timezone/index.js"
+      assert_selector ".patch__marker", text: "No newline at end of file", count: 2
+      assert_no_horizontal_overflow
+      patch.send_keys(:space)
+      instructions.send_keys(:enter)
+      assert_no_horizontal_overflow
+      page.execute_script("navigator.clipboard.writeText = async text => { window.copied = text }")
+      find("button[aria-label='Copy agent prompt']").send_keys(:enter)
+      prompt = page.evaluate_script("window.copied")
+      assert_includes prompt, "GitHub check 153394319779"
+      assert_includes prompt, "--execution 01a27eb0-9459-7f6e-83fa-30fccb59bcfb"
+      assert_includes prompt, "--producer-patch"
+    ensure
+      page.execute_script("delete navigator.clipboard.writeText")
+    end
   end
 
   test "mobile visitors can copy the Go investigation matching the new check by keyboard" do

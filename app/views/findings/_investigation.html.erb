@@ -3,6 +3,7 @@
 <% check_id = investigation.fetch(:check_id) %>
 <% check = "#{pr}/checks?check_run_id=#{check_id}" %>
 <% command = "commitkin investigate --pr #{pr}" %>
+<% npm_command = investigation[:npm_command] %>
 <% outcome = investigation.fetch(:outcome) %>
 <% separate_control = outcome == "separate_control" %>
 <% side = investigation.fetch(:side) %>
@@ -22,7 +23,11 @@
     <% end %>
   </div>
 
-  <% if investigation[:repair] %>
+  <% if npm_command %>
+    <p><%= t(".npm_replay_html", command: npm_command,
+             pr: link_to(t(".npm_pr"), pr, class: "text-link"),
+             check: link_to(t(".check"), check, class: "text-link")) %></p>
+  <% elsif investigation[:repair] %>
     <p><%= t(investigation[:test_command] ? ".go_replay_html" : ".historical_html",
              command: investigation[:test_command],
              pr: link_to(t(".hosted_pr"), pr, class: "text-link"),
@@ -49,7 +54,13 @@
 
   <details class="disclosure">
     <summary><%= t(".proposal", target:, side:) %></summary>
-    <% if investigation[:test_command] %>
+    <% if npm_command %>
+      <p class="meta"><%= t(".npm_patch_html",
+              root: link_to(t(".npm_root", side:), investigation.fetch(:patch_root), class: "text-link")) %></p>
+      <% if investigation[:amd64_child] %>
+        <p class="meta"><%= t(".npm_image") %></p>
+      <% end %>
+    <% elsif investigation[:test_command] %>
       <p class="meta"><%= t(".go_patch_html", consumer: link_to(t(".consumer"), investigation.fetch(:consumer), class: "text-link")) %></p>
     <% elsif investigation[:composer_image] %>
       <p class="meta"><%= t(".composer_image") %></p>
@@ -68,8 +79,12 @@
       <h3><%= t(".command") %></h3>
       <%= render "code_block", code: command, copy_label: t(".copy_command") %>
       <h3><%= t(".agent") %></h3>
-      <%= render "code_block", copy_label: t(".copy_prompt"),
-            code: t(separate_control ? ".control_prompt" : ".prompt", command:, check_id:, focus:, side:) %>
+      <% prompt = if npm_command
+           t(".npm_prompt", command:, check_id:, focus:, side:, selector: investigation.fetch(:selector))
+         else
+           t(separate_control ? ".control_prompt" : ".prompt", command:, check_id:, focus:, side:)
+         end %>
+      <%= render "code_block", copy_label: t(".copy_prompt"), code: prompt %>
     </div>
   </details>
 </section>
