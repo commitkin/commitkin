@@ -161,6 +161,33 @@ class PublicPagesTest < ApplicationSystemTestCase
     end
   end
 
+  test "manual copy preserves the full patch and leaves partial selections to the browser" do
+    visit finding_path("ruby-llm", anchor: "investigation")
+    find("summary", text: "Proposed patch").click
+    page.execute_script("Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true })")
+    click_button "Copy patch"
+    assert_text I18n.t("shared.copy_manually")
+
+    full, partial = page.evaluate_script(<<~JS)
+      (() => {
+        const patch = document.querySelector(".patch__raw")
+        function copy() {
+          const event = new ClipboardEvent("copy", { cancelable: true, bubbles: true, clipboardData: new DataTransfer() })
+          patch.dispatchEvent(event)
+          return [event.defaultPrevented, event.clipboardData.getData("text/plain")]
+        }
+        const full = copy()
+        window.getSelection().getRangeAt(0).setEnd(patch.firstChild, patch.textContent.length - 1)
+        return [full, copy()]
+      })()
+    JS
+    assert_equal [ true, Rails.root.join("config/findings/ruby-llm.patch").read ], full
+    assert_equal [ false, "" ], partial
+    assert_text I18n.t("shared.copy_manually")
+  ensure
+    page.execute_script("delete navigator.clipboard")
+  end
+
   test "a denied clipboard write selects the command for manual copying" do
     visit finding_path("rdoc", anchor: "investigation")
     within("#investigation") do

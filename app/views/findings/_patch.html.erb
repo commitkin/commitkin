@@ -16,7 +16,8 @@
     </button>
   </div>
   <p class="meta" aria-live="polite" data-clipboard-target="status"></p>
-  <%= tag.pre patch.source, class: "patch__raw", hidden: patch.files.any?, data: { clipboard_target: "source" } %>
+  <%= tag.pre patch.source, class: "patch__raw", hidden: patch.files.any?,
+        data: { clipboard_target: "source", action: "copy->clipboard#copySelection" } %>
   <% if patch.files.any? %>
     <div data-clipboard-target="preview">
       <% patch.files.each do |file| %>
