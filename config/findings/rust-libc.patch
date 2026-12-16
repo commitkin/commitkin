@@ -1,0 +1,23 @@
+--- a/src/unix/bsd/apple/mod.rs
++++ b/src/unix/bsd/apple/mod.rs
+@@ -763,7 +763,7 @@
+         pub sin_other: c_ushort,
+     }
+ 
+-    #[cfg(target_os = "macos")]
++    #[cfg(any(target_os = "macos", target_os = "ios"))]
+     pub struct sockaddr_ctl {
+         pub sc_len: c_uchar,
+         pub sc_family: c_uchar,
+@@ -2906,9 +2906,10 @@
+ pub const AF_VSOCK: c_int = 40;
+ 
+ cfg_if! {
+-    if #[cfg(target_os = "macos")] {
++    if #[cfg(any(target_os = "macos", target_os = "ios"))] {
+         // sys/sys_domain.h
+         pub const AF_SYS_CONTROL: c_int = 2;
++        #[cfg(target_os = "macos")]
+         pub const SYSPROTO_EVENT: c_int = 1;
+         pub const SYSPROTO_CONTROL: c_int = 2;
+     }

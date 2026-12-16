@@ -1,0 +1,17 @@
+diff --git a/tests/message_test.rs b/tests/message_test.rs
+--- a/tests/message_test.rs
++++ b/tests/message_test.rs
+@@ -417,9 +417,10 @@
+     let pkey = skey.public_key();
+ 
+     let msg = Message::from_file("./tests/quine.out").unwrap();
+-    let mut msg = msg.decompress().unwrap();
+-    let res = msg.as_data_vec().unwrap();
+-    assert_eq!(res.len(), 176);
++    let Err(pgp::errors::Error::IO { source, .. }) = msg.decompress() else {
++        panic!("expected an incomplete deflate stream");
++    };
++    assert_eq!(source.kind(), std::io::ErrorKind::UnexpectedEof);
+ 
+     let msg = Message::from_file("./tests/quine.out").unwrap();
+     assert!(msg.verify(pkey).is_err());

@@ -254,6 +254,30 @@ class PublicPagesTest < ApplicationSystemTestCase
     end
   end
 
+  test "mobile visitors can inspect the diagnostic libc control and copy its pinned prompt" do
+    visit finding_path("rust-libc", anchor: "investigation")
+    within("#investigation") do
+      assert_text "Separate Docker control"
+      patch, instructions = all("summary", count: 2)
+      assert_text "Diagnostic patch for libc"
+      patch.send_keys(:enter)
+      assert_selector ".patch__path", text: "src/unix/bsd/apple/mod.rs"
+      assert_no_horizontal_overflow
+      patch.send_keys(:space)
+      instructions.send_keys(:enter)
+      assert_no_horizontal_overflow
+      page.execute_script("navigator.clipboard.writeText = async text => { window.copied = text }")
+      find("button[aria-label='Copy agent prompt']").send_keys(:enter)
+      prompt = page.evaluate_script("window.copied")
+      assert_includes prompt, "GitHub check 153483944826"
+      assert_includes prompt, "--execution 01a27f2e-3ebb-7cd8-897a-2448fcb0654e"
+      assert_includes prompt, "Prefer the nix fix"
+      assert_includes prompt, "Do not execute workflow steps or run Docker"
+    ensure
+      page.execute_script("delete navigator.clipboard.writeText")
+    end
+  end
+
   test "mobile visitors can copy the Go investigation matching the new check by keyboard" do
     visit finding_path("inference-gateway-sdk", anchor: "investigation")
     within("#investigation") do
