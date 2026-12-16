@@ -284,8 +284,13 @@ class PublicPagesTest < ApplicationSystemTestCase
   test "mobile visitors can inspect the diagnostic libc control and copy its pinned prompt" do
     visit finding_path("rust-libc", anchor: "investigation")
     within("#investigation") do
-      assert_text "Separate Docker control"
-      patch, instructions = all("summary", count: 2)
+      assert_text "compile-only diagnostic"
+      evidence, patch, instructions = all("summary", count: 3)
+      evidence.send_keys(:enter)
+      assert_text "unsupported_workflow"
+      assert_text "SHA-256 fingerprints"
+      assert_no_horizontal_overflow
+      evidence.send_keys(:space)
       assert_text "Diagnostic patch for libc"
       patch.send_keys(:enter)
       assert_selector ".patch__path", text: "src/unix/bsd/apple/mod.rs"
@@ -299,7 +304,8 @@ class PublicPagesTest < ApplicationSystemTestCase
       assert_includes prompt, "GitHub check 153483944826"
       assert_includes prompt, "--execution 01a27f2e-3ebb-7cd8-897a-2448fcb0654e"
       assert_includes prompt, "Prefer the nix fix"
-      assert_includes prompt, "Do not execute workflow steps or run Docker"
+      assert_includes prompt, "--build-image 5805b55979fc5d8130c4388710c33801a769e5a9 --producer-patch rust-libc.patch"
+      assert_includes prompt, "Ask before using Docker or networked preparation"
     ensure
       page.execute_script("delete navigator.clipboard.writeText")
     end
