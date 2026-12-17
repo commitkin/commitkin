@@ -307,7 +307,11 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
         blocks = css_select("code[data-clipboard-target=source]").map(&:text)
         assert_equal commands, blocks[1...-1]
         commands.each { assert_includes blocks.last, it }
-        assert_select "p", /CLI v1\.2\.0.*reproduced.*exit 0.*fourth attempt passed.*review_required.*exit 2/
+        version = id == "cython" ? "1.2.0" : "1.3.1"
+        assert_includes blocks.last, "Use Commitkin CLI v#{version}."
+        assert_select "p strong", "Commitkin CLI v#{version}"
+        assert_select "p", /reproduced.*exit 0.*fourth attempt passed.*review_required.*exit 2/
+        assert_select "details .meta", "CLI v#{version} result · review_required (exit 2). The fourth attempt passed locally."
         assert_select "p", /CI parity is unconfirmed/
         assert_select "p", /old-file header .*Manual review/
         assert_select "details p", /header matched test_.*No changed code line matched/
@@ -339,7 +343,16 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
       assert_select "p", /both sorts, the equality check and all later assertions/
       assert_select "p", /separate step in the same workflow kept the candidate wheel/
       assert_select "p", /retain_wheel.py.*control.py.*identity.py verified 1,514/
-      assert_select "p", /35 shared libraries.*raw dependency fingerprint.*content digest.*matched CI/
+      assert_select "p", /326\.348s.*365\.532s.*base passed.*candidate failed twice with the hosted diagnostic/
+      assert_select "p", /All seven completed attempts matched both the raw dependency fingerprint and the independent content digest from CI/
+      assert_select "details p", /four warnings.*two on each failure.*no skips.*four failures matched/
+      assert_select "details p", /691\.88s.*capture failed.*replacement reproduction.*Costs are unknown/
+      assert_select "details p", /original_image_unknown.*reconstructed_image.*rebuilt_package_bytes.*skipped_workflow_steps/
+      assert_select "details p", /35 of 45 shared libraries.*differences from CI remains unknown/
+      assert_select "details p", /v1\.2\.0.*327\.692s.*391\.08s.*dependency_fingerprint.*direct_url\.json and RECORD/
+      assert_select "details p", /v1\.3\.1.*commitkin-demo-skfolio-92bebe8.*matches CI without normalization/
+      assert_select "a[href$='/releases/tag/v1.3.1']", "Published v1.3.1 binary for macOS arm64"
+      assert_select "details code", "38cb704a5d39086ce06ec8166c28052755c6cacc2b6b9a7289d3ac316673b161"
       assert_select "p", /restored the CI dependency fingerprint/
       assert_select ".meta", /demo-skfolio@92bebe84e7b7/
       assert_select "a[href=?]", "https://github.com/skfolio/skfolio/commit/1aa2b483102c69807776b68ba9512d41a6258385"

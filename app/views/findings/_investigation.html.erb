@@ -7,6 +7,7 @@
 <% rust_command = investigation[:rust_command] %>
 <% rust_build = investigation[:rust_build] %>
 <% python_build = investigation[:python_build] %>
+<% python_version = python_build.fetch(:version, "1.2.0") if python_build %>
 <% outcome = investigation.fetch(:outcome) %>
 <% separate_control = outcome == "separate_control" %>
 <% side = investigation.fetch(:side) %>
@@ -20,7 +21,7 @@
     <%= render "badge", tone: outcome == "verified_local" ? :pass : :caution, label: t(".#{investigation.fetch(:badge, outcome)}") %>
   </div>
   <% if python_build %>
-    <p><%= t(".python_release_html", replay: python_build.fetch(:replay), patch: python_build.fetch(:patch)) %></p>
+    <p><%= t(".python_release_html", version: python_version, replay: python_build.fetch(:replay), patch: python_build.fetch(:patch)) %></p>
   <% end %>
   <p><strong><%= investigation[:impact] %>.</strong> <%= investigation[:diagnosis] %></p>
   <div class="cluster">
@@ -97,7 +98,7 @@
     <% end %>
     <%= render "patch", patch: %>
     <% if python_build %>
-      <p class="meta"><%= t(harness ? ".unpacked" : ".python_patch") %></p>
+      <p class="meta"><%= harness ? t(".unpacked") : t(".python_patch", version: python_version) %></p>
     <% elsif rust_build %>
       <p class="meta"><%= t(".rust_patch_result", outcome:) %></p>
     <% elsif investigation[:dependency_fingerprint] %>
@@ -113,7 +114,7 @@
       <p class="meta"><%= t(".target", revision: "#{python_build.fetch(:repository)}@#{python_build.fetch(:consumer)}") %></p>
       <p><%= t(".harness_target") %></p>
       <%= render "patch", patch: harness %>
-      <p class="meta"><%= t(".python_patch") %></p>
+      <p class="meta"><%= t(".python_patch", version: python_version) %></p>
     </details>
   <% end %>
 
@@ -134,7 +135,7 @@
         <% preflight = "#{patch_command}cython.patch #{image}" if harness %>
         <% file = python_build.fetch(:harness) { "#{finding.fetch(:id)}.patch" } %>
         <% apply_patch = "#{patch_command}#{file} #{image}" %>
-        <p><%= t(".python_tools") %></p>
+        <p><%= t(".python_tools", version: python_version) %></p>
       <% else %>
         <p><%= t(separate_control ? ".control_tools" : ".tools") %></p>
       <% end %>
@@ -157,7 +158,7 @@
       <% prompt = if npm_command
            t(".npm_prompt", command:, check_id:, focus:, side:, selector: investigation.fetch(:selector))
          elsif python_build
-           t(".python_prompt", command:, check_id:, focus:, selector:, replay:, patch: apply_patch,
+           t(".python_prompt", version: python_version, command:, check_id:, focus:, selector:, replay:, patch: apply_patch,
              preflight: harness ? t(".preflight_prompt", command: preflight) : "")
          elsif rust_command
            t(".rust_prompt", command:, check_id:, focus:, selector: investigation.fetch(:selector),

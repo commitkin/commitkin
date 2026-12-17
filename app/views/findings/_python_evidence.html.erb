@@ -5,8 +5,12 @@
     <p><%= t(".command_html", command: build.fetch(:command)) %></p>
     <p><%= t(".review_html", rule: link_to(t(".rule"), "https://github.com/commitkin/commitkin/blob/e6919e9602792caf93ced238d58333baf3be37e4/runner/verification.go#L126-L167", class: "text-link")) %></p>
     <p><%= build.fetch(:environment) %></p>
-    <% if build[:drift] %>
-      <p><%= build[:drift] %></p>
+    <% if build[:comparisons] %>
+      <h3><%= t(".comparison", version: build.fetch(:version)) %></h3>
+      <% build[:comparisons].each do |comparison| %>
+        <p><%= comparison %></p>
+      <% end %>
+      <h3><%= t(".controls") %></h3>
     <% end %>
     <p><%= t(".development") %></p>
     <p><%= t(".timing") %></p>
@@ -24,6 +28,12 @@
         <dt><%= link_to t(".release"), "https://github.com/commitkin/commitkin/releases/tag/v1.2.0", class: "text-link" %></dt>
         <dd><code><%= t(".binary") %></code></dd>
       </div>
+      <% if build[:binary] %>
+        <div>
+          <dt><%= link_to t(".published", version: build.fetch(:version)), "https://github.com/commitkin/commitkin/releases/tag/v#{build.fetch(:version)}", class: "text-link" %></dt>
+          <dd><code><%= build[:binary] %></code></dd>
+        </div>
+      <% end %>
       <% build.fetch(:hashes).each do |name, digest| %>
         <div>
           <dt><%= t(".hashes.#{name}") %></dt>
