@@ -49,6 +49,7 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
       assert_response :success
       assert_select ".site-nav a[aria-current=page][href=?]", findings_path, count: 2
       assert_select "article a[href=?]", findings_path
+      assert_select "a[href^=?]", "#{Rails.configuration.x.source_url}/releases/", count: 0
       assert_select "article" do
         finding = I18n.t("findings.cases").find { it[:id] == id }
         assert_select "h1", finding[:headline]
@@ -305,7 +306,7 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
         assert_equal commands, blocks[1...-1]
         commands.each { assert_includes blocks.last, it }
         version = id == "cython" ? "1.2.0" : "1.3.1"
-        assert_includes blocks.last, "Use Commitkin CLI v#{version}."
+        assert_includes blocks.last, "Use the current Commitkin CLI."
         assert_select "p strong", "Commitkin CLI v#{version}"
         assert_select "p", /reproduced.*exit 0.*fourth attempt passed.*review_required.*exit 2/
         assert_select "details .meta", "CLI v#{version} result · review_required (exit 2). The fourth attempt passed locally."
@@ -316,6 +317,7 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
         assert_select "details p", /v1\.1\.1 CLI.*exited 2 before Docker/
         assert_select "details p", /separate Docker control/
         assert_select "details p", /five .*9ff242d.*14 attempts ran one test/
+        assert_select "a[href$='/commit/e6919e9602792caf93ced238d58333baf3be37e4']", "CLI v1.2.0 source"
         assert_select "details code", "4f1805d72d9961ae57a35c3cf29878885bf3f72ed2a3598d81fa98536d326688"
       end
     end
@@ -348,7 +350,7 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
       assert_select "details p", /35 of 45 shared libraries.*differences from CI remains unknown/
       assert_select "details p", /v1\.2\.0.*327\.692s.*391\.08s.*dependency_fingerprint.*direct_url\.json and RECORD/
       assert_select "details p", /v1\.3\.1.*commitkin-demo-skfolio-92bebe8.*matches CI without normalization/
-      assert_select "a[href$='/releases/tag/v1.3.1']", "Published v1.3.1 binary for macOS arm64"
+      assert_select "a[href$='/commit/dd8f1e21b8362f74bdd11fca377c5a5aca4e15f8']", "CLI v1.3.1 source"
       assert_select "details code", "38cb704a5d39086ce06ec8166c28052755c6cacc2b6b9a7289d3ac316673b161"
       assert_select "p", /restored the CI dependency fingerprint/
       assert_select ".meta", /demo-skfolio@92bebe84e7b7/
@@ -371,7 +373,7 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
         assert_select "details p", /separate Docker control on #{platform}/
         assert_select "details p", /v1\.3\.1.*unsupported_workflow.*exited 2 before Docker.*aab5f5566775/
         assert_select "details p", /360\.848s.*21 attempts.*unknown/
-        assert_select "a[href$='/releases/tag/v1.4.0']", "Published v1.4.0 binary for macOS arm64"
+        assert_select "a[href$='/commit/330f35565cf36bed6a7c40c8dbc66e0e9633214e']", "CLI v1.4.0 source"
         assert_select "details .meta", "Patch target · commitkin/#{repository}@#{revision}"
         assert_select "code[data-clipboard-target=source]" do |blocks|
           assert_equal "#{command} --reproduce", blocks[1].text
@@ -493,7 +495,8 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
         assert_equal "#{selector} --build-image #{consumer} --#{side}-patch #{id}.patch", patch
         assert_includes prompt, replay
         assert_includes prompt, patch
-        assert_includes prompt, "published v1.3.0 CLI"
+        assert_includes prompt, "Use the current Commitkin CLI"
+        assert_select "a[href$='/commit/79385eb076f8f54f1f26cc265cf0362824c1ac12']", "CLI v1.3.0 source"
       end
     end
   end

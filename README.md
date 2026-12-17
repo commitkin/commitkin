@@ -14,8 +14,6 @@ It supports npm packages, Python distributions, PHP Composer packages, Go module
 curl -fsSL https://app.commitkin.com/install.sh | sh
 ```
 
-Check your version with `commitkin version`. The table assumes CLI 2.0 or later. With CLI 1.x, `commitkin check` prints a summary and does not accept `--human`.
-
 Create a [read-only token](https://app.commitkin.com/cli) and set `COMMITKIN_TOKEN` in your environment. From your package checkout, choose a command.
 
 | Task | JSON (default) | Terminal summary |

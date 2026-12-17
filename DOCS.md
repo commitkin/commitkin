@@ -106,8 +106,6 @@ On macOS and Linux, `curl -fsSL https://app.commitkin.com/install.sh | sh` insta
 
 Choose **Create token** on the [Commitkin CLI page](https://app.commitkin.com/cli). Set `COMMITKIN_TOKEN` in your shell or agent's secret store. Replacing or revoking it takes effect on the next CLI request.
 
-The examples below use CLI 2.0 or later. With CLI 1.x, `commitkin check` prints a summary by default and rejects `--human`. Run `commitkin check --help` to see the output options your version supports.
-
 ```sh
 commitkin check
 commitkin check --consumer acme/billing-app

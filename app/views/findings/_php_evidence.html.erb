@@ -16,10 +16,7 @@
     <p><%= t(".timing") %></p>
     <h3><%= t(".fingerprints") %></h3>
     <dl class="summary-list">
-      <div>
-        <dt><%= link_to t(".release"), "https://github.com/commitkin/commitkin/releases/tag/v1.4.0", class: "text-link" %></dt>
-        <dd><code><%= t(".binary") %></code></dd>
-      </div>
+      <%= render "cli_fingerprint", version: "1.4.0", revision: t(".revision"), digest: t(".binary") %>
       <% build.fetch(:hashes).each do |name, digest| %>
         <div>
           <dt><%= t(".hashes.#{name}") %></dt>

@@ -141,7 +141,7 @@
         <% preflight = "#{patch_command}cython.patch #{image}" if harness %>
         <% file = python_build.fetch(:harness) { "#{finding.fetch(:id)}.patch" } %>
         <% apply_patch = "#{patch_command}#{file} #{image}" %>
-        <p><%= t(".python_tools", version: python_version) %></p>
+        <p><%= t(".python_tools") %></p>
       <% else %>
         <p><%= t(".tools") %></p>
       <% end %>
@@ -166,7 +166,7 @@
          elsif php_build
            t(".php_prompt", command:, check_id:, focus:, file:, replay:, patch: apply_patch)
          elsif python_build
-           t(".python_prompt", version: python_version, command:, check_id:, focus:, selector:, replay:, patch: apply_patch,
+           t(".python_prompt", command:, check_id:, focus:, selector:, replay:, patch: apply_patch,
              preflight: harness ? t(".preflight_prompt", command: preflight) : "")
          elsif rust_command
            t(".rust_prompt", command:, check_id:, focus:, selector: investigation.fetch(:selector),

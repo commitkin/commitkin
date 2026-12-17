@@ -13,7 +13,7 @@ class HomeControllerTest < ActionDispatch::IntegrationTest
       assert_select "a[href=?]", Rails.configuration.x.source_url, text: "open source"
     end
     assert_select "code", text: /\Acommitkin check\z/
-    assert_select "section[aria-labelledby=local] p", text: /CLI 2\.0/
+    assert_select "section[aria-labelledby=local] p", text: /JSON by default.*--human/
     assert_select ".terminal__prompt", text: "commitkin check --human"
     assert_select "code", text: /--json/, count: 0
     assert_select "#local", text: I18n.t("home.show.local.heading")

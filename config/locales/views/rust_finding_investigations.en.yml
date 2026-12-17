@@ -28,7 +28,7 @@ en:
         Cached layers, network access and amd64 emulation on Apple silicon limit timing
         comparisons. Costs are unknown. On failure the adapter forwards only the last
         30 lines of Cargo stderr, which can include duplicate warnings.
-      release: Published v1.3.0 binary for macOS arm64
+      revision: 79385eb076f8f54f1f26cc265cf0362824c1ac12
       fingerprints: SHA-256 fingerprints
       hashes:
         failure: Candidate failure
@@ -56,7 +56,7 @@ en:
       rust_patch_result: >-
         The v1.3.0 CLI reported %{outcome} for this exact diff. We kept the original test and assertions.
       rust_tools: >-
-        Use Commitkin CLI v1.3.0. Check the run and execution first. Review the pinned
+        Use the current Commitkin CLI. Check the run and execution first. Review the pinned
         workflow, Dockerfile, base images and entire consumer archive before allowing
         Docker and network access. Save the exact diff above as %{file} in a clean directory.
       rust_diagnostic: Verified locally · compile only
@@ -76,7 +76,7 @@ en:
         With permission, use linux/amd64 and run --reproduce, then --consumer-patch
         with a minimal diff. Check the original assertions, counts, CI differences and review flags.
       rust_build_prompt: >-
-        Use the published v1.3.0 CLI. Review the pinned workflow, Dockerfile, base images,
+        Use the current Commitkin CLI. Review the pinned workflow, Dockerfile, base images,
         full consumer archive and frozen diff. Ask before using Docker or networked preparation.
         With permission, use linux/amd64 and run `%{replay}`, then `%{patch}` with the
         unchanged diff saved as %{file}. Check counts, assertions, skipped steps, prepared
