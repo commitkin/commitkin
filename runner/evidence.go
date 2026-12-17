@@ -29,6 +29,9 @@ type attempt struct {
 type environment struct {
 	Image            string `json:"image"`
 	ImageConfig      string `json:"image_config,omitempty"`
+	PreparedImage    string `json:"prepared_image,omitempty"`
+	PreparedConfig   string `json:"prepared_config,omitempty"`
+	PreparedPlatform string `json:"prepared_platform,omitempty"`
 	Postgres         string `json:"postgres,omitempty"`
 	PostgresConfig   string `json:"postgres_config,omitempty"`
 	PostgresPlatform string `json:"postgres_platform,omitempty"`
@@ -54,6 +57,24 @@ func (e *environment) difference(local *environment) string {
 	case e.ImageConfig != local.ImageConfig || e.Platform != local.Platform ||
 		e.PostgresConfig != local.PostgresConfig || e.PostgresPlatform != local.PostgresPlatform:
 		return "image_or_platform"
+	}
+	return ""
+}
+
+func (e *environment) preparedDifference(local *environment) string {
+	if e == nil || local == nil {
+		return ""
+	}
+	if e.PreparedImage == "" && local.PreparedImage == "" && e.PreparedConfig == "" && local.PreparedConfig == "" && e.PreparedPlatform == "" && local.PreparedPlatform == "" {
+		return ""
+	}
+	for _, env := range []*environment{e, local} {
+		if !imageDigest.MatchString(env.PreparedImage) || !imageDigest.MatchString(env.PreparedConfig) || !platformName.MatchString(env.PreparedPlatform) {
+			return "prepared_image_unknown"
+		}
+	}
+	if e.PreparedConfig != local.PreparedConfig || e.PreparedPlatform != local.PreparedPlatform {
+		return "prepared_image_changed"
 	}
 	return ""
 }

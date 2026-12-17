@@ -43,6 +43,8 @@ func TestConfigDigest(t *testing.T) {
 		{"not a digest", store(ociManifest, `"config":{"mediaType":"application/vnd.oci.image.config.v1+json","digest":"ruby:latest"}`), "linux/amd64"},
 		{"missing descriptor", descriptor{}, "linux/amd64"},
 		{"wrong type", descriptor{Digest: index.Digest, MediaType: ociManifest}, "linux/amd64"},
+		{"duplicate key", store(ociIndex, `"manifests":[],"manifests":[`+child+`]`), "linux/amd64"},
+		{"unlabelled sibling", store(ociIndex, `"manifests":[{},`+child+`]`), "linux/amd64"},
 		{"unavailable", descriptor{Digest: rubyIndex, MediaType: ociIndex}, "linux/amd64"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -78,6 +80,13 @@ func TestParityRequiresComparableEvidence(t *testing.T) {
 		{"manifest vs config", func(ci, local *evidence) { ci.Environment.Image = rubyManifest }, nil},
 		{"changed config", func(ci, local *evidence) { local.Environment.ImageConfig = "sha256:" + sum }, []string{"image_or_platform"}},
 		{"changed platform", func(ci, local *evidence) { local.Environment.Platform = "linux/arm64" }, []string{"image_or_platform"}},
+		{"different preparation", func(ci, local *evidence) {
+			ci.Environment.PreparedImage, ci.Environment.PreparedConfig, ci.Environment.PreparedPlatform = rubyManifest, rubyConfig, buildPlatform
+			local.Environment.PreparedImage, local.Environment.PreparedConfig, local.Environment.PreparedPlatform = rubyIndex, "sha256:"+sum, buildPlatform
+		}, []string{"prepared_image_changed"}},
+		{"missing preparation", func(ci, local *evidence) {
+			local.Environment.PreparedImage = rubyIndex
+		}, []string{"prepared_image_unknown"}},
 		{"postgres added", func(ci, local *evidence) {
 			local.Environment.Postgres, local.Environment.PostgresConfig, local.Environment.PostgresPlatform = rubyIndex, rubyConfig, "linux/amd64"
 		}, []string{"image_or_platform"}},

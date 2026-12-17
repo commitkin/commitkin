@@ -199,13 +199,53 @@ RUN grep -q 'answer, 42' /test_value.py
 	c := inputs{packageFields: packageFields{Ecosystem: "python", Package: "six", Manifest: "pyproject.toml"}, Lockfile: "requirements.txt", Framework: "unittest", Command: []string{"python", "-m", "unittest", "test_value"}}
 	failure := failedAttempt(attempt{}, []string{"test_value.Check.test_answer AssertionError: 17 != 42"})
 	fix := patch{archive: app("17"), failure: failure.Failure, review: true}
-	e, err := compareWithPatch(ctx, c, s, sources{pack("42"), pack("17"), app("42")}, fix)
+	src := sources{pack("42"), pack("17"), app("42")}
+	e, err := compareWithPatch(ctx, c, s, src, fix)
 	if err != nil || len(e.Patched) != 1 || e.Patched[0].Status != "pass" || e.Patched[0].Artifact != e.Candidate[0].Artifact || e.Environment.Platform != "linux/amd64" || verify(e, e, fix, "python").Outcome != "review_required" {
 		t.Fatal(err, e)
 	}
 	if err := exec.CommandContext(ctx, "docker", "image", "inspect", e.Environment.Image).Run(); err == nil {
 		t.Fatal("temporary image leaked")
 	}
+	// Retain a second build for a CI-style comparison and verified reuse.
+	r := runtime{work: t.TempDir(), settings: s}
+	tag := randomName()
+	defer r.cleanupDocker("image", "rm", "--no-prune", tag)
+	if err := r.buildImage(ctx, src.Consumer, tag); err != nil {
+		t.Fatal(err)
+	}
+	hosted := s
+	hosted.Build, hosted.Image = nil, r.image
+	ci, err := compare(ctx, c, hosted, src)
+	if err != nil || !ci.Environment.comparable() {
+		t.Fatal(err, ci)
+	}
+
+	// A different real image must be rejected before any producer code runs.
+	other := runtime{work: t.TempDir(), settings: s}
+	otherTag := randomName()
+	defer other.cleanupDocker("image", "rm", "--no-prune", otherTag)
+	if err := other.buildImage(ctx, app("42"), otherTag); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Build.requestReuse(other.image, ci.Environment); err != nil {
+		t.Fatal(err)
+	}
+	mismatch, err := compare(ctx, c, s, src)
+	if err == nil || !strings.Contains(err.Error(), "image_or_platform") || len(mismatch.Base) != 0 || s.Build.Reused {
+		t.Fatal(err, mismatch)
+	}
+	if err := s.Build.requestReuse(r.image, ci.Environment); err != nil {
+		t.Fatal(err)
+	}
+	local, err := compareWithPatch(ctx, c, s, src, fix)
+	if err != nil || !s.Build.Reused || local.Environment.Image != r.image || ci.Environment.difference(local.Environment) != "" || verify(ci, local, fix, "python").Outcome != "review_required" {
+		t.Fatal(err, local)
+	}
+	if _, err := resolveImage(ctx, r.image); err != nil {
+		t.Fatal("removed the retained image", err)
+	}
+
 	broken := prefixedArchive(t, consumerPrefix, map[string]string{"ci/Buildfile": testBase + "RUN exit 1\n"})
 	s.Build = &imageBuild{prefix: consumerPrefix, Dockerfile: "ci/Buildfile", ContextType: "consumer_archive", Platform: buildPlatform}
 	e, err = compare(ctx, c, s, sources{Consumer: broken})

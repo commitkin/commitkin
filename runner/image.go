@@ -1,10 +1,13 @@
 package main
 
 import (
+	"archive/tar"
+	"bytes"
 	"context"
 	"crypto/sha256"
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
+	"io"
 	"os/exec"
 	"regexp"
 	"strings"
@@ -15,7 +18,9 @@ var imageDigest = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 var platformName = regexp.MustCompile(`^[a-z0-9_]+/[a-z0-9_]+(/[a-z0-9_.-]+)?$`)
 
 type imagePlatform struct {
-	OS, Architecture, Variant string
+	OS           string `json:"os"`
+	Architecture string `json:"architecture"`
+	Variant      string `json:"variant"`
 }
 
 func (p imagePlatform) name() string {
@@ -30,29 +35,30 @@ func (p imagePlatform) name() string {
 }
 
 type descriptor struct {
-	MediaType, Digest string
-	Platform          imagePlatform
+	MediaType string        `json:"mediaType"`
+	Digest    string        `json:"digest"`
+	Platform  imagePlatform `json:"platform"`
 }
 
 type imageInspection struct {
-	imagePlatform
-	ID          string
-	Descriptor  *descriptor
-	GraphDriver struct{ Name string }
+	Os, Architecture, Variant string
+	ID                        string `json:"Id"`
+	Descriptor                *descriptor
+	GraphDriver               struct{ Name string }
 }
 
 // Inspect the immutable ID used for execution. A registry lookup is only
 // needed for descriptor IDs, and never resolves a mutable tag.
 func (r runtime) inspectImage(ctx context.Context, ref, id string) (platform, config string) {
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	data, err := r.dockerCommand(ctx, "image", "inspect", "--format", "{{json .}}", id).Output()
 	var img imageInspection
 	if err != nil || json.Unmarshal(data, &img) != nil || img.ID != id || !imageDigest.MatchString(id) {
 		return "", ""
 	}
-	platform = img.name()
-	if platform == "" {
+	platform = (imagePlatform{img.Os, img.Architecture, img.Variant}).name()
+	if platform == "" || img.Os == "unknown" || img.Architecture == "unknown" {
 		return "", ""
 	}
 	if img.Descriptor == nil {
@@ -64,8 +70,11 @@ func (r runtime) inspectImage(ctx context.Context, ref, id string) (platform, co
 		}
 		return platform, ""
 	}
-	if img.Descriptor.Digest != id || strings.HasPrefix(ref, "sha256:") {
+	if img.Descriptor.Digest != id {
 		return platform, ""
+	}
+	if strings.HasPrefix(ref, "sha256:") {
+		return platform, r.savedConfig(ctx, *img.Descriptor, platform)
 	}
 	repo, _, _ := strings.Cut(ref, "@")
 	if tag := strings.LastIndex(repo, ":"); tag > strings.LastIndex(repo, "/") {
@@ -99,10 +108,10 @@ func configDigest(d descriptor, platform string, fetch func(string) []byte) stri
 		}
 		data := fetch(d.Digest)
 		var doc struct {
-			SchemaVersion int
-			MediaType     string
-			Manifests     []descriptor
-			Config        descriptor
+			SchemaVersion int          `json:"schemaVersion"`
+			MediaType     string       `json:"mediaType"`
+			Manifests     []descriptor `json:"manifests"`
+			Config        descriptor   `json:"config"`
 		}
 		if fmt.Sprintf("sha256:%x", sha256.Sum256(data)) != d.Digest || json.Unmarshal(data, &doc) != nil ||
 			doc.SchemaVersion != 2 || doc.MediaType != d.MediaType {
@@ -112,6 +121,9 @@ func configDigest(d descriptor, platform string, fetch func(string) []byte) stri
 		case ociIndex, dockerList:
 			var matches []descriptor
 			for _, child := range doc.Manifests {
+				if !imageDigest.MatchString(child.Digest) || child.Platform.name() == "" || (child.MediaType != ociManifest && child.MediaType != dockerManifest) {
+					return ""
+				}
 				if child.Platform.name() == platform {
 					matches = append(matches, child)
 				}
@@ -131,4 +143,78 @@ func configDigest(d descriptor, platform string, fetch func(string) []byte) stri
 		}
 	}
 	return ""
+}
+
+// Locally built images may have no registry copy. Stream the daemon's OCI
+// export by immutable ID. Never extract files or resolve an archive tag.
+func (r runtime) savedConfig(ctx context.Context, root descriptor, platform string) string {
+	cmd := r.dockerCommand(ctx, "image", "save", root.Digest)
+	out, err := cmd.StdoutPipe()
+	if err != nil || cmd.Start() != nil {
+		return ""
+	}
+	config := archiveConfig(out, root, platform)
+	if config != "" {
+		// Drain trailing tar padding before waiting for the CLI to finish.
+		if _, err := io.Copy(io.Discard, out); err != nil {
+			config = ""
+		}
+	}
+	out.Close()
+	if cmd.Wait() != nil {
+		return ""
+	}
+	return config
+}
+
+func archiveConfig(stream io.Reader, root descriptor, platform string) string {
+	// Blobs can arrive in any order. Bound retained JSON, skipping layers.
+	tr := tar.NewReader(stream)
+	blobs := make(map[string][]byte)
+	remaining := 16 << 20
+	for {
+		h, err := tr.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return ""
+		}
+		hex, ok := strings.CutPrefix(h.Name, "blobs/sha256/")
+		if !ok || !digestPattern.MatchString(hex) || h.Typeflag != tar.TypeReg || h.Size > 1<<20 {
+			continue
+		}
+		data, err := io.ReadAll(tr)
+		if err != nil {
+			return ""
+		}
+		if !bytes.HasPrefix(bytes.TrimSpace(data), []byte("{")) {
+			continue
+		}
+		digest := "sha256:" + hex
+		remaining -= len(data)
+		if remaining < 0 || len(blobs) >= 4096 || blobs[digest] != nil {
+			return ""
+		}
+		blobs[digest] = data
+	}
+	digest := configDigest(root, platform, func(digest string) []byte { return blobs[digest] })
+	data := blobs[digest]
+	var config struct {
+		imagePlatform
+		RootFS struct {
+			Type    string   `json:"type"`
+			DiffIDs []string `json:"diff_ids"`
+		} `json:"rootfs"`
+	}
+	if fmt.Sprintf("sha256:%x", sha256.Sum256(data)) != digest || json.Unmarshal(data, &config) != nil ||
+		config.name() != platform || config.RootFS.Type != "layers" || config.RootFS.DiffIDs == nil {
+		return ""
+	}
+	for _, id := range config.RootFS.DiffIDs {
+		if !imageDigest.MatchString(id) {
+			return ""
+		}
+	}
+	return digest
 }

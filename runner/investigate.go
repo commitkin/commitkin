@@ -58,7 +58,7 @@ type investigationEntry struct {
 }
 
 type investigationOptions struct {
-	buildImage                                                         string
+	buildImage, reuseImage                                             string
 	run, pr, consumer, execution, source, producerPatch, consumerPatch string
 	diff, reproduce, ssh                                               bool
 }
@@ -112,6 +112,13 @@ func investigate(ctx context.Context, client *http.Client, args []string) int {
 	f.BoolVar(&o.diff, "diff", false, "include the tested producer diff")
 	f.StringVar(&o.source, "source", "", "read base:path, candidate:path or consumer:path")
 	f.StringVar(&o.buildImage, "build-image", "", "allow a networked checkout or stdin Docker build (including combined PHP) at this full reviewed consumer commit SHA with --reproduce or a patch")
+	f.Func("reuse-image", "with --build-image, use this local `sha256:ID` only if its config and platform match the hosted image", func(value string) error {
+		if !imageDigest.MatchString(value) || o.reuseImage != "" {
+			return errors.New("specify exactly one full local sha256:ID")
+		}
+		o.reuseImage = value
+		return nil
+	})
 	f.BoolVar(&o.reproduce, "reproduce", false, "replay the comparison locally in Docker")
 	f.StringVar(&o.producerPatch, "producer-patch", "", "verify a producer unified diff")
 	f.StringVar(&o.consumerPatch, "consumer-patch", "", "verify a consumer unified diff")
@@ -129,6 +136,8 @@ func investigate(ctx context.Context, client *http.Client, args []string) int {
 		}
 		if o.buildImage != "" && (!revisionPattern.MatchString(o.buildImage) || !o.reproduce && o.producerPatch == "" && o.consumerPatch == "") {
 			err = errors.New("--build-image requires the full reviewed consumer commit SHA and a replay or patch action")
+		} else if o.reuseImage != "" && o.buildImage == "" {
+			err = errors.New("--reuse-image requires a full local sha256:ID and --build-image CONSUMER_SHA")
 		} else if f.NArg() != 0 || actions > 1 || o.consumer != "" && !validRepo(o.consumer) || o.execution != "" && !uuid.MatchString(o.execution) {
 			err = errors.New("choose one investigation action and valid selectors, see investigate --help")
 		} else {
@@ -259,7 +268,7 @@ func (d investigation) print() {
 	}
 	if d.Local != nil {
 		if b := d.Local.Build; b != nil {
-			fmt.Printf("Reviewed image build for %s from %s (SHA-256 %s), context %s\n", b.Platform, b.Dockerfile, b.Digest, b.ContextType)
+			fmt.Printf("Reviewed workflow for %s from %s (SHA-256 %s), context %s\n", b.Platform, b.Dockerfile, b.Digest, b.ContextType)
 			if b.Revision != "" {
 				fmt.Printf("Dockerfile source %s@%s\n", b.Repository, b.Revision)
 			}
@@ -267,7 +276,7 @@ func (d investigation) print() {
 				fmt.Printf("Context SHA-256 %s\n", b.Context)
 			}
 			if e := d.Local.Environment; e != nil {
-				fmt.Printf("Reconstructed image %s\n", e.Image)
+				fmt.Printf("Input image %s (config %s, platform %s)\n", e.Image, e.ImageConfig, e.Platform)
 			}
 			if b.PreparedImage != "" {
 				fmt.Printf("Prepared image %s\n", b.PreparedImage)

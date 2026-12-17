@@ -69,6 +69,9 @@ func verify(recorded, local evidence, fix patch, ecosystem string) verification 
 	if difference := recorded.Environment.difference(local.Environment); difference != "" {
 		v.Differences = append(v.Differences, difference)
 	}
+	if difference := recorded.Environment.preparedDifference(local.Environment); difference != "" {
+		v.Differences = append(v.Differences, difference)
+	}
 	if local.Base[0].Artifact != recorded.Base[0].Artifact || local.Candidate[0].Artifact != recorded.Candidate[0].Artifact {
 		v.Differences = append(v.Differences, "rebuilt_package_bytes")
 	}
@@ -342,6 +345,11 @@ func (d *investigation) retrieve(ctx context.Context, o investigationOptions) er
 	}
 	var setup string
 	if b := s.Build; b != nil {
+		if o.reuseImage != "" {
+			if err := b.requestReuse(o.reuseImage, a.Environment); err != nil {
+				return err
+			}
+		}
 		if err := b.pinSource(ctx, app, a.Environment, o.ssh); err != nil {
 			return err
 		}
@@ -376,18 +384,32 @@ func (d *investigation) retrieve(ctx context.Context, o investigationOptions) er
 	e, err := compareWithPatch(ctx, inputs{packageFields: pkg, Lockfile: a.Lockfile, Framework: a.Framework, Command: a.Command}, s, src, fix)
 	if err != nil {
 		d.Local = &verification{Build: s.Build, evidence: e, Outcome: "incomplete", Note: errorCode(err)}
+		if o.reuseImage != "" && e.Environment != nil {
+			if diff := a.Environment.difference(e.Environment); diff != "" {
+				d.Local.Differences = []string{diff}
+			}
+		}
 		return err
 	}
 	v := verify(a.evidence, e, fix, pkg.Ecosystem)
-	if s.Build != nil {
-		v.Build = s.Build
-		v.Differences = append(v.Differences, "reconstructed_image")
-		v.Note = strings.TrimSpace(v.Note + " Reconstructed from the pinned consumer Dockerfile.")
-		if len(s.Build.Skipped) > 0 {
-			v.Differences = append(v.Differences, "skipped_workflow_steps")
-			v.Note += " Skipped the CI wrapper and its separate control."
-		}
-	}
+	v.recordBuild(s.Build)
 	d.Local = &v
 	return nil
+}
+
+func (v *verification) recordBuild(b *imageBuild) {
+	if b == nil {
+		return
+	}
+	v.Build = b
+	if b.Reused {
+		v.Note = strings.TrimSpace(v.Note + " Reused the hosted image by verified config and platform.")
+	} else {
+		v.Differences = append(v.Differences, "reconstructed_image")
+		v.Note = strings.TrimSpace(v.Note + " Reconstructed from the pinned consumer Dockerfile.")
+	}
+	if len(b.Skipped) > 0 {
+		v.Differences = append(v.Differences, "skipped_workflow_steps")
+		v.Note += " Skipped the CI wrapper and its separate control."
+	}
 }

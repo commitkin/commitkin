@@ -203,13 +203,30 @@ Leave the PHP image and PostgreSQL settings empty and set `COMMITKIN_PHP_PREPARE
 
 Use local Docker with a Unix socket, Buildx and Linux amd64 support. Buildx uses a fresh client configuration without registry credentials, proxy settings, secrets or SSH forwarding. The networked build has a 20-minute timeout and per-process CPU, data, process-count and file-size limits. Docker retains its normal layer cache. Package builds and tests use the same immutable image offline with two CPUs and the usual memory and process limits. Temporary tags are removed on exit.
 
-Check `local.image_build` for the Dockerfile path and SHA-256, platform, `context_type` (`consumer_archive` or `empty`), and any skipped scripts. The checkout form includes `context_sha256` for the tar. Both stdin forms include `prepared_image` after dependency preparation. The combined PHP form also records `dockerfile_repository` and `dockerfile_revision`. `local.environment.image` identifies the reconstructed image before preparation. A recognized Python wheel-retention wrapper and its separate offline control are omitted. Review both before relying on the recorded command. The local patch attempt is independent of any hosted control. A reconstructed image does not establish CI parity. Check `local.ci_differences` alongside the image, package and dependency evidence.
+Check `local.image_build` for the Dockerfile path and SHA-256, platform, `context_type` (`consumer_archive` or `empty`), and any skipped scripts. The checkout form includes `context_sha256` for the tar. Both stdin forms include `prepared_image` after dependency preparation. The combined PHP form also records `dockerfile_repository` and `dockerfile_revision`. `local.environment.image` identifies the input image before preparation. A recognized Python wheel-retention wrapper and its separate offline control are omitted. Review both before relying on the recorded command. The local patch attempt is independent of any hosted control. A reconstructed image does not establish CI parity. Check `local.ci_differences` alongside the image, package and dependency evidence.
+
+#### Reusing an immutable image
+
+For a standard single-step workflow, build once under the consumer's control and set the ecosystem image to a reviewed literal `registry/repository@sha256:…`. Give both Docker clients read access. Use the ordinary replay commands without build flags. To share the final test image, include the locked dependency cache in that image and enable prepared mode after validating the offline setup.
+
+For the custom workflows above, use a runner and CLI with `--reuse-image` support. Update the pinned runner checksum in the workflow **before** recording a new comparison. Arrange authorized retention of the exact, credential-free **input** image outside Commitkin before the CI machine disappears. For example, an operator with daemon access can save it by immutable ID with `docker image save` and transfer the archive privately. Inspect the contents and verify its origin before loading it into a trusted local Docker daemon. Use an isolated store if loading could replace existing tags. Commitkin never uploads, publishes or downloads such archives. Extra workflow steps can prevent recognition of the reviewed workflow.
+
+After the same source and context review, supply the full local ID reported by Docker. For example, if you pulled a retained copy by an independently verified registry digest, get the ID with `docker image inspect --format '{{.Id}}' "$PINNED_REFERENCE"`.
+
+```sh
+commitkin investigate --run RUN_UUID --execution EXECUTION_UUID --build-image CONSUMER_SHA --reuse-image "$LOCAL_ID" --reproduce
+commitkin investigate --run RUN_UUID --execution EXECUTION_UUID --build-image CONSUMER_SHA --reuse-image "$LOCAL_ID" --producer-patch /tmp/package.diff
+```
+
+`--build-image` still approves the exact consumer revision. With `--reuse-image` the CLI validates the same workflow, Dockerfile, context and setup, skips Buildx construction and requires a match against the runner's recorded configuration digest and Linux amd64 platform before running anything in the image. It accepts only a full local `sha256:` ID. Missing evidence or a mismatch stops the replay without pulling or rebuilding. Never supply a log line as proof. When `local.image_build.reused` is true, the input matched. A new build always gets `reconstructed_image`, even if its config matches. Wrapper omissions still get `skipped_workflow_steps`.
+
+Both stdin forms still prepare the original consumer's dependencies with network access. The resulting image runs the offline package builds and tests. Its ID, config and platform appear separately as `prepared_image`, `prepared_config` and `prepared_platform` in the environment. Preparation can change the config even when dependencies match. Check for `prepared_image_unknown` and `prepared_image_changed` alongside `rebuilt_package_bytes`, dependency differences and any patch review requirement. An input match alone cannot establish full replay parity.
 
 #### Comparing replay evidence
 
 The v1 document keeps Docker's raw `image` and optional `postgres` IDs. New runners also record `image_config` and, for a database, `postgres_config` and `postgres_platform`. Commitkin compares each image's configuration digest and platform, including any reported variant. The configuration identifies the runtime settings and uncompressed layer digests. Different tags, index metadata or layer compression alone can describe the same content.
 
-Classic Docker stores expose the configuration ID directly. For an index or manifest ID the runner uses Docker Buildx to read registry metadata by digest, verifies its SHA-256 and requires a unique platform match in an index. Missing Buildx, inaccessible metadata, unsupported stores or ambiguous platforms can leave the config unknown. A matching tag or raw ID alone never establishes parity. Check for `original_image_unknown`, `local_image_unknown` or `image_or_platform`.
+Classic Docker stores expose the configuration ID directly. For a local descriptor ID, the runner streams Docker's OCI export by ID without extracting it, hashes the index, manifest and config against their parent digests, and checks the config platform. It bounds inspection to two minutes and retains up to 16 MiB of candidate metadata with a 1 MiB limit per blob. For registry references the runner uses Docker Buildx to read metadata by digest. Both paths verify manifest hashes and require a unique platform match in an index. Missing Buildx, inaccessible metadata, unsupported stores or ambiguous platforms can leave the config unknown. A matching tag or raw ID alone never establishes parity. Check for `original_image_unknown`, `local_image_unknown` or `image_or_platform`.
 
 Ruby attempts use `dependency_schema: rubygems-v2`. The hash covers the consumer lockfile, unrelated package names, versions, sources, Git revisions where available, and installed files and symlinks for registry and Git gems. Path dependencies represent application code and their trees are excluded. For completed native extensions, only the contents of regular `gem_make.out` and `mkmf.log` files directly in the extension output directory are omitted. Their presence, compiled files, and same-named files elsewhere still count. The target package is checked separately by artifact and installed SHA-256.
 
@@ -245,6 +262,7 @@ Run the Go and Rails suites, browser tests, the npm, Python, PHP and Rust Docker
 mise exec -- go -C runner test -race ./...
 mise exec -- bin/rails test
 mise exec -- bin/rails test:system
+COMMITKIN_IMAGE_DOCKER=1 mise exec -- go -C runner test -run TestBuildKitIdentityInDocker -count=1
 COMMITKIN_NPM_DOCKER=1 mise exec -- go -C runner test -run TestNpmFrameworksInDocker -timeout 15m
 COMMITKIN_PYTHON_DOCKER=1 mise exec -- go -C runner test -run 'Test(PythonFrameworks|ReviewedImage)InDocker' -timeout 15m
 COMMITKIN_PHP_DOCKER=1 mise exec -- go -C runner test -run TestCombinedPHPInDocker -timeout 15m
