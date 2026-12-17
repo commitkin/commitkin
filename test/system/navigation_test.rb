@@ -31,6 +31,8 @@ class NavigationTest < ApplicationSystemTestCase
     assert page.evaluate_script("document.documentElement.scrollWidth <= window.innerWidth")
     click_link I18n.t("navigation.packages")
     assert_current_path libraries_path
+    # Turbo can show the cached Packages page while its request still needs the GitHub stubs.
+    assert_selector "html:not([aria-busy]) main h1", text: I18n.t("libraries.index.title")
   end
 
   test "a visitor can read the essay from the mobile menu and return by keyboard" do

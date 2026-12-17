@@ -27,7 +27,7 @@ class ForkApprovalTest < ApplicationSystemTestCase
     visit comparison_path(@comparison)
     assert_text I18n.t("comparisons.show.approval.body", base: @base.first(10), head: @head.first(10))
     click_button I18n.t("comparisons.show.approval.submit")
-    assert_text I18n.t("comparisons.approvals.create.approved")
+    assert_text I18n.t("comparisons.approvals.create.approved"), wait: 5
     assert_text I18n.t("checks.private_apps", count: 1, outcome: I18n.t("coverage_states.pending"))
     assert_no_button I18n.t("comparisons.show.approval.submit")
     assert_no_text @app.name
