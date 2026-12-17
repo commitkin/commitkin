@@ -1,0 +1,63 @@
+name: Commitkin compatibility
+run-name: Commitkin ${{ inputs.execution }}
+on:
+  workflow_dispatch:
+    inputs:
+      execution:
+        description: Commitkin execution ID
+        required: true
+        type: string
+permissions: {}
+jobs:
+  downstream:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      id-token: write
+    env:
+      COMMITKIN_URL: https://app.commitkin.com
+      EXECUTION_ID: ${{ inputs.execution }}
+      COMMITKIN_NPM_IMAGE: node:26-bookworm
+      COMMITKIN_NPM_PREPARED: "false"
+      COMMITKIN_NPM_POSTGRES: ""
+      COMMITKIN_NPM_SETUP: ""
+      COMMITKIN_NPM_BUILD_SETUP: ""
+      COMMITKIN_PYTHON_IMAGE: ghcr.io/astral-sh/uv:python3.14-bookworm-slim
+      COMMITKIN_PYTHON_PREPARED: "false"
+      COMMITKIN_PYTHON_POSTGRES: ""
+      COMMITKIN_PYTHON_SETUP: ""
+      COMMITKIN_PYTHON_BUILD_SETUP: ""
+      COMMITKIN_PHP_PREPARED: "false"
+      COMMITKIN_PHP_POSTGRES: ""
+      COMMITKIN_PHP_SETUP: sh demo/setup.sh
+      COMMITKIN_PHP_BUILD_SETUP: find . -exec touch -t 202612070000 {} +
+      COMMITKIN_GO_IMAGE: golang:1.27.5-bookworm
+      COMMITKIN_GO_PREPARED: "false"
+      COMMITKIN_GO_POSTGRES: ""
+      COMMITKIN_GO_SETUP: ""
+      COMMITKIN_GO_BUILD_SETUP: ""
+      COMMITKIN_RUST_IMAGE: rust:1.100.1-bookworm
+      COMMITKIN_RUST_PREPARED: "false"
+      COMMITKIN_RUST_POSTGRES: ""
+      COMMITKIN_RUST_SETUP: ""
+      COMMITKIN_RUST_BUILD_SETUP: ""
+      COMMITKIN_RUBYGEMS_IMAGE: ruby:4.0.10-bookworm
+      COMMITKIN_RUBYGEMS_PREPARED: "false"
+      COMMITKIN_RUBYGEMS_POSTGRES: ""
+      COMMITKIN_RUBYGEMS_SETUP: ""
+      COMMITKIN_RUBYGEMS_BUILD_SETUP: ""
+      COMMITKIN_BINARY_SHA256: dfabe0bb8e047bace9502256c53a85b44569145f65c52b1cec4f3a63148eeee9
+    steps:
+      - name: Run downstream tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsS "$COMMITKIN_URL/runner/releases/$COMMITKIN_BINARY_SHA256/commitkin-linux-amd64" -o commitkin
+          echo "$COMMITKIN_BINARY_SHA256  commitkin" | sha256sum --check
+          chmod +x commitkin
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/commitkin/demo-laravel-mongodb/783508fb60a2c723c751e8a3ddd1d8e6de3cbbb3/demo/Dockerfile -o Dockerfile
+          echo "0f52d13c9b347bc39343c751124a88a8fcfcd1a2f085f3f663f7ad310bc0059a  Dockerfile" | sha256sum --check
+          docker build --iidfile image-id - < Dockerfile
+          export COMMITKIN_PHP_IMAGE="$(cat image-id)"
+          ./commitkin ci

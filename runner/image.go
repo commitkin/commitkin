@@ -43,10 +43,10 @@ type imageInspection struct {
 
 // Inspect the immutable ID used for execution. A registry lookup is only
 // needed for descriptor IDs, and never resolves a mutable tag.
-func inspectImage(ctx context.Context, ref, id string) (platform, config string) {
+func (r runtime) inspectImage(ctx context.Context, ref, id string) (platform, config string) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	data, err := exec.CommandContext(ctx, "docker", "image", "inspect", "--format", "{{json .}}", id).Output()
+	data, err := r.dockerCommand(ctx, "image", "inspect", "--format", "{{json .}}", id).Output()
 	var img imageInspection
 	if err != nil || json.Unmarshal(data, &img) != nil || img.ID != id || !imageDigest.MatchString(id) {
 		return "", ""

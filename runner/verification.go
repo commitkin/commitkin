@@ -1,11 +1,14 @@
 package main
 
 import (
+	"archive/tar"
 	"context"
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -176,6 +179,77 @@ func (r pinnedRevision) applyPatch(ctx context.Context, file, archivePath string
 	return suspicious.Match(diff) || strings.Contains(string(diff), "deleted file mode") || strings.Contains(string(diff), "Binary files"), r.archive(ctx, strings.TrimSpace(string(tree)), archivePath)
 }
 
+func (r pinnedRevision) regularFile(ctx context.Context, file string) bool {
+	entry, err := git(ctx, r.dir, nil, "ls-tree", r.sha, "--", file)
+	return err == nil && (strings.HasPrefix(string(entry), "100644 blob ") || strings.HasPrefix(string(entry), "100755 blob "))
+}
+
+// A consumer patch or archive attribute must not substitute another script
+// for the one reviewed alongside the workflow.
+func (r pinnedRevision) checkSetup(ctx context.Context, script, archive string) error {
+	data, truncated, err := gitText(ctx, r.dir, "cat-file", "blob", r.sha+":"+script)
+	if err != nil || truncated || !r.regularFile(ctx, script) {
+		return errors.New("PHP setup requires a regular reviewed script up to 128 KiB")
+	}
+	file, err := os.Open(archive)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	tr := tar.NewReader(file)
+	name := archivePrefix(r.repo, r.sha) + script
+	for {
+		h, err := tr.Next()
+		if err != nil {
+			return errors.New("reviewed PHP setup script missing from consumer archive")
+		}
+		if h.Name == name {
+			if h.Typeflag == tar.TypeReg && h.Size == int64(len(data)) {
+				if body, err := io.ReadAll(tr); err == nil && string(body) == data {
+					return nil
+				}
+			}
+			return errors.New("archived PHP setup script differs from the reviewed source")
+		}
+	}
+}
+
+func (b *imageBuild) pinSource(ctx context.Context, app pinnedRevision, env *environment, ssh bool) error {
+	b.prefix = archivePrefix(app.repo, app.sha)
+	data, truncated, err := gitText(ctx, app.dir, "cat-file", "blob", app.sha+":"+b.Dockerfile)
+	if err != nil || truncated {
+		return errors.New("pinned Dockerfile missing or over 128 KiB")
+	}
+	digest := fmt.Sprintf("%x", sha256.Sum256([]byte(data)))
+	if b.ContextType == "empty" {
+		if env != nil && env.Platform != "" && env.Platform != b.Platform {
+			return errors.New("recorded platform differs from the pinned linux/amd64 stdin build")
+		}
+		if !app.regularFile(ctx, b.Dockerfile) {
+			return errors.New("stdin Dockerfile must be a regular file at the reviewed consumer revision")
+		}
+		if b.Revision != "" {
+			if env == nil || env.Platform == "" {
+				return errors.New("combined PHP build requires a recorded linux/amd64 platform")
+			}
+			if b.Repository != app.repo || b.Digest != digest {
+				return errors.New("workflow Dockerfile repository or checksum differs from the reviewed consumer")
+			}
+			pin := pinnedRevision{app.dir, app.repo, b.Revision}
+			if err := fetchRevision(ctx, pin.dir, pin.repo, pin.sha, ssh); err != nil {
+				return err
+			}
+			source, truncated, err := gitText(ctx, pin.dir, "cat-file", "blob", pin.sha+":"+b.Dockerfile)
+			if err != nil || truncated || !pin.regularFile(ctx, b.Dockerfile) || source != data {
+				return errors.New("downloaded Dockerfile pin differs from the reviewed consumer file")
+			}
+		}
+		b.stdin = data
+	}
+	b.Digest = digest
+	return nil
+}
+
 func (d *investigation) retrieve(ctx context.Context, o investigationOptions) error {
 	work, err := os.MkdirTemp("", "commitkin-investigate-")
 	if err != nil {
@@ -266,23 +340,20 @@ func (d *investigation) retrieve(ctx context.Context, o investigationOptions) er
 	if err != nil {
 		return err
 	}
+	var setup string
 	if b := s.Build; b != nil {
-		b.prefix = archivePrefix(app.repo, app.sha)
-		data, truncated, err := gitText(ctx, consumer, "cat-file", "blob", a.Revision+":"+b.Dockerfile)
-		if err != nil || truncated {
-			return errors.New("pinned Dockerfile missing or over 128 KiB")
+		if err := b.pinSource(ctx, app, a.Environment, o.ssh); err != nil {
+			return err
 		}
-		if b.ContextType == "empty" {
-			if a.Environment != nil && a.Environment.Platform != "" && a.Environment.Platform != b.Platform {
-				return errors.New("recorded platform differs from the pinned linux/amd64 stdin build")
+		if b.Revision != "" {
+			setup = path.Join(path.Dir(a.Lockfile), strings.TrimPrefix(s.Setup, "sh "))
+			if !safePath(setup) {
+				return errors.New("expected PHP setup relative to the consumer lockfile")
 			}
-			entry, err := git(ctx, consumer, nil, "ls-tree", a.Revision, "--", b.Dockerfile)
-			if err != nil || !strings.HasPrefix(string(entry), "100644 blob ") && !strings.HasPrefix(string(entry), "100755 blob ") {
-				return errors.New("stdin Dockerfile must be a regular file at the reviewed consumer revision")
+			if err := app.checkSetup(ctx, setup, src.Consumer); err != nil {
+				return err
 			}
-			b.stdin = data
 		}
-		b.Digest = fmt.Sprintf("%x", sha256.Sum256([]byte(data)))
 	}
 	fix := patch{failure: a.Candidate[0].Failure}
 	if !o.reproduce {
@@ -295,6 +366,11 @@ func (d *investigation) retrieve(ctx context.Context, o investigationOptions) er
 		fix.review, err = target.applyPatch(ctx, file, fix.archive)
 		if err != nil {
 			return err
+		}
+		if setup != "" && !fix.producer {
+			if err := app.checkSetup(ctx, setup, fix.archive); err != nil {
+				return err
+			}
 		}
 	}
 	e, err := compareWithPatch(ctx, inputs{packageFields: pkg, Lockfile: a.Lockfile, Framework: a.Framework, Command: a.Command}, s, src, fix)

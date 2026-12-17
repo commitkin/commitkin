@@ -23,6 +23,8 @@ type imageBuild struct {
 	ContextType   string   `json:"context_type"`
 	Platform      string   `json:"platform"`
 	Dockerfile    string   `json:"dockerfile"`
+	Repository    string   `json:"dockerfile_repository,omitempty"`
+	Revision      string   `json:"dockerfile_revision,omitempty"`
 	Digest        string   `json:"dockerfile_sha256,omitempty"`
 	Context       string   `json:"context_sha256,omitempty"`
 	Skipped       []string `json:"skipped_scripts,omitempty"`
@@ -110,6 +112,31 @@ func supportedStdinDockerfile(data string) bool {
 	return !named || copied
 }
 
+// Validate continuations only in plain RUN bodies. Send the original bytes
+// to Buildx, never the joined representation used for instruction checks.
+func (b imageBuild) supportedStdin() bool {
+	if b.Revision == "" {
+		return supportedStdinDockerfile(b.stdin)
+	}
+	lines := strings.Split(b.stdin, "\n")
+	for i := 0; i < len(lines); i++ {
+		line := lines[i]
+		body, run := strings.CutPrefix(line, "RUN ")
+		for strings.HasSuffix(line, " \\") {
+			if !run || strings.TrimSpace(strings.TrimSuffix(body, " \\")) == "" || i+1 >= len(lines) {
+				return false
+			}
+			i++
+			line = lines[i]
+			body = strings.TrimLeft(line, " \t")
+			if body == line || body == "" || strings.HasPrefix(body, "#") || strings.HasPrefix(body, "--") {
+				return false
+			}
+		}
+	}
+	return supportedStdinDockerfile(strings.ReplaceAll(b.stdin, " \\\n", " "))
+}
+
 // Strip only the pinned consumer prefix. Never unpack a repository on the host or
 // let Docker use the caller's working directory as a build context.
 func (b *imageBuild) writeContext(source string, out io.Writer) error {
@@ -185,7 +212,7 @@ func (r *runtime) buildImage(ctx context.Context, consumer, tag string) error {
 		if b.Digest != fmt.Sprintf("%x", sha256.Sum256([]byte(b.stdin))) {
 			return errors.New("stdin Dockerfile differs from the pinned source")
 		}
-		if !supportedStdinDockerfile(b.stdin) {
+		if !b.supportedStdin() {
 			return errors.New("expected the reviewed stdin Dockerfile with digest-pinned FROM, optional named source stage and matching COPY --from, plain ENV or RUN and optional final ENTRYPOINT []")
 		}
 		input = strings.NewReader(b.stdin)
