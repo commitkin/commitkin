@@ -300,7 +300,9 @@ The Ruby replay builds a `linux/amd64` image to match GitHub Actions runners. On
 
 For local development, `mise exec -- bin/build-runner` builds all four platforms and their checksum manifest. `mise exec -- bin/install-runner` installs them in the application's persistent storage. `bin/setup` runs both steps.
 
-To release the public CLI, set `runner/VERSION` to the new stable version and push the matching `vX.Y.Z` tag on the reviewed commit. The release workflow tests the installer, then publishes four binaries and `checksums.txt` to GitHub Releases.
+To release the public CLI, set `runner/VERSION` to the new stable version and push the matching `vX.Y.Z` tag on the reviewed commit. The release workflow builds all four binaries on Ubuntu, tests installer selection and checksums for every platform, and runs the installed Linux binary. Only a tag push can publish the binaries and `checksums.txt` to GitHub Releases.
+
+For a native macOS check, open **Actions → CLI release → Run workflow** and select the branch to test. The manual run builds the same targets and executes the installed macOS binary. It cannot publish a release. Automatic checks and releases do not wait for a macOS runner.
 
 The PHP replay runs Guzzle 7.9.2’s original `testAddsTransferEncodingWhenNoContentLength` against guzzlehttp/psr7 2.7.0. The fixture supplies a lockfile and restores the upstream test excluded from the Guzzle distribution archive. The control changes a comment. The regression removes `Utils::streamFor()`.
 
