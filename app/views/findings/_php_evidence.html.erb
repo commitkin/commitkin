@@ -1,0 +1,31 @@
+<%# locals: (build:) %>
+<details class="disclosure">
+  <summary><%= t(".history") %></summary>
+  <div class="stack">
+    <p><%= t(".command_html", command: build.fetch(:command)) %></p>
+    <p><%= build.fetch(:runtime) %></p>
+    <p><%= t(".warnings", **build.fetch(:warnings)) %></p>
+    <h3><%= t(".controls") %></h3>
+    <p><%= t(".hosted", **build.fetch(:hosted)) %></p>
+    <p><%= t(".control", **build.fetch(:control)) %></p>
+    <p><%= t(".earlier", **build.fetch(:earlier)) %></p>
+    <h3><%= t(".environment") %></h3>
+    <p><%= t(".setup_html", setup: build.fetch(:setup),
+             dockerfile: link_to(t(".dockerfile"), build.fetch(:dockerfile), class: "text-link")) %></p>
+    <p><%= t(".packages", version: build.fetch(:version)) %></p>
+    <p><%= t(".timing") %></p>
+    <h3><%= t(".fingerprints") %></h3>
+    <dl class="summary-list">
+      <div>
+        <dt><%= link_to t(".release"), "https://github.com/commitkin/commitkin/releases/tag/v1.4.0", class: "text-link" %></dt>
+        <dd><code><%= t(".binary") %></code></dd>
+      </div>
+      <% build.fetch(:hashes).each do |name, digest| %>
+        <div>
+          <dt><%= t(".hashes.#{name}") %></dt>
+          <dd><code><%= digest %></code></dd>
+        </div>
+      <% end %>
+    </dl>
+  </div>
+</details>

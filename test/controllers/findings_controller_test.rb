@@ -148,8 +148,7 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
       command = "commitkin investigate --pr #{pr}"
       side = %w[dayjs jsdom lezer-lr react-hook-form typescript-eslint pytest rust-bindgen rust-libc i18n-discourse puma puma-excon rbs].include?(id) ? "producer" : "consumer"
       review = %w[jsdom click-kedro cython pandas-index packaging-markers pydantic-expression php-parser inference-gateway-sdk pflag pgx flate2 aws-smithy-types fluentd minitest].include?(id)
-      custom_build = %w[cython pandas-index rust-bindgen rust-libc rust-object].include?(id)
-      separate_control = %w[doctrine-orm laravel-framework monolog].include?(id)
+      custom_build = %w[cython pandas-index doctrine-orm laravel-framework monolog rust-bindgen rust-libc rust-object].include?(id)
 
       assert_select "section#investigation[aria-labelledby=investigation-title]" do
         assert_select "h2#investigation-title", "Investigation"
@@ -180,20 +179,10 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
           assert_includes blocks.last.text, "GitHub check #{check_id}"
           assert_includes blocks.last.text, "--run and --execution"
           assert_includes blocks.last.text, "publish nothing"
-          if separate_control
-            assert_includes blocks.last.text, "Do not execute workflow steps or run Docker"
-            refute_match(/--reproduce|--\w+-patch/, blocks.last.text)
-          else
-            assert_includes blocks.last.text, "--reproduce"
-            assert_includes blocks.last.text, "--#{side}-patch"
-          end
+          assert_includes blocks.last.text, "--reproduce"
+          assert_includes blocks.last.text, "--#{side}-patch"
         end
-        if separate_control
-          assert_select ".badge--caution", "Separate Docker control"
-          assert_select "p", /exited 2 before Docker.*image IDs differed/
-          assert_select "details .meta", /The CLI couldn’t reproduce/
-          assert_select "details", text: /CLI result|verified_local|reported no differences/, count: 0
-        elsif id == "rust-libc"
+        if id == "rust-libc"
           assert_select ".badge--pass", "Verified locally · compile only"
           assert_select "details .meta", /verified_local/
         elsif id == "rust-object"
@@ -359,6 +348,33 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "PHP image builds pin the released CLI replay and distinguish earlier controls" do
+    {
+      "doctrine-orm" => %w[01a27b59-72d1-71e7-84c7-7865ebf1382e 01a27b59-72d3-7df6-804c-575002592364 demo-zenstruck-filesystem dec32b0181986be20c78ebf72579b18fde244499 69.601 78.194 9/4/4/9],
+      "laravel-framework" => %w[01a27b59-722e-78f5-be82-63ff3595063b 01a27b59-7232-767e-bc99-56580f2efc6c demo-laravel-mongodb 58adf73548c345d144b91ac6b4ce2cbb5aa45ca9 55.544 68.235 9/6/6/9],
+      "monolog" => %w[01a27b5b-6af6-7279-8f53-9f4df2f61630 01a27b5b-6af8-7aa3-bfc5-89e394aee943 demo-lephare-import 362192fcb63bbf8b8a3fc21d455e23926c0f6f26 41.457 47.817 2/0/0/2]
+    }.each do |id, (run, execution, repository, revision, replay, patch, assertions)|
+      get finding_path(id)
+      command = "DOCKER_DEFAULT_PLATFORM=linux/amd64 commitkin investigate --run #{run} --execution #{execution} --build-image #{revision}"
+      platform = id == "laravel-framework" ? "linux/arm64" : "linux/amd64"
+      assert_select "#investigation" do
+        assert_select "p", /v1\.4\.0.*#{replay}s.*#{patch}s.*zero skips.*#{assertions}/
+        assert_select "p", /original_image_unknown.*reconstructed_image.*can’t confirm image parity/
+        assert_select "details p", /separate Docker control on #{platform}/
+        assert_select "details p", /v1\.3\.1.*unsupported_workflow.*exited 2 before Docker.*aab5f5566775/
+        assert_select "details p", /360\.848s.*21 attempts.*unknown/
+        assert_select "a[href$='/releases/tag/v1.4.0']", "Published v1.4.0 binary for macOS arm64"
+        assert_select "details .meta", "Patch target · commitkin/#{repository}@#{revision}"
+        assert_select "code[data-clipboard-target=source]" do |blocks|
+          assert_equal "#{command} --reproduce", blocks[1].text
+          assert_equal "#{command} --consumer-patch #{id}.patch", blocks[2].text
+          assert_includes blocks.last.text, blocks[1].text
+          assert_includes blocks.last.text, blocks[2].text
+        end
+      end
+    end
+  end
+
   test "PHP investigations distinguish historical fixes, fresh artifacts and review limits" do
     I18n.t("findings.cases").select { it[:language] == "PHP" }.each do |finding|
       id = finding.fetch(:id)
@@ -370,7 +386,7 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
         assert_select "p", /unpatched change failed twice.*historical fix only in local Docker/
         changed = %w[composer guzzle-psr7 phpunit twig].include?(id)
         assert_select "p", text: /different ZIP digest/, count: changed ? 1 : 0
-        assert_select "details .meta", text: %r{linux/amd64}, count: %w[doctrine-orm laravel-framework monolog].include?(id) ? 0 : 1
+        assert_select "details .meta", text: %r{linux/amd64}, count: 1
         if id == "php-parser"
           assert_select "p", /89 files.*289 fixtures/
           assert_select "p", /PHPDoc line ending in \$unit/
