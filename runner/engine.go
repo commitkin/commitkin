@@ -82,12 +82,17 @@ func resolveImage(ctx context.Context, ref string) (string, error) {
 	if err != nil {
 		return "", fail("image_unavailable", fmt.Errorf("%w: %s: %v", errImageUnavailable, ref, err))
 	}
-	return strings.TrimSpace(string(id)), nil
+	resolved := strings.TrimSpace(string(id))
+	if !imageDigest.MatchString(resolved) || strings.HasPrefix(ref, "sha256:") && ref != resolved {
+		return "", fail("image_unavailable", errImageUnavailable)
+	}
+	return resolved, nil
 }
 
 type runtime struct {
 	dockerEnv                          []string
 	work, suite, image, dbImage, label string
+	platform                           string
 	config                             inputs
 	settings                           settings
 }
@@ -126,7 +131,9 @@ func compareWithPatch(ctx context.Context, c inputs, s settings, src sources, fi
 	}
 	if s.Build != nil {
 		tag := r.label + ":reviewed"
-		defer r.cleanupDocker("image", "rm", "--no-prune", tag)
+		if s.Build.reuseID == "" {
+			defer r.cleanupDocker("image", "rm", "--no-prune", tag)
+		}
 		if err = r.buildImage(ctx, src.Consumer, tag); err != nil {
 			return e, fail("image_build_failed", err)
 		}
@@ -141,6 +148,13 @@ func compareWithPatch(ctx context.Context, c inputs, s settings, src sources, fi
 	}
 	e.Environment = &environment{Image: r.image, Postgres: r.dbImage}
 	e.Environment.Platform, e.Environment.ImageConfig = r.inspectImage(ctx, s.Image, r.image)
+	r.platform = e.Environment.Platform
+	if b := s.Build; b != nil && b.reuseID != "" {
+		if difference := b.recorded.difference(e.Environment); difference != "" {
+			return e, fail("image_build_failed", fmt.Errorf("--reuse-image failed verification (%s), no build or preparation attempted", difference))
+		}
+		b.Reused = true
+	}
 	if s.Build != nil && e.Environment.Platform != buildPlatform {
 		return e, fail("image_build_failed", errors.New("could not verify the built linux/amd64 image"))
 	}
@@ -153,6 +167,8 @@ func compareWithPatch(ctx context.Context, c inputs, s settings, src sources, fi
 		if err = r.prepare(ctx, src.Consumer, tag); err != nil {
 			return e, err
 		}
+		e.Environment.PreparedImage = r.image
+		e.Environment.PreparedPlatform, e.Environment.PreparedConfig = r.inspectImage(ctx, r.image, r.image)
 	}
 	if e.Base, err = r.side(ctx, "base", src.Base, src.Consumer); err != nil {
 		return e, err
@@ -203,23 +219,24 @@ func (r *runtime) prepare(ctx context.Context, consumer, tag string) error {
 	if err != nil {
 		return fail("prepare_failed", err)
 	}
-	if r.settings.Build == nil {
-		r.image = tag
-		return nil
-	}
 	image := strings.TrimSpace(string(id))
 	if !imageDigest.MatchString(image) {
 		return fail("prepare_failed", errors.New("expected an immutable prepared image ID"))
 	}
 	r.image = image
-	r.settings.Build.PreparedImage = image
+	if r.settings.Build != nil {
+		r.settings.Build.PreparedImage = image
+	}
 	return nil
 }
 
 func (r runtime) sandbox(name, network, memory string) []string {
-	args := []string{"run"}
+	args := []string{"run", "--pull=never"}
+	if r.platform != "" {
+		args = append(args, "--platform="+r.platform)
+	}
 	if r.settings.Build != nil {
-		args = append(args, "--pull=never", "--platform="+buildPlatform, "--cpus=2")
+		args = append(args, "--cpus=2")
 	}
 	return append(args, "--name", name, "--label", "commitkin.execution="+r.label, "--network", network, "--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=512", "--memory="+memory, "-v", r.suite+":"+r.eco().mount+":ro")
 }

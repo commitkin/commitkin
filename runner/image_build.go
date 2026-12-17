@@ -29,6 +29,9 @@ type imageBuild struct {
 	Context       string   `json:"context_sha256,omitempty"`
 	Skipped       []string `json:"skipped_scripts,omitempty"`
 	PreparedImage string   `json:"prepared_image,omitempty"`
+	Reused        bool     `json:"reused,omitempty"`
+	reuseID       string
+	recorded      *environment
 	prefix        string
 	stdin         string
 }
@@ -199,12 +202,21 @@ func (b *imageBuild) writeContext(source string, out io.Writer) error {
 	return nil
 }
 
+func (b *imageBuild) requestReuse(id string, recorded *environment) error {
+	if !imageDigest.MatchString(id) || !recorded.comparable() || recorded.Platform != buildPlatform || recorded.Postgres != "" {
+		return errors.New("--reuse-image requires a local sha256:ID and a recorded linux/amd64 image and config without a database")
+	}
+	b.reuseID, b.recorded = id, recorded
+	return nil
+}
+
 // Use only the local daemon. A fresh Docker home prevents proxy injection and
 // registry authentication. An empty search path disables credential helpers.
 func (r *runtime) buildImage(ctx context.Context, consumer, tag string) error {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Minute)
 	defer cancel()
 	b := r.settings.Build
+	b.Reused, b.PreparedImage = false, ""
 	var input io.Reader
 	var fileArgs []string
 	switch b.ContextType {
@@ -238,16 +250,20 @@ func (r *runtime) buildImage(ctx context.Context, consumer, tag string) error {
 	if err != nil || !strings.HasPrefix(endpoint, "unix:///") {
 		return errors.New("reviewed image builds require a local Docker Unix socket")
 	}
-	plugin, err := exec.CommandContext(ctx, "docker", "info", "--format", `{{range .ClientInfo.Plugins}}{{if eq .Name "buildx"}}{{.Path}}{{end}}{{end}}`).Output()
-	buildx := strings.TrimSpace(string(plugin))
-	if err != nil || !filepath.IsAbs(buildx) {
-		return errors.New("reviewed image builds require the Docker Buildx plugin")
-	}
 	home, err := os.MkdirTemp(r.work, "docker-")
 	if err != nil {
 		return err
 	}
 	r.dockerEnv = []string{"HOME=" + home, "DOCKER_CONFIG=" + home, "DOCKER_HOST=" + endpoint, "PATH=" + home}
+	if b.reuseID != "" {
+		r.image = b.reuseID
+		return nil
+	}
+	plugin, err := exec.CommandContext(ctx, "docker", "info", "--format", `{{range .ClientInfo.Plugins}}{{if eq .Name "buildx"}}{{.Path}}{{end}}{{end}}`).Output()
+	buildx := strings.TrimSpace(string(plugin))
+	if err != nil || !filepath.IsAbs(buildx) {
+		return errors.New("reviewed image builds require the Docker Buildx plugin")
+	}
 	args := []string{"build", "--builder", "default", "--platform", buildPlatform, "--load", "--tag", tag,
 		"--ulimit", "cpu=600", "--ulimit", "data=4294967296", "--ulimit", "nproc=512", "--ulimit", "fsize=1073741824"}
 	args = append(args, fileArgs...)
