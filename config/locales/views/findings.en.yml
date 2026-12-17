@@ -2,11 +2,16 @@ en:
   findings:
     index:
       title: Downstream findings
-      description: See how changes to npm, Python, PHP, Go, Rust and Ruby packages affected the projects that use them.
-      scope: Historical replays
+      description: Explore npm, Python, PHP, Go, Rust and Ruby regressions with downstream test results, investigations and proposed fixes.
+      scope:
+        one: "%{count} historical replay"
+        other: "%{count} historical replays"
+      open: "Investigation for %{headline}"
       languages: Findings by language
       language: "%{language} (%{count})"
-      intro: We replayed reported regressions on public demo pull requests. For each change, Commitkin ran the downstream check on the base revision, then twice with the change. We tested each fix or revert separately.
+      intro: We replayed reported regressions on public demo pull requests. The base passed and the change failed twice. Open an investigation for the diagnosis, source references, patch and local test results.
+      outcomes: “Verified locally” covers the selected tests only. “Review required” means the patch needs a closer look. If the installed package or a dependency changed unexpectedly, the comparison can’t isolate the fix.
+      controls: We tested historical fixes and reverts separately. Local patches leave the original GitHub check unchanged.
     show:
       back: All findings
       context: "Historical replay · %{language} · %{package} → %{downstream}"

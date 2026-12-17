@@ -3,8 +3,11 @@ class FindingsController < ApplicationController
   layout "marketing"
 
   def index
-    @groups = t("findings.cases").group_by { it[:language] }.transform_values do |cases|
-      cases.group_by { it[:package] }
+    cases = t("findings.cases")
+    @count = cases.size
+    @investigations = t("findings.investigations")
+    @groups = cases.group_by { it[:language] }.transform_values do |findings|
+      findings.group_by { it[:package] }
     end
   end
 

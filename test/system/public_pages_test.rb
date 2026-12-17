@@ -24,6 +24,46 @@ class PublicPagesTest < ApplicationSystemTestCase
     end
   end
 
+  test "a mobile visitor can copy the PR lookup and agent prompt and open the worked example" do
+    visit root_path
+    within("section[aria-labelledby=investigate]") do
+      assert_no_horizontal_overflow
+      [ "Copy investigation command", "Copy agent prompt" ].each do |label|
+        button = find("button[aria-label='#{label}']")
+        button.send_keys(:enter)
+        within(button.ancestor(".code-block")) do
+          assert_selector "[aria-live=polite]", text: I18n.t("shared.copied"), visible: :all
+        end
+      end
+      click_link I18n.t("home.show.investigation.evidence")
+    end
+    assert_current_path %r{/findings/websocket-driver-actioncable#investigation\z}, url: true
+    assert_selector "#investigation .badge", text: "Verified locally"
+  end
+
+  test "a mobile visitor can jump to the CLI examples and copy a patch command" do
+    visit cli_path
+    click_link I18n.t("cli.show.usage.heading")
+    assert_selector "#cli-usage:target"
+    find("button[aria-label='Copy local check command']").send_keys(:enter)
+    assert_selector "section[aria-labelledby=cli-usage] [aria-live=polite]", text: I18n.t("shared.copied"), visible: :all
+
+    click_link I18n.t("cli.show.investigate.heading")
+    assert_selector "#investigate:target"
+    within("section[aria-labelledby=investigate]") do
+      find("button[aria-label='Copy consumer patch command']").send_keys(:enter)
+      assert_selector "[aria-live=polite]", text: I18n.t("shared.copied"), visible: :all
+    end
+    assert_no_horizontal_overflow
+  end
+
+  test "a mobile visitor can follow an investigation link from the findings index" do
+    visit findings_path
+    within("#minitest") { click_link "Investigation" }
+    assert_current_path %r{/findings/minitest#investigation\z}, url: true
+    assert_selector "#investigation .badge", text: "Review required"
+  end
+
   test "a mobile visitor can open the findings and read a replay" do
     visit root_path
     find("button[aria-controls=site-menu]").click
@@ -256,7 +296,7 @@ class PublicPagesTest < ApplicationSystemTestCase
 
   test "a mobile visitor can read the Action Cable socket assertion from a bookmarked finding" do
     visit findings_path(anchor: "websocket-driver-actioncable")
-    find("li:target a").click
+    find("li:target > a").click
     assert_current_path finding_path("websocket-driver-actioncable")
     assert_selector "pre", text: "Expected process! to be called 1 times, but was called 0 times."
     assert_link href: finding_path("actionview-rspec-rails")
@@ -266,7 +306,7 @@ class PublicPagesTest < ApplicationSystemTestCase
 
   test "a mobile visitor can read both Cloud Tasks registration errors from a bookmarked finding" do
     visit findings_path(anchor: "google-cloudtasks")
-    find("li:target a").click
+    find("li:target > a").click
     assert_current_path finding_path("google-cloudtasks")
     assert_selector "pre", text: "cmd/emulator/main.go:149:45"
     assert_selector "pre", text: "emulator/emulator.go:135:39"
@@ -359,7 +399,7 @@ class PublicPagesTest < ApplicationSystemTestCase
 
   test "a mobile visitor can read the S3 test error from the Fluentd bookmark" do
     visit findings_path(anchor: "fluentd")
-    find("li:target a").click
+    find("li:target > a").click
     assert_current_path finding_path("fluentd")
     assert_selector "pre", text: "NameError: uninitialized constant S3InputTest::Yajl"
     assert_link href: finding_path("actionview-rspec-rails")
@@ -369,7 +409,7 @@ class PublicPagesTest < ApplicationSystemTestCase
 
   test "a mobile visitor can read the WebMock failure from a bookmarked finding" do
     visit findings_path(anchor: "protocol-http1")
-    find("li:target a").click
+    find("li:target > a").click
     assert_current_path finding_path("protocol-http1")
     assert_selector "pre", text: "uninitialized constant Protocol::HTTP1::Reason"
     assert_link href: finding_path("actionview-rspec-rails")
@@ -379,7 +419,7 @@ class PublicPagesTest < ApplicationSystemTestCase
 
   test "a mobile visitor can open the Lezer bookmark and read the Parcel failure" do
     visit findings_path(anchor: "lezer-lr")
-    find("li:target a").click
+    find("li:target > a").click
     assert_current_path finding_path("lezer-lr")
     assert_selector "pre", text: "Error: Undefined dialect json specified"
     assert_link href: finding_path("pierre-highlights")
@@ -389,7 +429,7 @@ class PublicPagesTest < ApplicationSystemTestCase
 
   test "a mobile visitor can follow the Day.js bookmark to the MUI X failure" do
     visit findings_path(anchor: "dayjs")
-    find("li:target a").click
+    find("li:target > a").click
     assert_current_path finding_path("dayjs")
     assert_selector "pre", text: "AssertionError: expected 1 to equal 31"
     assert_link href: finding_path("pierre-highlights")
@@ -425,7 +465,7 @@ class PublicPagesTest < ApplicationSystemTestCase
 
   test "a mobile visitor can read both Kedro symptoms and open a related Python finding" do
     visit findings_path(anchor: "click-kedro")
-    find("li:target a").click
+    find("li:target > a").click
     assert_current_path finding_path("click-kedro")
     assert_selector "pre", text: "NoneType: None"
     assert_text "hint to look for pyproject.toml"
@@ -438,7 +478,7 @@ class PublicPagesTest < ApplicationSystemTestCase
 
   test "a mobile visitor can open the Docutils replay from a related Python finding" do
     visit findings_path(anchor: "cython")
-    find("li:target a").click
+    find("li:target > a").click
     click_link href: finding_path("docutils")
     assert_current_path finding_path("docutils")
     assert_selector "pre", text: "KeyError: 'language'"
@@ -448,7 +488,7 @@ class PublicPagesTest < ApplicationSystemTestCase
 
   test "mobile visitors can read the retained mxdev pin and follow related Python findings" do
     visit findings_path(anchor: "packaging")
-    find("li:target a").click
+    find("li:target > a").click
     assert_current_path finding_path("packaging")
     assert_selector "pre", text: "At index 0 diff: 'my.package==1.0.0\\n' != '# my.package==1.0.0 -> mxdev disabled (source)\\n'"
     assert_no_horizontal_overflow
@@ -465,7 +505,7 @@ class PublicPagesTest < ApplicationSystemTestCase
   test "mobile visitors can read JHipster’s lint warnings and follow the related Day.js finding" do
     visit findings_path(anchor: "typescript-eslint")
     assert_no_horizontal_overflow
-    find("li:target a").click
+    find("li:target > a").click
     assert_current_path finding_path("typescript-eslint")
     assert_selector "pre", text: "unused-imports/no-unused-vars"
     assert_selector "pre", text: "8 problems (0 errors, 8 warnings)"
@@ -477,7 +517,7 @@ class PublicPagesTest < ApplicationSystemTestCase
 
   test "mobile visitors can read the Markdown label mismatch from the Highlights bookmark" do
     visit findings_path(anchor: "pierre-highlights")
-    find("li:target a").click
+    find("li:target > a").click
     assert_current_path finding_path("pierre-highlights")
     assert_selector "pre", text: "Array(344)"
     assert_selector "pre", text: "highlight.test.ts:41:45"
@@ -490,7 +530,7 @@ class PublicPagesTest < ApplicationSystemTestCase
 
   test "mobile visitors can read both FieldArray errors and follow a related JavaScript finding" do
     visit findings_path(anchor: "react-hook-form")
-    find("li:target a").click
+    find("li:target > a").click
     assert_current_path finding_path("react-hook-form")
     assert_selector "pre", text: "useRhfImageFieldAdapter.ts(28,4): error TS2749"
     assert_selector "pre", text: "useRhfImageFieldAdapter.ts(29,19): error TS2749"
@@ -507,7 +547,7 @@ class PublicPagesTest < ApplicationSystemTestCase
       assert_selector "h3", exact_text: "pytest"
       assert_link href: finding_path("pytest")
       assert_link href: finding_path("pytest-fixture-registry")
-      find("li:target a").click
+      find("li:target > a").click
     end
     assert_current_path finding_path("pytest-xdist-nodeid")
     assert_selector "pre", text: "[gw1] [ 10%] PASSED test_a.py::TestA::test[1]"
@@ -527,7 +567,7 @@ class PublicPagesTest < ApplicationSystemTestCase
 
   test "mobile visitors can read Pest Rector’s type error from the PHP-Parser bookmark" do
     visit findings_path(anchor: "php-parser")
-    find("li:target a").click
+    find("li:target > a").click
     assert_current_path finding_path("php-parser")
     assert_selector "pre", text: "PhpParser\\Node\\ArgPlaceholder"
     assert_link href: finding_path("commonmark")
@@ -537,7 +577,7 @@ class PublicPagesTest < ApplicationSystemTestCase
 
   test "mobile visitors can read both PHPStan diagnostics from the CBOR bookmark" do
     visit findings_path(anchor: "phpstan-infinite")
-    find("li:target a").click
+    find("li:target > a").click
     assert_current_path finding_path("phpstan-infinite")
     assert_selector "pre", text: "DoublePrecisionFloatObject.php,line=26"
     assert_selector "pre", text: "SinglePrecisionFloatObject.php,line=26"
@@ -547,7 +587,7 @@ class PublicPagesTest < ApplicationSystemTestCase
 
   test "mobile visitors can read the Twig return type error from a bookmarked finding" do
     visit findings_path(anchor: "twig")
-    find("li:target a").click
+    find("li:target > a").click
     assert_current_path finding_path("twig")
     assert_selector "pre", text: "Return value must be of type string, Twig\\Markup returned"
     assert_link href: finding_path("commonmark")
@@ -557,7 +597,7 @@ class PublicPagesTest < ApplicationSystemTestCase
 
   test "mobile visitors can follow related PHP findings and return to the index" do
     visit findings_path(anchor: "symfony")
-    find("li:target a").click
+    find("li:target > a").click
     assert_current_path finding_path("symfony")
     assert_selector "pre", text: "TypeError: EonX\\EasyServerless"
     assert_link href: finding_path("commonmark")
@@ -605,9 +645,9 @@ class PublicPagesTest < ApplicationSystemTestCase
   test "desktop visitors can open a replay from a bookmarked link" do
     page.current_window.resize_to(1280, 800)
     visit findings_path(anchor: "rust-bindgen")
-    assert_selector "li:target a", text: "A bindgen cast stops Mesa Rusticl from compiling"
+    assert_selector "li:target > a", text: "A bindgen cast stops Mesa Rusticl from compiling"
     assert_no_horizontal_overflow
-    find("li:target a").click
+    find("li:target > a").click
     assert_current_path finding_path("rust-bindgen")
     assert_no_horizontal_overflow
   end

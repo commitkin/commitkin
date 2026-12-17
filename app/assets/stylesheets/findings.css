@@ -55,6 +55,16 @@
 		}
 	}
 
+	.findings__investigation {
+		margin-block-start: var(--space-2xs);
+		font-size: var(--font-size-small);
+
+		& a {
+			font-weight: 600;
+			color: var(--brand-text);
+		}
+	}
+
 	.finding-page {
 		container-type: inline-size;
 	}

@@ -18,7 +18,7 @@
 <section class="finding__investigation investigation stack" id="investigation" aria-labelledby="investigation-title">
   <div class="cluster">
     <h2 id="investigation-title"><%= t(".title") %></h2>
-    <%= render "badge", tone: outcome == "verified_local" ? :pass : :caution, label: t(".#{investigation.fetch(:badge, outcome)}") %>
+    <%= investigation_badge(investigation) %>
   </div>
   <% if python_build %>
     <p><%= t(".python_release_html", version: python_version, replay: python_build.fetch(:replay), patch: python_build.fetch(:patch)) %></p>
@@ -149,7 +149,7 @@
                cli: link_to(t(".cli"), app_link(cli_path), class: "text-link"),
                guide: link_to(t(".guide"), docs_url("investigate-a-failed-check"), class: "text-link")) %></p>
       <h3><%= t(".command") %></h3>
-      <%= render "code_block", code: command, copy_label: t(".copy_command") %>
+      <%= render "code_block", code: command, copy_label: t("shared.copy_investigation") %>
       <% if rust_build || php_build || python_build %>
         <h3><%= t(".reproduce") %></h3>
         <%= render "code_block", code: replay, copy_label: t(".copy_replay") %>
@@ -174,7 +174,7 @@
          else
            t(".prompt", command:, check_id:, focus:, side:)
          end %>
-      <%= render "code_block", copy_label: t(".copy_prompt"), code: prompt %>
+      <%= render "code_block", copy_label: t("shared.copy_prompt"), code: prompt %>
     </div>
   </details>
 </section>

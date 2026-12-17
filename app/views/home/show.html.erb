@@ -43,7 +43,7 @@
   <section class="container compatibility-home__section stack stack--loose" aria-labelledby="how-it-works">
     <h2 id="how-it-works"><%= t(".steps.heading") %></h2>
     <ol class="compatibility-home__steps">
-      <% %w[register verify check].each do |step| %>
+      <% %w[register verify check investigate].each do |step| %>
         <li class="stack">
           <h3><%= t(".steps.#{step}.title") %></h3>
           <p><%= t(".steps.#{step}.body") %></p>
@@ -86,7 +86,6 @@
         <p><%= t(".local.description") %></p>
         <%= render "code_block", code: "commitkin check" %>
         <p><%= t(".local.agent_html", command: tag.code("commitkin check --json")) %></p>
-        <p><%= t(".local.investigate") %> <%= link_to t(".local.guide"), app_link(cli_path(anchor: "investigate")), class: "text-link" %></p>
       </div>
       <figure class="terminal">
         <div class="terminal__bar" aria-hidden="true"><span></span><span></span><span></span><%= t(".local.terminal.title") %></div>
@@ -96,6 +95,29 @@
         <figcaption class="meta"><%= t(".local.terminal.caption") %></figcaption>
       </figure>
     </div>
+  </section>
+
+  <section class="container compatibility-home__investigation investigation" aria-labelledby="investigate">
+    <div class="stack">
+      <h2 id="investigate"><%= t(".investigation.heading") %></h2>
+      <p><%= t(".investigation.intro") %></p>
+      <% command = "commitkin investigate" %>
+      <%= render "code_block", code: command, copy_label: t("shared.copy_investigation") %>
+      <%= render "code_block", code: t("checks.investigate.prompt", command:), copy_label: t("shared.copy_prompt") %>
+      <p class="meta"><%= t(".investigation.privacy") %></p>
+      <div class="cluster">
+        <%= link_to t(".investigation.guide"), app_link(cli_path(anchor: "investigate")), class: "text-link" %>
+        <%= link_to t(".investigation.skill"), docs_url("give-your-agent-the-skill"), class: "text-link" %>
+      </div>
+    </div>
+    <article class="card stack">
+      <p class="eyebrow"><%= t(".investigation.example") %></p>
+      <h3><%= t(".investigation.title") %></h3>
+      <p><%= t(".investigation.cause") %></p>
+      <p><%= t(".investigation.fix") %></p>
+      <p><%= t(".investigation.result") %></p>
+      <p><%= link_to t(".investigation.evidence"), finding_path("websocket-driver-actioncable", anchor: "investigation"), class: "text-link" %></p>
+    </article>
   </section>
 
   <section class="container" aria-labelledby="enrollment">

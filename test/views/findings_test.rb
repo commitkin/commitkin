@@ -20,6 +20,9 @@ class FindingsTest < ActionView::TestCase
   end
 
   test "one package can list multiple findings" do
+    view.lookup_context.prefixes << "application"
+    @count = 2
+    @investigations = { puma: { outcome: "verified_local" } }
     @groups = { "Ruby" => { "Puma" => [
       { id: "puma", headline: "Shutdown change" },
       { id: "puma-second", headline: "Second finding" }
@@ -27,6 +30,9 @@ class FindingsTest < ActionView::TestCase
 
     render template: "findings/index"
 
+    assert_select ".eyebrow", "2 historical replays"
+    assert_select "#puma .badge", "Verified locally"
+    assert_select "#puma-second .findings__investigation", count: 0
     assert_select "nav a[href='#language-ruby']", "Ruby (2)"
     assert_select "h3", text: "Puma", count: 1
     assert_select "li a[href=?]", finding_path("puma"), text: "Shutdown change"

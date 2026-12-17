@@ -23,6 +23,12 @@ module BadgesHelper
     render "badge", tone: TEST_TONES.fetch(status), label: t("test_outcomes.#{status}")
   end
 
+  def investigation_badge(investigation)
+    outcome = investigation.fetch(:outcome)
+    label = t("findings.investigation.#{investigation.fetch(:badge, outcome)}")
+    render "badge", tone: outcome == "verified_local" ? :pass : :caution, label:
+  end
+
   def enrollment_badge(status)
     render "badge", tone: ENROLLMENT_TONES.fetch(status), label: t("enrollment_statuses.#{status}")
   end

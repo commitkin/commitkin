@@ -152,7 +152,7 @@
 		counter-reset: step;
 
 		@media (width >= 48rem) {
-			grid-template-columns: repeat(3, minmax(0, 1fr));
+			grid-template-columns: repeat(4, minmax(0, 1fr));
 		}
 
 		& li {
@@ -279,7 +279,8 @@
 		color-scheme: dark;
 	}
 
-	.compatibility-home__local {
+	.compatibility-home__local,
+	.compatibility-home__investigation {
 		display: grid;
 		gap: var(--space-2xl);
 
@@ -287,7 +288,9 @@
 			grid-template-columns: repeat(2, minmax(0, 1fr));
 			align-items: center;
 		}
+	}
 
+	.compatibility-home__local {
 		& p {
 			color: var(--text-secondary);
 		}

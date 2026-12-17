@@ -1,4 +1,8 @@
 @layer pages {
+	.cli-guide h2 {
+		scroll-margin-block-start: var(--space-3xl);
+	}
+
 	.cli-platforms {
 		display: grid;
 		gap: var(--space-m);

@@ -2,9 +2,9 @@ en:
   home:
     show:
       title: Downstream testing for npm packages, Python packages, PHP Composer packages, Go modules, Rust crates and Ruby gems
-      meta_description: Test changes to npm packages, Python packages, PHP Composer packages, Go modules, Rust crates and Ruby gems against downstream apps. Run checks locally or on a GitHub pull request.
+      meta_description: Test changes to npm packages, Python packages, PHP Composer packages, Go modules, Rust crates and Ruby gems against downstream apps. Check a PR, investigate a failure and verify a fix locally.
       heading_html: Test your package changes against <mark class="highlight">the apps that use them</mark>.
-      description: Take on the refactor you’ve been putting off. Run connected apps’ existing tests against your change while you code, then see the results on your pull request.
+      description: Run downstream tests as you code and on your pull request. If a change breaks an app, use your coding agent to trace the cause and test a fix locally.
       connect: Set up coverage
       download: Download the CLI
       findings: Explore downstream findings
@@ -14,13 +14,16 @@ en:
         heading: How it works
         register:
           title: Register your package
-          body: Install the Commitkin GitHub App and register the package's repository. Commitkin reads dependency files in the repositories you connect and lists the apps that use your package.
+          body: Install the GitHub App and select your package. Commitkin finds apps that use it in the repositories you connect.
         verify:
           title: Verify an app's tests
           body: Commit the reviewed workflow to an app and confirm its existing test command. The tests run in that app's own GitHub Actions.
         check:
-          title: Get a check on every PR
-          body: When you change a shared package, reviewers can see how each tested app in your organization handled the change, right on the package PR.
+          title: Check the proposed merge
+          body: Commitkin tests open, non-draft PRs from the same repository into the default branch. Reviewers see the results on the PR.
+        investigate:
+          title: Trace a failure
+          body: Copy the prompt from a failing check. Your agent can find the cause, recommend who should act and try a patch.
       outcomes:
         sign_in_regression: See how Commitkin caught a simulated regression in its own sign-in tests.
         heading: What a check tells you
@@ -29,10 +32,8 @@ en:
         php_example_html: Guzzle’s middleware test passed with the original PSR-7 library. Removing %{method} made the same PHPUnit test fail on both attempts.
         setup: Setup guides
       local:
-        heading: Check and investigate locally
+        heading: Test uncommitted changes
         description: Run the CLI from your package checkout. It fetches verified apps with your Git credentials and tests your uncommitted changes locally in Docker.
-        investigate: When a PR check fails, your coding agent can trace the cause, recommend who should act and test a proposed fix locally.
-        guide: Investigate a failed check
         agent_html: A coding agent can read the results as JSON with %{command}.
         terminal:
           title: "~/your-package"
@@ -43,6 +44,18 @@ en:
             - app: acme/billing-app (package-lock.json)
               verdict: regression
               reason: candidate_failed
+      investigation:
+        heading: Investigate a failed check
+        intro: Use Codex, Claude Code, Cursor or another agent with your own subscription. With the CLI and read-only token set up, run this on the PR branch for JSON evidence or give the prompt to your agent.
+        guide: Set up the CLI
+        skill: Install the agent skill
+        example: Historical replay
+        title: Why did Action Cable’s connection test fail?
+        cause: A mock request in Rails relied on a legacy WebSocket handshake. When websocket-driver disabled that fallback, Action Cable left the message buffer untouched.
+        fix: Adding Sec-WebSocket-Version and Sec-WebSocket-Key to the Rails fixture fixed the test. No driver change was needed for this case.
+        result: The baseline passed and the same assertion failed twice with the change. With the fixture fixed, the connection test passed all four assertions locally.
+        evidence: See the evidence and patch
+        privacy: Checks work without AI. Commitkin never sends code to a model. Review your agent’s data policy before sharing private evidence.
       enrollment:
         heading: Apps you don't own
         description: Public and private apps can opt in to a public package. Both maintainers approve, and the app chooses its test command and pays for its own Actions minutes.

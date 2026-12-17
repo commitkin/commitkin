@@ -14,7 +14,7 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select ".site-nav a[aria-current=page][href=?]", findings_path, text: "Findings", count: 2
     assert_select "main h1", "Downstream findings"
-    assert_select "main li a", 58
+    assert_select "main .eyebrow", "58 historical replays"
     groups = {
       "JavaScript" => %w[pierre-highlights dayjs jsdom lezer-lr react-hook-form typescript-eslint],
       "Python" => %w[click-kedro cython docutils packaging packaging-markers pandas-index pydantic-expression pytest pytest-xdist-nodeid pytest-fixture-registry],
@@ -34,7 +34,15 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
     end
     groups.values.flatten.each do |id|
       assert_select "main li##{id} a[href=?]", finding_path(id)
+      assert_select "main li##{id} a[href=?]", finding_path(id, anchor: "investigation")
+      assert_select "main li##{id} .badge", count: 1
     end
+
+    assert_select "#websocket-driver-actioncable .badge--pass", "Verified locally"
+    assert_select "#minitest .badge--caution", "Review required"
+    assert_select "#pytest-xdist-nodeid .badge--caution", "Installed package changed"
+    assert_select "#rust-object .badge--caution", "Dependency changed"
+    assert_select ".badge--pass", text: "Verified locally · compile only"
 
     groups.values.flatten.each do |id|
       get finding_path(id)
