@@ -165,7 +165,7 @@ function phpunitArgs(): array {
     return $args;
 }
 
-function testApp(string $name): int {
+function testApp(string $name, bool $counts): int {
     $args = phpunitArgs();
     $path = installArtifact($name);
     // Each attempt starts in a new container. Keep the report outside the consumer checkout.
@@ -189,7 +189,7 @@ HOOK) !== false, 'Could not write the PHPUnit load observer');
     check(is_file("$dir/loaded") && is_file("$dir/results.xml"), 'PHPUnit must load the target package and produce a fresh JUnit report');
     $doc = new DOMDocument;
     check($doc->load("$dir/results.xml", LIBXML_NONET) && !$doc->doctype && in_array($doc->documentElement->tagName, ['testsuites', 'testsuite'], true), 'Invalid JUnit report');
-    $passed = 0;
+    $passed = $skipped = $assertions = 0;
     $failures = [];
     foreach ($doc->getElementsByTagName('testcase') as $case) {
         $class = $case->getAttribute('class') ?: $case->getAttribute('classname');
@@ -197,16 +197,27 @@ HOOK) !== false, 'Could not write the PHPUnit load observer');
         $file = realpath($case->getAttribute('file'));
         check($class !== '' && $test !== '' && $file && is_file($file) && str_starts_with($file, getcwd() . '/') &&
             !str_starts_with($file, getcwd() . '/vendor/'), 'Missing downstream test identity');
+        if ($counts) {
+            $number = $case->getAttribute('assertions');
+            check(preg_match('/^[0-9]+$/D', $number) === 1, 'Missing PHPUnit assertion count');
+            $assertions += (int) $number;
+        }
         $problem = $case->getElementsByTagName('failure')->item(0) ?? $case->getElementsByTagName('error')->item(0);
         if ($problem) {
             check(!preg_match('/RiskyTest|IncompleteTest|SkippedTest|PHPUnit.*Warning/i', $problem->getAttribute('type')), 'Inconclusive PHPUnit testcase');
             $failures[] = "$class::$test " . trim($problem->textContent);
         } elseif (!$case->getElementsByTagName('skipped')->length && !$case->getElementsByTagName('warning')->length) {
             $passed++;
+        } else {
+            $skipped++;
         }
     }
     check(($status === 0 && $passed > 0 && !$failures) || (in_array($status, [1, 2], true) && $failures), 'No conclusive PHPUnit result');
-    echo 'COMMITKIN_RESULTS ', json_encode(compact('passed', 'failures'), JSON_THROW_ON_ERROR), "\n";
+    $report = compact('passed', 'failures');
+    if ($counts) {
+        $report['phpunit'] = compact('assertions', 'skipped');
+    }
+    echo 'COMMITKIN_RESULTS ', json_encode($report, JSON_THROW_ON_ERROR), "\n";
     return $failures ? 1 : 0;
 }
 
@@ -234,7 +245,7 @@ try {
     }
     check($mode === 'test', 'Unknown Composer adapter mode');
     composer('validate', '--no-check-publish', '--check-lock');
-    exit(testApp($argv[3]));
+    exit(testApp($argv[3], ($argv[4] ?? '') === '--counts'));
 } catch (Throwable $error) {
     // Prefix the trace like subprocess output so it cannot emit protocol markers.
     fwrite(STDERR, preg_replace('/^/m', '| ', (string) $error) . "\n");

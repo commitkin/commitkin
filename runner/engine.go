@@ -57,9 +57,14 @@ func docker(ctx context.Context, args ...string) error {
 }
 
 func cleanupDocker(args ...string) {
+	var r runtime
+	r.cleanupDocker(args...)
+}
+
+func (r *runtime) cleanupDocker(args ...string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	_ = exec.CommandContext(ctx, "docker", args...).Run()
+	_ = r.dockerCommand(ctx, args...).Run()
 }
 
 var errImageUnavailable = errors.New("container image unavailable")
@@ -121,7 +126,7 @@ func compareWithPatch(ctx context.Context, c inputs, s settings, src sources, fi
 	}
 	if s.Build != nil {
 		tag := r.label + ":reviewed"
-		defer cleanupDocker("image", "rm", "--no-prune", tag)
+		defer r.cleanupDocker("image", "rm", "--no-prune", tag)
 		if err = r.buildImage(ctx, src.Consumer, tag); err != nil {
 			return e, fail("image_build_failed", err)
 		}
@@ -135,16 +140,16 @@ func compareWithPatch(ctx context.Context, c inputs, s settings, src sources, fi
 		}
 	}
 	e.Environment = &environment{Image: r.image, Postgres: r.dbImage}
-	e.Environment.Platform, e.Environment.ImageConfig = inspectImage(ctx, s.Image, r.image)
+	e.Environment.Platform, e.Environment.ImageConfig = r.inspectImage(ctx, s.Image, r.image)
 	if s.Build != nil && e.Environment.Platform != buildPlatform {
 		return e, fail("image_build_failed", errors.New("could not verify the built linux/amd64 image"))
 	}
 	if r.dbImage != "" {
-		e.Environment.PostgresPlatform, e.Environment.PostgresConfig = inspectImage(ctx, s.Postgres, r.dbImage)
+		e.Environment.PostgresPlatform, e.Environment.PostgresConfig = r.inspectImage(ctx, s.Postgres, r.dbImage)
 	}
 	if !s.Prepared {
 		tag := r.label + ":prepared"
-		defer cleanupDocker("image", "rm", "--no-prune", tag)
+		defer r.cleanupDocker("image", "rm", "--no-prune", tag)
 		if err = r.prepare(ctx, src.Consumer, tag); err != nil {
 			return e, err
 		}
@@ -181,7 +186,7 @@ func (r *runtime) prepare(ctx context.Context, consumer, tag string) error {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Minute)
 	defer cancel()
 	name := r.label + "-prepare"
-	defer cleanupDocker("rm", "-fv", name)
+	defer r.cleanupDocker("rm", "-fv", name)
 	// The reviewed consumer can install its dependencies before either producer is mounted.
 	// Bind mounts are excluded from the resulting image.
 	eco := r.eco()
@@ -225,7 +230,7 @@ func (r runtime) side(ctx context.Context, side, archive, consumer string) ([]at
 		return nil, err
 	}
 	name := r.label + "-build-" + side
-	defer cleanupDocker("rm", "-fv", name)
+	defer r.cleanupDocker("rm", "-fv", name)
 	eco := r.eco()
 	args := append(r.sandbox(name, "none", "3g"), "-v", archive+":/inputs/source.tar:ro", "--volume", "/output", "-e", "COMMITKIN_BUILD_SETUP="+r.settings.BuildSetup, "--entrypoint", eco.interpreter, r.image, eco.script, "build", r.config.Manifest, r.config.Package)
 	build, cancel := context.WithTimeout(ctx, 10*time.Minute)
@@ -238,7 +243,9 @@ func (r runtime) side(ctx context.Context, side, archive, consumer string) ([]at
 	}
 	// Copy the artifact out of the stopped build container as the runner's host user.
 	path := filepath.Join(dst, eco.artifact)
-	if err := docker(ctx, "cp", name+":/output/"+eco.artifact, path); err != nil {
+	copyArtifact := r.dockerCommand(ctx, "cp", name+":/output/"+eco.artifact, path)
+	copyArtifact.Stderr = os.Stderr
+	if err := copyArtifact.Run(); err != nil {
 		return nil, fail("build_failed", err)
 	}
 	info, err := os.Lstat(path)
@@ -326,7 +333,12 @@ func (r runtime) test(ctx context.Context, artifact, digest, consumer string) (a
 	}
 	args = append(args, "-e", "COMMITKIN_FRAMEWORK="+r.config.Framework)
 	args = append(args, "-v", consumer+":/inputs/source.tar:ro", "-v", artifact+":/inputs/"+eco.artifact+":ro", "-e", "COMMITKIN_COMMAND="+string(command), "-e", "COMMITKIN_SETUP="+r.settings.Setup, "--entrypoint", eco.interpreter, r.image, eco.script, "test", r.config.Lockfile, r.config.Package)
-	defer cleanupDocker("rm", "-fv", name)
+	build := r.settings.Build
+	phpCounts := r.config.Ecosystem == "php" && build != nil && build.Revision != ""
+	if phpCounts {
+		args = append(args, "--counts")
+	}
+	defer r.cleanupDocker("rm", "-fv", name)
 	var log limitedLog
 	cmd := r.dockerCommand(ctx, args...)
 	out := io.MultiWriter(os.Stderr, &log)
@@ -356,6 +368,9 @@ func (r runtime) test(ctx context.Context, artifact, digest, consumer string) (a
 			}
 			return attempt{}, fail(stage, errors.New(reason))
 		}
+	}
+	if phpCounts {
+		return parseStructuredResult(log.String(), code, digest, true)
 	}
 	return eco.result(log.String(), code, digest)
 }

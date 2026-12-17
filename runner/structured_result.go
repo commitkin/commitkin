@@ -7,6 +7,10 @@ import (
 )
 
 func structuredResult(log string, code int, digest string) (attempt, error) {
+	return parseStructuredResult(log, code, digest, false)
+}
+
+func parseStructuredResult(log string, code int, digest string, requirePHPUnit bool) (attempt, error) {
 	var result attempt
 	before, after, ok := strings.Cut(log, "COMMITKIN_TEST_START\n")
 	if !ok {
@@ -19,16 +23,29 @@ func structuredResult(log string, code int, digest string) (attempt, error) {
 	var report struct {
 		Passed   int
 		Failures []string
+		PHPUnit  *struct{ Assertions, Skipped int }
 	}
 	if json.Unmarshal([]byte(marker(after, "COMMITKIN_RESULTS ")), &report) == nil {
+		// Only PHPUnit identifies every failure as a completed test case.
+		// Other adapters can emit compiler or collection diagnostics.
+		if requirePHPUnit {
+			counts := report.PHPUnit
+			if counts == nil || counts.Assertions < 0 || counts.Skipped < 0 || report.Passed < 0 {
+				return attempt{}, fail("unrecognized_output", errors.New("missing or invalid PHPUnit counts"))
+			}
+			result.Assertions = counts.Assertions
+			result.Skipped = counts.Skipped
+			result.Tests = report.Passed + len(report.Failures) + result.Skipped
+		} else if code == 0 {
+			result.Tests = report.Passed
+		} else {
+			result.Tests = 0
+		}
 		if code == 0 && report.Passed > 0 && len(report.Failures) == 0 {
 			result.Status = "pass"
-			result.Tests = report.Passed
 			return result, nil
 		}
 		if code == 1 && len(report.Failures) > 0 {
-			// Some adapters report compiler or collection diagnostics before tests run.
-			result.Tests = 0
 			return failedAttempt(result, report.Failures), nil
 		}
 	}

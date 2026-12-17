@@ -6,6 +6,7 @@ import (
 	"path"
 	"regexp"
 	"strings"
+	"time"
 
 	"go.yaml.in/yaml/v4"
 )
@@ -31,7 +32,7 @@ type workflow struct {
 	}
 }
 
-var unsupportedWorkflow = errors.New("workflow needs CI-specific setup: expected the standard runner, a pinned checkout with a prepared image, or a pinned stdin Dockerfile build followed by the standard runner")
+var unsupportedWorkflow = errors.New("workflow needs CI-specific setup: expected the standard runner, a pinned checkout with a prepared image, or a pinned stdin Dockerfile build with the standard runner")
 
 func workflowSettings(data []byte, ecosystem string) (settings, error) {
 	return parseWorkflow(data, ecosystem, false)
@@ -80,11 +81,14 @@ func parseWorkflow(data []byte, ecosystem string, build bool) (settings, error) 
 	if len(w.Jobs) != 1 || w.Defaults != nil || env[settingKey("COMMITKIN_POSTGRES", ecosystem)] != "" {
 		return settings{}, unsupportedWorkflow
 	}
-	if len(steps) == 2 {
+	if len(steps) == 2 || len(steps) == 1 && ecosystem == "php" {
 		for k := range env {
 			if _, ok := known.Jobs["downstream"].Env[k]; !ok {
 				return settings{}, fmt.Errorf("%w: unexpected environment setting for stdin build", unsupportedWorkflow)
 			}
+		}
+		if len(steps) == 1 {
+			return combinedPHPBuild(steps[0], standard, env, build)
 		}
 		return stdinBuild(steps, standard, ecosystem, env, build)
 	}
@@ -201,5 +205,52 @@ func stdinBuild(steps []workflowStep, standard, ecosystem string, env map[string
 		return settings{}, fmt.Errorf("review the pinned workflow and %s, then use investigate with --build-image CONSUMER_SHA for a networked linux/amd64 stdin build with empty context and subsequent consumer dependency preparation", file)
 	}
 	s.Image = ""
+	return s, nil
+}
+
+var phpDownload = regexp.MustCompile(`^curl -fsSL --retry 3 https://raw\.githubusercontent\.com/([^/]+/[^/]+)/([a-f0-9]{40})/([^ ]+) -o ([a-zA-Z0-9_][a-zA-Z0-9_.-]*)$`)
+var phpBuildSetup = regexp.MustCompile(`^find \. -exec touch -t ([0-9]{12}) \{\} \+$`)
+
+// The standard runner is split around a checksum-verified stdin build. Its
+// export is local to the same shell, so no GITHUB_ENV handoff is needed.
+func combinedPHPBuild(step workflowStep, standard string, env map[string]string, approved bool) (settings, error) {
+	script, ok := strings.CutPrefix(step.Run, strings.TrimSuffix(standard, "./commitkin ci"))
+	lines := strings.Split(strings.TrimSuffix(script, "\n"), "\n")
+	if !step.script("bash", "") || !ok || len(lines) != 5 || lines[4] != "./commitkin ci" || !digestPattern.MatchString(env["COMMITKIN_BINARY_SHA256"]) {
+		return settings{}, unsupportedWorkflow
+	}
+	if _, err := serviceURL(env["COMMITKIN_URL"]); err != nil || strings.Contains(env["COMMITKIN_URL"], "${{") || env["EXECUTION_ID"] != "${{ inputs.execution }}" {
+		return settings{}, fmt.Errorf("%w: expected the standard runner URL and execution input", unsupportedWorkflow)
+	}
+	source := phpDownload.FindStringSubmatch(lines[0])
+	if source == nil || !validRepo(source[1]) || !safePath(source[3]) || source[4] == "commitkin" {
+		return settings{}, fmt.Errorf("%w: expected a Dockerfile at a fixed consumer commit", unsupportedWorkflow)
+	}
+	input := source[4]
+	checksum, ok := strings.CutPrefix(lines[1], `echo "`)
+	digest, end := strings.CutSuffix(checksum, "  "+input+`" | sha256sum --check`)
+	if !ok || !end || !digestPattern.MatchString(digest) {
+		return settings{}, fmt.Errorf("%w: expected the Dockerfile SHA-256 check", unsupportedWorkflow)
+	}
+	command, ok := strings.CutPrefix(lines[2], "docker build --iidfile ")
+	iid, end := strings.CutSuffix(command, " - < "+input)
+	if !ok || !end || !literalPath.MatchString(iid) || strings.Contains(iid, "/") || iid == input || iid == "commitkin" ||
+		lines[3] != `export COMMITKIN_PHP_IMAGE="$(cat `+iid+`)"` {
+		return settings{}, fmt.Errorf("%w: expected an empty context and same-step PHP image ID export", unsupportedWorkflow)
+	}
+
+	plan := &imageBuild{Dockerfile: source[3], Repository: source[1], Revision: source[2], Digest: digest, ContextType: "empty", Platform: buildPlatform}
+	s, err := readSettings(func(k string) string { return env[k] }, "php", plan)
+	setup, shell := strings.CutPrefix(s.Setup, "sh ")
+	stamp := phpBuildSetup.FindStringSubmatch(s.BuildSetup)
+	if err != nil || s.Image != "" || env["COMMITKIN_PHP_PREPARED"] != "false" || !shell || !safePath(setup) || stamp == nil {
+		return settings{}, fmt.Errorf("%w: combined PHP builds require prepared=false, no image, sh SCRIPT and a fixed find/touch build timestamp", unsupportedWorkflow)
+	}
+	if _, err := time.Parse("200601021504", stamp[1]); err != nil {
+		return settings{}, fmt.Errorf("%w: invalid PHP build timestamp", unsupportedWorkflow)
+	}
+	if !approved {
+		return settings{}, fmt.Errorf("review the pinned workflow, %s at %s@%s, %s and the full consumer archive, then use investigate with --build-image CONSUMER_SHA for a networked linux/amd64 stdin build and dependency preparation", plan.Dockerfile, plan.Repository, plan.Revision, setup)
+	}
 	return s, nil
 }

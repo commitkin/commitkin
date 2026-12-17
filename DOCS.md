@@ -155,7 +155,7 @@ Exit 0 means evidence retrieved, failure reproduced or patch verified locally fo
 
 #### Replay a reviewed Docker build
 
-Check `investigate --help` for `--build-image` and stdin support. Release 1.2.0 supports only the checkout form. First inspect the selected consumer's `revision`, workflow, Dockerfile, base images and any setup, wrapper or control scripts. Review the entire consumer archive before authorizing network access. Depending on the workflow, either the image build or subsequent dependency preparation can read it and send data to external services. Don't rely on ignore rules to hide sensitive files.
+Check `investigate --help` for `--build-image` and stdin support. Release 1.2.0 supports only the checkout form. Release 1.3.1 supports the separate stdin step. Combined PHP builds require a CLI that lists them in help. First inspect the selected consumer's `revision`, workflow, Dockerfile, base images and any setup, wrapper or control scripts. Review the entire consumer archive before authorizing network access. Depending on the workflow, either the image build or subsequent dependency preparation can read it and send data to external services. Don't rely on ignore rules to hide sensitive files.
 
 ```sh
 commitkin investigate --run RUN_UUID --execution EXECUTION_UUID --source consumer:.github/workflows/commitkin-compatibility.yml
@@ -166,7 +166,7 @@ commitkin investigate --run RUN_UUID --execution EXECUTION_UUID --build-image CO
 
 Use the actual Dockerfile path and the full reviewed consumer commit SHA. The same flag works with `--producer-patch`. Standard workflows need no flag. The CLI rejects mismatched revisions and unsupported steps. It never invokes Actions scripts on the host. This opt-in applies only to investigation.
 
-Both supported jobs use `ubuntu-latest` and finish with the standard Bash runner.
+Supported jobs use `ubuntu-latest` and finish with the standard Bash runner.
 
 **Checkout with a prepared image.** Use a commit-pinned `actions/checkout` with `persist-credentials: false`, and a literal image handoff like the following. The selected ecosystem must have an empty image setting, prepared mode enabled, no database and literal setup settings. Both orders of `-f` and `--iidfile` work.
 
@@ -188,9 +188,22 @@ echo "COMMITKIN_RUST_IMAGE=$(cat "$RUNNER_TEMP/image-id")" >> "$GITHUB_ENV"
 
 The CLI reads the regular file directly from the reviewed Git commit. Only the original Dockerfile goes to Buildx on stdin. Use a literal path and distinct temporary filenames. The 128 KiB limit applies. Start with a digest-pinned `FROM` and use plain single-line `ENV` or `RUN` instructions. An optional first pinned stage named with `AS` can supply files via `COPY --from=stage /source /destination`. A final `ENTRYPOINT []` is allowed. The CLI then prepares dependencies with network access using the original consumer archive. Patches apply only to the later offline comparison.
 
+**Combined PHP build and runner.** One Bash step can insert these four lines between the standard runner's `chmod +x commitkin` and `./commitkin ci`. Replace the repository, commit and SHA-256 placeholders with literal values. Keep the standard runner download and checksum check. The local CLI reconstructs the build without executing the downloaded runner or the workflow shell.
+
+```sh
+curl -fsSL --retry 3 https://raw.githubusercontent.com/OWNER/REPO/FULL_COMMIT/demo/Dockerfile -o Dockerfile
+echo "SHA256  Dockerfile" | sha256sum --check
+docker build --iidfile image-id - < Dockerfile
+export COMMITKIN_PHP_IMAGE="$(cat image-id)"
+```
+
+The download may pin an earlier commit in the same consumer repository. Both commits must contain the same regular file at that path, matching the workflow checksum. Review both pins and pass the **consumer execution revision** to `--build-image`. The build requires a recorded `linux/amd64` platform and uses an empty context. The stdin Dockerfile rules above apply, with indented backslash continuations also allowed inside plain `RUN` instructions.
+
+Leave the PHP image and PostgreSQL settings empty and set `COMMITKIN_PHP_PREPARED` to `"false"`. Use `COMMITKIN_PHP_BUILD_SETUP: find . -exec touch -t 202611160000 {} +` with a literal 12-digit date and time, and `COMMITKIN_PHP_SETUP: sh demo/setup.sh` with a literal path relative to the lockfile directory. Other shell commands are unsupported. Networked preparation receives only the original consumer archive. Offline producer builds apply the timestamp before Composer creates the ZIP. Each offline test container runs the reviewed script after installing the target and before checking installed files and running PHPUnit. The script must be a regular file up to 128 KiB and remain unchanged in a consumer patch. This replay reads test, assertion and skip counts from PHPUnit's JUnit report. It rejects missing assertion counts.
+
 Use local Docker with a Unix socket, Buildx and Linux amd64 support. Buildx uses a fresh client configuration without registry credentials, proxy settings, secrets or SSH forwarding. The networked build has a 20-minute timeout and per-process CPU, data, process-count and file-size limits. Docker retains its normal layer cache. Package builds and tests use the same immutable image offline with two CPUs and the usual memory and process limits. Temporary tags are removed on exit.
 
-Check `local.image_build` for the Dockerfile path and SHA-256, platform, `context_type` (`consumer_archive` or `empty`), and any skipped scripts. The checkout form includes `context_sha256` for the tar. The stdin form includes `prepared_image` after dependency preparation. `local.environment.image` identifies the reconstructed image before preparation. A recognized Python wheel-retention wrapper and its separate offline control are omitted. Review both before relying on the recorded command. The local patch attempt is independent of any hosted control. A reconstructed image does not establish CI parity. Check `local.ci_differences` alongside the image, package and dependency evidence.
+Check `local.image_build` for the Dockerfile path and SHA-256, platform, `context_type` (`consumer_archive` or `empty`), and any skipped scripts. The checkout form includes `context_sha256` for the tar. Both stdin forms include `prepared_image` after dependency preparation. The combined PHP form also records `dockerfile_repository` and `dockerfile_revision`. `local.environment.image` identifies the reconstructed image before preparation. A recognized Python wheel-retention wrapper and its separate offline control are omitted. Review both before relying on the recorded command. The local patch attempt is independent of any hosted control. A reconstructed image does not establish CI parity. Check `local.ci_differences` alongside the image, package and dependency evidence.
 
 #### Comparing replay evidence
 
@@ -226,7 +239,7 @@ With `--json`, stdout contains a single versioned result with the base commit, c
 
 ## Verification
 
-Run the Go and Rails suites, browser tests, the npm, Python and Rust Docker tests, and all six acceptance replays. The replay exercises the packaged local command and the hosted command using frozen GitHub inputs, runs the consumer tests in Docker, and checks the reported evidence with Rails.
+Run the Go and Rails suites, browser tests, the npm, Python, PHP and Rust Docker tests, and all six acceptance replays. The replay exercises the packaged local command and the hosted command using frozen GitHub inputs, runs the consumer tests in Docker, and checks the reported evidence with Rails.
 
 ```sh
 mise exec -- go -C runner test -race ./...
@@ -234,7 +247,8 @@ mise exec -- bin/rails test
 mise exec -- bin/rails test:system
 COMMITKIN_NPM_DOCKER=1 mise exec -- go -C runner test -run TestNpmFrameworksInDocker -timeout 15m
 COMMITKIN_PYTHON_DOCKER=1 mise exec -- go -C runner test -run 'Test(PythonFrameworks|ReviewedImage)InDocker' -timeout 15m
-COMMITKIN_RUST_DOCKER=1 mise exec -- go -C runner test -run TestRustCargoInDocker -timeout 15m
+COMMITKIN_PHP_DOCKER=1 mise exec -- go -C runner test -run TestCombinedPHPInDocker -timeout 15m
+COMMITKIN_RUST_DOCKER=1 mise exec -- go -C runner test -run 'Test(RustCargo|StdinImage)InDocker' -timeout 15m
 mise exec -- python3 script/compatibility/npm_acceptance.py --cache tmp/downstream-acceptance
 mise exec -- python3 script/compatibility/python_acceptance.py --cache tmp/downstream-acceptance
 mise exec -- python3 script/compatibility/php_acceptance.py --cache tmp/downstream-acceptance
