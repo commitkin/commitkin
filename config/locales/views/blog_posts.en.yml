@@ -1,0 +1,14 @@
+en:
+  blog_posts:
+    index:
+      title: Blog
+      description: Essays on maintaining open source software and testing changes across projects.
+    show:
+      back: All posts
+    # Newest first. Each slug names a partial in app/views/blog_posts.
+    posts:
+      - slug: how-can-we-stop-breaking-each-others-software
+        title: How can we stop breaking each other’s software?
+        date: "2026-12-17"
+        author: Justin Ko
+        excerpt: Twenty-two minutes after a new version of websocket-driver was released, Rails’ nightly CI broke. What if we’d run that test before the release?
