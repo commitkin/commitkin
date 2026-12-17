@@ -9,7 +9,7 @@
 <% python_build = investigation[:python_build] %>
 <% python_version = python_build.fetch(:version, "1.2.0") if python_build %>
 <% outcome = investigation.fetch(:outcome) %>
-<% separate_control = outcome == "separate_control" %>
+<% php_build = investigation[:php_build] %>
 <% side = investigation.fetch(:side) %>
 <% target = investigation.fetch(:patch_label) { side == "producer" ? finding[:package] : finding[:downstream] } %>
 <% focus = investigation.fetch(:focus) %>
@@ -63,8 +63,10 @@
   <% elsif rust_build %>
     <p><%= t(".rust_differences") %></p>
     <%= render "rust_evidence", rust_build:, pr:, check: %>
-  <% elsif separate_control %>
-    <p><%= t(".control", setup: investigation.fetch(:setup)) %></p>
+  <% elsif php_build %>
+    <p><%= t(".php_release_html", **php_build.fetch(:release)) %></p>
+    <p><%= t(".php_images") %></p>
+    <%= render "php_evidence", build: php_build %>
   <% elsif investigation[:dependency_fingerprint] %>
     <p><%= t(".dependency_fingerprint") %></p>
   <% elsif investigation[:archive_changed] %>
@@ -91,6 +93,8 @@
               root: link_to(t(".rust_root", side:), investigation.fetch(:patch_root), class: "text-link")) %></p>
     <% elsif investigation[:test_command] %>
       <p class="meta"><%= t(".go_patch_html", consumer: link_to(t(".consumer"), investigation.fetch(:consumer), class: "text-link")) %></p>
+    <% elsif php_build %>
+      <p class="meta"><%= t(".target", revision: "#{php_build.fetch(:repository)}@#{php_build.fetch(:consumer)}") %></p>
     <% elsif investigation[:target] %>
       <p class="meta"><%= t(".target", revision: investigation[:target]) %></p>
     <% elsif investigation[:composer_image] %>
@@ -99,12 +103,14 @@
     <%= render "patch", patch: %>
     <% if python_build %>
       <p class="meta"><%= harness ? t(".unpacked") : t(".python_patch", version: python_version) %></p>
+    <% elsif php_build %>
+      <p class="meta"><%= t(".php_patch") %></p>
     <% elsif rust_build %>
       <p class="meta"><%= t(".rust_patch_result", outcome:) %></p>
     <% elsif investigation[:dependency_fingerprint] %>
       <p class="meta"><%= t(".fingerprint_outcome", outcome:) %></p>
     <% else %>
-      <p class="meta"><%= t(separate_control ? ".control_outcome" : ".outcome", outcome:) %></p>
+      <p class="meta"><%= t(".outcome", outcome:) %></p>
     <% end %>
   </details>
 
@@ -121,12 +127,12 @@
   <details class="disclosure">
     <summary><%= t(".repeat") %></summary>
     <div class="stack">
-      <% if rust_build %>
+      <% if rust_build || php_build %>
         <% file = "#{finding.fetch(:id)}.patch" %>
-        <% build = "#{investigation.fetch(:selector)} --build-image #{rust_build.fetch(:consumer)}" %>
+        <% build = "#{investigation.fetch(:selector)} --build-image #{(rust_build || php_build).fetch(:consumer)}" %>
         <% replay = "#{build} --reproduce" %>
         <% apply_patch = "#{build} --#{side}-patch #{file}" %>
-        <p><%= t(".rust_tools", file:) %></p>
+        <p><%= t(php_build ? ".php_tools" : ".rust_tools", file:) %></p>
       <% elsif python_build %>
         <% selector = investigation.fetch(:selector) %>
         <% image = "--build-image #{python_build.fetch(:consumer)}" %>
@@ -137,14 +143,14 @@
         <% apply_patch = "#{patch_command}#{file} #{image}" %>
         <p><%= t(".python_tools", version: python_version) %></p>
       <% else %>
-        <p><%= t(separate_control ? ".control_tools" : ".tools") %></p>
+        <p><%= t(".tools") %></p>
       <% end %>
       <p><%= t(".access_html",
                cli: link_to(t(".cli"), app_link(cli_path), class: "text-link"),
                guide: link_to(t(".guide"), docs_url("investigate-a-failed-check"), class: "text-link")) %></p>
       <h3><%= t(".command") %></h3>
       <%= render "code_block", code: command, copy_label: t(".copy_command") %>
-      <% if rust_build || python_build %>
+      <% if rust_build || php_build || python_build %>
         <h3><%= t(".reproduce") %></h3>
         <%= render "code_block", code: replay, copy_label: t(".copy_replay") %>
         <% if harness %>
@@ -157,6 +163,8 @@
       <h3><%= t(".agent") %></h3>
       <% prompt = if npm_command
            t(".npm_prompt", command:, check_id:, focus:, side:, selector: investigation.fetch(:selector))
+         elsif php_build
+           t(".php_prompt", command:, check_id:, focus:, file:, replay:, patch: apply_patch)
          elsif python_build
            t(".python_prompt", version: python_version, command:, check_id:, focus:, selector:, replay:, patch: apply_patch,
              preflight: harness ? t(".preflight_prompt", command: preflight) : "")
@@ -164,7 +172,7 @@
            t(".rust_prompt", command:, check_id:, focus:, selector: investigation.fetch(:selector),
              action: rust_build ? t(".rust_build_prompt", replay:, patch: apply_patch, file:) : t(".rust_verify"))
          else
-           t(separate_control ? ".control_prompt" : ".prompt", command:, check_id:, focus:, side:)
+           t(".prompt", command:, check_id:, focus:, side:)
          end %>
       <%= render "code_block", copy_label: t(".copy_prompt"), code: prompt %>
     </div>

@@ -118,20 +118,28 @@ class PublicPagesTest < ApplicationSystemTestCase
     end
   end
 
-  test "a mobile visitor can inspect a separate Docker control and copy the diagnosis prompt" do
+  test "a mobile visitor can inspect the PHP replay and copy the pinned commands and prompt" do
     visit finding_path("doctrine-orm", anchor: "investigation")
     within("#investigation") do
-      assert_text "Separate Docker control"
-      patch, instructions = all("summary", count: 2)
+      assert_text "Verified locally"
+      evidence, patch, instructions = all("summary", count: 3)
+      evidence.send_keys(:enter)
+      assert_text "SHA-256 fingerprints"
+      assert_text "unsupported_workflow"
+      assert_no_horizontal_overflow
+      evidence.send_keys(:space)
       patch.send_keys(:enter)
       assert_selector ".patch__path", text: "RegisterDoctrineListenerPass.php"
       assert_no_horizontal_overflow
       patch.send_keys(:space)
       instructions.send_keys(:enter)
-      assert_text "Use the CLI for diagnosis only"
+      assert_text "Use the published Commitkin CLI v1.4.0"
       assert_no_horizontal_overflow
-      find("button[aria-label='Copy agent prompt']").send_keys(:enter)
-      assert_selector "[aria-live=polite]", text: I18n.t("shared.copied"), visible: :all
+      [ "Copy replay command", "Copy patch command", "Copy agent prompt" ].each do |label|
+        button = find("button[aria-label='#{label}']")
+        button.send_keys(:enter)
+        assert_selector ".code-block:has(button[aria-label='#{label}']) [aria-live=polite]", text: I18n.t("shared.copied"), visible: :all
+      end
     end
   end
 
