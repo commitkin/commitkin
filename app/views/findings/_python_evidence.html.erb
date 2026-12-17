@@ -24,15 +24,9 @@
     <p><%= build.fetch(:control) %></p>
     <h3><%= t(".fingerprints") %></h3>
     <dl class="summary-list">
-      <div>
-        <dt><%= link_to t(".release"), "https://github.com/commitkin/commitkin/releases/tag/v1.2.0", class: "text-link" %></dt>
-        <dd><code><%= t(".binary") %></code></dd>
-      </div>
+      <%= render "cli_fingerprint", version: "1.2.0", revision: t(".revision"), digest: t(".binary") %>
       <% if build[:binary] %>
-        <div>
-          <dt><%= link_to t(".published", version: build.fetch(:version)), "https://github.com/commitkin/commitkin/releases/tag/v#{build.fetch(:version)}", class: "text-link" %></dt>
-          <dd><code><%= build[:binary] %></code></dd>
-        </div>
+        <%= render "cli_fingerprint", version: build.fetch(:version), revision: build.fetch(:revision), digest: build[:binary] %>
       <% end %>
       <% build.fetch(:hashes).each do |name, digest| %>
         <div>

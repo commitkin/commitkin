@@ -179,7 +179,7 @@ class PublicPagesTest < ApplicationSystemTestCase
       assert_no_horizontal_overflow
       patch.send_keys(:space)
       instructions.send_keys(:enter)
-      assert_text "Use the published Commitkin CLI v1.4.0"
+      assert_text "Use the current Commitkin CLI"
       assert_no_horizontal_overflow
       [ "Copy replay command", "Copy patch command", "Copy agent prompt" ].each do |label|
         button = find("button[aria-label='#{label}']")
@@ -209,7 +209,7 @@ class PublicPagesTest < ApplicationSystemTestCase
       assert_no_horizontal_overflow
       harness.send_keys(:space)
       instructions.send_keys(:enter)
-      assert_text "Use Commitkin CLI v1.2.0"
+      assert_text "Use the current Commitkin CLI"
       page.execute_script("navigator.clipboard.writeText = async text => { window.copiedPrompt = text }")
       find("button[aria-label='Copy agent prompt']").send_keys(:enter)
       assert_selector "[aria-live=polite]", text: I18n.t("shared.copied"), visible: :all

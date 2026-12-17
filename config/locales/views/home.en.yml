@@ -33,7 +33,7 @@ en:
       local:
         heading: Test uncommitted changes
         description: Run the CLI from your package checkout. It fetches verified apps with your Git credentials and tests your uncommitted changes locally in Docker.
-        output_html: In CLI 2.0 or later, the default output is JSON. Add %{flag} for a readable summary.
+        output_html: The CLI returns JSON by default. Add %{flag} for a readable summary.
         terminal:
           title: "~/your-package"
           caption: Example output
