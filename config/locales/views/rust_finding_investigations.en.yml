@@ -1,16 +1,16 @@
 en:
   findings:
     rust_evidence:
-      pr: Commitkin v1.2.0 demo PR
+      pr: Commitkin demo PR
       check: Commitkin App check
       binary: 7fb0e127027e53b92f517009b86fdde057fddc3bb837b24a2ced5b23dd0b9e1a
       history: Replay evidence and earlier controls
       hosted_html: >-
-        On the %{pr}, runner v1.2.0 tested the same library commit as the original PR.
+        On the %{pr}, the runner tested the same library commit as the original PR.
         The base passed and the change failed twice in %{seconds}s. The %{check} stays red.
         We tested the patch only in local Docker containers.
       control: >-
-        The v1.2.0 CLI rejected the inline Docker build (unsupported_workflow).
+        An earlier CLI build rejected the inline Docker build (unsupported_workflow).
         Both requests exited 2 before Docker started. In an independent Docker control,
         the base passed, both failures matched CI and the patch passed. The image IDs differed.
       development: >-
@@ -20,7 +20,7 @@ en:
         All 18 unpatched attempts matched the hosted results. Each installed crate matched
         its artifact.
       images: >-
-        All six v1.3.0 actions fed replay/Dockerfile to Docker on standard input with an empty
+        All six local actions fed replay/Dockerfile to Docker on standard input with an empty
         context. Image configurations matched e0f50f0, but each networked dependency preparation
         produced a different prepared_image ID. Packaging and tests ran offline.
       timing: >-
@@ -39,13 +39,12 @@ en:
         changed: Patched dependencies
         diff: Frozen patch
     investigation:
-      rust_pr: Commitkin v1.2.0 demo PR
       rust_replay_html: >-
         The %{pr} uses the same library commit as the original PR.
         The %{check} ran <code>%{command}</code>. The base passed and the change failed twice.
         The check stays red because we tested the patch only in local Docker containers.
       rust_release_html: >-
-        <strong>Commitkin CLI v1.3.0</strong> ran <code>%{command}</code> locally.
+        <strong>Commitkin CLI</strong> ran <code>%{command}</code> locally.
         In each run the base passed and the candidate produced the same failure twice.
         <code>--reproduce</code> returned reproduced (exit 0) in %{replay}s.
         The <code>--%{side}-patch</code> run took %{patch}s including one pass with the frozen patch.
@@ -54,7 +53,7 @@ en:
         No workflow steps were skipped. The hosted runner omitted the image configuration
         digest, so we can’t confirm image parity.
       rust_patch_result: >-
-        The v1.3.0 CLI reported %{outcome} for this exact diff. We kept the original test and assertions.
+        The CLI reported %{outcome} for this exact diff. We kept the original test and assertions.
       rust_tools: >-
         Use the current Commitkin CLI. Check the run and execution first. Review the pinned
         workflow, Dockerfile, base images and entire consumer archive before allowing
@@ -81,7 +80,7 @@ en:
         With permission, use linux/amd64 and run `%{replay}`, then `%{patch}` with the
         unchanged diff saved as %{file}. Check counts, assertions, skipped steps, prepared
         images and CI differences. Do not assume hosted image parity. Distinguish the hosted
-        runner, unsupported v1.2.0 CLI, independent control and development build e0f50f0.
+        runner, earlier unsupported CLI build, independent control and development build e0f50f0.
     investigations:
       rust-bindgen:
         pr: https://github.com/commitkin/demo-rust-bindgen/pull/2

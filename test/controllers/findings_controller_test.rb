@@ -162,7 +162,8 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
       assert_select "section#investigation[aria-labelledby=investigation-title]" do
         assert_select "h2#investigation-title", "Investigation"
         assert_select "strong", text: "Review needed.", count: review ? 1 : 0
-        assert_select "a[href=?]", pr
+        assert_select "a[href=?]", pr, text: "Commitkin demo PR"
+        assert_select "p, a, dt, code", text: /\b(?:Commitkin|CLI|runner) v?\d+\.\d+\.\d+\b/, count: 0
         assert_select "a[href=?]", "#{pr}/checks?check_run_id=#{check_id}"
         assert_select ".cluster a[href*='/blob/']", minimum: 2 do |sources|
           sources.each { assert_match %r{/blob/[0-9a-f]{40}/.+#L\d+}, it["href"] }
@@ -224,7 +225,6 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
       get finding_path(id)
       repository = id == "pierre-highlights" ? "fyrden-highlights" : id
       assert_select "#investigation" do
-        assert_select "a", "Commitkin v1.2.0 demo PR"
         assert_select "p", /base passed.*failed twice.*only in local Docker/
         assert_select "details a[href=?]", "https://github.com/commitkin/demo-#{repository}/tree/#{revision}"
         assert_select "details .meta", %r{linux/amd64 emulation}
@@ -245,8 +245,8 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
     }.each do |id, (replay, patch, status, scope)|
       get finding_path(id)
       assert_select "#investigation" do
-        assert_select "p", /CLI 1\.1\.1 flagged dependency_fingerprint.*separate Docker run.*directory/
-        assert_select "p", /CLI 1\.3\.1.*six unmodified attempts matched CI and development build 2b67069/
+        assert_select "p", /first CLI build flagged dependency_fingerprint.*separate Docker run.*directory/
+        assert_select "p", /second build.*six unmodified attempts matched CI and development build 2b67069/
         result = assert_select("p", scope).sole.text
         assert_includes result, "reproduction (#{replay} seconds, exit 0)"
         assert_includes result, "patch verification (#{patch} seconds, exit #{status})"
@@ -305,19 +305,18 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
         blocks = css_select("code[data-clipboard-target=source]").map(&:text)
         assert_equal commands, blocks[1...-1]
         commands.each { assert_includes blocks.last, it }
-        version = id == "cython" ? "1.2.0" : "1.3.1"
         assert_includes blocks.last, "Use the current Commitkin CLI."
-        assert_select "p strong", "Commitkin CLI v#{version}"
+        assert_select "p strong", "Commitkin CLI"
         assert_select "p", /reproduced.*exit 0.*fourth attempt passed.*review_required.*exit 2/
-        assert_select "details .meta", "CLI v#{version} result · review_required (exit 2). The fourth attempt passed locally."
+        assert_select "details .meta", "CLI result · review_required (exit 2). The fourth attempt passed locally."
         assert_select "p", /CI parity is unconfirmed/
         assert_select "p", /old-file header .*Manual review/
         assert_select "details p", /header matched test_.*No changed code line matched/
-        assert_select "details p", /v1\.1\.1 demo PR.*regression .*candidate_failed/
-        assert_select "details p", /v1\.1\.1 CLI.*exited 2 before Docker/
+        assert_select "details p", /Commitkin demo PR.*regression .*candidate_failed/
+        assert_select "details p", /earlier CLI build.*exited 2 before Docker/
         assert_select "details p", /separate Docker control/
         assert_select "details p", /five .*9ff242d.*14 attempts ran one test/
-        assert_select "a[href$='/commit/e6919e9602792caf93ced238d58333baf3be37e4']", "CLI v1.2.0 source"
+        assert_select "a[href$='/commit/e6919e9602792caf93ced238d58333baf3be37e4']", "CLI source · e6919e9"
         assert_select "details code", "4f1805d72d9961ae57a35c3cf29878885bf3f72ed2a3598d81fa98536d326688"
       end
     end
@@ -348,9 +347,9 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
       assert_select "details p", /691\.88s.*capture failed.*replacement reproduction.*Costs are unknown/
       assert_select "details p", /original_image_unknown.*reconstructed_image.*rebuilt_package_bytes.*skipped_workflow_steps/
       assert_select "details p", /35 of 45 shared libraries.*differences from CI remains unknown/
-      assert_select "details p", /v1\.2\.0.*327\.692s.*391\.08s.*dependency_fingerprint.*direct_url\.json and RECORD/
-      assert_select "details p", /v1\.3\.1.*commitkin-demo-skfolio-92bebe8.*matches CI without normalization/
-      assert_select "a[href$='/commit/dd8f1e21b8362f74bdd11fca377c5a5aca4e15f8']", "CLI v1.3.1 source"
+      assert_select "details p", /first CLI build.*327\.692s.*391\.08s.*dependency_fingerprint.*direct_url\.json and RECORD/
+      assert_select "details p", /second build.*commitkin-demo-skfolio-92bebe8.*matches CI without normalization/
+      assert_select "a[href$='/commit/dd8f1e21b8362f74bdd11fca377c5a5aca4e15f8']", "CLI source · dd8f1e2"
       assert_select "details code", "38cb704a5d39086ce06ec8166c28052755c6cacc2b6b9a7289d3ac316673b161"
       assert_select "p", /restored the CI dependency fingerprint/
       assert_select ".meta", /demo-skfolio@92bebe84e7b7/
@@ -368,12 +367,12 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
       command = "DOCKER_DEFAULT_PLATFORM=linux/amd64 commitkin investigate --run #{run} --execution #{execution} --build-image #{revision}"
       platform = id == "laravel-framework" ? "linux/arm64" : "linux/amd64"
       assert_select "#investigation" do
-        assert_select "p", /v1\.4\.0.*#{replay}s.*#{patch}s.*zero skips.*#{assertions}/
+        assert_select "p", /Commitkin CLI.*#{replay}s.*#{patch}s.*zero skips.*#{assertions}/
         assert_select "p", /original_image_unknown.*reconstructed_image.*can’t confirm image parity/
         assert_select "details p", /separate Docker control on #{platform}/
-        assert_select "details p", /v1\.3\.1.*unsupported_workflow.*exited 2 before Docker.*aab5f5566775/
+        assert_select "details p", /earlier CLI builds.*unsupported_workflow.*exited 2 before Docker.*aab5f5566775/
         assert_select "details p", /360\.848s.*21 attempts.*unknown/
-        assert_select "a[href$='/commit/330f35565cf36bed6a7c40c8dbc66e0e9633214e']", "CLI v1.4.0 source"
+        assert_select "a[href$='/commit/330f35565cf36bed6a7c40c8dbc66e0e9633214e']", "CLI source · 330f355"
         assert_select "details .meta", "Patch target · commitkin/#{repository}@#{revision}"
         assert_select "code[data-clipboard-target=source]" do |blocks|
           assert_equal "#{command} --reproduce", blocks[1].text
@@ -410,7 +409,6 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
       id = finding.fetch(:id)
       get finding_path(id)
       assert_select "#investigation" do
-        assert_select "a", "Commitkin v1.1.1 demo PR"
         assert_select "p code", /^go test /
         assert_select "p", /failure twice.*No upstream change is needed/
         assert_select "a[href*='/commit/']", text: "historical fix" do |links|
@@ -462,7 +460,6 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
     }.each do |id, (run, execution, repository, revision)|
       get finding_path(id)
       assert_select "#investigation" do
-        assert_select "a", "Commitkin v1.2.0 demo PR"
         assert_select "p", /same library commit.*base passed.*failed twice.*only in local Docker/
         assert_select "details a[href=?]", "https://github.com/commitkin/demo-#{repository}/tree/#{revision}"
         prompt = css_select("code[data-clipboard-target=source]").last.text
@@ -481,9 +478,9 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
     }.each do |id, (consumer, side, replay_time, patch_time, failure)|
       get finding_path(id)
       assert_select "#investigation" do
-        assert_select "p", /CLI v1.3.0.*same failure twice.*reproduced .*exit 0.*#{replay_time}s.*#{patch_time}s/
+        assert_select "p", /Commitkin CLI.*same failure twice.*reproduced .*exit 0.*#{replay_time}s.*#{patch_time}s/
         assert_select "p", /original_image_unknown and reconstructed_image.*No workflow steps were skipped.*can’t confirm image parity/
-        assert_select "details p", /v1.2.0 CLI.*unsupported_workflow.*exited 2 before Docker.*independent Docker control.*both failures matched CI/
+        assert_select "details p", /earlier CLI build.*unsupported_workflow.*exited 2 before Docker.*independent Docker control.*both failures matched CI/
         assert_select "details p", /21 attempts matched development build e0f50f0/
         assert_select "details p", /empty context.*different prepared_image ID/
         assert_select "details p", /1009.994s.*Costs are unknown/
@@ -496,7 +493,7 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
         assert_includes prompt, replay
         assert_includes prompt, patch
         assert_includes prompt, "Use the current Commitkin CLI"
-        assert_select "a[href$='/commit/79385eb076f8f54f1f26cc265cf0362824c1ac12']", "CLI v1.3.0 source"
+        assert_select "a[href$='/commit/79385eb076f8f54f1f26cc265cf0362824c1ac12']", "CLI source · 79385eb"
       end
     end
   end

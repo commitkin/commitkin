@@ -3,7 +3,7 @@ en:
     investigation:
       go_replay_html: >-
         The %{pr} ran <code>%{command}</code>. The base passed and the change failed twice.
-        The %{check} stays red. We used the released v1.1.1 CLI locally to reproduce the
+        The %{check} stays red. We used the CLI locally to reproduce the
         failure twice and test the changes below from the downstream project’s %{repair}.
         No upstream change is needed.
       amd64_rerun_html: >-

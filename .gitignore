@@ -47,7 +47,8 @@
 # Local PR media tooling.
 /node_modules/
 
-# Runner binaries built by bin/build-runner.
+# Local and release runner binaries.
+/runner/runner
 /vendor/runner-release/
 
 # Local acceptance replay bytecode.

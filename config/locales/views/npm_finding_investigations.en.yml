@@ -1,7 +1,6 @@
 en:
   findings:
     investigation:
-      npm_pr: Commitkin v1.2.0 demo PR
       npm_replay_html: >-
         The new %{pr} uses the original library commit. Only the runner checksum
         changed in the downstream workflow.
@@ -9,7 +8,7 @@ en:
         The check stays red. We tested the patch only in local Docker containers.
       npm_root: "pinned demo %{side}"
       npm_patch_html: >-
-        Apply this diff at the root of the %{root}. The v1.2.0 CLI reproduced the failure
+        Apply this diff at the root of the %{root}. The CLI reproduced the failure
         and tested the patch under linux/amd64 emulation. Both runs matched the
         CI image configuration and unrelated dependencies.
       npm_image: >-

@@ -29,7 +29,8 @@ class InstallerTest(unittest.TestCase):
         shutil.copy(DIST / "checksums.txt", self.assets)
 
         self.env = dict(os.environ, PATH=f"{work}:{os.environ['PATH']}",
-                        COMMITKIN_INSTALL_DIR=str(self.bin_dir), TEST_ASSETS=str(self.assets))
+                        COMMITKIN_INSTALL_DIR=str(self.bin_dir), TEST_ASSETS=str(self.assets),
+                        TEST_TAG="v" + (ROOT / "runner/VERSION").read_text().strip())
         scripts = {
             "uname": 'case "$1" in -s) echo "$TEST_OS";; -m) echo "$TEST_ARCH";; esac',
             "curl": """
@@ -43,8 +44,8 @@ while [ "$#" -gt 1 ]; do
 done
 base=https://github.com/commitkin/commitkin/releases
 case "$1" in
-  "$base/latest") printf '%s/tag/v1.0.0' "$base" ;;
-  "$base/download/v1.0.0/"*) cp "$TEST_ASSETS/${1##*/}" "$out" ;;
+  "$base/latest") printf '%s/tag/%s' "$base" "$TEST_TAG" ;;
+  "$base/download/$TEST_TAG/"*) cp "$TEST_ASSETS/${1##*/}" "$out" ;;
   *) exit 1 ;;
 esac
 """,
