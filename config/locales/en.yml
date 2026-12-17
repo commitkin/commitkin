@@ -34,7 +34,8 @@ en:
     denied: You need administrator access to this repository's GitHub account to do that.
   shared:
     privacy: Privacy
-    hosted_cost: Commitkin is free and open source. PR checks run on the consuming app’s GitHub Actions runners and use its Actions minutes.
+    open_source: open source
+    hosted_cost_html: Commitkin is free and %{source}. PR checks run on the consuming app’s GitHub Actions runners and use its Actions minutes.
     copy: Copy
     copy_investigation: Copy investigation command
     copy_prompt: Copy agent prompt

@@ -8,7 +8,6 @@ en:
       connect: Set up coverage
       download: Download the CLI
       findings: Explore downstream findings
-      view_on_github: View on GitHub
       supported_packages: Supports npm packages, Python packages, PHP Composer packages, Go modules, Rust crates and Ruby gems.
       steps:
         heading: How it works

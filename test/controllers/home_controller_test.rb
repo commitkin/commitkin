@@ -9,7 +9,9 @@ class HomeControllerTest < ActionDispatch::IntegrationTest
     assert_select "meta[name=description][content=?]", I18n.t("home.show.meta_description")
     assert_select "main a[href=?]", new_session_path, text: I18n.t("home.show.connect")
     assert_select "main a[href=?]", cli_path, text: I18n.t("home.show.download")
-    assert_select ".compatibility-home__overview > header a[href=?]", Rails.configuration.x.source_url, text: I18n.t("home.show.view_on_github")
+    assert_select ".compatibility-home__overview > header p", text: /Commitkin is free and open source/ do
+      assert_select "a[href=?]", Rails.configuration.x.source_url, text: "open source"
+    end
     assert_select "code", text: /\Acommitkin check\z/
     assert_select "#local", text: I18n.t("home.show.local.heading")
     assert_select "section[aria-labelledby=investigate] a[href=?]", cli_path(anchor: "investigate"), text: I18n.t("home.show.investigation.guide")

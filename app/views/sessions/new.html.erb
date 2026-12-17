@@ -7,7 +7,7 @@
   <div class="card stack">
     <h1><%= t(".heading") %></h1>
     <p><%= t(".explanation") %></p>
-    <p><%= t("shared.hosted_cost") %> <%= link_to t("shared.privacy"), marketing_link(privacy_path), class: "text-link" %></p>
+    <p><%= t("shared.hosted_cost_html", source: t("shared.open_source")) %> <%= link_to t("shared.privacy"), marketing_link(privacy_path), class: "text-link" %></p>
     <% if session[:return_to_after_authenticating] %>
       <p class="meta"><%= t(".return") %></p>
     <% end %>
