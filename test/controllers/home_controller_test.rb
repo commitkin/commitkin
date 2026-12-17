@@ -9,11 +9,22 @@ class HomeControllerTest < ActionDispatch::IntegrationTest
     assert_select "meta[name=description][content=?]", I18n.t("home.show.meta_description")
     assert_select "main a[href=?]", new_session_path, text: I18n.t("home.show.connect")
     assert_select "main a[href=?]", cli_path, text: I18n.t("home.show.download")
-    assert_select ".compatibility-home__overview > header a[href=?]", Rails.configuration.x.source_url, text: I18n.t("home.show.view_on_github")
+    assert_select ".compatibility-home__overview > header p", text: /Commitkin is free and open source/ do
+      assert_select "a[href=?]", Rails.configuration.x.source_url, text: "open source"
+    end
     assert_select "code", text: /\Acommitkin check\z/
+    assert_select "section[aria-labelledby=local] p", text: /CLI 2\.0/
+    assert_select ".terminal__prompt", text: "commitkin check --human"
+    assert_select "code", text: /--json/, count: 0
     assert_select "#local", text: I18n.t("home.show.local.heading")
-    assert_select "section[aria-labelledby=local] a[href=?]", cli_path(anchor: "investigate"), text: I18n.t("home.show.local.guide")
-    assert_select "#how-it-works + ol li", 3
+    assert_select "section[aria-labelledby=investigate] a[href=?]", cli_path(anchor: "investigate"), text: I18n.t("home.show.investigation.guide")
+    assert_select "#how-it-works + ol li", 4
+    assert_select "section[aria-labelledby=investigate]" do
+      assert_select "code", text: /\Acommitkin investigate\z/
+      assert_select "code", text: /Investigate this Commitkin regression using commitkin investigate/
+      assert_select "a[href=?]", finding_path("websocket-driver-actioncable", anchor: "investigation")
+      assert_select "a[href=?]", "#{Rails.configuration.x.docs_url}#give-your-agent-the-skill"
+    end
     assert_select "#outcomes ~ dl .badge", 4
     assert_select "section[aria-labelledby=outcomes] a[href=?]", "https://github.com/justinko/rails_worktree/pull/1",
       text: I18n.t("home.show.outcomes.sign_in_regression")
@@ -82,7 +93,7 @@ class HomeControllerTest < ActionDispatch::IntegrationTest
       assert_select "#{section} a[href=?]", "https://app.commitkin.com/cli"
     end
     assert_select "main header p", text: /Commitkin is free/
-    assert_select "section[aria-labelledby=local] a[href=?]", "https://app.commitkin.com/cli#investigate", text: I18n.t("home.show.local.guide")
+    assert_select "section[aria-labelledby=investigate] a[href=?]", "https://app.commitkin.com/cli#investigate", text: I18n.t("home.show.investigation.guide")
     assert_select "main header a[href=?]", "/privacy"
     assert_select "footer a[href=?]", "/privacy"
     assert_select "footer a[href=?]", "#{Rails.configuration.x.source_url}/issues"

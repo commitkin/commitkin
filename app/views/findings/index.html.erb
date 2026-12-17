@@ -2,9 +2,11 @@
 <% content_for :description, t(".description") %>
 <div class="container page stack stack--loose findings">
   <header class="stack">
-    <p class="eyebrow"><%= t(".scope") %></p>
+    <p class="eyebrow"><%= t(".scope", count: @count) %></p>
     <h1><%= t(".title") %></h1>
     <p><%= t(".intro") %></p>
+    <p><%= t(".outcomes") %></p>
+    <p><%= t(".controls") %></p>
   </header>
 
   <nav class="findings__languages cluster" aria-label="<%= t(".languages") %>" data-turbo="false">
@@ -24,6 +26,13 @@
               <% findings.each do |finding| %>
                 <li id="<%= finding[:id] %>">
                   <%= link_to finding[:headline], finding_path(finding[:id]), class: "text-link" %>
+                  <% if investigation = @investigations[finding[:id].to_sym] %>
+                    <div class="findings__investigation cluster">
+                      <%= link_to t("findings.investigation.title"), finding_path(finding[:id], anchor: "investigation"),
+                            class: "text-link", aria: { label: t(".open", headline: finding[:headline]) } %>
+                      <%= investigation_badge(investigation) %>
+                    </div>
+                  <% end %>
                 </li>
               <% end %>
             </ul>

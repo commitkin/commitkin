@@ -24,6 +24,10 @@ module ApplicationHelper
     [ Rails.configuration.x.docs_url, anchor ].compact.join("#")
   end
 
+  def agent_skill_link
+    link_to t("shared.install_agent_skill"), docs_url("give-your-agent-the-skill"), class: "text-link"
+  end
+
   def github_app_install_url
     "https://github.com/apps/#{Rails.configuration.x.github_app.slug}/installations/new"
   end

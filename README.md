@@ -1,18 +1,35 @@
 # Commitkin
 
-Commitkin tests pull requests for npm packages, Python distributions, PHP Composer packages, Go modules, Rust crates and Ruby gems against the apps that use them. It finds consumers in your organization’s lockfiles and lets independently owned public or private apps opt in to public packages. Each app runs its existing tests in its own GitHub Actions account.
+Commitkin tests package changes against the apps that use them. Check your edits locally, get a GitHub check on the proposed merge and investigate failures with your own coding agent. Commitkin is free and open source.
 
-[Sign in to Commitkin](https://app.commitkin.com/session/new), register a package, and verify the test command in a consuming app to run your first check. Each package's page shows which apps use it and which have verified test commands. The PR check distinguishes a reproducible new break from an existing failure, a flaky test, or incomplete coverage. [Setup and check results](DOCS.md)
+It supports npm packages, Python distributions, PHP Composer packages, Go modules, Rust crates and Ruby gems.
 
-Install the CLI on macOS or Linux:
+## Get started
+
+1. [Sign in](https://app.commitkin.com/session/new), [register your package](DOCS.md#connect-a-library) and connect a downstream app. Commitkin finds dependencies in connected repositories. [Independent apps can opt in](DOCS.md#connect-independently-owned-repositories) to a separate advisory check.
+2. Review the generated workflow in the app and verify its existing test command. The [PR check](DOCS.md#read-a-pr-check) uses the app’s own GitHub Actions minutes. A passing baseline and two matching failures on the proposed merge establish a new regression.
+3. To check edits or investigate a PR locally, install the latest CLI on macOS or Linux.
 
 ```sh
 curl -fsSL https://app.commitkin.com/install.sh | sh
 ```
 
-Run `commitkin check` from a package checkout to test uncommitted edits against verified consumers. [Configure and run the CLI](DOCS.md#check-a-working-tree-locally)
+Check your version with `commitkin version`. The table assumes CLI 2.0 or later. With CLI 1.x, `commitkin check` prints a summary and does not accept `--human`.
 
-For a failed PR check, run `commitkin investigate` from the PR branch or copy the command from the check. The CLI returns JSON by default. Add `--human` for a readable summary. [Install the investigation skill](DOCS.md#investigate-a-failed-check) to have your coding agent trace the failure and verify a proposed fix locally.
+Create a [read-only token](https://app.commitkin.com/cli) and set `COMMITKIN_TOKEN` in your environment. From your package checkout, choose a command.
+
+| Task | JSON (default) | Terminal summary |
+| --- | --- | --- |
+| [Test uncommitted changes in Docker](DOCS.md#check-a-working-tree-locally) | `commitkin check` | `commitkin check --human` |
+| [Read the current PR’s evidence](DOCS.md#investigate-a-failed-check) | `commitkin investigate` | `commitkin investigate --human` |
+
+## Investigate a regression
+
+Copy the command from the failing check or [install the investigation skill](DOCS.md#give-your-agent-the-skill) for Codex, Claude Code, Cursor or another agent. In the PR checkout, ask “Investigate the failing Commitkin check on this PR and tell me what I should do.”
+
+In the [Rails Action Cable investigation](https://www.commitkin.com/findings/websocket-driver-actioncable#investigation), a change in websocket-driver exposed two missing headers in a mock request. Updating the Rails fixture restored the selected test locally. The driver needed no change for that case. [Explore the historical findings](https://www.commitkin.com/findings).
+
+Your agent can [verify a package or app patch](DOCS.md#reproduce-and-verify-a-patch) in disposable Docker containers without editing your checkout. You provide the compute and any AI subscription. Commitkin sends no code to AI providers. Local results leave the GitHub check unchanged.
 
 ## Local development
 

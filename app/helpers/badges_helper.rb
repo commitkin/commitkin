@@ -3,6 +3,7 @@ module BadgesHelper
   CONSUMER_TONES = { "discovered" => "muted", "verifying" => "pending", "enabled" => "pass", "setup_failed" => "fail" }.freeze
   EXECUTION_TONES = { "pending" => "pending", "pass" => "pass", "regression" => "fail", "baseline_failure" => "caution",
     "flaky" => "caution", "incomplete" => "caution" }.freeze
+  INVESTIGATION_TONES = { "verified_local" => "pass", "review_required" => "caution", "provenance_changed" => "caution" }.freeze
   TEST_TONES = { "pass" => "pass", "fail" => "fail" }.freeze
   ENROLLMENT_TONES = { "awaiting_producer" => "pending", "awaiting_consumer" => "pending", "active" => "pass", "inactive" => "caution" }.freeze
 
@@ -21,6 +22,12 @@ module BadgesHelper
 
   def test_outcome_badge(status)
     render "badge", tone: TEST_TONES.fetch(status), label: t("test_outcomes.#{status}")
+  end
+
+  def investigation_badge(investigation)
+    outcome = investigation.fetch(:outcome)
+    label = t("findings.investigation.#{investigation.fetch(:badge, outcome)}")
+    render "badge", tone: INVESTIGATION_TONES.fetch(outcome), label:
   end
 
   def enrollment_badge(status)

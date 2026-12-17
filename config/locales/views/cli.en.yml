@@ -7,21 +7,38 @@ en:
       linux-arm64: Linux (ARM64)
     show:
       title: Commitkin CLI
-      description: Test uncommitted package changes against your verified consumer apps before you open a pull request. The CLI runs each app's tests in Docker on your machine.
+      description: Test uncommitted changes against downstream apps or investigate a failed PR check. You can inspect evidence without running any code from either repository.
       signed_out_token: Sign in to create a read-only token. The CLI uses it to read which apps, commands and investigation evidence your account can see.
       download:
         heading: Download
-        requirements: You need Git 2.38 or later, Docker with Linux containers, and Git credentials that can fetch the consumer repositories. The package toolchain runs inside Docker.
+        requirements: Use Git 2.38 or later for checkout discovery and source access. Only local checks and replays need Docker with Linux containers.
         unavailable: The CLI has not been built yet
         unavailable_body: Run bin/build-runner and bin/install-runner on this installation.
       investigate:
         heading: Investigate a failed check
-        intro: Copy the command from a failing check or run this from the PR branch. The CLI returns JSON for your agent. Add --human for a readable summary.
-        verification: Your coding agent can trace the failure and test a proposed patch in disposable Docker containers. You provide the agent and local compute. Commitkin sends no code to an AI provider.
-        docs: Install the skill and learn how to verify a fix
+        intro: Run this from the PR branch or copy the run command from the failing check. The CLI returns JSON by default. Add --human for a readable summary.
+        select: Replace the URL or RUN_UUID to look up a specific PR or run. Pin follow-ups to the run and execution IDs in the result. A public PR link grants no access to private evidence. Producers see private opted-in apps as counts.
+        pr: Copy PR lookup
+        run: Copy run lookup
+        diff: Copy producer diff command
+        replay: Reproduce and verify locally
+        review: Inspect the pinned workflow and original test command before running code. Git uses your credentials for source access. Reproduce the failure first. Each patch command repeats the comparison and tests one unified diff without editing your checkout.
+        network: Dependency preparation can use the network. Supported custom Docker builds need separate approval with --build-image and the full reviewed consumer SHA. Review the build instructions and context first.
+        reproduce: Copy reproduction command
+        consumer: Copy consumer patch command
+        producer: Copy producer patch command
+        result: Read local.outcome and local.ci_differences. A local pass covers the selected tests and leaves the hosted check unchanged. Check that the patch preserves the assertions.
+        guide: Replay requirements and results
+        reuse: Reuse a retained Docker image
+        agent: Your own coding agent can trace the cause and recommend who should act. You provide local compute and any AI subscription. Commitkin sends no code to AI providers and publishes no diagnosis or patch.
       usage:
-        heading: Run a check
-        description: From your package checkout, set the token, then run a check. Commitkin compares your working tree against the default branch for every verified consumer you can see. Your code and results stay on your machine.
+        heading: Check uncommitted changes
+        description: From the package checkout, compare the remote default branch with a temporary merge of your edits. The CLI fetches verified apps you can access with your Git credentials and runs their tests locally in disposable containers.
+        token: Set COMMITKIN_TOKEN to your read-only token for both commands. Keep it out of chat and source control.
+        check: Copy local check command
+        consumer: Copy single-app check command
+        human: Copy readable check command
+        examples: In CLI 2.0 or later, the default output is JSON. Add --human for a summary. In CLI 1.x, omit that flag to get the summary. Replace owner/app to check one app.
         exit_label: exit %{code}
         exit:
           "0": Every selected check passed.

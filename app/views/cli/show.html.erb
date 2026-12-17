@@ -1,7 +1,12 @@
 <% content_for :title, t(".title") %>
 <% content_for :description, t(".description") %>
-<div class="stack stack--loose">
+<div class="cli-guide stack stack--loose">
   <%= render "page_header", title: t(".title"), description: t(".description") %>
+
+  <div class="cluster" data-turbo="false">
+    <%= link_to t(".usage.heading"), "#cli-usage", class: "text-link" %>
+    <%= link_to t(".investigate.heading"), "#investigate", class: "text-link" %>
+  </div>
 
   <section class="stack" aria-labelledby="cli-download">
     <h2 id="cli-download"><%= t(".download.heading") %></h2>
@@ -20,6 +25,10 @@
     <% end %>
   </section>
 
+  <p><%= t(".usage.token") %></p>
+  <% unless Rails.configuration.x.compatibility_origin == "https://#{PublicHosts::APP}" %>
+    <%= render "code_block", code: "export COMMITKIN_URL=#{Rails.configuration.x.compatibility_origin}" %>
+  <% end %>
   <% if authenticated? %>
     <%= render "cli/token", user: Current.user, token: @token %>
   <% else %>
@@ -30,24 +39,13 @@
     </section>
   <% end %>
 
-  <section class="stack" aria-labelledby="investigate">
-    <h2 id="investigate"><%= t(".investigate.heading") %></h2>
-    <p><%= t(".investigate.intro") %></p>
-    <%= render "code_block", code: "commitkin investigate" %>
-    <p><%= t(".investigate.verification") %></p>
-    <p><%= link_to t(".investigate.docs"), docs_url("investigate-a-failed-check"), class: "text-link" %></p>
-  </section>
-
   <section class="stack" aria-labelledby="cli-usage">
     <h2 id="cli-usage"><%= t(".usage.heading") %></h2>
     <p><%= t(".usage.description") %></p>
-    <%= render "code_block", code: <<~SH.chomp %>
-      export COMMITKIN_TOKEN=commitkin_…
-      export COMMITKIN_URL=#{Rails.configuration.x.compatibility_origin}
-      commitkin check
-      commitkin check --consumer owner/app
-      commitkin check --json
-    SH
+    <%= render "code_block", code: "commitkin check", copy_label: t(".usage.check") %>
+    <p><%= t(".usage.examples") %></p>
+    <%= render "code_block", code: "commitkin check --consumer owner/app", copy_label: t(".usage.consumer") %>
+    <%= render "code_block", code: "commitkin check --human", copy_label: t(".usage.human") %>
     <dl class="summary-list">
       <% %w[0 1 2].each do |code| %>
         <div>
@@ -57,5 +55,32 @@
       <% end %>
     </dl>
     <p><%= link_to t(".usage.docs"), docs_url("check-a-working-tree-locally"), class: "text-link" %></p>
+  </section>
+
+  <section class="investigation stack" aria-labelledby="investigate">
+    <h2 id="investigate"><%= t(".investigate.heading") %></h2>
+    <p><%= t(".investigate.intro") %></p>
+    <% command = "commitkin investigate" %>
+    <%= render "code_block", code: command, copy_label: t("shared.copy_investigation") %>
+    <p><%= t(".investigate.select") %></p>
+    <%= render "code_block", code: "#{command} --pr https://github.com/owner/package/pull/42", copy_label: t(".investigate.pr") %>
+    <% run = "#{command} --run RUN_UUID" %>
+    <%= render "code_block", code: run, copy_label: t(".investigate.run") %>
+    <%= render "code_block", code: "#{run} --diff", copy_label: t(".investigate.diff") %>
+    <p><%= t(".investigate.agent") %></p>
+    <p><%= agent_skill_link %></p>
+
+    <h3><%= t(".investigate.replay") %></h3>
+    <p><%= t(".investigate.review") %></p>
+    <p><%= t(".investigate.network") %></p>
+    <% execution = "#{run} --execution EXECUTION_UUID" %>
+    <%= render "code_block", code: "#{execution} --reproduce", copy_label: t(".investigate.reproduce") %>
+    <%= render "code_block", code: "#{execution} --consumer-patch /tmp/app.diff", copy_label: t(".investigate.consumer") %>
+    <%= render "code_block", code: "#{execution} --producer-patch /tmp/package.diff", copy_label: t(".investigate.producer") %>
+    <p><%= t(".investigate.result") %></p>
+    <div class="cluster">
+      <%= link_to t(".investigate.guide"), docs_url("reproduce-and-verify-a-patch"), class: "text-link" %>
+      <%= link_to t(".investigate.reuse"), docs_url("reusing-an-immutable-image"), class: "text-link" %>
+    </div>
   </section>
 </div>

@@ -237,30 +237,87 @@ func TestExitCodes(t *testing.T) {
 	}
 }
 
-func TestLocalSelectionAndMachineOutput(t *testing.T) {
+func TestLocalSelectionAndOutput(t *testing.T) {
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	t.Setenv("GIT_ALLOW_PROTOCOL", "file")
 	root := t.TempDir()
-	for _, cmd := range [][]string{{"init", "-q"}, {"remote", "add", "origin", "git@github.com:acme/pricing.git"}} {
+	for _, cmd := range [][]string{
+		{"init", "-q", "-b", "main"},
+		{"remote", "add", "origin", "git@github.com:acme/pricing.git"},
+		{"commit", "-q", "--allow-empty", "-m", "fixture"},
+	} {
 		if _, err := git(t.Context(), root, nil, cmd...); err != nil {
 			t.Fatal(err)
 		}
 	}
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Query().Get("consumer") != "acme/billing" || r.URL.Query().Get("producer") != "acme/pricing" || r.Header.Get("Authorization") != "Bearer read-only" {
+		if r.URL.Query().Get("producer") != "acme/pricing" || r.Header.Get("Authorization") != "Bearer read-only" {
 			t.Error("wrong discovery scope")
 		}
-		io.WriteString(w, `{"consumers":[]}`)
+		switch r.URL.Query().Get("consumer") {
+		case "acme/billing":
+			io.WriteString(w, `{"consumers":[]}`)
+		case "":
+			io.WriteString(w, `{"default_branch":"main","consumers":[{"repository":"acme/store","default_branch":"main","lockfile":"Gemfile.lock"}]}`)
+		default:
+			t.Error("wrong consumer filter")
+		}
 	}))
 	defer api.Close()
 	bin := filepath.Join(t.TempDir(), "commitkin")
 	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
 		t.Fatal(string(out), err)
 	}
-	cmd := exec.Command(bin, "check", "--consumer", "acme/billing", "--json")
-	cmd.Dir = root
-	cmd.Env = append(os.Environ(), "COMMITKIN_URL="+api.URL, "COMMITKIN_TOKEN=read-only")
-	out, _ := cmd.Output()
-	var r result
-	if cmd.ProcessState.ExitCode() != 2 || json.Unmarshal(out, &r) != nil || r.Error == "" {
-		t.Fatal(string(out))
+	// Both repositories point at the local fixture, which has no consumer workflow.
+	t.Setenv("GIT_CONFIG_COUNT", "2")
+	for i, repo := range []string{"acme/pricing", "acme/store"} {
+		t.Setenv(fmt.Sprintf("GIT_CONFIG_KEY_%d", i), "url.file://"+root+".insteadOf")
+		t.Setenv(fmt.Sprintf("GIT_CONFIG_VALUE_%d", i), repoURL(repo, true))
+	}
+	runCheck := func(args ...string) (int, string, string) {
+		t.Helper()
+		cmd := exec.Command(bin, append([]string{"check"}, args...)...)
+		cmd.Dir = root
+		cmd.Env = append(os.Environ(), "COMMITKIN_URL="+api.URL, "COMMITKIN_TOKEN=read-only")
+		var stdout, stderr strings.Builder
+		cmd.Stdout, cmd.Stderr = &stdout, &stderr
+		if err := cmd.Run(); err != nil && cmd.ProcessState == nil {
+			t.Fatal(err)
+		}
+		return cmd.ProcessState.ExitCode(), stdout.String(), stderr.String()
+	}
+
+	code, out, diagnostics := runCheck()
+	var resultDoc result
+	if code != 2 || json.Unmarshal([]byte(out), &resultDoc) != nil || resultDoc.Version != 1 || resultDoc.Error != "" ||
+		len(resultDoc.Consumers) != 1 || resultDoc.Consumers[0].Verdict != "ci_only" || !strings.Contains(resultDoc.Consumers[0].Reason, "consumer workflow unavailable") {
+		t.Fatal(code, out, diagnostics)
+	}
+	code, out, diagnostics = runCheck("--human")
+	if code != 2 || !strings.HasPrefix(out, "acme/store (Gemfile.lock): ci_only consumer workflow unavailable") {
+		t.Fatal(code, out, diagnostics)
+	}
+	code, out, diagnostics = runCheck("--help")
+	if code != 0 || !strings.Contains(out+diagnostics, "-human") || !strings.Contains(out+diagnostics, "JSON") || strings.Contains(out+diagnostics, "-json") {
+		t.Fatal(code, out, diagnostics)
+	}
+	for _, tc := range []struct {
+		args    []string
+		message string
+	}{
+		{[]string{"--consumer", "acme/billing"}, "no verified consumers"},
+		{[]string{"--consumer"}, "flag needs an argument"},
+		{[]string{"--json"}, "flag provided but not defined"},
+		{[]string{"unexpected"}, "Usage:"},
+	} {
+		code, out, diagnostics := runCheck(tc.args...)
+		var r result
+		if code != 2 || json.Unmarshal([]byte(out), &r) != nil || r.Version != 1 || r.Consumers == nil || !strings.Contains(r.Error, tc.message) {
+			t.Fatalf("%v: %d %s %s", tc.args, code, out, diagnostics)
+		}
+	}
+	code, out, diagnostics = runCheck("--consumer", "acme/billing", "--human")
+	if code != 2 || out != "" || !strings.Contains(diagnostics, "no verified consumers") {
+		t.Fatal(code, out, diagnostics)
 	}
 }

@@ -285,7 +285,7 @@
 		overflow-x: auto;
 
 		& pre {
-			padding-inline-end: var(--space-xl);
+			padding-inline-end: var(--space-2xl);
 			white-space: pre-wrap;
 			overflow-wrap: anywhere;
 		}
