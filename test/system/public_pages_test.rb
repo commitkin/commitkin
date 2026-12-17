@@ -36,6 +36,23 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_selector "#investigation .badge", text: "Verified locally"
   end
 
+  test "wrapped CLI commands stay clear of their copy buttons" do
+    page.current_window.resize_to(500, 844)
+    visit cli_path
+    assert_selector "section[aria-labelledby=investigate] .code-block"
+    overlaps = page.evaluate_script(<<~JS)
+      document.fonts.ready.then(() => Array.from(document.querySelectorAll(".code-block")).filter(block => {
+        const button = block.querySelector("button").getBoundingClientRect()
+        const range = document.createRange()
+        range.selectNodeContents(block.querySelector("code"))
+        return Array.from(range.getClientRects()).some(line =>
+          line.right > button.left && line.top < button.bottom && line.bottom > button.top
+        )
+      }).map(block => block.querySelector("button").getAttribute("aria-label")))
+    JS
+    assert_empty overlaps
+  end
+
   test "a mobile visitor can jump to the CLI examples and copy a patch command" do
     visit cli_path
     click_link I18n.t("cli.show.usage.heading")

@@ -118,10 +118,6 @@
 		& .patch {
 			margin-inline: calc(50% - 50cqi);
 		}
-
-		& .code-block pre {
-			padding-inline-end: var(--space-2xl);
-		}
 	}
 
 	.finding__comparison {
