@@ -68,7 +68,7 @@
     <%= render "code_block", code: run, copy_label: t(".investigate.run") %>
     <%= render "code_block", code: "#{run} --diff", copy_label: t(".investigate.diff") %>
     <p><%= t(".investigate.agent") %></p>
-    <p><%= link_to t(".investigate.skill"), docs_url("give-your-agent-the-skill"), class: "text-link" %></p>
+    <p><%= agent_skill_link %></p>
 
     <h3><%= t(".investigate.replay") %></h3>
     <p><%= t(".investigate.review") %></p>

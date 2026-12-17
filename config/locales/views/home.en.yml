@@ -47,7 +47,6 @@ en:
         heading: Investigate a failed check
         intro: Use Codex, Claude Code, Cursor or another agent with your own subscription. With the CLI and read-only token set up, run this on the PR branch for JSON evidence or give the prompt to your agent.
         guide: Set up the CLI
-        skill: Install the agent skill
         example: Historical replay
         title: Why did Action Cable’s connection test fail?
         cause: A mock request in Rails relied on a legacy WebSocket handshake. When websocket-driver disabled that fallback, Action Cable left the message buffer untouched.

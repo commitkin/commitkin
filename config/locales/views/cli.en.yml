@@ -30,7 +30,6 @@ en:
         result: Read local.outcome and local.ci_differences. A local pass covers the selected tests and leaves the hosted check unchanged. Check that the patch preserves the assertions.
         guide: Replay requirements and results
         reuse: Reuse a retained Docker image
-        skill: Install the agent skill
         agent: Your own coding agent can trace the cause and recommend who should act. You provide local compute and any AI subscription. Commitkin sends no code to AI providers and publishes no diagnosis or patch.
       usage:
         heading: Check uncommitted changes

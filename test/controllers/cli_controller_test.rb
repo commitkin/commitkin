@@ -20,6 +20,14 @@ class CLIControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[href=?]", new_session_path, text: I18n.t("navigation.sign_in")
   end
 
+  test "a self-hosted CLI page points the CLI to its configured origin" do
+    Rails.configuration.x.stub(:compatibility_origin, "https://commitkin.example.org") do
+      get cli_path
+    end
+
+    assert_select "code", text: "export COMMITKIN_URL=https://commitkin.example.org"
+  end
+
   test "hosted CLI advertises the installer and serves it to anonymous shells" do
     host! PublicHosts::APP
     https!
@@ -38,6 +46,7 @@ class CLIControllerTest < ActionDispatch::IntegrationTest
       assert_select "a[href=?]", "#{Rails.configuration.x.docs_url}#reusing-an-immutable-image"
     end
     assert_select "code", text: "curl -fsSL https://app.commitkin.com/install.sh | sh"
+    assert_select "code", text: /COMMITKIN_URL/, count: 0
 
     get cli_installer_path
     assert_response :success
