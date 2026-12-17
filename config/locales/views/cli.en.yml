@@ -38,8 +38,8 @@ en:
         token: Set COMMITKIN_TOKEN to your read-only token for both commands. Keep it out of chat and source control.
         check: Copy local check command
         consumer: Copy single-app check command
-        json: Copy JSON check command
-        examples: Replace owner/app to select one app, or add --json for machine-readable results.
+        human: Copy readable check command
+        examples: Results are JSON by default. Replace owner/app to check one app, or add --human for a readable summary.
         exit_label: exit %{code}
         exit:
           "0": Every selected check passed.

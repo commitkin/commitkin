@@ -87,11 +87,11 @@
         <h2 id="local"><%= t(".local.heading") %></h2>
         <p><%= t(".local.description") %></p>
         <%= render "code_block", code: "commitkin check" %>
-        <p><%= t(".local.agent_html", command: tag.code("commitkin check --json")) %></p>
+        <p><%= t(".local.output_html", flag: tag.code("--human")) %></p>
       </div>
       <figure class="terminal">
         <div class="terminal__bar" aria-hidden="true"><span></span><span></span><span></span><%= t(".local.terminal.title") %></div>
-        <pre class="terminal__output"><code><span class="terminal__prompt">commitkin check</span>
+        <pre class="terminal__output"><code><span class="terminal__prompt">commitkin check --human</span>
 <% t(".local.terminal.results").each do |result| %><span class="terminal__line"><%= result[:app] %>: <span class="terminal__verdict terminal__verdict--<%= result[:verdict] %>"><%= result[:verdict] %></span><%= " #{result[:reason]}" if result[:reason] %></span>
 <% end %></code></pre>
         <figcaption class="meta"><%= t(".local.terminal.caption") %></figcaption>

@@ -109,14 +109,16 @@ Choose **Create token** on the [Commitkin CLI page](https://app.commitkin.com/cl
 ```sh
 commitkin check
 commitkin check --consumer acme/billing-app
-commitkin check --json
+commitkin check --human
 ```
 
 Choose one command from the package checkout. Use `--consumer` to narrow the check to one app. Commitkin looks up its GitHub origin, obtains enabled test commands visible to your account, and fetches each consumer once with your own Git credentials. For each command it compares the producer's remote default branch against a temporary merge of your working tree, including non-ignored new files. Both builds run against the same consumer revision. The CLI does not upload the working tree or test results to Commitkin. Review the workflow before running it. Dependency preparation can use the network.
 
 The local runner reads literal `COMMITKIN_<ECOSYSTEM>_*` settings from the consumer's reviewed Commitkin workflow. A custom Actions step, an expression needed for setup, or an unavailable private image can make that consumer CI only. Docker uses its local Linux architecture by default. On an ARM machine, set `DOCKER_DEFAULT_PLATFORM=linux/amd64` to match the generated GitHub Actions workflow. A local pass covers the listed suites. The official PR check runs separately in GitHub Actions.
 
-With `--json`, stdout contains a single versioned result with the base commit, candidate tree, consumer revisions, verdicts, and failure details. Progress and test logs go to stderr. Exit status 0 means all selected checks passed, 1 means at least one confirmed regression, and 2 means coverage was empty or inconclusive.
+By default, `check` writes a single versioned JSON document to stdout, including on errors. It reports the base commit, candidate tree, consumer revisions, verdicts and failure details when available. Add `--human` for a terminal summary with one line per consumer check. Progress and test logs go to stderr.
+
+Exit status 0 means all selected checks passed, 1 means at least one confirmed regression, and 2 means coverage was empty or inconclusive.
 
 ## Investigate a failed check
 

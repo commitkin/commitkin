@@ -175,7 +175,7 @@ func check(ctx context.Context, client *http.Client, r *result, selection string
 	return nil
 }
 
-const usage = "Usage: commitkin investigate [--run UUID | --pr URL] [--human] | commitkin check [--consumer owner/repo] [--json] | commitkin ci | commitkin version"
+const usage = "Usage: commitkin investigate [--run UUID | --pr URL] [--human] | commitkin check [--consumer owner/repo] [--human] | commitkin ci | commitkin version"
 
 // version is set at build time from runner/VERSION.
 var version = "dev"
@@ -211,30 +211,28 @@ func run(ctx context.Context, args []string, client *http.Client) int {
 	case "check":
 		fs := flag.NewFlagSet("check", flag.ContinueOnError)
 		filter := fs.String("consumer", "", "run one owner/repo")
-		machine := fs.Bool("json", false, "emit a single JSON result")
-		if err := fs.Parse(args[1:]); err != nil {
-			if errors.Is(err, flag.ErrHelp) {
-				return 0
-			}
-			return 2
+		human := fs.Bool("human", false, "show a readable summary instead of the default versioned JSON document")
+		err := fs.Parse(args[1:])
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
 		}
 		r := result{Version: 1, Consumers: []finding{}}
-		if fs.NArg() != 0 {
+		if err != nil {
+			r.Error = err.Error()
+		} else if fs.NArg() != 0 {
 			r.Error = usage
 		} else if err := check(ctx, client, &r, *filter); err != nil {
 			r.Error = err.Error()
 		}
-		if *machine {
-			if err := json.NewEncoder(os.Stdout).Encode(r); err != nil {
-				return 2
-			}
-		} else {
+		if *human {
 			for _, f := range r.Consumers {
 				fmt.Printf("%s (%s): %s %s\n", f.Repository, f.Lockfile, f.Verdict, strings.TrimSpace(f.Reason+" "+f.Failure))
 			}
 			if r.Error != "" {
 				fmt.Fprintln(os.Stderr, r.Error)
 			}
+		} else if json.NewEncoder(os.Stdout).Encode(r) != nil {
+			return 2
 		}
 		return r.exitCode()
 	default:

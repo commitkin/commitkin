@@ -45,8 +45,13 @@ class PublicPagesTest < ApplicationSystemTestCase
     visit cli_path
     click_link I18n.t("cli.show.usage.heading")
     assert_selector "#cli-usage:target"
-    find("button[aria-label='Copy local check command']").send_keys(:enter)
-    assert_selector "section[aria-labelledby=cli-usage] [aria-live=polite]", text: I18n.t("shared.copied"), visible: :all
+    [ "Copy local check command", "Copy readable check command" ].each do |label|
+      button = find("button[aria-label='#{label}']")
+      button.send_keys(:enter)
+      within(button.ancestor(".code-block")) do
+        assert_selector "[aria-live=polite]", text: I18n.t("shared.copied"), visible: :all
+      end
+    end
 
     click_link I18n.t("cli.show.investigate.heading")
     assert_selector "#investigate:target"

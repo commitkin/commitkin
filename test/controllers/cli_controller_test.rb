@@ -9,7 +9,8 @@ class CLIControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "main p", text: /COMMITKIN_TOKEN/
     assert_select "section[aria-labelledby=cli-usage] code", text: "commitkin check"
-    assert_select "section[aria-labelledby=cli-usage] code", text: "commitkin check --json"
+    assert_select "section[aria-labelledby=cli-usage] code", text: "commitkin check --human"
+    assert_select "code", text: /--json/, count: 0
     assert_select "code", text: /curl -fsSL .*install\.sh/, count: 0
     @digests.each do |platform, digest|
       assert_select "h3", I18n.t("cli.platforms.#{platform}")

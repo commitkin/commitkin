@@ -16,12 +16,10 @@ curl -fsSL https://app.commitkin.com/install.sh | sh
 
 Create a [read-only token](https://app.commitkin.com/cli) and set `COMMITKIN_TOKEN` in your environment. From your package checkout, choose a command.
 
-| Task | Command |
-| --- | --- |
-| [Test uncommitted changes in Docker](DOCS.md#check-a-working-tree-locally) | `commitkin check` |
-| Get local check results as JSON | `commitkin check --json` |
-| [Read the current PR’s evidence](DOCS.md#investigate-a-failed-check) as JSON | `commitkin investigate` |
-| Read a terminal summary | `commitkin investigate --human` |
+| Task | JSON (default) | Terminal summary |
+| --- | --- | --- |
+| [Test uncommitted changes in Docker](DOCS.md#check-a-working-tree-locally) | `commitkin check` | `commitkin check --human` |
+| [Read the current PR’s evidence](DOCS.md#investigate-a-failed-check) | `commitkin investigate` | `commitkin investigate --human` |
 
 ## Investigate a regression
 

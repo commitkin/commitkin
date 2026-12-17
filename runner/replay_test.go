@@ -99,7 +99,7 @@ func TestHistoricalCommands(t *testing.T) {
 	t.Setenv("COMMITKIN_TOKEN", "test")
 	t.Setenv("ACTIONS_ID_TOKEN_REQUEST_URL", api.URL+"/oidc")
 	t.Setenv("ACTIONS_ID_TOKEN_REQUEST_TOKEN", "fixture-request")
-	cli := exec.Command(os.Getenv("COMMITKIN_REPLAY_BINARY"), "check", "--json")
+	cli := exec.Command(os.Getenv("COMMITKIN_REPLAY_BINARY"), "check")
 	cli.Dir = filepath.Join(dir, "checkout")
 	cli.Stderr = os.Stderr
 	bytes, err := cli.Output()
