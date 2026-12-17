@@ -17,6 +17,38 @@ class NavigationTest < ApplicationSystemTestCase
     assert_current_path findings_path
   end
 
+  test "signed-in readers can use Blog beside the account controls at desktop width" do
+    stub_github_access
+    page.current_window.resize_to(960, 800)
+    sign_in_via_github(users(:one))
+
+    within(".site-header__desktop .site-nav") do
+      click_link "Blog"
+    end
+    assert_current_path blog_posts_path
+    assert_button I18n.t("navigation.sign_out")
+    assert_selector ".site-nav a[aria-current=page]", text: "Blog"
+    assert page.evaluate_script("document.documentElement.scrollWidth <= window.innerWidth")
+    click_link I18n.t("navigation.packages")
+    assert_current_path libraries_path
+  end
+
+  test "a visitor can read the essay from the mobile menu and return by keyboard" do
+    visit root_path
+    find("button[aria-controls=site-menu]").click
+    within("#site-menu") { click_link "Blog" }
+    assert_current_path blog_posts_path
+    find("article h2 a").send_keys(:enter)
+    assert_current_path blog_post_path("how-can-we-stop-breaking-each-others-software")
+    assert_selector "table th", text: "With the change reverted"
+    [ 390, 1280 ].each do |width|
+      page.current_window.resize_to(width, 844)
+      assert page.evaluate_script("document.documentElement.scrollWidth <= window.innerWidth")
+    end
+    find_link("All posts").send_keys(:enter)
+    assert_current_path blog_posts_path
+  end
+
   test "the mobile menu reports its state and closes with Escape" do
     visit root_path
 

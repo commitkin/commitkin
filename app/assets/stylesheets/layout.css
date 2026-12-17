@@ -141,6 +141,10 @@
 		}
 	}
 
+	.site-header--signed-in .site-header__desktop .nav-link {
+		padding-inline: var(--space-xs);
+	}
+
 	.site-nav {
 		display: flex;
 		align-items: center;

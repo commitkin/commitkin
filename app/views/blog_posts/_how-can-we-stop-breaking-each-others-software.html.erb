@@ -1,0 +1,90 @@
+<%# locals: () %>
+<p>Twenty-two minutes after a new version of websocket-driver was released, Rails’ nightly CI broke.</p>
+
+<p>The websocket-driver maintainer had made a perfectly reasonable change. He disabled support for two obsolete versions of the WebSocket protocol by default.</p>
+
+<p>It turned out that Rails’ Action Cable tests were accidentally relying on one of them.</p>
+
+<p><%= link_to "The fix", "https://github.com/rails/rails/pull/59835" %> involved adding two headers to the mock request that real browsers already send. <%= link_to "I replayed the connection test", marketing_link(finding_path("websocket-driver-actioncable")) %> and adding those two headers was enough to get all four assertions passing again.</p>
+
+<p>Nobody really did anything wrong here.</p>
+
+<p>But it got me thinking. Why did we have to wait until after the release to find out?</p>
+
+<p>Open source projects run tests every day. Those tests contain an enormous amount of information about how software is actually used. And very little of that information makes its way back to the people maintaining the dependencies.</p>
+
+<p>When I make a change to a library, I can run its entire test suite. I can get 100% code coverage. I can follow semantic versioning. And I can still break your application.</p>
+
+<p>Your application might even have a test that tells me exactly what I’m about to break.</p>
+
+<p>I just never run it.</p>
+
+<h2>What if we ran those tests before merging?</h2>
+
+<p>I’ve been building something called <%= link_to "Commitkin", marketing_link(root_path) %> to experiment with this idea.</p>
+
+<p>I went through real-world regressions in open source projects and tried to answer a simple question. Could we have caught this before it shipped using tests that already existed?</p>
+
+<p>For example, a change to pytest’s fixture cleanup behavior broke a project called <%= link_to "arcgis-mcp-bridge", "https://github.com/pytest-dev/pytest/issues/15287#issuecomment-6915102048" %>.</p>
+
+<p>I ran its existing test suite against both versions of pytest.</p>
+
+<table>
+  <caption class="visually-hidden">arcgis-mcp-bridge test results before and after the pytest change</caption>
+  <thead>
+    <tr>
+      <th scope="col">Version tested</th>
+      <th scope="col">Result</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th scope="row">Before the change</th>
+      <td>128 passed</td>
+    </tr>
+    <tr>
+      <th scope="row">With the change</th>
+      <td>121 passed, 7 setup errors</td>
+    </tr>
+    <tr>
+      <th scope="row">With the change, again</th>
+      <td>121 passed, 7 setup errors</td>
+    </tr>
+    <tr>
+      <th scope="row">With the change reverted</th>
+      <td>128 passed</td>
+    </tr>
+  </tbody>
+</table>
+
+<p><%= link_to "Here’s the actual replay.", marketing_link(finding_path("pytest")) %></p>
+
+<p>I’ve now put together <%= link_to "58 examples", marketing_link(findings_path) %> across different languages and ecosystems.</p>
+
+<p>These are historical regressions I deliberately selected, so they don’t tell us how frequently this would happen on an arbitrary pull request. But they do demonstrate how much useful information is sitting in other people’s test suites.</p>
+
+<h2>Whose responsibility is it?</h2>
+
+<p>One maintainer asked me a really good question after I shared one of these examples with him. What exactly would I have wanted him to do differently?</p>
+
+<p>In his case, nothing.</p>
+
+<p>Rails was the right place to fix the problem. But imagine if the Rails maintainers had received a heads-up before the release, along with the failing test, the change that caused it and a suggested fix that had already been tested.</p>
+
+<p>They could have shipped a compatible fix ahead of time.</p>
+
+<p>Sometimes the library should change. Sometimes the application should change. Sometimes breaking compatibility is entirely intentional.</p>
+
+<p>I’d just like us to have that conversation before the release.</p>
+
+<h2>Would this work?</h2>
+
+<p>There are some fairly obvious challenges here. Flaky tests, expensive builds, untrusted code, outdated dependencies, and the last thing anybody wants is another bot leaving comments on their pull requests.</p>
+
+<p>I’d start small. Let maintainers opt into testing a handful of projects they care about. Run the same tests against the base and proposed change. Only report new, reproducible failures. Keep the results advisory.</p>
+
+<p>I’m curious how other people handle this today.</p>
+
+<p>If you maintain a library, which downstream projects would you want to test against before releasing?</p>
+
+<p>And if you maintain an application, would you be willing to make your test suite available to the people who maintain your dependencies?</p>

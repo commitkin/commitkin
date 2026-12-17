@@ -1,0 +1,20 @@
+<% content_for :title, t(".title") %>
+<% content_for :description, t(".description") %>
+<% content_for :head do %>
+  <link rel="canonical" href="<%= blog_posts_url(host: PublicHosts::MARKETING, protocol: "https", port: nil) %>">
+<% end %>
+
+<div class="container page blog">
+  <h1><%= t(".title") %></h1>
+  <% @posts.each do |post| %>
+    <article class="blog__entry stack">
+      <%= render "byline", post: %>
+      <h2>
+        <%= link_to marketing_link(blog_post_path(post[:slug])) do %>
+          <%= post[:title] %>&nbsp;<span aria-hidden="true">→</span>
+        <% end %>
+      </h2>
+      <p><%= post[:excerpt] %></p>
+    </article>
+  <% end %>
+</div>
