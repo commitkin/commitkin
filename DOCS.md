@@ -106,6 +106,8 @@ On macOS and Linux, `curl -fsSL https://app.commitkin.com/install.sh | sh` insta
 
 Choose **Create token** on the [Commitkin CLI page](https://app.commitkin.com/cli). Set `COMMITKIN_TOKEN` in your shell or agent's secret store. Replacing or revoking it takes effect on the next CLI request.
 
+The examples below use CLI 2.0 or later. With CLI 1.x, `commitkin check` prints a summary by default and rejects `--human`. Run `commitkin check --help` to see the output options your version supports.
+
 ```sh
 commitkin check
 commitkin check --consumer acme/billing-app
@@ -132,7 +134,7 @@ commitkin investigate --pr https://github.com/owner/package/pull/42
 commitkin investigate --run RUN_UUID
 ```
 
-By default, `investigate` writes one versioned JSON document to stdout, including on errors. Progress and test logs go to stderr. For a readable terminal summary, run `commitkin investigate --human` or add `--human` to any investigation command.
+By default, `investigate` writes a single versioned JSON document to stdout, including on errors. Progress and test logs go to stderr. For a readable terminal summary, run `commitkin investigate --human` or add `--human` to any investigation command.
 
 Replace `RUN_UUID` with the UUID from the Commitkin run URL. With no selector the CLI matches the GitHub origin and checked-out HEAD to a current comparison. Use the PR URL when your checkout does not match. It selects the recorded comparison and excludes unpushed edits. When several apps fail, select one with `--consumer owner/app` or use `--execution EXECUTION_UUID` for a specific lockfile. Check the PR, revisions and freshness before acting. You can inspect superseded runs, but replay requires a current comparison with a single selected, confirmed regression. Pin follow-up requests to the returned `run` and the affected consumer’s `execution`.
 

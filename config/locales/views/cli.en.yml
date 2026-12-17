@@ -38,7 +38,7 @@ en:
         check: Copy local check command
         consumer: Copy single-app check command
         human: Copy readable check command
-        examples: Results are JSON by default. Replace owner/app to check one app, or add --human for a readable summary.
+        examples: In CLI 2.0 or later, the default output is JSON. Add --human for a summary. In CLI 1.x, omit that flag to get the summary. Replace owner/app to check one app.
         exit_label: exit %{code}
         exit:
           "0": Every selected check passed.
