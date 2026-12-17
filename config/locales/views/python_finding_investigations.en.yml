@@ -2,7 +2,7 @@ en:
   findings:
     investigation:
       python_release_html: >-
-        <strong>Commitkin CLI v%{version}</strong> reproduced the failure locally in %{replay}s
+        <strong>Commitkin CLI</strong> reproduced the failure locally in %{replay}s
         (<code>reproduced</code>, exit 0). The patch comparison took %{patch}s.
         In both runs the base passed and the candidate failed twice with the hosted diagnostic.
         The fourth attempt passed with the patch, but the CLI returned <code>review_required</code> (exit 2).
@@ -17,7 +17,7 @@ en:
         Save as cython-harness.patch. Apply it at the demo root. This changes the default for
         APPLY_PANDAS_FIX in test_pandas_build.py so the existing harness applies
         demo/pandas-66943.diff inside unpacked pandas on the patched attempt.
-      python_patch: "CLI v%{version} result · review_required (exit 2). The fourth attempt passed locally."
+      python_patch: "CLI result · review_required (exit 2). The fourth attempt passed locally."
       python_tools: >-
         Use the current Commitkin CLI. Check the run and execution first. Review the pinned workflow,
         Dockerfile, base images, full consumer archive and skipped steps before allowing Docker
@@ -36,33 +36,33 @@ en:
         or network access. With permission, use linux/amd64 and the exact diffs in ../proposals/.
         Run `%{replay}`. %{preflight}Then run `%{patch}`. Compare test counts, diagnostics,
         fingerprints and CI differences. Separate manual review from review_required and
-        distinguish hosted v1.1.1, independent Docker controls and development results.
+        distinguish hosted checks, independent Docker controls and development results.
         Do not assume CI parity. Keep my checkout unchanged and publish nothing.
       preflight_prompt: "Check the rejected path separately with `%{command}`. "
     python_evidence:
       history: Replay evidence and earlier controls
-      comparison: CLI v%{version} results and differences from CI
+      comparison: CLI results and differences from CI
       controls: Earlier comparisons and controls
       command_html: "Each attempt ran <code>%{command}</code>."
       review_html: >-
         The %{rule} scans the whole diff. The old-file header matched <code>test_</code>.
         No changed code line matched. Each patched consumer archive changed by one line.
-      rule: v1.2.0 review rule
+      rule: original CLI review rule
       hosted_html: >-
         On the %{pr}, the %{job} succeeded in reporting the results. The base passed and the
         change failed twice in %{seconds}s. The %{check} reported regression / candidate_failed
         (non-advisory). %{control}
       job: consumer job
-      pr: v1.1.1 demo PR
+      pr: Commitkin demo PR
       check: Commitkin App check
       repair: historical fix
       hosted_control_html: A separate step in the same workflow kept the candidate wheel and passed with the %{repair}.
       local_control_html: The hosted check didn’t test the %{repair}.
       earlier: >-
-        The v1.1.1 CLI couldn’t build the custom image. Reproduction and patch verification
+        An earlier CLI build couldn’t build the custom image. Reproduction and patch verification
         both exited 2 before Docker started with “workflow needs CI-specific setup”.
       development: >-
-        All five v1.2.0 actions across Cython and pandas matched development build 9ff242d
+        All five original CLI actions across Cython and pandas matched development build 9ff242d
         on exits, outcomes, test counts and failure signatures. The 14 attempts ran one test
         each with no observed skips. Runner summaries supplied failure counts. Assertion totals
         are unknown. Each retry and patched attempt reused its comparison’s candidate wheel.
@@ -87,13 +87,13 @@ en:
         diff: Frozen downstream repair
         harness: Harness patch
         content: Dependency content
-        ci_dependencies: Hosted and v1.3.1 raw dependencies
-        previous_dependencies: v1.2.0 raw dependencies
-        replay_base_120: v1.2.0 replay base wheel
-        replay_candidate_120: v1.2.0 replay candidate wheel
-        patch_base_120: v1.2.0 patch comparison base wheel
-        patch_candidate_120: v1.2.0 patch comparison candidate wheel
-        replay_base_131: v1.3.1 replay base wheel
-        replay_candidate_131: v1.3.1 replay candidate wheel
-        patch_base_131: v1.3.1 patch comparison base wheel
-        patch_candidate_131: v1.3.1 patch comparison candidate wheel
+        ci_dependencies: Hosted and follow-up raw dependencies
+        previous_dependencies: Original raw dependencies
+        replay_base_original: Original replay base wheel
+        replay_candidate_original: Original replay candidate wheel
+        patch_base_original: Original patch comparison base wheel
+        patch_candidate_original: Original patch comparison candidate wheel
+        replay_base_followup: Follow-up replay base wheel
+        replay_candidate_followup: Follow-up replay candidate wheel
+        patch_base_followup: Follow-up patch comparison base wheel
+        patch_candidate_followup: Follow-up patch comparison candidate wheel

@@ -16,7 +16,7 @@
     <p><%= t(".timing") %></p>
     <h3><%= t(".fingerprints") %></h3>
     <dl class="summary-list">
-      <%= render "cli_fingerprint", version: "1.4.0", revision: t(".revision"), digest: t(".binary") %>
+      <%= render "cli_fingerprint", revision: t(".revision"), digest: t(".binary") %>
       <% build.fetch(:hashes).each do |name, digest| %>
         <div>
           <dt><%= t(".hashes.#{name}") %></dt>

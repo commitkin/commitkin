@@ -1,7 +1,7 @@
-<%# locals: (version:, revision:, digest:) %>
+<%# locals: (revision:, digest:) %>
 <div>
   <dt>
-    <%= t(".binary_html", source: link_to(t(".source", version:), "#{Rails.configuration.x.source_url}/commit/#{revision}", class: "text-link")) %>
+    <%= t(".binary_html", source: link_to(t(".source", revision: revision.first(7)), "#{Rails.configuration.x.source_url}/commit/#{revision}", class: "text-link")) %>
   </dt>
   <dd><code><%= digest %></code></dd>
 </div>

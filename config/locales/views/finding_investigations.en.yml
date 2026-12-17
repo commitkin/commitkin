@@ -1,7 +1,7 @@
 en:
   findings:
     cli_fingerprint:
-      source: "CLI v%{version} source"
+      source: "CLI source · %{revision}"
       binary_html: "macOS arm64 binary · %{source}"
     patch:
       files:
@@ -25,7 +25,6 @@ en:
         In the %{pr}, the base passed and the unpatched change failed twice.
         The %{check} stays red. We adapted the %{repair} for this revision and tested
         the proposed diff only in local Docker containers.
-      hosted_pr: Commitkin v1.1.1 demo PR
       repair: historical fix
       composer_image: >-
         For Docker pulls and inspection, a local launcher selected the verified linux/amd64 image
@@ -34,7 +33,7 @@ en:
         The local patch used the same candidate ZIP as this new check. The earlier control
         above used the same source tree but a different ZIP digest.
       php_release_html: >-
-        <strong>Commitkin CLI v1.4.0</strong> reproduced the failure in %{replay}s.
+        <strong>Commitkin CLI</strong> reproduced the failure in %{replay}s.
         The patch command repeated the comparison and returned <code>verified_local</code> in %{patch}s.
         Both commands exited 0. Each attempt ran one PHPUnit test with zero skips.
         The base passed and the candidate failed twice (%{first} assertions).
@@ -43,7 +42,7 @@ en:
         Both commands reported original_image_unknown and reconstructed_image. The CLI rebuilt the image.
         CI recorded an image ID without a comparable configuration digest, so we can’t confirm image parity.
       php_patch: >-
-        CLI v1.4.0 · verified_local on linux/amd64. This known repair changes consumer source only.
+        CLI result · verified_local on linux/amd64. This known repair changes consumer source only.
         We kept the original assertions and tested only the selected case. Review the diff before using it.
       php_tools: >-
         Use the current Commitkin CLI. Confirm the check, run and execution before replaying.
@@ -63,18 +62,18 @@ en:
       comparison_html: >-
         In the %{pr}, the base passed and the unpatched change failed twice.
         The %{check} stays red because the proposed patch ran only in local Docker containers.
-      pr: Commitkin v1.1.1 replay
+      pr: Commitkin demo PR
       check: Commitkin App check
       proposal: "Proposed patch for %{target} (%{side})"
       target: Patch target · %{revision}
       dependency_fingerprint: >-
-        CLI 1.1.1 flagged dependency_fingerprint on both local commands. Extracting the Git
+        The first CLI build flagged dependency_fingerprint on both local commands. Extracting the Git
         archive to a different directory changed the installed project’s direct_url.json
         and RECORD. A separate Docker run matched CI by changing only that directory.
-        CLI 1.3.1 uses GitHub’s directory name for the repository and revision. All six
+        The second build used GitHub’s directory name for the repository and revision. All six
         unmodified attempts matched CI and development build 2b67069.
       fingerprint_outcome: >-
-        CLI 1.3.1 · %{outcome}. Both completed commands omitted ci_differences.
+        Second CLI build · %{outcome}. Both completed commands omitted ci_differences.
         That means the unmodified attempts matched CI on test outcomes, wheel hashes,
         dependency fingerprints and normalized diagnostics. CI never ran the patch.
         Costs and token counts are unknown.
@@ -112,17 +111,18 @@ en:
       warnings: >-
         Composer couldn’t infer root versions from exported trees and defaulted to 1.0.0
         (%{replay} warnings during reproduction and %{patch} during patch verification).
-      controls: What ran before v1.4.0
+      controls: Earlier comparisons and controls
       hosted: >-
         Demo PR #1 lacked configuration and environment records. PR #2 kept the same library base and head.
-        Commitkin App 2043789 took %{seconds}s, including %{execution}s on runner v1.1.1
+        Commitkin App 2043789 took %{seconds}s, including %{execution}s on the hosted runner
         (linux/amd64). It tested merge %{merge} and recorded one pass and two matching failures.
       control: >-
         In a separate Docker control on %{platform}, the base passed, the candidate failed twice
         and the patched consumer passed in %{seconds}s overall. Assertion counts matched the four
         local attempts above. The control used a different image ID from CI.
       earlier: >-
-        Like CLI v1.1.1, CLI v1.3.1 rejected the combined Bash step (unsupported_workflow). On v1.3.1, reproduction and patch
+        Two earlier CLI builds rejected the combined Bash step (unsupported_workflow).
+        With the second build, reproduction and patch
         verification exited 2 before Docker in %{old_replay}s and %{old_patch}s. Neither ran tests.
         Development build aab5f5566775 supported that step and matched the release outcomes in
         %{dev_replay}s and %{dev_patch}s.
@@ -138,7 +138,7 @@ en:
         Both commands matched CI on the unpatched attempts, including the failure and other dependencies.
         The repair reused the candidate ZIP. Local image configurations matched development, but prepared image IDs differed.
       timing: >-
-        Across Doctrine, Laravel and Monolog, v1.4.0 reproduced three regressions and verified three
+        Across Doctrine, Laravel and Monolog, the CLI reproduced three regressions and verified three
         local repairs in 360.848s. All 21 attempts ran one test with zero skips. All six commands reused
         cached layers, so timings don’t establish a speedup. Local costs and historical charges are unknown.
       fingerprints: SHA-256 fingerprints
@@ -374,7 +374,6 @@ en:
           consumer: 92bebe84e7b7e6b9d0aae007887be60c269a177a
           job: https://github.com/commitkin/demo-skfolio/actions/runs/49658437420/job/152950163544
           hosted: 336
-          version: "1.3.1"
           revision: dd8f1e21b8362f74bdd11fca377c5a5aca4e15f8
           binary: 38cb704a5d39086ce06ec8166c28052755c6cacc2b6b9a7289d3ac316673b161
           replay: 326.348
@@ -391,14 +390,14 @@ en:
             candidate: 9babc6fffce02a8b42b98d05c6b02280c95ea9409a64615eb6a5e3501689ca41
             ci_dependencies: d1b71c157227274e27f9631b0dc8d97ad7fcab7637ff27f75fcba8ed7d821922
             diff: 4a814d99ba9258088b9f224009993bbe2d4214f739337c49b180196cf551e259
-            replay_base_120: f8b68e6094e25129c14abc9174362be33bd75d6b2e835f8831b4654696a438f0
-            replay_candidate_120: 1a496a45d2aa370b356b0468e7f1d7538917d7782e8c0facf85d7570b1a4b2f7
-            patch_base_120: 5de1ead946292652c1f1a12a16d96be5f9238f1256933ce48be7ab73e951f7cd
-            patch_candidate_120: 12392b1db2f4be127f959caa5ba793fb62380ce85682d75cb1b10e957d1181c2
-            replay_base_131: 7b66ae24061e3a9ebb557f662fe1e1fd783c36552d5c562a46e3ff76bfeb3f01
-            replay_candidate_131: c79c325baed97ccfc24465a5a8da26456f555d3b7366a99383f93c27a4da1c75
-            patch_base_131: a7e0b36c8b078f207ff2f4426691821549de52e95b5c2f8db8af376dfd5f974a
-            patch_candidate_131: f8a9dcb9540fb9f63dc8a8108acef8066a25f5893d6c2765c4ec6b4ffca1bc0d
+            replay_base_original: f8b68e6094e25129c14abc9174362be33bd75d6b2e835f8831b4654696a438f0
+            replay_candidate_original: 1a496a45d2aa370b356b0468e7f1d7538917d7782e8c0facf85d7570b1a4b2f7
+            patch_base_original: 5de1ead946292652c1f1a12a16d96be5f9238f1256933ce48be7ab73e951f7cd
+            patch_candidate_original: 12392b1db2f4be127f959caa5ba793fb62380ce85682d75cb1b10e957d1181c2
+            replay_base_followup: 7b66ae24061e3a9ebb557f662fe1e1fd783c36552d5c562a46e3ff76bfeb3f01
+            replay_candidate_followup: c79c325baed97ccfc24465a5a8da26456f555d3b7366a99383f93c27a4da1c75
+            patch_base_followup: a7e0b36c8b078f207ff2f4426691821549de52e95b5c2f8db8af376dfd5f974a
+            patch_candidate_followup: f8a9dcb9540fb9f63dc8a8108acef8066a25f5893d6c2765c4ec6b4ffca1bc0d
             previous_dependencies: 01b4caf177c35327f136d0132d9fb28b2005630a2e3a5dd810dc4e6edea67f45
             content: b8d24d4ca73f4af9b2ca527801fb4adedc59b2cf002f710b3de496ef732071c0
           control: >-
@@ -415,7 +414,7 @@ en:
             test reused their comparison’s candidate wheel. Package builds and tests ran offline.
           comparisons:
             - >-
-              In both v1.3.1 comparisons, pytest reported one test per attempt, four warnings
+              In both follow-up comparisons, pytest reported one test per attempt, four warnings
               on each pass and two on each failure. We saw no skips. All four failures matched
               the full CI diagnostic. Assertion totals and warning details are unknown.
             - >-
@@ -430,23 +429,23 @@ en:
               (reconstructed_image), native wheel hashes differed (rebuilt_package_bytes)
               and the CLI omitted the two scripts (skipped_workflow_steps).
             - >-
-              Each v1.3.1 wheel differed from its v1.2.0 counterpart in 35 of 45 shared libraries
+              Each follow-up wheel differed from its original counterpart in 35 of 45 shared libraries
               and RECORD. ZIP timestamps alone cannot explain that. The hosted wheel files were
               unavailable, so the cause of the differences from CI remains unknown.
             - >-
-              CLI v1.2.0 reproduced the same failure in 327.692s (exit 0). Its patch comparison
+              The first CLI build reproduced the same failure in 327.692s (exit 0). Its patch comparison
               took 391.08s and also ended in review_required (exit 2) after a local pass.
-              Its wheels differed from development and from CI. Between the two v1.2.0
+              Its wheels differed from development and from CI. Between the two original
               commands, 35 shared libraries and RECORD changed in each wheel.
               Its fifth difference, dependency_fingerprint, came from paths in skfolio’s
               direct_url.json and RECORD. The raw fingerprint matched development but differed
               from CI. The independent content digest excludes installation metadata and
               bytecode and matched CI throughout.
             - >-
-              CLI v1.3.1 preserved GitHub’s commitkin-demo-skfolio-92bebe8/ archive directory
+              The second build preserved GitHub’s commitkin-demo-skfolio-92bebe8/ archive directory
               instead of source/ for both original and patched installs. The raw fingerprint
               now matches CI without normalization. The build context and reconstructed image
-              ID stayed the same as in v1.2.0.
+              ID stayed the same as in the first build.
         impact: Test only
         diagnosis: >-
           pandas protects its immutable Index. With Python-backed strings, skfolio’s test gets a
@@ -458,7 +457,7 @@ en:
           matched both the raw dependency fingerprint and the independent content digest from CI.
           The native pandas wheels still differed.
         review: >-
-          CLI v1.3.1 flagged only the old-file header --- a/tests/test_portfolio/test_portfolio.py
+          The second build flagged only the old-file header --- a/tests/test_portfolio/test_portfolio.py
           because it contains test_. No changed code line matched.
           Manual review confirmed that skfolio #458 keeps both sorts, the equality check and
           all later assertions. No pandas change is needed.
@@ -480,7 +479,7 @@ en:
             url: https://github.com/commitkin/demo-skfolio/blob/92bebe84e7b7e6b9d0aae007887be60c269a177a/.github/workflows/commitkin-compatibility.yml#L70-L78
           - label: Dockerfile
             url: https://github.com/commitkin/demo-skfolio/blob/92bebe84e7b7e6b9d0aae007887be60c269a177a/replay/Dockerfile#L1-L8
-          - label: v1.3.1 review rule
+          - label: Follow-up review rule
             url: https://github.com/commitkin/commitkin/blob/dd8f1e21b8362f74bdd11fca377c5a5aca4e15f8/runner/verification.go#L126-L176
       pydantic-expression:
         pr: https://github.com/commitkin/demo-pydantic-expression/pull/2
@@ -532,7 +531,7 @@ en:
           seven patches. pytest addressed this by reverting the change. This suite doesn’t exercise
           ArcGIS itself.
         result: >-
-          With CLI 1.3.1, reproduction (93.201 seconds, exit 0) and patch verification
+          Local reproduction (93.201 seconds, exit 0) and patch verification
           (110.526 seconds, exit 0) each repeated the same 128 tests. All passed on the
           base. Both candidate attempts had 121 passes and seven setup errors.
           Reverting monkeypatch.py on the tested merge restored 128 passes, rebuilt the
@@ -569,7 +568,7 @@ en:
           the ten cases as a separate unit. pytest-xdist can send group membership separately and
           stop writing the private field.
         result: >-
-          With CLI 1.3.1, reproduction (58.400 seconds, exit 0) and patch verification
+          Local reproduction (58.400 seconds, exit 0) and patch verification
           (68.096 seconds, exit 2) each ran one subprocess acceptance test. It passed
           on the base and failed twice on the candidate. All ten inner tests passed,
           but the group split across workers. In both hosted failures gw0 ran three
@@ -607,7 +606,7 @@ en:
           pytest-fixture-tools can adapt its lookup without asking pytest to restore a private
           attribute.
         result: >-
-          With CLI 1.3.1, reproduction (51.338 seconds, exit 0) and patch verification
+          Local reproduction (51.338 seconds, exit 0) and patch verification
           (64.576 seconds, exit 2) each ran one duplicate fixture test. It passed
           on the base and failed twice on the candidate. With only
           plugin.py from pytest-fixture-tools #19, the test passed both original line 5

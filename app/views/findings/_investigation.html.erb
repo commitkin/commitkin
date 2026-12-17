@@ -7,7 +7,6 @@
 <% rust_command = investigation[:rust_command] %>
 <% rust_build = investigation[:rust_build] %>
 <% python_build = investigation[:python_build] %>
-<% python_version = python_build.fetch(:version, "1.2.0") if python_build %>
 <% outcome = investigation.fetch(:outcome) %>
 <% php_build = investigation[:php_build] %>
 <% side = investigation.fetch(:side) %>
@@ -21,7 +20,7 @@
     <%= investigation_badge(investigation) %>
   </div>
   <% if python_build %>
-    <p><%= t(".python_release_html", version: python_version, replay: python_build.fetch(:replay), patch: python_build.fetch(:patch)) %></p>
+    <p><%= t(".python_release_html", replay: python_build.fetch(:replay), patch: python_build.fetch(:patch)) %></p>
   <% end %>
   <p><strong><%= investigation[:impact] %>.</strong> <%= investigation[:diagnosis] %></p>
   <div class="cluster">
@@ -35,11 +34,11 @@
              replay: rust_build.fetch(:replay), patch: rust_build.fetch(:patch)) %></p>
   <% elsif npm_command %>
     <p><%= t(".npm_replay_html", command: npm_command,
-             pr: link_to(t(".npm_pr"), pr, class: "text-link"),
+             pr: link_to(t(".pr"), pr, class: "text-link"),
              check: link_to(t(".check"), check, class: "text-link")) %></p>
   <% elsif rust_command %>
     <p><%= t(".rust_replay_html", command: rust_command,
-             pr: link_to(t(".rust_pr"), pr, class: "text-link"),
+             pr: link_to(t(".pr"), pr, class: "text-link"),
              check: link_to(t(".check"), check, class: "text-link")) %></p>
   <% elsif python_build %>
     <p><%= t(".python_limits") %></p>
@@ -47,7 +46,7 @@
     <% comparison = investigation[:test_command] ? "go_replay" : investigation.fetch(:comparison, "historical") %>
     <p><%= t(".#{comparison}_html",
              command: investigation[:test_command],
-             pr: link_to(t(".hosted_pr"), pr, class: "text-link"),
+             pr: link_to(t(".pr"), pr, class: "text-link"),
              check: link_to(t(".check"), check, class: "text-link"),
              repair: link_to(t(".repair"), investigation[:repair], class: "text-link")) %></p>
   <% else %>
@@ -102,7 +101,7 @@
     <% end %>
     <%= render "patch", patch: %>
     <% if python_build %>
-      <p class="meta"><%= harness ? t(".unpacked") : t(".python_patch", version: python_version) %></p>
+      <p class="meta"><%= harness ? t(".unpacked") : t(".python_patch") %></p>
     <% elsif php_build %>
       <p class="meta"><%= t(".php_patch") %></p>
     <% elsif rust_build %>
@@ -120,7 +119,7 @@
       <p class="meta"><%= t(".target", revision: "#{python_build.fetch(:repository)}@#{python_build.fetch(:consumer)}") %></p>
       <p><%= t(".harness_target") %></p>
       <%= render "patch", patch: harness %>
-      <p class="meta"><%= t(".python_patch", version: python_version) %></p>
+      <p class="meta"><%= t(".python_patch") %></p>
     </details>
   <% end %>
 
