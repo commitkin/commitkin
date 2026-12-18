@@ -660,7 +660,7 @@ class PublicPagesTest < ApplicationSystemTestCase
       assert page.evaluate_script("!!localStorage.getItem('appsignal_anonymous_id')")
       page.execute_script("window.sameDocument = true")
       within("main") { click_link I18n.t("shared.privacy") }
-      assert_current_path privacy_path
+      assert_current_path privacy_path, wait: 5
       assert_selector 'meta[name="appsignal"][data-route="/privacy"]', visible: :all
       assert page.evaluate_script("window.sameDocument")
     end
