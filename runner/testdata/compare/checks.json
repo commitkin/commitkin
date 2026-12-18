@@ -1,0 +1,15 @@
+[
+  {
+    "name": "Rename customer", "method": "PATCH", "path": "/customers/1",
+    "headers": {"X-Test-Tenant": "fixture"},
+    "body": {"name": "Grace"}, "expect": 200
+  },
+  {
+    "name": "Read saved customer", "method": "GET", "path": "/customers/1",
+    "expect": 200, "show_keys": ["name", "email"], "ignore": ["/updated_at"]
+  },
+  {
+    "name": "Read audit events", "method": "GET", "path": "/test/audit?customer=1",
+    "expect": 200, "compare_headers": ["X-Test-Tenant"], "show_keys": ["events"]
+  }
+]

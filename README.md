@@ -21,6 +21,8 @@ Create a [read-only token](https://app.commitkin.com/cli) and set `COMMITKIN_TOK
 | [Test uncommitted changes in Docker](DOCS.md#check-a-working-tree-locally) | `commitkin check` | `commitkin check --human` |
 | [Read the current PR’s evidence](DOCS.md#investigate-a-failed-check) | `commitkin investigate` | `commitkin investigate --human` |
 
+Porting or refactoring an app? [Compare two disposable local HTTP apps](runner/COMPARE.md) with `commitkin compare`. The source build runs without a token, GitHub or Docker. The example catches a cleared email and a duplicate audit event even when both apps return 200.
+
 ## Investigate a regression
 
 Copy the command from the failing check or [install the investigation skill](DOCS.md#give-your-agent-the-skill) for Codex, Claude Code, Cursor or another agent. In the PR checkout, ask “Investigate the failing Commitkin check on this PR and tell me what I should do.”

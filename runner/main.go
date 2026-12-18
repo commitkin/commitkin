@@ -175,7 +175,7 @@ func check(ctx context.Context, client *http.Client, r *result, selection string
 	return nil
 }
 
-const usage = "Usage: commitkin investigate [--run UUID | --pr URL] [--human] | commitkin check [--consumer owner/repo] [--human] | commitkin ci | commitkin version"
+const usage = "Usage: commitkin investigate [--run UUID | --pr URL] [--human] | commitkin check [--consumer owner/repo] [--human] | commitkin compare --reference URL --candidate URL --suite FILE [--allow-writes] [--human] | commitkin ci | commitkin version"
 
 // version is set at build time from runner/VERSION.
 var version = "dev"
@@ -208,6 +208,8 @@ func run(ctx context.Context, args []string, client *http.Client) int {
 		return 0
 	case "investigate":
 		return investigate(ctx, client, args[1:])
+	case "compare":
+		return compareApps(ctx, args[1:], os.Stdout)
 	case "check":
 		fs := flag.NewFlagSet("check", flag.ContinueOnError)
 		filter := fs.String("consumer", "", "run one owner/repo")
