@@ -239,6 +239,11 @@ class EnrollmentsTest < ActionDispatch::IntegrationTest
     assert_equal [ public_app.full_name ], response.parsed_body.fetch("consumers").pluck("repository")
     assert_empty response.parsed_body.fetch("gaps")
     assert_not_includes response.body, @app.name
+
+    get("/api/cli/consumers", params: params.merge(consumer: @app.full_name), headers:)
+    assert_empty response.parsed_body.fetch("consumers")
+    assert_empty response.parsed_body.fetch("gaps")
+
     repository_lookup(public_app, "private")
     get("/api/cli/consumers", params:, headers:)
     assert_empty response.parsed_body.fetch("consumers")

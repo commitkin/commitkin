@@ -42,6 +42,14 @@ class CLIAccessTest < ActionDispatch::IntegrationTest
       "framework" => "jest", "command" => %w[npm test] } ], response.parsed_body.fetch("consumers")
   end
 
+  test "discovery rejects structured app filters and gap flags" do
+    discover(consumer: [ @app.full_name ])
+    assert_response :bad_request
+
+    discover(include_gaps: { enabled: "true" })
+    assert_response :bad_request
+  end
+
   test "consumer discovery keeps check targets and shows only selected visible setup gaps without unverified commands" do
     library = @producer.library
     create(:consumer, library:, repository: @hidden, lockfile: "hidden/Gemfile.lock")
@@ -56,16 +64,19 @@ class CLIAccessTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_equal check, response.parsed_body.except("gaps")
     reasons = { "blocked" => "unsupported_dependency", "failed" => "setup_failed", "other" => "discovered", "pending" => "verifying" }
-    assert_equal reasons.map { |dir, reason|
+    expected = reasons.map do |dir, reason|
       { "repository" => @app.full_name, "lockfile" => "#{dir}/Gemfile.lock", "reason" => reason }
-    }, response.parsed_body.fetch("gaps")
-    all = response.parsed_body
-    discover(consumer: @app.full_name.upcase, include_gaps: true)
-    assert_equal all, response.parsed_body
+    end
+    assert_equal expected, response.parsed_body.fetch("gaps")
+
     discover(consumer: @hidden.full_name, include_gaps: true)
     assert_equal check.merge("consumers" => [], "gaps" => []), response.parsed_body
     discover(consumer: "unknown/repo", include_gaps: true)
     assert_equal check.merge("consumers" => [], "gaps" => []), response.parsed_body
+
+    stub_github_access(@user, repositories: [ @producer, @app, @hidden ])
+    discover(consumer: @app.full_name.upcase, include_gaps: true)
+    assert_equal check.merge("gaps" => expected), response.parsed_body
   end
 
   test "rotation and revocation immediately invalidate prior tokens" do
