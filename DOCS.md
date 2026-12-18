@@ -100,6 +100,32 @@ A Success means no regression was found in the apps that ran. It is not a guaran
 
 The check for apps in your installation reports counts and omits repository names. The separate advisory check can name public opted-in apps. Its details page verifies the viewer’s GitHub access and shows only visible consumer repositories, their test commands, and their evidence. Full logs live in the consumer’s Actions run. Your organization decides whether to require the internal check for merging. Independent enrollments stay advisory.
 
+## Discover downstream tests before editing
+
+From anywhere in the package checkout, run `commitkin impact` with the same [read-only token](#check-a-working-tree-locally) as `check`. A clean checkout works. If `commitkin --help` doesn't list `impact`, use a build from this revision (`mise exec -- go -C runner build -o ../tmp/commitkin .` in the Commitkin repository) and substitute its path below.
+
+```sh
+commitkin impact
+commitkin impact --consumer acme/billing-app
+commitkin impact --human
+```
+
+The CLI reads the GitHub origin and makes one authenticated discovery request. It sends the producer name and optional app filter. It never reads your diff, fetches source, starts Docker, runs project code, uploads changes or triggers a run.
+
+JSON version 1 reports the registered package, default branch and a summary of **visible** apps and test targets. Each `consumers` entry identifies one enabled lockfile, its branch, verified command arguments and framework where configured. Entries are sorted by repository and lockfile. The `check` command selects **all** eligible lockfiles in that app. Review the workflow before running it. The `command` array describes the downstream suite and is data for inspection only.
+
+Eligibility follows `check`, including verified public enrollments. Setup gaps appear only for apps you can access. A gap can mean the command needs verification (`discovered`), verification is in progress (`verifying`), setup failed (`setup_failed`) or the dependency layout prevents verification (`unsupported_dependency`). Review the app's setup in Commitkin to address it. An empty filtered result cannot distinguish a hidden app from a nonexistent one.
+
+| `status` | Exit | Meaning |
+| --- | --- | --- |
+| `available` | 0 | At least one eligible target and no reported gaps or missing branch information. |
+| `partial` | 2 | Eligible targets exist alongside gaps, missing branch information or unknown setup state. |
+| `unavailable` | 2 | Only visible setup gaps were found. |
+| `empty` | 2 | No eligible targets or reported gaps for this selection. Check access and enrollment. |
+| `failed` | 2 | Review `error` for an invalid request, origin, access or service problem. No target counts are reported. |
+
+The `unknowns` list always includes code path coverage, runtime readiness and breakage. Discovery reflects recorded setup. It cannot establish whether a suite exercises your change, whether today's workflow, credentials and images will work locally, or whether tests will pass. Older servers omit setup state. In that case `gaps` and `summary.unavailable_targets` are `null` and `setup_gaps` is unknown. Exit 1 is reserved for a confirmed regression in `check`.
+
 ## Check a working tree locally
 
 On macOS and Linux, `curl -fsSL https://app.commitkin.com/install.sh | sh` installs the latest public CLI in `~/.local/bin` after verifying its SHA-256 checksum. Run it again to upgrade. Confirm the installation with `commitkin version`. For local checks and replays, use Git 2.38 or later, credentials that can fetch both repositories and Docker with Linux containers. The package toolchain runs inside Docker.
@@ -124,7 +150,7 @@ Exit status 0 means all selected checks passed, 1 means at least one confirmed r
 
 Open **Details** on the failing check. Copy the run-specific command to inspect the evidence, or copy the prompt into your coding agent. Investigation is optional. The check itself needs no AI.
 
-[Install the latest CLI](#check-a-working-tree-locally) and set `COMMITKIN_TOKEN` to your [read-only token](https://app.commitkin.com/cli). The same token works for both commands. Choose one lookup. Reading evidence by PR URL or run ID requires no checkout or Docker.
+[Install the latest CLI](#check-a-working-tree-locally) and set `COMMITKIN_TOKEN` to your [read-only token](https://app.commitkin.com/cli). The same token works for `impact`, `check` and `investigate`. Choose one lookup. Reading evidence by PR URL or run ID requires no checkout or Docker.
 
 ```sh
 commitkin investigate

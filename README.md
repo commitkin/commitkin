@@ -18,6 +18,7 @@ Create a [read-only token](https://app.commitkin.com/cli) and set `COMMITKIN_TOK
 
 | Task | JSON (default) | Terminal summary |
 | --- | --- | --- |
+| [Discover available downstream suites and setup gaps before editing](DOCS.md#discover-downstream-tests-before-editing) | `commitkin impact` | `commitkin impact --human` |
 | [Test uncommitted changes in Docker](DOCS.md#check-a-working-tree-locally) | `commitkin check` | `commitkin check --human` |
 | [Read the current PR’s evidence](DOCS.md#investigate-a-failed-check) | `commitkin investigate` | `commitkin investigate --human` |
 

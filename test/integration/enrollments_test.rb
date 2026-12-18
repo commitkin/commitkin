@@ -219,6 +219,32 @@ class EnrollmentsTest < ActionDispatch::IntegrationTest
     assert_not Enrollment.exists?(enrollment.id)
   end
 
+  test "impact shares only enabled public enrollments outside the caller's app access" do
+    public_app = create(:repository, default_branch: "main")
+    stub_github_installation_token(public_app.github_installation)
+    public_lookup(public_app)
+    [ @app, public_app ].each do |app|
+      enrollment = create(:enrollment, producer: @producer, app:)
+      create(:consumer, library: @library, repository: app, enrollment:)
+    end
+    headers = { "Authorization" => "Bearer #{@maintainer.rotate_cli_token!}" }
+    params = { producer: @producer.full_name, include_gaps: true }
+    get("/api/cli/consumers", params:, headers:)
+    assert_response :success
+    assert_empty response.parsed_body.fetch("consumers")
+    assert_empty response.parsed_body.fetch("gaps")
+
+    @library.consumers.each { it.update!(state: :enabled, configuration_key: SecureRandom.uuid, command: "bundle exec rspec") }
+    get("/api/cli/consumers", params:, headers:)
+    assert_equal [ public_app.full_name ], response.parsed_body.fetch("consumers").pluck("repository")
+    assert_empty response.parsed_body.fetch("gaps")
+    assert_not_includes response.body, @app.name
+    repository_lookup(public_app, "private")
+    get("/api/cli/consumers", params:, headers:)
+    assert_empty response.parsed_body.fetch("consumers")
+    assert_empty response.parsed_body.fetch("gaps")
+  end
+
   test "a mixed check publishes public evidence and counts private results without changing the internal verdict" do
     request_testing
     @enrollment.approve_producer!(@producer, by: @maintainer)

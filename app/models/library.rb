@@ -111,10 +111,13 @@ class Library < ApplicationRecord
     fork ? authorized.select { it.enrollment&.allow_forks? } : authorized
   end
 
-  def verified_consumers_visible_to(repositories)
-    verified = consumers.enabled.authorized
-    public_apps = verified.where.not(enrollment_id: nil).where(repository: Repository.active.where(private: false))
-    verified.where(repository: repositories.select(:id)).or(public_apps)
+  def cli_consumers_visible_to(repositories, include_gaps: false)
+    authorized = consumers.authorized
+    visible = authorized.where(repository: repositories.select(:id))
+    visible = visible.enabled unless include_gaps
+    # Public enrollment shares verified commands only. Setup state requires access to the app.
+    public_apps = authorized.enabled.where.not(enrollment_id: nil).where(repository: Repository.active.where(private: false))
+    visible.or(public_apps)
       .includes(:enrollment, repository: { github_installation: :account }).order(:repository_id, :lockfile)
       .select { |consumer| !consumer.enrollment_id? || consumer.repository.github_visibility_matches? }
   end
