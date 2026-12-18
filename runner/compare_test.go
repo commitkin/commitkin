@@ -230,6 +230,48 @@ func TestCompareResponses(t *testing.T) {
 	}
 }
 
+func TestCompareStatusDifferenceSurvivesUnreadableBody(t *testing.T) {
+	const suite = "[" + readOne + `,{"name":"follow-up","method":"GET","path":"/later","expect":200}]`
+	reference := comparisonServer(t, func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, "ok")
+	})
+	for _, body := range []string{"oversized", "truncated", "stalled"} {
+		t.Run(body, func(t *testing.T) {
+			candidate := comparisonServer(t, func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/later" {
+					io.WriteString(w, "ok")
+					return
+				}
+				if body == "truncated" {
+					w.Header().Set("Content-Length", "100")
+				}
+				w.WriteHeader(500)
+				io.WriteString(w, "SECRET")
+				switch body {
+				case "oversized":
+					io.WriteString(w, strings.Repeat("x", comparisonLimit))
+				case "stalled":
+					w.(http.Flusher).Flush()
+					<-r.Context().Done()
+				}
+			})
+			out := exerciseComparison(t, t.Context(), reference, candidate, suite, 1)
+			var report appReport
+			if err := json.Unmarshal([]byte(out), &report); err != nil {
+				t.Fatal(err)
+			}
+			if len(report.Checks) != 2 || report.Checks[1].Verdict != "match" {
+				t.Fatal(out)
+			}
+			first := report.Checks[0]
+			if first.Verdict != "different" || !slices.Equal(first.Reference, []int{200}) ||
+				!slices.Equal(first.Candidate, []int{500}) || !slices.Equal(first.Details, []string{"status changed"}) {
+				t.Fatal(out)
+			}
+		})
+	}
+}
+
 func TestCompareStopsOnUncertainState(t *testing.T) {
 	var calls atomic.Int32
 	server := func(candidate bool) string {

@@ -183,12 +183,12 @@ func (c appCheck) observe(ctx context.Context, t *http.Transport, origin string)
 		o.problem = "unexpected protocol switch"
 		return o
 	}
+	if resp.StatusCode != c.Expect {
+		return o
+	}
 	o.body, err = io.ReadAll(io.LimitReader(resp.Body, comparisonLimit+1))
 	if err != nil || len(o.body) > comparisonLimit {
 		o.problem = "incomplete or oversized response"
-		return o
-	}
-	if resp.StatusCode != c.Expect {
 		return o
 	}
 	if encodings := resp.Header.Values("Content-Encoding"); len(encodings) > 1 || len(encodings) == 1 && !strings.EqualFold(encodings[0], "identity") {
