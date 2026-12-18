@@ -1,0 +1,12 @@
+<% content_for :title, t(".title") %>
+<% content_for :description, t(".description") %>
+<% content_for :head do %>
+  <link rel="canonical" href="<%= why_url(host: PublicHosts::MARKETING, protocol: "https", port: nil) %>">
+<% end %>
+
+<article class="container page essay">
+  <h1><%= t(".title") %></h1>
+  <div class="essay__body stack">
+    <%= render "essay" %>
+  </div>
+</article>

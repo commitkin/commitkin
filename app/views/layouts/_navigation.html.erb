@@ -4,10 +4,12 @@
     <%= nav_link_to t("navigation.packages"), libraries_path, sections: %w[libraries consumers consumers/verifications] %>
     <%= nav_link_to t("navigation.runs"), comparisons_path, sections: %w[comparisons comparisons/approvals] %>
     <%= nav_link_to t("navigation.enrollments"), enrollments_path, sections: %w[enrollments enrollments/producer_approvals enrollments/consents] %>
-    <%= nav_link_to t("navigation.account_settings"), account_path, sections: %w[accounts] %>
   <% end %>
+  <%= nav_link_to t("navigation.why"), marketing_link(why_path), sections: %w[why] %>
   <%= nav_link_to t("navigation.findings"), marketing_link(findings_path), sections: %w[findings] %>
-  <%= nav_link_to t("navigation.blog"), marketing_link(blog_posts_path), sections: %w[blog_posts] %>
   <%= nav_link_to t("navigation.cli"), app_link(cli_path), sections: %w[cli cli_tokens] %>
   <%= link_to t("navigation.docs"), docs_url, class: "nav-link" %>
+  <% if authenticated? %>
+    <%= nav_link_to t("navigation.account_settings"), account_path, sections: %w[accounts] %>
+  <% end %>
 </nav>

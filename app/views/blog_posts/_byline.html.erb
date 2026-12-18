@@ -1,5 +1,0 @@
-<%# locals: (post:) %>
-<p class="blog__byline">
-  <time datetime="<%= post[:date] %>"><%= l Date.iso8601(post[:date]), format: :long %></time>
-  · <%= post[:author] %>
-</p>

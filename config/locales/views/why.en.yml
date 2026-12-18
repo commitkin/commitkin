@@ -1,0 +1,5 @@
+en:
+  why:
+    show:
+      title: What if the test you need is in someone else’s repo?
+      description: A Rails test caught a change in websocket-driver after release. See how Commitkin runs downstream tests while a pull request is still open.
