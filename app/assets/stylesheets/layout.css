@@ -143,6 +143,10 @@
 
 	.site-header--signed-in .site-header__desktop .nav-link {
 		padding-inline: var(--space-xs);
+
+		@media (width < 64rem) {
+			padding-inline: var(--space-2xs);
+		}
 	}
 
 	.site-nav {

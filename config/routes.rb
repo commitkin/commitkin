@@ -2,8 +2,12 @@ Rails.application.routes.draw do
   get "up" => "rails/health#show", as: :rails_health_check
   root "home#show"
   resources :findings, only: %i[index show]
-  resources :blog_posts, path: "blog", param: :slug, only: %i[index show]
+  get "why", to: "why#show"
   get "privacy", to: "privacy#show"
+
+  PublicHosts::LEGACY_BLOG_PATHS.each do |path|
+    get path, to: redirect { |_params, request| [ "/why", request.query_string.presence ].compact.join("?") }, format: false
+  end
 
   resource :analytics_preference, only: :create
   resources :analytics_events, only: :create
