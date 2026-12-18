@@ -47,8 +47,22 @@ class User < ApplicationRecord
         github_refresh_token: credentials[:refresh_token],
         github_token_expires_at: credentials[:expires_at] ? Time.at(credentials[:expires_at]) : nil
       )
+      if user.previously_new_record? && Rails.configuration.x.signup_notifications.recipient.present?
+        SignupNotificationJob.enqueue_after_commit(user)
+      end
       user
     end
+  end
+
+  def deliver_signup_notification
+    settings = Rails.configuration.x.signup_notifications
+    return if settings.recipient.blank?
+
+    ResendClient.new(api_key: settings.api_key).send_email(
+      from: settings.sender, to: settings.recipient, idempotency_key: "signup/#{id}",
+      subject: I18n.t("signup_notification.subject", login:),
+      text: I18n.t("signup_notification.body", login:, profile: "https://github.com/#{login}", time: created_at.utc.iso8601)
+    )
   end
 
   def github_client

@@ -13,9 +13,10 @@ ENV["NAME"] = "expanded"
 keys = %w[SECRET_KEY_BASE POSTGRES_PASSWORD ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY
   ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT
   GITHUB_CLIENT_SECRET GITHUB_WEBHOOK_SECRET GITHUB_PRIVATE_KEY_BASE64 APPSIGNAL_PUSH_API_KEY
-  APPSIGNAL_FRONTEND_API_KEY]
+  APPSIGNAL_FRONTEND_API_KEY RESEND_API_KEY SIGNUP_NOTIFY_EMAIL]
 config = Kamal::Configuration.create_from(config_file: Pathname("config/deploy.yml"))
 web = config.role("web").env(config.primary_host)
+abort "Unexpected signup notification sender" unless web.clear.fetch("SIGNUP_NOTIFY_FROM") == "Commitkin <notifications@updates.commitkin.com>"
 abort "Expected a public PostHog project token" unless /\Aphc_[a-zA-Z0-9]+\z/.match?(web.clear.fetch("POSTHOG_PROJECT_TOKEN"))
 { web => keys, config.accessory("db").env => %w[POSTGRES_PASSWORD] }.each do |service, expected|
   abort "Unexpected secret membership" unless service.secret_keys.sort == expected.sort

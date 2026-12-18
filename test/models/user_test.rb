@@ -39,8 +39,10 @@ class UserTest < ActiveSupport::TestCase
   end
 
   test "from_omniauth creates user" do
-    assert_difference "User.count", 1 do
-      User.from_omniauth!(@auth_hash)
+    assert_no_enqueued_jobs only: SignupNotificationJob do
+      assert_difference "User.count", 1 do
+        User.from_omniauth!(@auth_hash)
+      end
     end
 
     user = User.find_by(github_id: 88888)
@@ -49,6 +51,38 @@ class UserTest < ActiveSupport::TestCase
     assert_equal "Test User", user.name
     assert_equal "ghr_test_88888", user.github_refresh_token
     assert_equal Time.at(@auth_hash[:credentials][:expires_at]), user.github_token_expires_at
+  end
+
+  test "only the first committed GitHub sign-in queues a signup notification" do
+    Rails.configuration.x.signup_notifications.stub(:recipient, "owner@example.org") do
+      assert_no_enqueued_jobs only: SignupNotificationJob do
+        User.transaction do
+          User.from_omniauth!(@auth_hash)
+          raise ActiveRecord::Rollback
+        end
+      end
+
+      user = User.from_omniauth!(@auth_hash)
+      User.from_omniauth!(@auth_hash)
+      assert_enqueued_jobs 1, only: SignupNotificationJob
+      assert_enqueued_with job: SignupNotificationJob, args: [ user ]
+    end
+  end
+
+  test "signup email contains the GitHub profile and account creation time" do
+    settings = ActiveSupport::OrderedOptions.new
+    settings.recipient = "owner@example.org"
+    settings.sender = "Commitkin <notify@example.org>"
+    settings.api_key = "test-key"
+    user = users(:one)
+    request = stub_request(:post, "https://api.resend.com/emails").with(
+      headers: { "Idempotency-Key" => "signup/#{user.id}" },
+      body: { from: settings.sender, to: [ settings.recipient ], subject: "New Commitkin signup from @fixtureuser",
+        text: "@fixtureuser signed up for Commitkin at #{user.created_at.utc.iso8601}.\n\nGitHub profile: https://github.com/fixtureuser\n" }
+    ).to_return_json(body: { id: SecureRandom.uuid })
+
+    Rails.configuration.x.stub(:signup_notifications, -> { settings }) { user.deliver_signup_notification }
+    assert_requested request, times: 1
   end
 
   test "from_omniauth updates an existing user's login and token" do

@@ -73,12 +73,28 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "a denied GitHub callback returns to sign-in without creating a session" do
-    assert_no_difference -> { Session.count } do
-      get "/auth/github/callback", params: { error: "access_denied" }
-      assert_equal "/auth/failure", URI(response.location).path
-      follow_redirect!
-      assert_redirected_to new_session_path
+    Rails.configuration.x.signup_notifications.stub(:recipient, "owner@example.org") do
+      assert_no_difference -> { Session.count } do
+        get "/auth/github/callback", params: { error: "access_denied" }
+        assert_equal "/auth/failure", URI(response.location).path
+        follow_redirect!
+        assert_redirected_to new_session_path
+      end
+      assert_no_enqueued_jobs only: SignupNotificationJob
     end
     assert_nil cookies[authentication_cookie_name]
+  end
+
+  test "a queue outage is reported without preventing signup or session creation" do
+    user = build(:user)
+    Rails.configuration.x.signup_notifications.stub(:recipient, "owner@example.org") do
+      SignupNotificationJob.stub(:perform_later, ->(*) { raise IOError, "queue unavailable" }) do
+        assert_error_reported(IOError) do
+          with_github_sign_in(user) { get "/auth/github/callback" }
+        end
+      end
+    end
+    assert_redirected_to libraries_path
+    assert_equal 1, User.find_by!(github_id: user.github_id).sessions.count
   end
 end

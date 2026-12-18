@@ -1,4 +1,10 @@
 en:
+  signup_notification:
+    subject: "New Commitkin signup from @%{login}"
+    body: |
+      @%{login} signed up for Commitkin at %{time}.
+
+      GitHub profile: %{profile}
   package_ecosystems:
     rubygems: RubyGems
     php: PHP (Composer)

@@ -8,6 +8,10 @@ Rails.application.configure do
   config.x.github_app.slug = "commitkin"
 
   unless ENV.key?("SECRET_KEY_BASE_DUMMY")
+    config.x.signup_notifications.recipient = ENV.fetch("SIGNUP_NOTIFY_EMAIL")
+    config.x.signup_notifications.sender = ENV.fetch("SIGNUP_NOTIFY_FROM")
+    config.x.signup_notifications.api_key = ENV.fetch("RESEND_API_KEY")
+
     config.x.github_app.client_secret = ENV.fetch("GITHUB_CLIENT_SECRET")
     config.x.github_app.webhook_secret = ENV.fetch("GITHUB_WEBHOOK_SECRET")
     config.x.github_app.private_key = Base64.strict_decode64(ENV.fetch("GITHUB_PRIVATE_KEY_BASE64"))

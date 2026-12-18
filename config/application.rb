@@ -52,6 +52,7 @@ module Commitkin
     config.x.appsignal_frontend_key = nil
     config.x.analytics_enabled = Rails.env.local?
     config.x.posthog_project_token = nil
+    config.x.signup_notifications.recipient = nil
     config.x.source_url = "https://github.com/commitkin/commitkin"
     config.x.docs_url = "#{config.x.source_url}/blob/master/DOCS.md"
 
