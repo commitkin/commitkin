@@ -8,9 +8,12 @@ class NavigationTest < ApplicationSystemTestCase
   setup { page.current_window.resize_to(390, 844) }
 
   test "signed-in users can reach Findings on tablets and desktops" do
-    stub_github_access
+    user = users(:one)
+    stub_github_access(user)
+    # Resizing can put Account settings under the pointer and trigger a Turbo prefetch.
+    stub_github_organization_membership(user, github_installations(:one).account.login)
     page.current_window.resize_to(768, 1024)
-    sign_in_via_github(users(:one))
+    sign_in_via_github(user)
 
     find("button[aria-controls=site-menu]").click
     within("#site-menu") { assert_link I18n.t("navigation.findings"), href: findings_path }
