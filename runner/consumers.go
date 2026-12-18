@@ -9,40 +9,40 @@ import (
 	"strings"
 )
 
-type coverageGap struct {
+type setupGap struct {
 	Repository string `json:"repository"`
 	Lockfile   string `json:"lockfile"`
 	Reason     string `json:"reason"`
 }
 
-type impactTarget struct {
+type consumerTarget struct {
 	consumer
 	Check string `json:"check"`
 }
 
-type impactSummary struct {
+type consumerSummary struct {
 	EligibleApps       int  `json:"eligible_apps"`
 	EligibleTargets    int  `json:"eligible_targets"`
 	UnavailableTargets *int `json:"unavailable_targets"`
 }
 
-type impactReport struct {
+type consumerReport struct {
 	Version   int    `json:"version"`
 	Status    string `json:"status"`
 	Producer  string `json:"producer,omitempty"`
 	Selection string `json:"consumer,omitempty"`
-	*impactScope
+	*consumerScope
 	Error string `json:"error,omitempty"`
 }
 
 // A failed lookup has no scope, even when the response contained some valid rows.
-type impactScope struct {
+type consumerScope struct {
 	packageFields
-	Branch    string         `json:"default_branch"`
-	Summary   impactSummary  `json:"summary"`
-	Consumers []impactTarget `json:"consumers"`
-	Gaps      []coverageGap  `json:"gaps"`
-	Unknowns  []string       `json:"unknowns"`
+	Branch    string           `json:"default_branch"`
+	Summary   consumerSummary  `json:"summary"`
+	Consumers []consumerTarget `json:"consumers"`
+	Gaps      []setupGap       `json:"gaps"`
+	Unknowns  []string         `json:"unknowns"`
 }
 
 var gapReasons = map[string]string{
@@ -52,15 +52,15 @@ var gapReasons = map[string]string{
 	"unsupported_dependency": "dependency setup prevents verification",
 }
 
-func (d discovery) impactScope(selection string) (*impactScope, error) {
+func (d discovery) consumerScope(selection string) (*consumerScope, error) {
 	invalid := errors.New("invalid consumer discovery response")
 	eco, ok := ecosystems[d.Ecosystem]
 	if !ok || d.Package == "" || d.Manifest == "" {
 		return nil, invalid
 	}
-	scope := &impactScope{
+	scope := &consumerScope{
 		packageFields: d.packageFields, Branch: d.Branch,
-		Consumers: []impactTarget{}, Gaps: d.Gaps,
+		Consumers: []consumerTarget{}, Gaps: d.Gaps,
 		Unknowns: []string{"code_path_coverage", "runtime_readiness", "breakage"},
 	}
 	if d.Gaps == nil {
@@ -87,7 +87,7 @@ func (d discovery) impactScope(selection string) (*impactScope, error) {
 		}
 		missingBranch = missingBranch || c.Branch == ""
 		apps[strings.ToLower(c.Repository)] = true
-		scope.Consumers = append(scope.Consumers, impactTarget{c, "commitkin check --consumer " + c.Repository})
+		scope.Consumers = append(scope.Consumers, consumerTarget{c, "commitkin check --consumer " + c.Repository})
 	}
 	for _, g := range scope.Gaps {
 		if !accept(g.Repository, g.Lockfile) || gapReasons[g.Reason] == "" {
@@ -97,30 +97,30 @@ func (d discovery) impactScope(selection string) (*impactScope, error) {
 	if missingBranch {
 		scope.Unknowns = append(scope.Unknowns, "default_branch")
 	}
-	slices.SortFunc(scope.Consumers, func(a, b impactTarget) int {
-		if a.Repository != b.Repository {
-			return strings.Compare(a.Repository, b.Repository)
+	byApp := func(repoA, pathA, repoB, pathB string) int {
+		if !strings.EqualFold(repoA, repoB) {
+			return strings.Compare(strings.ToLower(repoA), strings.ToLower(repoB))
 		}
-		return strings.Compare(a.Lockfile, b.Lockfile)
+		return strings.Compare(pathA, pathB)
+	}
+	slices.SortFunc(scope.Consumers, func(a, b consumerTarget) int {
+		return byApp(a.Repository, a.Lockfile, b.Repository, b.Lockfile)
 	})
-	slices.SortFunc(scope.Gaps, func(a, b coverageGap) int {
-		if a.Repository != b.Repository {
-			return strings.Compare(a.Repository, b.Repository)
-		}
-		return strings.Compare(a.Lockfile, b.Lockfile)
+	slices.SortFunc(scope.Gaps, func(a, b setupGap) int {
+		return byApp(a.Repository, a.Lockfile, b.Repository, b.Lockfile)
 	})
 	scope.Summary.EligibleApps = len(apps)
 	scope.Summary.EligibleTargets = len(scope.Consumers)
 	return scope, nil
 }
 
-func reportImpact(d discovery, selection string, human bool, err error) int {
-	r := impactReport{Version: 1, Producer: d.producer}
+func reportConsumers(d discovery, selection string, human bool, err error) int {
+	r := consumerReport{Version: 1, Producer: d.producer}
 	if validRepo(selection) {
 		r.Selection = selection
 	}
 	if err == nil {
-		r.impactScope, err = d.impactScope(selection)
+		r.consumerScope, err = d.consumerScope(selection)
 	}
 	switch {
 	case err != nil:
@@ -145,7 +145,7 @@ func reportImpact(d discovery, selection string, human bool, err error) int {
 	return 0
 }
 
-func (r impactReport) printHuman() {
+func (r consumerReport) printHuman() {
 	if r.Error != "" {
 		fmt.Fprintln(os.Stderr, r.Error)
 		return
@@ -156,15 +156,24 @@ func (r impactReport) printHuman() {
 	}
 	fmt.Printf(" — %s\nEligible apps %d · test targets %d", r.Status, r.Summary.EligibleApps, r.Summary.EligibleTargets)
 	if r.Gaps != nil {
-		fmt.Printf(" · visible gaps %d", len(r.Gaps))
+		fmt.Printf(" · visible setup gaps %d", len(r.Gaps))
 	}
 	fmt.Println()
-	for _, c := range r.Consumers {
-		fmt.Printf("  %s (%q)", c.Repository, c.Lockfile)
-		if c.Framework != "" {
-			fmt.Printf(" %q", c.Framework)
+	for i, c := range r.Consumers {
+		if i == 0 || !strings.EqualFold(c.Repository, r.Consumers[i-1].Repository) {
+			fmt.Printf("\n%s\n", c.Repository)
 		}
-		fmt.Printf(" %q → %s\n", strings.Join(c.Command, " "), c.Check)
+		fmt.Printf("  %q", c.Lockfile)
+		if c.Framework != "" {
+			fmt.Printf("  %q", c.Framework)
+		}
+		fmt.Printf("  %q\n", strings.Join(c.Command, " "))
+		if i+1 == len(r.Consumers) || !strings.EqualFold(c.Repository, r.Consumers[i+1].Repository) {
+			fmt.Printf("  → %s\n", c.Check)
+		}
+	}
+	if len(r.Gaps) > 0 {
+		fmt.Println("\nSetup gaps")
 	}
 	for _, g := range r.Gaps {
 		fmt.Printf("  %s (%q) — %s\n", g.Repository, g.Lockfile, gapReasons[g.Reason])
@@ -172,5 +181,11 @@ func (r impactReport) printHuman() {
 	if r.Status == "empty" {
 		fmt.Println("No verified consumers visible for this selection. Check app access and verification.")
 	}
-	fmt.Println("No tests run. Still unknown —", strings.ReplaceAll(strings.Join(r.Unknowns, ", "), "_", " ")+".")
+	fmt.Println("\nNo tests run. Local readiness, code path coverage and breakage remain unknown.")
+	if r.Gaps == nil {
+		fmt.Println("This server did not report setup gaps.")
+	}
+	if slices.Contains(r.Unknowns, "default_branch") {
+		fmt.Println("Default branch information is incomplete.")
+	}
 }

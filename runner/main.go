@@ -26,9 +26,9 @@ type consumer struct {
 
 type discovery struct {
 	packageFields
-	Branch    string        `json:"default_branch"`
-	Consumers []consumer    `json:"consumers"`
-	Gaps      []coverageGap `json:"gaps,omitempty"`
+	Branch    string     `json:"default_branch"`
+	Consumers []consumer `json:"consumers"`
+	Gaps      []setupGap `json:"gaps,omitempty"`
 
 	root, producer string
 	ssh            bool
@@ -196,7 +196,7 @@ func check(ctx context.Context, d discovery, r *result) error {
 	return nil
 }
 
-const usage = "Usage: commitkin impact [--consumer owner/repo] [--human] | commitkin check [--consumer owner/repo] [--human] | commitkin investigate [--run UUID | --pr URL] [--human] | commitkin ci | commitkin version"
+const usage = "Usage: commitkin consumers [--consumer owner/repo] [--human] | commitkin check [--consumer owner/repo] [--human] | commitkin investigate [--run UUID | --pr URL] [--human] | commitkin ci | commitkin version"
 
 // version is set at build time from runner/VERSION.
 var version = "dev"
@@ -229,15 +229,15 @@ func run(ctx context.Context, args []string, client *http.Client) int {
 		return 0
 	case "investigate":
 		return investigate(ctx, client, args[1:])
-	case "impact", "check":
-		impact := args[0] == "impact"
+	case "consumers", "check":
+		listConsumers := args[0] == "consumers"
 		fs := flag.NewFlagSet(args[0], flag.ContinueOnError)
 		filter := fs.String("consumer", "", "select one owner/repo")
 		human := fs.Bool("human", false, "show a readable summary instead of the default versioned JSON document")
-		if impact {
+		if listConsumers {
 			fs.Usage = func() {
-				fmt.Fprintln(fs.Output(), "Usage: commitkin impact [--consumer owner/repo] [--human]")
-				fmt.Fprintln(fs.Output(), "List visible downstream test targets and gaps from the producer checkout without running tests.")
+				fmt.Fprintln(fs.Output(), "Usage: commitkin consumers [--consumer owner/repo] [--human]")
+				fmt.Fprintln(fs.Output(), "List visible downstream test targets and setup gaps without checking local readiness or running tests.")
 				fmt.Fprintln(fs.Output(), "Exit 0 for available targets without known gaps, 2 for partial, unavailable, empty or failed discovery.")
 				fs.PrintDefaults()
 			}
@@ -251,10 +251,10 @@ func run(ctx context.Context, args []string, client *http.Client) int {
 			err = errors.New(usage)
 		}
 		if err == nil {
-			err = d.load(ctx, client, *filter, impact)
+			err = d.load(ctx, client, *filter, listConsumers)
 		}
-		if impact {
-			return reportImpact(d, *filter, *human, err)
+		if listConsumers {
+			return reportConsumers(d, *filter, *human, err)
 		}
 		r := result{Version: 1, Producer: d.producer, Consumers: []finding{}}
 		if err == nil {

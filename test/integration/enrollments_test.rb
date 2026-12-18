@@ -219,7 +219,7 @@ class EnrollmentsTest < ActionDispatch::IntegrationTest
     assert_not Enrollment.exists?(enrollment.id)
   end
 
-  test "impact shares only enabled public enrollments outside the caller's app access" do
+  test "consumer discovery shares only enabled public enrollments outside the caller's app access" do
     public_app = create(:repository, default_branch: "main")
     stub_github_installation_token(public_app.github_installation)
     public_lookup(public_app)

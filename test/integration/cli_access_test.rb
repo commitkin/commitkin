@@ -42,7 +42,7 @@ class CLIAccessTest < ActionDispatch::IntegrationTest
       "framework" => "jest", "command" => %w[npm test] } ], response.parsed_body.fetch("consumers")
   end
 
-  test "impact keeps check targets and shows only selected visible setup gaps without unverified commands" do
+  test "consumer discovery keeps check targets and shows only selected visible setup gaps without unverified commands" do
     library = @producer.library
     create(:consumer, library:, repository: @hidden, lockfile: "hidden/Gemfile.lock")
     create(:consumer, :enabled, library:, repository: @app, lockfile: "failed/Gemfile.lock", state: :setup_failed, command: "bundle exec rspec secret")

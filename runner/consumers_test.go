@@ -15,7 +15,7 @@ import (
 	"testing"
 )
 
-func TestImpactCLI(t *testing.T) {
+func TestConsumersCLI(t *testing.T) {
 	dir := t.TempDir()
 	bin := filepath.Join(dir, "commitkin")
 	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
@@ -57,7 +57,7 @@ fi`,
 	}
 
 	var requests atomic.Int32
-	api := impactServer(t, &requests)
+	api := consumersServer(t, &requests)
 	defer api.Close()
 	t.Setenv("COMMITKIN_URL", api.URL)
 	t.Setenv("COMMITKIN_TOKEN", "token-secret")
@@ -67,7 +67,7 @@ fi`,
 		before := requests.Load()
 		cmd := exec.Command(bin, args...)
 		cmd.Dir = root
-		if args[0] == "impact" {
+		if args[0] == "consumers" {
 			cmd.Env = append(os.Environ(), "PATH="+dir, "TMPDIR="+bin)
 		}
 		var out, diagnostics strings.Builder
@@ -89,10 +89,10 @@ fi`,
 	var doc struct {
 		Version                    int
 		Producer, Status, Consumer string
-		impactScope
+		consumerScope
 	}
-	all := runCLI(2, 1, "impact")
-	if all != runCLI(2, 1, "impact") {
+	all := runCLI(2, 1, "consumers")
+	if all != runCLI(2, 1, "consumers") {
 		t.Fatal("output changed with API order")
 	}
 	if json.Unmarshal([]byte(all), &doc) != nil || doc.Version != 1 || doc.Producer != "acme/pricing" ||
@@ -106,18 +106,36 @@ fi`,
 		t.Fatal(all)
 	}
 	t.Log(all)
-	human := runCLI(2, 1, "impact", "--human")
-	for _, part := range []string{"Eligible apps 2", "verification in progress", "commitkin check --consumer acme/billing", "No tests run"} {
-		if !strings.Contains(human, part) {
+	human := runCLI(2, 1, "consumers", "--human")
+	for _, part := range []string{
+		"Eligible apps 2", "verification in progress", "No tests run",
+		"commitkin check --consumer acme/billing",
+		"commitkin check --consumer acme/store",
+		`acme/store
+  "package-lock.json"  "jest"  "npm test"
+  "web/package-lock.json"  "jest"  "npm test"
+  → commitkin check --consumer acme/store`,
+	} {
+		if strings.Count(human, part) != 1 {
 			t.Fatal(human)
 		}
 	}
 	t.Log(human)
-	if help := runCLI(0, 0, "impact", "--help"); !strings.Contains(help, "--consumer") || !strings.Contains(help, "JSON") {
+	if legacy := runCLI(2, 1, "consumers", "--consumer", "acme/legacy", "--human"); !strings.Contains(legacy, "did not report setup gaps") || strings.Contains(legacy, "visible setup gaps 0") {
+		t.Fatal(legacy)
+	}
+	if missing := runCLI(2, 1, "consumers", "--consumer", "acme/missing", "--human"); !strings.Contains(missing, "Default branch") {
+		t.Fatal(missing)
+	}
+	if help := runCLI(0, 0, "consumers", "--help"); !strings.Contains(help, "--consumer") || !strings.Contains(help, "JSON") {
 		t.Fatal(help)
 	}
 
-	filtered := runCLI(0, 1, "impact", "--consumer", "ACME/store")
+	if help := runCLI(0, 0, "--help"); !strings.Contains(help, "commitkin consumers") {
+		t.Fatal(help)
+	}
+
+	filtered := runCLI(0, 1, "consumers", "--consumer", "ACME/store")
 	if json.Unmarshal([]byte(filtered), &doc) != nil || doc.Status != "available" || doc.Consumer != "ACME/store" || len(doc.Consumers) != 2 ||
 		doc.Consumers[0].Check != "commitkin check --consumer acme/store" || doc.Gaps == nil || len(doc.Gaps) != 0 {
 		t.Fatal(filtered)
@@ -135,7 +153,7 @@ fi`,
 		t.Fatal(checked)
 	}
 	for _, c := range check.Consumers {
-		if c.Verdict != "ci_only" || !slices.ContainsFunc(doc.Consumers, func(target impactTarget) bool {
+		if c.Verdict != "ci_only" || !slices.ContainsFunc(doc.Consumers, func(target consumerTarget) bool {
 			return target.Repository == c.Repository && target.Lockfile == c.Lockfile
 		}) {
 			t.Fatal(checked, filtered)
@@ -158,18 +176,18 @@ fi`,
 		{"acme/mismatch", "failed", "invalid", 1},
 		{"bad", "failed", "owner/repo", 0},
 	} {
-		out := runCLI(2, tc.requests, "impact", "--consumer", tc.filter)
+		out := runCLI(2, tc.requests, "consumers", "--consumer", tc.filter)
 		if !json.Valid([]byte(out)) || !strings.Contains(out, `"status":"`+tc.status+`"`) || !strings.Contains(out, tc.contains) || tc.status == "failed" && strings.Contains(out, "summary") {
 			t.Fatal(tc, out)
 		}
 	}
 	t.Setenv("COMMITKIN_TOKEN", "")
-	if out := runCLI(2, 0, "impact"); !strings.Contains(out, "set COMMITKIN_TOKEN") {
+	if out := runCLI(2, 0, "consumers"); !strings.Contains(out, "set COMMITKIN_TOKEN") {
 		t.Fatal(out)
 	}
 }
 
-func impactServer(t *testing.T, requests *atomic.Int32) *httptest.Server {
+func consumersServer(t *testing.T, requests *atomic.Int32) *httptest.Server {
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		n := requests.Add(1)
 		q := req.URL.Query()
@@ -188,13 +206,13 @@ func impactServer(t *testing.T, requests *atomic.Int32) *httptest.Server {
 		}
 		doc := map[string]any{"ecosystem": "npm", "package": "@acme/pricing", "manifest": "package.json", "default_branch": "main", "consumers": targets}
 		if q.Get("include_gaps") == "true" {
-			doc["gaps"] = []coverageGap{}
+			doc["gaps"] = []setupGap{}
 		} else if q.Get("consumer") != "ACME/store" {
 			t.Error("missing gap request")
 		}
 		switch q.Get("consumer") {
 		case "", "acme/pending":
-			doc["gaps"] = []coverageGap{{"acme/pending", "package-lock.json", "verifying"}}
+			doc["gaps"] = []setupGap{{"acme/pending", "package-lock.json", "verifying"}}
 		case "acme/legacy", "acme/missing":
 			c := consumer{Repository: q.Get("consumer"), Lockfile: "package-lock.json", Framework: "node", Command: []string{"npm", "test"}}
 			if c.Repository == "acme/legacy" {
@@ -215,10 +233,10 @@ func impactServer(t *testing.T, requests *atomic.Int32) *httptest.Server {
 			io.WriteString(w, `{"consumers":[]} response-secret`)
 			return
 		case "acme/mismatch":
-			doc["gaps"] = []coverageGap{{"other/response-secret", "package-lock.json", "verifying"}}
+			doc["gaps"] = []setupGap{{"other/response-secret", "package-lock.json", "verifying"}}
 		case "acme/duplicate":
-			gap := coverageGap{"acme/duplicate", "package-lock.json", "verifying"}
-			doc["gaps"] = []coverageGap{gap, gap}
+			gap := setupGap{"acme/duplicate", "package-lock.json", "verifying"}
+			doc["gaps"] = []setupGap{gap, gap}
 		}
 		json.NewEncoder(w).Encode(doc)
 	}))
