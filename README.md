@@ -18,12 +18,19 @@ Create a [read-only token](https://app.commitkin.com/cli) and set `COMMITKIN_TOK
 
 | Task | JSON (default) | Terminal summary |
 | --- | --- | --- |
+| [Discover available downstream suites and setup gaps before editing](DOCS.md#discover-downstream-tests-before-editing) | `commitkin consumers` | `commitkin consumers --human` |
 | [Test uncommitted changes in Docker](DOCS.md#check-a-working-tree-locally) | `commitkin check` | `commitkin check --human` |
 | [Read the current PR’s evidence](DOCS.md#investigate-a-failed-check) | `commitkin investigate` | `commitkin investigate --human` |
 
+## Plan and check a change with your agent
+
+Copy [.agents/skills/commitkin-check](.agents/skills/commitkin-check) into your [agent’s skills directory](DOCS.md#give-your-agent-the-skill) and start a new session in the package checkout. If `commitkin --help` lacks `consumers`, use the [source build](DOCS.md#discover-downstream-tests-before-editing).
+
+Ask “Which downstream apps can test this package? Don’t edit or run tests.” After editing, ask “Check my changes against the downstream apps and tell me which suites passed, failed or couldn’t run.” Discovery lists verified commands and setup gaps. Only a check can tell you how the selected tests behave with your changes.
+
 ## Investigate a regression
 
-Copy the command from the failing check or [install the investigation skill](DOCS.md#give-your-agent-the-skill) for Codex, Claude Code, Cursor or another agent. In the PR checkout, ask “Investigate the failing Commitkin check on this PR and tell me what I should do.”
+Copy the command from the failing check or install [commitkin-investigate](.agents/skills/commitkin-investigate) in the [same skills directory](DOCS.md#give-your-agent-the-skill) for Codex, Claude Code, Cursor or another agent. In the PR checkout, ask “Investigate the failing Commitkin check on this PR and tell me what I should do.”
 
 In the [Rails Action Cable investigation](https://www.commitkin.com/findings/websocket-driver-actioncable#investigation), a change in websocket-driver exposed two missing headers in a mock request. Updating the Rails fixture restored the selected test locally. The driver needed no change for that case. [Explore the historical findings](https://www.commitkin.com/findings).
 

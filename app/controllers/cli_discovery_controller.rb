@@ -10,14 +10,10 @@ class CLIDiscoveryController < ActionController::API
 
     visible = user.access.repositories
     producer = visible.find_by_full_name(params.expect(:producer)) or return head :not_found
-
     library = producer.library or return head :not_found
-    entries = library.verified_consumers_visible_to(visible).filter_map do |consumer|
-      repo = consumer.repository
-      next if params[:consumer].present? && !repo.full_name.casecmp?(params[:consumer].to_s)
 
-      { repository: repo.full_name, default_branch: repo.default_branch, lockfile: consumer.lockfile, command: consumer.command_arguments, framework: consumer.framework }.compact
-    end
-    render json: { **library.runner_package, default_branch: producer.default_branch, consumers: entries }
+    consumer_name = params.expect(:consumer) if params[:consumer]
+    include_gaps = params.expect(:include_gaps) if params[:include_gaps]
+    render json: library.cli_discovery(visible, consumer_name:, include_gaps: include_gaps == "true")
   end
 end

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -16,7 +17,7 @@ import (
 )
 
 type consumer struct {
-	Framework  string   `json:"framework"`
+	Framework  string   `json:"framework,omitempty"`
 	Repository string   `json:"repository"`
 	Branch     string   `json:"default_branch"`
 	Lockfile   string   `json:"lockfile"`
@@ -27,6 +28,10 @@ type discovery struct {
 	packageFields
 	Branch    string     `json:"default_branch"`
 	Consumers []consumer `json:"consumers"`
+	Gaps      []setupGap `json:"gaps,omitempty"`
+
+	root, producer string
+	ssh            bool
 }
 
 type finding struct {
@@ -64,10 +69,10 @@ func (r result) exitCode() int {
 	return code
 }
 
-func check(ctx context.Context, client *http.Client, r *result, selection string) error {
+func (d *discovery) load(ctx context.Context, client *http.Client, selection string, includeGaps bool) error {
 	rootOut, err := git(ctx, "", nil, "rev-parse", "--show-toplevel")
 	if err != nil {
-		return errors.New("run commitkin check inside the producer repository")
+		return errors.New("run this command inside the producer repository")
 	}
 	root := strings.TrimSpace(string(rootOut))
 	origin, err := git(ctx, root, nil, "config", "--get", "remote.origin.url")
@@ -78,7 +83,7 @@ func check(ctx context.Context, client *http.Client, r *result, selection string
 	if err != nil {
 		return err
 	}
-	r.Producer = name
+	d.root, d.producer, d.ssh = root, name, ssh
 	addr := os.Getenv("COMMITKIN_URL")
 	if addr == "" {
 		addr = "https://app.commitkin.com"
@@ -92,6 +97,9 @@ func check(ctx context.Context, client *http.Client, r *result, selection string
 		return errors.New("set COMMITKIN_TOKEN from " + addr + "/cli")
 	}
 	params := url.Values{"producer": {name}}
+	if includeGaps {
+		params.Set("include_gaps", "true")
+	}
 	if selection != "" {
 		if !validRepo(selection) {
 			return errors.New("use --consumer owner/repo")
@@ -100,14 +108,27 @@ func check(ctx context.Context, client *http.Client, r *result, selection string
 	}
 	resp, err := request(ctx, client, "GET", addr+"/api/cli/consumers?"+params.Encode(), token, nil)
 	if err != nil {
+		var status httpStatusError
+		if errors.As(err, &status) {
+			switch status.code {
+			case http.StatusUnauthorized:
+				return errors.New("check your read-only CLI token at " + addr + "/cli")
+			case http.StatusNotFound:
+				return errors.New("no visible package for this origin, check registration and access")
+			}
+		}
 		return err
 	}
-	var d discovery
-	err = json.NewDecoder(resp.Body).Decode(&d)
-	resp.Body.Close()
-	if err != nil {
-		return err
+	defer resp.Body.Close()
+	const limit = 16 << 20
+	data, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	if err != nil || len(data) > limit || json.Unmarshal(data, d) != nil || d.Consumers == nil {
+		return errors.New("invalid consumer discovery response")
 	}
+	return nil
+}
+
+func check(ctx context.Context, d discovery, r *result) error {
 	if len(d.Consumers) == 0 {
 		return errors.New("no verified consumers available for this selection")
 	}
@@ -116,7 +137,7 @@ func check(ctx context.Context, client *http.Client, r *result, selection string
 		return err
 	}
 	defer os.RemoveAll(work)
-	src, base, tree, err := producerSnapshot(ctx, root, work, d.Branch)
+	src, base, tree, err := producerSnapshot(ctx, d.root, work, d.Branch)
 	if err != nil {
 		return err
 	}
@@ -139,7 +160,7 @@ func check(ctx context.Context, client *http.Client, r *result, selection string
 				return err
 			}
 			var workflow []byte
-			snap.revision, snap.archive, workflow, snap.err = fetchConsumer(ctx, dir, c.Repository, c.Branch, ssh)
+			snap.revision, snap.archive, workflow, snap.err = fetchConsumer(ctx, dir, c.Repository, c.Branch, d.ssh)
 			if snap.err == nil {
 				snap.settings, snap.err = workflowSettings(workflow, d.Ecosystem)
 			}
@@ -175,7 +196,7 @@ func check(ctx context.Context, client *http.Client, r *result, selection string
 	return nil
 }
 
-const usage = "Usage: commitkin investigate [--run UUID | --pr URL] [--human] | commitkin check [--consumer owner/repo] [--human] | commitkin ci | commitkin version"
+const usage = "Usage: commitkin consumers [--consumer owner/repo] [--human] | commitkin check [--consumer owner/repo] [--human] | commitkin investigate [--run UUID | --pr URL] [--human] | commitkin ci | commitkin version"
 
 // version is set at build time from runner/VERSION.
 var version = "dev"
@@ -208,20 +229,38 @@ func run(ctx context.Context, args []string, client *http.Client) int {
 		return 0
 	case "investigate":
 		return investigate(ctx, client, args[1:])
-	case "check":
-		fs := flag.NewFlagSet("check", flag.ContinueOnError)
-		filter := fs.String("consumer", "", "run one owner/repo")
+	case "consumers", "check":
+		listConsumers := args[0] == "consumers"
+		fs := flag.NewFlagSet(args[0], flag.ContinueOnError)
+		filter := fs.String("consumer", "", "select one owner/repo")
 		human := fs.Bool("human", false, "show a readable summary instead of the default versioned JSON document")
+		if listConsumers {
+			fs.Usage = func() {
+				fmt.Fprintln(fs.Output(), "Usage: commitkin consumers [--consumer owner/repo] [--human]")
+				fmt.Fprintln(fs.Output(), "List visible downstream test targets and setup gaps without checking local readiness or running tests.")
+				fmt.Fprintln(fs.Output(), "Exit 0 for available targets without known gaps, 2 for partial, unavailable, empty or failed discovery.")
+				fs.PrintDefaults()
+			}
+		}
 		err := fs.Parse(args[1:])
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
 		}
-		r := result{Version: 1, Consumers: []finding{}}
+		var d discovery
+		if err == nil && fs.NArg() != 0 {
+			err = errors.New(usage)
+		}
+		if err == nil {
+			err = d.load(ctx, client, *filter, listConsumers)
+		}
+		if listConsumers {
+			return reportConsumers(d, *filter, *human, err)
+		}
+		r := result{Version: 1, Producer: d.producer, Consumers: []finding{}}
+		if err == nil {
+			err = check(ctx, d, &r)
+		}
 		if err != nil {
-			r.Error = err.Error()
-		} else if fs.NArg() != 0 {
-			r.Error = usage
-		} else if err := check(ctx, client, &r, *filter); err != nil {
 			r.Error = err.Error()
 		}
 		if *human {

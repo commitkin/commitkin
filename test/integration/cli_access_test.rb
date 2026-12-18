@@ -42,6 +42,43 @@ class CLIAccessTest < ActionDispatch::IntegrationTest
       "framework" => "jest", "command" => %w[npm test] } ], response.parsed_body.fetch("consumers")
   end
 
+  test "discovery rejects structured app filters and gap flags" do
+    discover(consumer: [ @app.full_name ])
+    assert_response :bad_request
+
+    discover(include_gaps: { enabled: "true" })
+    assert_response :bad_request
+  end
+
+  test "consumer discovery keeps check targets and shows only selected visible setup gaps without unverified commands" do
+    library = @producer.library
+    create(:consumer, library:, repository: @hidden, lockfile: "hidden/Gemfile.lock")
+    create(:consumer, :enabled, library:, repository: @app, lockfile: "failed/Gemfile.lock", state: :setup_failed, command: "bundle exec rspec secret")
+    create(:consumer, :enabled, library:, repository: @app, lockfile: "pending/Gemfile.lock", state: :verifying)
+    create(:consumer, library:, repository: @app, lockfile: "blocked/Gemfile.lock", discovery_issue: "internal_detail")
+
+    discover
+    check = response.parsed_body
+    assert_not check.key?("gaps")
+    discover(include_gaps: true)
+    assert_response :success
+    assert_equal check, response.parsed_body.except("gaps")
+    reasons = { "blocked" => "unsupported_dependency", "failed" => "setup_failed", "other" => "discovered", "pending" => "verifying" }
+    expected = reasons.map do |dir, reason|
+      { "repository" => @app.full_name, "lockfile" => "#{dir}/Gemfile.lock", "reason" => reason }
+    end
+    assert_equal expected, response.parsed_body.fetch("gaps")
+
+    discover(consumer: @hidden.full_name, include_gaps: true)
+    assert_equal check.merge("consumers" => [], "gaps" => []), response.parsed_body
+    discover(consumer: "unknown/repo", include_gaps: true)
+    assert_equal check.merge("consumers" => [], "gaps" => []), response.parsed_body
+
+    stub_github_access(@user, repositories: [ @producer, @app, @hidden ])
+    discover(consumer: @app.full_name.upcase, include_gaps: true)
+    assert_equal check.merge("gaps" => expected), response.parsed_body
+  end
+
   test "rotation and revocation immediately invalidate prior tokens" do
     sign_in_as @user
     post cli_token_path
@@ -85,8 +122,8 @@ class CLIAccessTest < ActionDispatch::IntegrationTest
 
   private
 
-  def discover(consumer: nil)
-    get "/api/cli/consumers", params: { producer: @producer.full_name, consumer: consumer }.compact,
+  def discover(**options)
+    get "/api/cli/consumers", params: { producer: @producer.full_name, **options },
       headers: { "Authorization" => "Bearer #{@token}" }
   end
 end

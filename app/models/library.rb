@@ -111,15 +111,36 @@ class Library < ApplicationRecord
     fork ? authorized.select { it.enrollment&.allow_forks? } : authorized
   end
 
-  def verified_consumers_visible_to(repositories)
-    verified = consumers.enabled.authorized
-    public_apps = verified.where.not(enrollment_id: nil).where(repository: Repository.active.where(private: false))
-    verified.where(repository: repositories.select(:id)).or(public_apps)
-      .includes(:enrollment, repository: { github_installation: :account }).order(:repository_id, :lockfile)
-      .select { |consumer| !consumer.enrollment_id? || consumer.repository.github_visibility_matches? }
+  def cli_discovery(repositories, consumer_name:, include_gaps:)
+    result = { **runner_package, default_branch: repository.default_branch, consumers: [] }
+    result[:gaps] = [] if include_gaps
+    cli_consumers_visible_to(repositories, consumer_name:, include_gaps:).each do |consumer|
+      app = consumer.repository
+      target = { repository: app.full_name, lockfile: consumer.lockfile }
+      if consumer.enabled?
+        result[:consumers] << { **target, default_branch: app.default_branch,
+          command: consumer.command_arguments, framework: consumer.framework }.compact
+      else
+        result[:gaps] << { **target, reason: consumer.discovery_issue? ? "unsupported_dependency" : consumer.state }
+      end
+    end
+    result
   end
 
   private
+
+  def cli_consumers_visible_to(repositories, consumer_name:, include_gaps:)
+    authorized = consumers.authorized
+    authorized = authorized.where(repository: Repository.with_full_name(consumer_name)) if consumer_name
+    visible = authorized.where(repository: repositories)
+    visible = visible.enabled unless include_gaps
+
+    # Public enrollment shares verified commands only. Setup state requires access to the app.
+    public_apps = authorized.enabled.where.not(enrollment_id: nil).where(repository: Repository.active.where(private: false))
+    visible.or(public_apps)
+      .preload(repository: { github_installation: :account }).order(:repository_id, :lockfile)
+      .select { |consumer| !consumer.enrollment_id? || consumer.repository.github_visibility_matches? }
+  end
 
   def reject_manifest(error)
     errors.add(:manifest_path, error)
