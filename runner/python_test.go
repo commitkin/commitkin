@@ -71,7 +71,7 @@ py-modules = ["six"]
 	tag := randomName()
 	defer cleanupDocker("image", "rm", tag)
 	rt := runtime{config: config, image: image, label: randomName(), suite: script}
-	if err := rt.prepare(ctx, consumer, tag); err != nil {
+	if err := rt.prepare(ctx, consumer, tag, &environment{}); err != nil {
 		t.Fatal(err)
 	}
 	id, err := exec.Command("docker", "image", "inspect", "--format", "{{.Id}}", tag).Output()

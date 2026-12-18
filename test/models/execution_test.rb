@@ -71,7 +71,7 @@ class ExecutionTest < ActiveSupport::TestCase
       "selected_version" => [ "bad" ], "extra" => "unexpected")
     @execution.report!("base" => [ attempt ], "candidate" => [ pass.merge("selected_version" => "1.2.3") ],
       "environment" => { "image" => "a" * 129, "postgres" => false, "image_config" => "ruby:latest", "prepared_image" => "tag", "prepared_config" => [], "prepared_platform" => false,
-        "postgres_config" => 123, "other" => "ignored" })
+        "prepared_files_v1" => "invalid", "prepared_runtime_v1" => {}, "postgres_config" => 123, "other" => "ignored" })
 
     assert_predicate @execution.reload, :pass?
     assert_equal pass.merge("tests" => 6, "skipped" => 0, "locations" => locations.first(5)), @execution.attempts("base").sole

@@ -140,7 +140,7 @@ class Execution < ApplicationRecord
       settings = environment.slice("image", "postgres", "platform", "prepared_platform", "postgres_platform").select do |_, value|
         value.is_a?(String) && value.present? && value.bytesize <= 128
       end
-      %w[image_config prepared_image prepared_config postgres_config].each do |key|
+      %w[image_config prepared_image prepared_config prepared_files_v1 prepared_runtime_v1 postgres_config].each do |key|
         value = environment[key]
         settings[key] = value if value.is_a?(String) && value.match?(/\Asha256:[0-9a-f]{64}\z/)
       end

@@ -29,7 +29,7 @@ func TestPHPUnitEvidenceInDocker(t *testing.T) {
 	base := filepath.Join(dir, "base.tar")
 	prepared := r.label + ":prepared"
 	defer cleanupDocker("image", "rm", "--no-prune", prepared)
-	if err := r.prepare(t.Context(), app, prepared); err != nil {
+	if err := r.prepare(t.Context(), app, prepared, &environment{}); err != nil {
 		t.Fatal(err)
 	}
 	r.image = prepared

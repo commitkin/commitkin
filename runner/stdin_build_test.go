@@ -209,6 +209,9 @@ checksum = "4a5f13b858c8d314ee3e8f639011f7ccefe71f97f96e50151fb991f267928e2c"
 	if verdict, _ := replay.verdict(); err != nil || verdict != "regression" || replay.Environment.Platform != "linux/amd64" || !strings.Contains(replay.Candidate[0].Failure, "shop::checkout") {
 		t.Fatal(err, replay)
 	}
+	if !imageDigest.MatchString(replay.Environment.PreparedFiles) || !imageDigest.MatchString(replay.Environment.PreparedRuntime) {
+		t.Fatal("missing preparation measurements", replay.Environment)
+	}
 	for _, fix := range []patch{{archive: pack("40 + 2"), producer: true}, {archive: app("17"), review: true}} {
 		fix.failure = replay.Candidate[0].Failure
 		local, err := compareWithPatch(ctx, c, s, src, fix)

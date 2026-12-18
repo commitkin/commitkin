@@ -285,6 +285,9 @@ func (d investigation) print() {
 				fmt.Printf("Skipped wrapper and separate control: %s\n", strings.Join(b.Skipped, ", "))
 			}
 		}
+		if p := d.Local.Prepared; p != nil {
+			fmt.Printf("Prepared image vs CI · config %s · platform %s · files %s · runtime %s\n", p.Config, p.Platform, p.Files, p.Runtime)
+		}
 		fmt.Printf("Local result: %s %s\n", d.Local.Outcome, d.Local.Note)
 		for _, a := range d.Local.Patched {
 			fmt.Printf("Patched %s · %s", d.Local.Side, a.Status)

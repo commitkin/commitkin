@@ -32,6 +32,8 @@ type environment struct {
 	PreparedImage    string `json:"prepared_image,omitempty"`
 	PreparedConfig   string `json:"prepared_config,omitempty"`
 	PreparedPlatform string `json:"prepared_platform,omitempty"`
+	PreparedFiles    string `json:"prepared_files_v1,omitempty"`
+	PreparedRuntime  string `json:"prepared_runtime_v1,omitempty"`
 	Postgres         string `json:"postgres,omitempty"`
 	PostgresConfig   string `json:"postgres_config,omitempty"`
 	PostgresPlatform string `json:"postgres_platform,omitempty"`
@@ -61,22 +63,77 @@ func (e *environment) difference(local *environment) string {
 	return ""
 }
 
-func (e *environment) preparedDifference(local *environment) string {
-	if e == nil || local == nil {
-		return ""
+type preparedComparison struct {
+	Config   string `json:"config"`
+	Platform string `json:"platform"`
+	Files    string `json:"files"`
+	Runtime  string `json:"runtime"`
+}
+
+func (e *environment) hasPreparation() bool {
+	return e != nil && (e.PreparedImage != "" || e.PreparedConfig != "" || e.PreparedPlatform != "" || e.PreparedFiles != "" || e.PreparedRuntime != "")
+}
+
+func (e *environment) comparePreparation(local *environment) *preparedComparison {
+	if !e.hasPreparation() && !local.hasPreparation() {
+		return nil
 	}
-	if e.PreparedImage == "" && local.PreparedImage == "" && e.PreparedConfig == "" && local.PreparedConfig == "" && e.PreparedPlatform == "" && local.PreparedPlatform == "" {
-		return ""
-	}
+	p := &preparedComparison{Config: "unknown", Platform: "unknown", Files: "unknown", Runtime: "unknown"}
 	for _, env := range []*environment{e, local} {
-		if !imageDigest.MatchString(env.PreparedImage) || !imageDigest.MatchString(env.PreparedConfig) || !platformName.MatchString(env.PreparedPlatform) {
-			return "prepared_image_unknown"
+		if env == nil || !imageDigest.MatchString(env.PreparedImage) || !imageDigest.MatchString(env.PreparedConfig) || !platformName.MatchString(env.PreparedPlatform) {
+			return p
 		}
 	}
-	if e.PreparedConfig != local.PreparedConfig || e.PreparedPlatform != local.PreparedPlatform {
+	compare := func(a, b string) string {
+		if a == b {
+			return "match"
+		}
+		return "changed"
+	}
+	p.Config = compare(e.PreparedConfig, local.PreparedConfig)
+	p.Platform = compare(e.PreparedPlatform, local.PreparedPlatform)
+	if imageDigest.MatchString(e.PreparedFiles) && imageDigest.MatchString(local.PreparedFiles) {
+		p.Files = compare(e.PreparedFiles, local.PreparedFiles)
+	}
+	if imageDigest.MatchString(e.PreparedRuntime) && imageDigest.MatchString(local.PreparedRuntime) {
+		p.Runtime = compare(e.PreparedRuntime, local.PreparedRuntime)
+	}
+	return p
+}
+
+func (p *preparedComparison) difference() string {
+	switch {
+	case p == nil:
+		return ""
+	case p.Config == "unknown" || p.Platform == "unknown":
+		return "prepared_image_unknown"
+	case p.Config == "changed" || p.Platform == "changed":
 		return "prepared_image_changed"
+	case p.Files == "changed" || p.Runtime == "changed":
+		return "prepared_image_unknown"
 	}
 	return ""
+}
+
+func (p *preparedComparison) note() string {
+	switch {
+	case p.Platform == "changed":
+		return "The prepared image platform changed. Check the OS and architecture."
+	case p.Config == "unknown":
+		return "Prepared image identity is unavailable. Check the recorded config and platform."
+	case p.Config == "match":
+		return "Prepared image measurements conflict with the matching config. Review both reports."
+	case p.Files == "changed" && p.Runtime == "changed":
+		return "Prepared files and runtime settings changed. Review dependency preparation and image settings."
+	case p.Files == "changed":
+		return "Prepared files changed. Check installed files, caches and build logs."
+	case p.Runtime == "changed":
+		return "Prepared runtime settings changed. Review the image environment and startup command."
+	case p.Files == "match" && p.Runtime == "match":
+		return "Measured files and runtime settings match despite different prepared image configs. Metadata can vary."
+	default:
+		return "Prepared image configs differ. File or runtime evidence is missing, so the cause is unknown."
+	}
 }
 
 type evidence struct {
