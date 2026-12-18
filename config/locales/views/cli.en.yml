@@ -6,8 +6,17 @@ en:
       linux-amd64: Linux (x86-64)
       linux-arm64: Linux (ARM64)
     show:
-      title: Commitkin CLI
-      description: Test uncommitted changes against downstream apps or investigate a failed PR check. You can inspect evidence without running any code from either repository.
+      title: Set up your coding agent
+      description: Give your agent access to downstream tests with the Commitkin CLI and two skills. You can also run each command yourself.
+      discovery:
+        heading: Discover downstream tests
+        description: From your package checkout, use your read-only token to see verified commands and setup gaps for apps you can access. Discovery works on a clean checkout without Docker. It runs no tests.
+        copy: Copy discovery command
+        examples: The default output is JSON. Use --human for a summary or replace owner/app to see one app’s visible targets and gaps.
+        human: Copy readable discovery command
+        consumer: Copy single-app discovery command
+        limits: An app may still need setup or command verification. A verified command can require CI-only resources. Discovery can’t tell which code paths the tests cover or whether your change will break them.
+        guide: Read the discovery results guide
       signed_out_token: Sign in to create a read-only token. The CLI uses it to read which apps, commands and investigation evidence your account can see.
       download:
         heading: Download
@@ -33,8 +42,8 @@ en:
         agent: Your own coding agent can trace the cause and recommend who should act. You provide local compute and any AI subscription. Commitkin sends no code to AI providers and publishes no diagnosis or patch.
       usage:
         heading: Check uncommitted changes
-        description: From the package checkout, compare the remote default branch with a temporary merge of your edits. The CLI fetches verified apps you can access with your Git credentials and runs their tests locally in disposable containers.
-        token: Set COMMITKIN_TOKEN to your read-only token for both commands. Keep it out of chat and source control.
+        description: From the package checkout, compare the remote default branch with a temporary merge of your edits. The CLI fetches verified apps you can access with your Git credentials and runs their tests locally in disposable Docker containers. Review the workflows first. Dependency setup can use the network.
+        token: Set COMMITKIN_TOKEN to your read-only token for all three commands. Keep it out of chat and source control.
         check: Copy local check command
         consumer: Copy single-app check command
         human: Copy readable check command
@@ -45,6 +54,25 @@ en:
           "1": At least one consumer has a confirmed new regression.
           "2": Coverage was empty or a result was inconclusive.
         docs: Read the CLI guide
+    setup:
+      heading: Get started
+      connect: Connect your repositories
+      connect_html: "%{connect}, register the package and verify a downstream app’s test command."
+      download: Install the CLI
+      token: read-only token
+      install_html: "%{command} to install both skills. This works offline without a token."
+      command: Run the command for your agent
+      token_html: Set COMMITKIN_TOKEN in your agent’s environment using your %{token}. Keep it out of chat.
+      session: Start a new session in your package checkout and try a prompt below.
+      skills: Install both skills
+      copy: Copy skill install command for %{agent}
+      codex: Codex
+      claude: Claude Code
+      cursor: Cursor
+      manual: manual setup guide
+      other_html: "Using another agent or an older CLI? See the %{manual}."
+      check: Find available tests before editing or check local changes before opening a PR.
+      investigate: Trace a failed PR check and verify a proposed fix against the original tests.
     platform:
       download: Download
       digest: SHA-256

@@ -22,3 +22,11 @@ var RustSuite []byte
 
 //go:embed assets/gosuite/module.go assets/gosuite/tests.go assets/gosuite/*.sh go.mod go.sum
 var goSuite embed.FS
+
+//go:generate cp ../.agents/skills/commitkin-check/SKILL.md assets/commitkin-check.md
+//go:embed assets/commitkin-check.md
+var checkSkill []byte
+
+//go:generate cp ../.agents/skills/commitkin-investigate/SKILL.md assets/commitkin-investigate.md
+//go:embed assets/commitkin-investigate.md
+var investigateSkill []byte

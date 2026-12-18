@@ -1,12 +1,17 @@
 <% content_for :title, t(".title") %>
 <% content_for :description, t(".description") %>
-<div class="cli-guide stack stack--loose">
+<div class="cli-guide stack stack--loose" id="agent-setup">
   <%= render "page_header", title: t(".title"), description: t(".description") %>
 
   <div class="cluster" data-turbo="false">
+    <%= link_to t(".download.heading"), "#cli-download", class: "text-link" %>
+    <%= link_to t("cli.token.heading"), "#cli_token", class: "text-link" %>
+    <%= link_to t(".discovery.heading"), "#consumers", class: "text-link" %>
     <%= link_to t(".usage.heading"), "#cli-usage", class: "text-link" %>
     <%= link_to t(".investigate.heading"), "#investigate", class: "text-link" %>
   </div>
+
+  <%= render "cli/setup" %>
 
   <section class="stack" aria-labelledby="cli-download">
     <h2 id="cli-download"><%= t(".download.heading") %></h2>
@@ -32,12 +37,23 @@
   <% if authenticated? %>
     <%= render "cli/token", user: Current.user, token: @token %>
   <% else %>
-    <section class="card stack">
+    <section class="card stack" id="cli_token">
       <h2><%= t("cli.token.heading") %></h2>
       <p><%= t(".signed_out_token") %></p>
       <div><%= link_to t("navigation.sign_in"), new_session_path, class: "btn btn--primary" %></div>
     </section>
   <% end %>
+
+  <section class="stack" aria-labelledby="consumers">
+    <h2 id="consumers"><%= t(".discovery.heading") %></h2>
+    <p><%= t(".discovery.description") %></p>
+    <%= render "code_block", code: "commitkin consumers", copy_label: t(".discovery.copy") %>
+    <p><%= t(".discovery.examples") %></p>
+    <%= render "code_block", code: "commitkin consumers --human", copy_label: t(".discovery.human") %>
+    <%= render "code_block", code: "commitkin consumers --consumer owner/app", copy_label: t(".discovery.consumer") %>
+    <p><%= t(".discovery.limits") %></p>
+    <p><%= link_to t(".discovery.guide"), docs_url("discover-downstream-tests-before-editing"), class: "text-link" %></p>
+  </section>
 
   <section class="stack" aria-labelledby="cli-usage">
     <h2 id="cli-usage"><%= t(".usage.heading") %></h2>

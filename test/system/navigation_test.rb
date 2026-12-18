@@ -1,7 +1,7 @@
 require "application_system_test_case"
 
 class NavigationTest < ApplicationSystemTestCase
-  PUBLIC_LINKS = %w[Why? Findings CLI Docs]
+  PUBLIC_LINKS = [ "Why?", "Findings", "Agents & CLI", "Docs" ]
   SIGNED_IN_LINKS = [ "Packages", "Runs", "Enrollments", *PUBLIC_LINKS, "Account settings", "Sign out" ]
 
   # System tests share one browser session, so set the phone viewport for each test.
@@ -57,7 +57,7 @@ class NavigationTest < ApplicationSystemTestCase
       assert page.evaluate_script("document.documentElement.scrollWidth <= window.innerWidth")
     end
     assert_header_order [ *PUBLIC_LINKS, "Sign in" ]
-    assert_equal [ "Why?", "Findings", "CLI", "Documentation", "Source code", "Setup help", "Privacy" ], all("footer nav a").map(&:text)
+    assert_equal [ "Why?", "Findings", "Agents & CLI", "Documentation", "Source code", "Setup help", "Privacy" ], all("footer nav a").map(&:text)
     find_link("more examples").send_keys(:enter)
     assert_current_path findings_path
   end

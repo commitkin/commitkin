@@ -5,23 +5,68 @@
 		padding-block: var(--space-xl) var(--space-3xl);
 	}
 
-	.compatibility-home__overview {
+	.compatibility-home__overview,
+	.compatibility-home__investigation,
+	.compatibility-home__trust {
 		display: grid;
 		gap: var(--space-2xl);
 
-		@media (width >= 48rem) {
+		@media (width >= 52rem) {
 			grid-template-columns: repeat(2, minmax(0, 1fr));
-			align-items: start;
+			align-items: center;
+		}
+	}
+
+	.compatibility-home__overview h1 {
+		max-width: 18ch;
+		font-size: var(--font-size-display);
+		letter-spacing: -0.045em;
+	}
+
+	.agent-example {
+		border: 1px solid var(--border-strong);
+		border-radius: var(--radius);
+		background-color: var(--surface-raised);
+		box-shadow: var(--shadow-offset);
+
+		& figcaption {
+			padding: var(--space-s) var(--space-l);
+			border-block-end: 1px solid var(--border);
 		}
 
-		& h1 {
-			max-width: 18ch;
-			font-size: var(--font-size-display);
-			letter-spacing: -0.045em;
+		& strong {
+			font-size: var(--font-size-small);
+		}
+	}
 
-			@media (width >= 48rem) {
-				grid-column: 1 / -1;
-			}
+	.agent-example__request,
+	.agent-example__response {
+		display: grid;
+		gap: var(--space-xs);
+		padding: var(--space-m) var(--space-l);
+	}
+
+	.agent-example__request {
+		border-inline-start: 2px solid var(--brand);
+		background-color: var(--surface-muted);
+	}
+
+	.agent-example__results {
+		margin-block: var(--space-xs);
+		font-family: var(--font-code);
+		font-size: var(--font-size-small);
+
+		& > div {
+			display: flex;
+			justify-content: space-between;
+			flex-wrap: wrap;
+			gap: var(--space-xs);
+			padding-block: var(--space-xs);
+			border-block-start: 1px solid var(--border);
+		}
+
+		& dd {
+			font-family: var(--font-body);
 		}
 	}
 
@@ -39,6 +84,10 @@
 		font-size: var(--font-size-lead);
 		line-height: var(--leading-relaxed);
 		color: var(--text-secondary);
+	}
+
+	.compatibility-home h2 {
+		scroll-margin-block-start: var(--space-3xl);
 	}
 
 	.compatibility-home__section {
@@ -279,99 +328,25 @@
 		color-scheme: dark;
 	}
 
-	.compatibility-home__local,
-	.compatibility-home__investigation {
+	.agent-workflow {
 		display: grid;
 		gap: var(--space-2xl);
 
 		@media (width >= 48rem) {
 			grid-template-columns: repeat(2, minmax(0, 1fr));
-			align-items: center;
 		}
 	}
 
-	.compatibility-home__local {
-		& p {
-			color: var(--text-secondary);
-		}
-
-		& code {
-			white-space: nowrap;
-		}
+	.agent-workflow__task {
+		display: grid;
+		gap: var(--space-s);
+		grid-template-rows: auto 1fr auto;
+		min-width: 0;
 	}
 
-	.terminal {
-		overflow: hidden;
-		border: 1px solid var(--border);
-		border-radius: var(--radius);
-		background-color: var(--surface-sunken);
-		view-timeline-name: --terminal;
-	}
-
-	.terminal__bar {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2xs);
-		padding: var(--space-xs) var(--space-s);
-		border-block-end: 1px solid var(--border);
-		font-family: var(--font-code);
-		font-size: var(--font-size-caption);
-		color: var(--text-muted);
-
-		& span {
-			width: var(--space-xs);
-			height: var(--space-xs);
-			border-radius: var(--radius-round);
-			background-color: var(--border-strong);
-		}
-
-		& span:last-of-type {
-			margin-inline-end: var(--space-xs);
-		}
-	}
-
-	.terminal__output {
-		padding: var(--space-m);
-		white-space: pre-wrap;
-		overflow-wrap: anywhere;
+	.compatibility-home__trust {
+		align-items: start;
 		color: var(--text-secondary);
-
-		& code {
-			white-space: inherit;
-		}
-	}
-
-	.terminal__prompt {
-		color: var(--text-strong);
-
-		&::before {
-			content: "$ ";
-			color: var(--brand);
-		}
-	}
-
-	.terminal__line {
-		display: inline-block;
-	}
-
-	.terminal__verdict--pass {
-		color: var(--success-fg);
-	}
-
-	.terminal__verdict--regression {
-		color: var(--danger-fg);
-	}
-
-	.terminal figcaption {
-		padding: 0 var(--space-m) var(--space-s);
-	}
-
-	.compatibility-home__enrollment {
-		max-width: 44rem;
-
-		& p {
-			color: var(--text-secondary);
-		}
 	}
 
 	@media (prefers-reduced-motion: no-preference) {
@@ -436,19 +411,6 @@
 					animation-name: grow-x;
 				}
 			}
-
-			.terminal__line {
-				animation: type-in linear both;
-				animation-timeline: --terminal;
-			}
-
-			.terminal__line:nth-child(2) {
-				animation-range: entry 40% entry 70%;
-			}
-
-			.terminal__line:nth-child(3) {
-				animation-range: entry 70% entry 100%;
-			}
 		}
 	}
 
@@ -480,13 +442,6 @@
 	@keyframes vanish {
 		to {
 			visibility: hidden;
-		}
-	}
-
-	@keyframes type-in {
-		from {
-			opacity: 0;
-			translate: calc(-1 * var(--space-xs)) 0;
 		}
 	}
 }

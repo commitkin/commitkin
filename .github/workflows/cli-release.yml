@@ -5,6 +5,8 @@ on:
   pull_request:
     paths: &cli_paths
       - runner/**
+      - .agents/skills/commitkin-check/**
+      - .agents/skills/commitkin-investigate/**
       - script/install.sh
       - script/test_installer.py
       - .goreleaser.yaml

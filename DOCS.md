@@ -170,13 +170,19 @@ Commitkin remains free and open source. Your agent uses your subscription or pro
 
 ### Give your agent the skill
 
-Copy either or both skill directories from a reviewed checkout into your agent’s personal skills directory. Keep each directory name and its `SKILL.md` file together. Start a new session after installing.
+[Install the CLI](#check-a-working-tree-locally), then run the command for your agent. It installs both `commitkin-check` and `commitkin-investigate` for your user account. Start a new session in your package checkout afterward.
 
-| Agent | Personal skills directory |
-| --- | --- |
-| [Codex](https://developers.openai.com/codex/skills/) | `~/.agents/skills/` |
-| [Claude Code](https://code.claude.com/docs/en/skills) | `~/.claude/skills/` |
-| [Cursor](https://cursor.com/docs/skills) | `~/.cursor/skills/` |
+| Agent | Install both skills | Personal skills directory |
+| --- | --- | --- |
+| [Codex](https://developers.openai.com/codex/skills/) | `commitkin skills install codex` | `~/.agents/skills/` |
+| [Claude Code](https://code.claude.com/docs/en/skills) | `commitkin skills install claude` | `~/.claude/skills/` |
+| [Cursor](https://cursor.com/docs/skills) | `commitkin skills install cursor` | `~/.cursor/skills/` |
+
+The CLI bundles the skills. Installation works offline without a checkout, Docker or credentials. Set `COMMITKIN_TOKEN` separately in your agent’s environment before asking it to use Commitkin.
+
+Rerun the command after upgrading the CLI. Identical files stay untouched. If a skill differs, review and back up your edits before replacing it with the bundled version, for example `commitkin skills install codex --force`. This can replace both skill files. The installer refuses symbolic links in the destination under your home directory.
+
+For manual installation, including when `commitkin --help` lacks `skills`, copy either or both skill directories linked below from a reviewed checkout into your personal skills directory. Keep each directory name and its `SKILL.md` file together and start a new session.
 
 - Use [commitkin-check](.agents/skills/commitkin-check) in the package checkout. Try “List the downstream apps and setup gaps without running tests.” After editing, try “Check my edits against acme/store only and report any untested lockfiles.” The skill uses [discovery](#discover-downstream-tests-before-editing) first. Local checks require workflow review and permission to run repository code and access the network.
 - Use [commitkin-investigate](.agents/skills/commitkin-investigate) for a hosted failure. Try “Investigate the failing Commitkin check on this PR and tell me what I should do.”

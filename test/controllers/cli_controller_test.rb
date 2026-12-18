@@ -21,6 +21,37 @@ class CLIControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[href=?]", new_session_path, text: I18n.t("navigation.sign_in")
   end
 
+  test "the setup guide connects skill installation, prompts and downstream discovery" do
+    get cli_path
+
+    assert_response :success
+    assert_select "meta[name=description][content=?]", I18n.t("cli.show.description")
+    assert_select "#agent-setup h1", I18n.t("cli.show.title")
+    assert_select ".cli-setup #install-skills", I18n.t("cli.setup.skills")
+    assert_select ".cli-setup a[href=?]", "#{Rails.configuration.x.docs_url}#give-your-agent-the-skill"
+    assert_select ".cli-setup .code-block", 3 do |blocks|
+      %w[codex claude cursor].zip(blocks).each do |agent, block|
+        label = I18n.t("cli.setup.copy", agent: I18n.t("cli.setup.#{agent}"))
+        assert_select block, "[data-clipboard-target=source]", "commitkin skills install #{agent}"
+        assert_select block, "button[aria-label=?]", label
+      end
+    end
+    %w[check investigate].each do |task|
+      assert_select ".cli-skills a[href=?]", "#{Rails.configuration.x.source_url}/tree/master/.agents/skills/commitkin-#{task}"
+      assert_select ".cli-skills code", text: I18n.t("application.agent_prompt.#{task}.text")
+    end
+    %w[cli-download cli_token consumers cli-usage investigate].each do |anchor|
+      assert_select "a[href=?]", "##{anchor}"
+      assert_select "##{anchor}", 1
+    end
+    assert_select "section[aria-labelledby=consumers]" do
+      assert_select "code", "commitkin consumers"
+      assert_select "code", "commitkin consumers --human"
+      assert_select "code", "commitkin consumers --consumer owner/app"
+      assert_select "a[href=?]", "#{Rails.configuration.x.docs_url}#discover-downstream-tests-before-editing"
+    end
+  end
+
   test "a self-hosted CLI page points the CLI to its configured origin" do
     Rails.configuration.x.stub(:compatibility_origin, "https://commitkin.example.org") do
       get cli_path
@@ -42,7 +73,7 @@ class CLIControllerTest < ActionDispatch::IntegrationTest
       [ "--reproduce", "--consumer-patch /tmp/app.diff", "--producer-patch /tmp/package.diff" ].each do |action|
         assert_select "code", text: "#{run} --execution EXECUTION_UUID #{action}"
       end
-      assert_select "a[href=?]", "#{Rails.configuration.x.docs_url}#give-your-agent-the-skill"
+      assert_select "a[href=?]", cli_path(anchor: "install-skills")
       assert_select "a[href=?]", "#{Rails.configuration.x.docs_url}#reproduce-and-verify-a-patch"
       assert_select "a[href=?]", "#{Rails.configuration.x.docs_url}#reusing-an-immutable-image"
     end

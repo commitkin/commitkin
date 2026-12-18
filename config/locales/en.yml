@@ -14,7 +14,7 @@ en:
     footer:
       label: Footer
       docs: Documentation
-      cli: CLI
+      cli: Agents & CLI
       source: Source code
       help: Setup help
   navigation:
@@ -24,7 +24,7 @@ en:
     enrollments: Enrollments
     findings: Findings
     why: Why?
-    cli: CLI
+    cli: Agents & CLI
     docs: Docs
     menu: Menu
     account: Your account
@@ -38,7 +38,7 @@ en:
     open_source: open source
     hosted_cost_html: Commitkin is free and %{source}. PR checks run on the consuming app’s GitHub Actions runners and use its Actions minutes.
     copy: Copy
-    install_agent_skill: Install the agent skill
+    install_agent_skill: Install the agent skills
     copy_investigation: Copy investigation command
     copy_prompt: Copy agent prompt
     copied: Copied

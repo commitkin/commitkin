@@ -1,8 +1,12 @@
 @layer pages {
-	.cli-guide h2 {
+	.cli-guide,
+	.cli-guide h2,
+	.cli-guide > .card {
 		scroll-margin-block-start: var(--space-3xl);
 	}
 
+	.cli-setup,
+	.cli-skills,
 	.cli-platforms {
 		display: grid;
 		gap: var(--space-m);
@@ -18,5 +22,32 @@
 		& h3 {
 			font-size: var(--font-size-body);
 		}
+	}
+
+	.cli-setup {
+		align-items: start;
+		gap: var(--space-xl);
+
+		& ol {
+			padding-inline-start: var(--space-l);
+		}
+
+		& li + li {
+			margin-block-start: var(--space-s);
+		}
+
+		& li::marker {
+			font-weight: 600;
+			color: var(--brand-text);
+		}
+
+		& h3 {
+			font-size: var(--font-size-body);
+		}
+	}
+
+	.cli-skills {
+		padding-block: var(--space-l);
+		border-block: 1px solid var(--border);
 	}
 }

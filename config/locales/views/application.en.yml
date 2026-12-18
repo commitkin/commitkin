@@ -1,0 +1,15 @@
+en:
+  application:
+    agent_prompt:
+      discover:
+        text: Use Commitkin to list the apps that can test this package and any setup gaps. Don’t edit files or run tests.
+        copy: Copy discovery prompt
+      check:
+        text: Check my edits with Commitkin. Tell me which downstream tests passed, which failed and what you couldn’t test.
+        copy: Copy local check prompt
+      investigate:
+        text: Investigate the failing Commitkin check on this PR. What changed, which app broke and who should fix it?
+        copy: Copy investigation prompt
+      reproduce:
+        text: Reproduce the regression, propose a minimal patch and verify it against the original tests. Ask before running code or using the network.
+        copy: Copy verification prompt

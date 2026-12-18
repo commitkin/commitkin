@@ -9,27 +9,30 @@ class HomeControllerTest < ActionDispatch::IntegrationTest
     assert_select "meta[name=description][content=?]", I18n.t("home.show.meta_description")
     assert_select "main a[href=?]", new_session_path, text: I18n.t("home.show.connect")
     assert_select "main a[href=?]", cli_path, text: I18n.t("home.show.download")
-    assert_select ".compatibility-home__overview > header p", text: /Commitkin is free and open source/ do
+    assert_select ".compatibility-home__overview" do
+      assert_select "h1", "Give your coding agent the tests in other repos."
+      assert_select "a[href=?]", cli_path(anchor: "agent-setup"), text: I18n.t("home.show.setup")
+      assert_select "a[href=?]", finding_path("websocket-driver-actioncable", anchor: "investigation"), text: I18n.t("home.show.example")
+      assert_select "figcaption", "Example conversation"
+      assert_select "div:has(.badge--fail) > dt", "Billing"
+      assert_select "dd .badge--pass", 2
+    end
+    assert_select "section[aria-labelledby=trust] p", text: /Commitkin is free and open source/ do
       assert_select "a[href=?]", Rails.configuration.x.source_url, text: "open source"
     end
     assert_select "code", text: /\Acommitkin check\z/
     assert_select "section[aria-labelledby=local] p", text: /JSON by default.*--human/
-    assert_select ".terminal__prompt", text: "commitkin check --human"
     assert_select "code", text: /--json/, count: 0
     assert_select "#local", text: I18n.t("home.show.local.heading")
-    assert_select "section[aria-labelledby=investigate] a[href=?]", cli_path(anchor: "investigate"), text: I18n.t("home.show.investigation.guide")
     assert_select "#how-it-works + ol li", 4
-    assert_select "section[aria-labelledby=investigate]" do
-      assert_select "code", text: /\Acommitkin investigate\z/
-      assert_select "code", text: /Investigate this Commitkin regression using commitkin investigate/
-      assert_select "a[href=?]", finding_path("websocket-driver-actioncable", anchor: "investigation")
-      assert_select "a[href=?]", "#{Rails.configuration.x.docs_url}#give-your-agent-the-skill"
-    end
+    assert_select "section[aria-labelledby=how-it-works] a[href=?]", cli_path(anchor: "install-skills")
+    assert_select "section[aria-labelledby=investigate] a[href=?]", finding_path("websocket-driver-actioncable", anchor: "investigation")
     assert_select "#outcomes ~ dl .badge", 4
     assert_select "section[aria-labelledby=outcomes] a[href=?]", "https://github.com/justinko/rails_worktree/pull/1",
       text: I18n.t("home.show.outcomes.sign_in_regression")
     assert_select ".replay" do
       assert_select "h2", Comparison::CHECK_NAME
+      assert_select ".replay__header .meta", "Historical replay · concurrent-ruby #1062"
       assert_select "code", "logger"
       assert_select "div:has(.badge--fail) > dt", "Active Support 7.0.8.4"
       assert_select "div:has(.badge--pass) > dt", 2 do |apps|
@@ -39,11 +42,22 @@ class HomeControllerTest < ActionDispatch::IntegrationTest
       assert_select "[aria-hidden=true] .badge--pending", 3
       assert_select "a[href=?]", "https://github.com/ruby-concurrency/concurrent-ruby/pull/1062"
     end
-    assert_select ".terminal .terminal__line", 2 do |lines|
-      assert_equal [ "acme/storefront (package-lock.json): pass", "acme/billing-app (package-lock.json): regression candidate_failed" ],
-        lines.map(&:text)
-    end
     assert_select "footer .site-footer__mark"
+  end
+
+  test "each prompt is paired with a separate copyable CLI command" do
+    get root_path
+    commands = { discover: "commitkin consumers", check: "commitkin check", investigate: "commitkin investigate",
+      reproduce: "commitkin investigate --run RUN_UUID --execution EXECUTION_UUID --reproduce" }
+    assert_select ".agent-workflow article", 4 do |tasks|
+      commands.zip(tasks).each do |(task, command), article|
+        assert_select article, "[data-clipboard-target=source]", 2 do |sources|
+          assert_equal [ I18n.t("application.agent_prompt.#{task}.text"), command ], sources.map(&:text)
+        end
+        assert_select article, "button[aria-label=?]", I18n.t("application.agent_prompt.#{task}.copy")
+        assert_select article, "button[aria-label=?]", I18n.t("home.show.local.#{task}.copy")
+      end
+    end
   end
 
   test "pages enforce a content security policy with a nonce for the import map" do
@@ -83,7 +97,7 @@ class HomeControllerTest < ActionDispatch::IntegrationTest
     assert_select "section[aria-labelledby=outcomes] code", text: "Buffer::format"
     { npm: "configure-an-npm-consumer", python: "configure-a-python-consumer", php: "configure-a-php-consumer",
       go: "configure-a-go-consumer", rust: "configure-a-rust-consumer", rubygems: "configure-a-ruby-consumer" }.each do |ecosystem, anchor|
-      assert_select "section[aria-labelledby=outcomes] a[href=?]", "#{Rails.configuration.x.docs_url}##{anchor}",
+      assert_select "section[aria-labelledby=how-it-works] a[href=?]", "#{Rails.configuration.x.docs_url}##{anchor}",
         text: I18n.t("package_ecosystems.#{ecosystem}")
     end
     assert_select "code", text: "Utils::streamFor()"
@@ -92,9 +106,11 @@ class HomeControllerTest < ActionDispatch::IntegrationTest
       assert_select "#{section} a[href=?]", "https://app.commitkin.com/session/new"
       assert_select "#{section} a[href=?]", "https://app.commitkin.com/cli"
     end
-    assert_select "main header p", text: /Commitkin is free/
-    assert_select "section[aria-labelledby=investigate] a[href=?]", "https://app.commitkin.com/cli#investigate", text: I18n.t("home.show.investigation.guide")
-    assert_select "main header a[href=?]", "/privacy"
+    assert_select "main header p", text: /Free and open source/
+    assert_select "main a[href=?]", "https://app.commitkin.com/cli#install-skills", text: I18n.t("shared.install_agent_skill")
+    assert_select "main header a[href=?]", "https://app.commitkin.com/cli#agent-setup", text: I18n.t("home.show.setup")
+    assert_select "section[aria-labelledby=local] a[href=?]", "https://app.commitkin.com/cli#investigate", text: I18n.t("home.show.local.guide")
+    assert_select "main a[href=?]", "/privacy"
     assert_select "footer a[href=?]", "/privacy"
     assert_select "footer a[href=?]", "#{Rails.configuration.x.source_url}/issues"
     assert_select "footer a[href=?]", Rails.configuration.x.docs_url

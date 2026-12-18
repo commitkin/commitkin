@@ -1,57 +1,55 @@
 <% content_for :title, t(".title") %>
 <% content_for :description, t(".meta_description") %>
+<% investigation_url = marketing_link(finding_path("websocket-driver-actioncable", anchor: "investigation")) %>
 <div class="compatibility-home" <%= tag.attributes(data: { controller: "acquisition", acquisition_url_value: analytics_events_path, acquisition_referrer_value: @referrer_category }) if count_analytics? %>>
   <div class="container compatibility-home__overview">
-    <h1><%= t(".heading_html") %></h1>
     <header class="stack stack--loose">
+      <h1><%= t(".heading_html") %></h1>
       <p class="compatibility-home__lead"><%= t(".description") %></p>
       <div class="cluster">
-        <%= link_to t(".connect"), app_link(new_session_path), class: "btn btn--primary", data: { action: "acquisition#clicked" } %>
-        <%= link_to t(".download"), app_link(cli_path), class: "btn btn--secondary" %>
-        <%= link_to t(".findings"), marketing_link(findings_path), class: "text-link" %>
+        <%= link_to t(".setup"), app_link(cli_path(anchor: "agent-setup")), class: "btn btn--primary" %>
+        <%= link_to t(".example"), investigation_url, class: "btn btn--secondary" %>
       </div>
-      <p>
-        <%= t("shared.hosted_cost_html", source: link_to(t("shared.open_source"), Rails.configuration.x.source_url, class: "text-link")) %>
-        <%= link_to t("shared.privacy"), marketing_link(privacy_path), class: "text-link" %>
-      </p>
-      <p><%= t(".supported_packages") %></p>
+      <p class="meta"><%= t(".supported_packages") %></p>
     </header>
 
-    <section class="card replay" aria-labelledby="replay">
-      <header class="replay__header">
-        <%= icon "commitkin-mark", library: "brand", class: "replay__mark", "aria-hidden": true %>
-        <div>
-          <h2 id="replay" class="replay__heading"><%= Comparison::CHECK_NAME %></h2>
-          <p class="meta"><%= t(".replay.heading") %> · <%= t(".replay.change") %></p>
-        </div>
-      </header>
-      <p><%= t(".replay.question_html", library: tag.code("logger")) %></p>
-      <dl class="replay__results">
-        <% [ [ "affected", "fail", t(".replay.failed") ], [ "active_support", "pass", t("test_outcomes.pass") ],
-             [ "i18n", "pass", t("test_outcomes.pass") ] ].each do |app, tone, label| %>
-          <div>
-            <dt><%= t(".replay.apps.#{app}") %></dt>
-            <dd>
-              <span class="replay__running" aria-hidden="true"><%= render "badge", tone: "pending", label: t(".replay.running") %></span>
-              <%= render "badge", tone:, label: %>
-            </dd>
-          </div>
-        <% end %>
-      </dl>
-      <%= link_to t(".replay.source"), "https://github.com/ruby-concurrency/concurrent-ruby/pull/1062", class: "text-link" %>
-    </section>
+    <%= render "conversation" %>
   </div>
 
-  <section class="container compatibility-home__section stack stack--loose" aria-labelledby="how-it-works">
-    <h2 id="how-it-works"><%= t(".steps.heading") %></h2>
-    <ol class="compatibility-home__steps">
-      <% %w[register verify check investigate].each do |step| %>
-        <li class="stack">
-          <h3><%= t(".steps.#{step}.title") %></h3>
-          <p><%= t(".steps.#{step}.body") %></p>
-        </li>
-      <% end %>
-    </ol>
+  <section class="compatibility-home__band" aria-labelledby="local">
+    <div class="container stack stack--loose">
+      <h2 id="local"><%= t(".local.heading") %></h2>
+      <p><%= t(".local.description") %></p>
+      <div class="agent-workflow">
+        <% { discover: "commitkin consumers", check: "commitkin check", investigate: "commitkin investigate",
+             reproduce: "commitkin investigate --run RUN_UUID --execution EXECUTION_UUID --reproduce" }.each do |task, command| %>
+          <article class="agent-workflow__task">
+            <h3><%= t(".local.#{task}.title") %></h3>
+            <%= render "agent_prompt", task: %>
+            <%= render "code_block", code: command, copy_label: t(".local.#{task}.copy") %>
+          </article>
+        <% end %>
+      </div>
+      <p class="meta">
+        <%= t(".local.output_html", flag: tag.code("--human")) %>
+        <%= link_to t(".local.guide"), app_link(cli_path(anchor: "investigate")), class: "text-link" %>
+      </p>
+    </div>
+  </section>
+
+  <section class="container compatibility-home__investigation" aria-labelledby="investigate">
+    <div class="stack">
+      <p class="eyebrow"><%= t(".investigation.example") %></p>
+      <h2 id="investigate"><%= t(".investigation.title") %></h2>
+      <p><%= t(".investigation.cause") %></p>
+      <p><%= t(".investigation.fix") %></p>
+      <p><%= t(".investigation.result") %></p>
+      <div class="cluster">
+        <%= link_to t(".investigation.evidence"), investigation_url, class: "text-link" %>
+        <%= link_to t(".findings"), marketing_link(findings_path), class: "text-link" %>
+      </div>
+    </div>
+    <%= render "replay" %>
   </section>
 
   <section class="container compatibility-home__section stack stack--loose" aria-labelledby="outcomes">
@@ -72,6 +70,23 @@
         <p><%= link_to t(".outcomes.sign_in_regression"), "https://github.com/justinko/rails_worktree/pull/1", class: "text-link" %></p>
       </li>
     </ul>
+  </section>
+
+  <section class="container compatibility-home__section stack stack--loose" aria-labelledby="how-it-works">
+    <h2 id="how-it-works"><%= t(".steps.heading") %></h2>
+    <ol class="compatibility-home__steps">
+      <% %w[register verify install ask].each do |step| %>
+        <li class="stack">
+          <h3><%= t(".steps.#{step}.title") %></h3>
+          <p><%= t(".steps.#{step}.body") %></p>
+        </li>
+      <% end %>
+    </ol>
+    <div class="cluster">
+      <%= link_to t(".connect"), app_link(new_session_path), class: "btn btn--primary", data: { action: "acquisition#clicked" } %>
+      <%= link_to t(".download"), app_link(cli_path), class: "text-link" %>
+      <%= agent_skill_link %>
+    </div>
     <h3><%= t(".outcomes.setup") %></h3>
     <ul class="cluster compatibility-home__guides" role="list">
       <% { "npm" => "configure-an-npm-consumer", "python" => "configure-a-python-consumer", "php" => "configure-a-php-consumer",
@@ -81,49 +96,17 @@
     </ul>
   </section>
 
-  <section class="compatibility-home__band" aria-labelledby="local">
-    <div class="container compatibility-home__local">
-      <div class="stack">
-        <h2 id="local"><%= t(".local.heading") %></h2>
-        <p><%= t(".local.description") %></p>
-        <%= render "code_block", code: "commitkin check" %>
-        <p><%= t(".local.output_html", flag: tag.code("--human")) %></p>
-      </div>
-      <figure class="terminal">
-        <div class="terminal__bar" aria-hidden="true"><span></span><span></span><span></span><%= t(".local.terminal.title") %></div>
-        <pre class="terminal__output"><code><span class="terminal__prompt">commitkin check --human</span>
-<% t(".local.terminal.results").each do |result| %><span class="terminal__line"><%= result[:app] %>: <span class="terminal__verdict terminal__verdict--<%= result[:verdict] %>"><%= result[:verdict] %></span><%= " #{result[:reason]}" if result[:reason] %></span>
-<% end %></code></pre>
-        <figcaption class="meta"><%= t(".local.terminal.caption") %></figcaption>
-      </figure>
-    </div>
-  </section>
-
-  <section class="container compatibility-home__investigation investigation" aria-labelledby="investigate">
+  <section class="container compatibility-home__trust" aria-labelledby="trust">
     <div class="stack">
-      <h2 id="investigate"><%= t(".investigation.heading") %></h2>
-      <p><%= t(".investigation.intro") %></p>
-      <% command = "commitkin investigate" %>
-      <%= render "code_block", code: command, copy_label: t("shared.copy_investigation") %>
-      <%= render "code_block", code: t("checks.investigate.prompt", command:), copy_label: t("shared.copy_prompt") %>
-      <p class="meta"><%= t(".investigation.privacy") %></p>
-      <div class="cluster">
-        <%= link_to t(".investigation.guide"), app_link(cli_path(anchor: "investigate")), class: "text-link" %>
-        <%= agent_skill_link %>
-      </div>
+      <h2 id="trust"><%= t(".trust.heading") %></h2>
+      <p><%= t(".trust.local") %></p>
+      <p><%= t(".trust.privacy") %></p>
+      <p>
+        <%= t("shared.hosted_cost_html", source: link_to(t("shared.open_source"), Rails.configuration.x.source_url, class: "text-link")) %>
+        <%= link_to t("shared.privacy"), marketing_link(privacy_path), class: "text-link" %>
+      </p>
     </div>
-    <article class="card stack">
-      <p class="eyebrow"><%= t(".investigation.example") %></p>
-      <h3><%= t(".investigation.title") %></h3>
-      <p><%= t(".investigation.cause") %></p>
-      <p><%= t(".investigation.fix") %></p>
-      <p><%= t(".investigation.result") %></p>
-      <p><%= link_to t(".investigation.evidence"), finding_path("websocket-driver-actioncable", anchor: "investigation"), class: "text-link" %></p>
-    </article>
-  </section>
-
-  <section class="container" aria-labelledby="enrollment">
-    <div class="card stack compatibility-home__enrollment">
+    <div class="card stack" aria-labelledby="enrollment">
       <h2 id="enrollment"><%= t(".enrollment.heading") %></h2>
       <p><%= t(".enrollment.description") %></p>
       <p><%= t(".enrollment.privacy") %></p>

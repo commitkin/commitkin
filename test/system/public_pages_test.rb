@@ -8,28 +8,56 @@ class PublicPagesTest < ApplicationSystemTestCase
     digest = "a" * 64
     RunnerRelease.stub(:digests, { "linux-amd64" => digest }) do
       visit root_path
-      assert_selector "h1", text: "Test your package changes against the apps that use them."
+      assert_selector "h1", text: "Give your coding agent the tests in other repos."
       assert_no_horizontal_overflow
 
-      click_link I18n.t("home.show.download")
-      assert_current_path cli_path
+      click_link I18n.t("home.show.setup")
+      assert_current_path %r{/cli#agent-setup\z}, url: true
+      assert_selector "#agent-setup h1", text: I18n.t("cli.show.title")
+      click_link I18n.t("cli.setup.command")
+      assert_selector "#install-skills:target"
+      %w[codex claude cursor].each do |agent|
+        assert_keyboard_copy I18n.t("cli.setup.copy", agent: I18n.t("cli.setup.#{agent}"))
+      end
+      assert_keyboard_copy I18n.t("application.agent_prompt.check.copy")
+      assert_keyboard_copy I18n.t("application.agent_prompt.investigate.copy")
+      assert_not AnalyticsCounter.exists?(metric: "connect_clicked")
       assert_link I18n.t("cli.platform.download"), href: runner_binary_path(digest:, platform: "linux-amd64")
       assert_text "COMMITKIN_TOKEN"
       assert_no_horizontal_overflow
 
-      click_link I18n.t("navigation.sign_in"), match: :first
+      click_link I18n.t("cli.setup.token"), exact: true
+      assert_selector "#cli_token:target"
+      within("#cli_token") { click_link I18n.t("navigation.sign_in") }
       assert_current_path new_session_path
       assert_selector "h1", text: I18n.t("sessions.new.heading")
       assert_button I18n.t("sessions.new.button")
     end
   end
 
-  test "a mobile visitor can copy the PR lookup and agent prompt and open the worked example" do
+  test "the homepage links directly to skill installation and the historical investigation" do
     visit root_path
-    within("section[aria-labelledby=investigate]") do
+    click_link I18n.t("shared.install_agent_skill")
+    assert_current_path %r{/cli#install-skills\z}, url: true
+    assert_selector "#install-skills", text: I18n.t("cli.setup.skills")
+    assert_not AnalyticsCounter.exists?(metric: "connect_clicked")
+
+    visit root_path
+    click_link I18n.t("home.show.example")
+    assert_current_path %r{/findings/websocket-driver-actioncable#investigation\z}, url: true
+    assert_selector "#investigation .badge", text: "Verified locally"
+  end
+
+  test "a mobile visitor can copy prompts and commands and open the worked example" do
+    visit root_path
+    within("section[aria-labelledby=local]") do
       assert_no_horizontal_overflow
-      assert_keyboard_copy I18n.t("shared.copy_investigation")
-      assert_keyboard_copy I18n.t("shared.copy_prompt")
+      %w[discover check investigate reproduce].each do |task|
+        assert_keyboard_copy I18n.t("application.agent_prompt.#{task}.copy")
+        assert_keyboard_copy I18n.t("home.show.local.#{task}.copy")
+      end
+    end
+    within("section[aria-labelledby=investigate]") do
       click_link I18n.t("home.show.investigation.evidence")
     end
     assert_current_path %r{/findings/websocket-driver-actioncable#investigation\z}, url: true
@@ -55,6 +83,12 @@ class PublicPagesTest < ApplicationSystemTestCase
 
   test "a mobile visitor can jump to the CLI examples and copy a patch command" do
     visit cli_path
+    click_link I18n.t("cli.show.discovery.heading")
+    assert_selector "#consumers:target"
+    assert_keyboard_copy I18n.t("cli.show.discovery.copy")
+    assert_keyboard_copy I18n.t("cli.show.discovery.human")
+    assert_keyboard_copy I18n.t("cli.show.discovery.consumer")
+
     click_link I18n.t("cli.show.usage.heading")
     assert_selector "#cli-usage:target"
     assert_keyboard_copy I18n.t("cli.show.usage.check")
@@ -649,7 +683,7 @@ class PublicPagesTest < ApplicationSystemTestCase
   test "the home page fits a desktop window" do
     page.current_window.resize_to(1280, 800)
     visit root_path
-    assert_selector ".terminal"
+    assert_selector ".agent-example"
     assert_no_horizontal_overflow
   end
 
@@ -666,11 +700,11 @@ class PublicPagesTest < ApplicationSystemTestCase
     end
   end
 
-  test "the hero check settles from Running to each result" do
+  test "the historical replay settles from Running to each result" do
     visit root_path
     within ".replay__results" do
       assert_no_selector ".replay__running", visible: :visible, wait: 5
-      assert_selector "dd > .badge--fail", text: I18n.t("home.show.replay.failed")
+      assert_selector "dd > .badge--fail", text: I18n.t("home.replay.failed")
       assert_selector "dd > .badge--pass", text: I18n.t("test_outcomes.pass"), count: 2
     end
   end

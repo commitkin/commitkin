@@ -1,0 +1,24 @@
+<%# locals: () -%>
+<section class="card replay" aria-labelledby="replay">
+  <header class="replay__header">
+    <%= icon "commitkin-mark", library: "brand", class: "replay__mark", "aria-hidden": true %>
+    <div>
+      <h2 id="replay" class="replay__heading"><%= Comparison::CHECK_NAME %></h2>
+      <p class="meta"><%= t(".heading") %></p>
+    </div>
+  </header>
+  <p><%= t(".question_html", library: tag.code("logger")) %></p>
+  <dl class="replay__results">
+    <% [ [ "affected", "fail", t(".failed") ], [ "active_support", "pass", t("test_outcomes.pass") ],
+         [ "i18n", "pass", t("test_outcomes.pass") ] ].each do |app, tone, label| %>
+      <div>
+        <dt><%= t(".apps.#{app}") %></dt>
+        <dd>
+          <span class="replay__running" aria-hidden="true"><%= render "badge", tone: "pending", label: t(".running") %></span>
+          <%= render "badge", tone:, label: %>
+        </dd>
+      </div>
+    <% end %>
+  </dl>
+  <%= link_to t(".source"), "https://github.com/ruby-concurrency/concurrent-ruby/pull/1062", class: "text-link" %>
+</section>

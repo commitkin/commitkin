@@ -297,6 +297,22 @@
 		}
 	}
 
+	:is(.investigation, .agent-workflow, .cli-guide) .code-block:has([data-clipboard-target="status"].visually-hidden:not(:empty)) {
+		border-inline-start-color: var(--success-fg);
+		background-color: var(--success-soft);
+	}
+
+	.agent-prompt .code-block {
+		height: 100%;
+		background-color: var(--surface-muted);
+
+		& pre,
+		& code {
+			font-family: var(--font-body);
+			font-size: var(--font-size-body);
+		}
+	}
+
 	.copy-field {
 		display: flex;
 		gap: var(--space-xs);

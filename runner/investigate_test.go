@@ -17,6 +17,11 @@ const testRun = "01a241d0-7d4f-78bb-8b20-b3aa50133b91"
 
 func investigationOutput(t *testing.T, args ...string) (int, string, string) {
 	t.Helper()
+	return cliOutput(t, append([]string{"investigate"}, args...)...)
+}
+
+func cliOutput(t *testing.T, args ...string) (int, string, string) {
+	t.Helper()
 	dir := t.TempDir()
 	capture := func(name string) *os.File {
 		t.Helper()
@@ -40,7 +45,7 @@ func investigationOutput(t *testing.T, args ...string) (int, string, string) {
 	out, diagnostics := os.Stdout, os.Stderr
 	defer func() { os.Stdout, os.Stderr = out, diagnostics }()
 	os.Stdout, os.Stderr = capture("stdout"), capture("stderr")
-	code := run(t.Context(), append([]string{"investigate"}, args...), httpClient())
+	code := run(t.Context(), args, httpClient())
 	return code, read(os.Stdout), read(os.Stderr)
 }
 

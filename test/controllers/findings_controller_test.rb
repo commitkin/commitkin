@@ -8,7 +8,7 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
 
   test "marketing visitors can read every replay and follow its public evidence" do
     get root_path
-    assert_select ".compatibility-home__overview a[href=?]", findings_path
+    assert_select "section[aria-labelledby=investigate] a[href=?]", findings_path
 
     get findings_path
     assert_response :success

@@ -78,6 +78,22 @@ esac
         self.assertEqual(f"commitkin {version}\n",
                          subprocess.check_output([self.binary, "--version"], text=True))
 
+    def test_bundled_skills(self):
+        result = self.install()
+        self.assertEqual(0, result.returncode, result.stderr)
+        for agent, config in [("codex", ".agents"), ("claude", ".claude"), ("cursor", ".cursor")]:
+            with self.subTest(agent=agent), tempfile.TemporaryDirectory() as home:
+                subprocess.run([self.binary, "skills", "install", agent], check=True,
+                               cwd=home, env={"HOME": home, "PATH": ""}, capture_output=True)
+                expected = {
+                    Path(config, "skills", name, "SKILL.md"): (ROOT / ".agents/skills" / name / "SKILL.md").read_bytes()
+                    for name in ("commitkin-check", "commitkin-investigate")
+                }
+                installed = {
+                    path.relative_to(home): path.read_bytes() for path in Path(home).rglob("*") if path.is_file()
+                }
+                self.assertEqual(expected, installed)
+
     def test_failed_installs_preserve_existing_binary(self):
         self.bin_dir.mkdir()
         self.binary.write_bytes(b"previous")

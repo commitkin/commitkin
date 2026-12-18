@@ -25,7 +25,7 @@ module ApplicationHelper
   end
 
   def agent_skill_link
-    link_to t("shared.install_agent_skill"), docs_url("give-your-agent-the-skill"), class: "text-link"
+    link_to t("shared.install_agent_skill"), app_link(cli_path(anchor: "install-skills")), class: "text-link"
   end
 
   def github_app_install_url

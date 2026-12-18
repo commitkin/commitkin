@@ -1,0 +1,27 @@
+<%# locals: () -%>
+<figure class="agent-example">
+  <figcaption class="eyebrow"><%= t(".caption") %></figcaption>
+  <div class="agent-example__request">
+    <strong><%= t(".you") %></strong>
+    <p><%= t(".request") %></p>
+  </div>
+  <div class="agent-example__response">
+    <strong><%= t(".agent") %></strong>
+    <p><%= t(".summary") %></p>
+    <dl class="agent-example__results">
+      <% %w[storefront reporting billing].each do |app| %>
+        <div>
+          <dt><%= t(".#{app}") %></dt>
+          <dd>
+            <% if app == "billing" %>
+              <%= render "badge", tone: "fail", label: t(".regression") %>
+            <% else %>
+              <%= render "badge", tone: "pass", label: t("test_outcomes.pass") %>
+            <% end %>
+          </dd>
+        </div>
+      <% end %>
+    </dl>
+    <p><%= t(".failure") %></p>
+  </div>
+</figure>

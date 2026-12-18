@@ -14,6 +14,16 @@ It supports npm packages, Python distributions, PHP Composer packages, Go module
 curl -fsSL https://app.commitkin.com/install.sh | sh
 ```
 
+If you use a coding agent, choose its command to install both Commitkin skills.
+
+| Agent | Command |
+| --- | --- |
+| Codex | `commitkin skills install codex` |
+| Claude Code | `commitkin skills install claude` |
+| Cursor | `commitkin skills install cursor` |
+
+Installation works offline. See the [manual setup guide](DOCS.md#give-your-agent-the-skill) for other agents or older CLI builds.
+
 Create a [read-only token](https://app.commitkin.com/cli) and set `COMMITKIN_TOKEN` in your environment. From your package checkout, choose a command.
 
 | Task | JSON (default) | Terminal summary |
@@ -24,13 +34,13 @@ Create a [read-only token](https://app.commitkin.com/cli) and set `COMMITKIN_TOK
 
 ## Plan and check a change with your agent
 
-Copy [.agents/skills/commitkin-check](.agents/skills/commitkin-check) into your [agent’s skills directory](DOCS.md#give-your-agent-the-skill) and start a new session in the package checkout. If `commitkin --help` lacks `consumers`, use the [source build](DOCS.md#discover-downstream-tests-before-editing).
+Start a new session in the package checkout to use [commitkin-check](.agents/skills/commitkin-check). If `commitkin --help` lacks `consumers`, use the [source build](DOCS.md#discover-downstream-tests-before-editing).
 
 Ask “Which downstream apps can test this package? Don’t edit or run tests.” After editing, ask “Check my changes against the downstream apps and tell me which suites passed, failed or couldn’t run.” Discovery lists verified commands and setup gaps. Only a check can tell you how the selected tests behave with your changes.
 
 ## Investigate a regression
 
-Copy the command from the failing check or install [commitkin-investigate](.agents/skills/commitkin-investigate) in the [same skills directory](DOCS.md#give-your-agent-the-skill) for Codex, Claude Code, Cursor or another agent. In the PR checkout, ask “Investigate the failing Commitkin check on this PR and tell me what I should do.”
+Copy the command from the failing check or use the [commitkin-investigate](.agents/skills/commitkin-investigate) skill. In the PR checkout, ask “Investigate the failing Commitkin check on this PR and tell me what I should do.”
 
 In the [Rails Action Cable investigation](https://www.commitkin.com/findings/websocket-driver-actioncable#investigation), a change in websocket-driver exposed two missing headers in a mock request. Updating the Rails fixture restored the selected test locally. The driver needed no change for that case. [Explore the historical findings](https://www.commitkin.com/findings).
 
@@ -82,6 +92,8 @@ mise exec -- bin/rails test:system
 mise exec -- bin/rubocop
 mise exec -- bin/brakeman --quiet --no-pager
 ```
+
+After editing either public skill under `.agents/skills/`, run `mise exec -- go -C runner generate assets.go` and include the refreshed Markdown in `runner/assets/`. The Go tests compare the installed files with their sources.
 
 Run the [historical acceptance test](DOCS.md#verification) to exercise package builds and real downstream tests in Docker. UI pull requests use the repository’s [PR media workflow](.agents/skills/pr-media/SKILL.md).
 

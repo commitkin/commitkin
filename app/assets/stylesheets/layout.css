@@ -141,11 +141,15 @@
 		}
 	}
 
-	.site-header--signed-in .site-header__desktop .nav-link {
-		padding-inline: var(--space-xs);
+	.site-header--signed-in .site-header__bar {
+		gap: var(--space-xs);
 
-		@media (width < 64rem) {
+		& .site-header__desktop .nav-link {
 			padding-inline: var(--space-2xs);
+		}
+
+		& .cluster {
+			flex-wrap: nowrap;
 		}
 	}
 

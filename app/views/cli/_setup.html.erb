@@ -1,0 +1,34 @@
+<%# locals: () -%>
+<section class="cli-setup" aria-labelledby="start">
+  <div class="stack">
+    <h2 id="start"><%= t(".heading") %></h2>
+    <ol data-turbo="false">
+      <li><%= link_to t(".download"), "#cli-download", class: "text-link" %></li>
+      <li><%= t(".install_html", command: link_to(t(".command"), "#install-skills", class: "text-link")) %></li>
+      <li><%= t(".connect_html", connect: link_to(t(".connect"), docs_url("connect-a-library"), class: "text-link")) %></li>
+      <li><%= t(".token_html", token: link_to(t(".token"), "#cli_token", class: "text-link")) %></li>
+      <li><%= t(".session") %></li>
+    </ol>
+    <p class="meta"><%= t(".other_html", manual: link_to(t(".manual"), docs_url("give-your-agent-the-skill"), class: "text-link")) %></p>
+  </div>
+  <div class="card stack">
+    <h2 id="install-skills"><%= t(".skills") %></h2>
+    <% %w[codex claude cursor].each do |agent| %>
+      <% name = t(".#{agent}") %>
+      <div class="stack">
+        <h3><%= name %></h3>
+        <%= render "code_block", code: "commitkin skills install #{agent}", copy_label: t(".copy", agent: name) %>
+      </div>
+    <% end %>
+  </div>
+</section>
+
+<div class="cli-skills">
+  <% { check: "commitkin-check", investigate: "commitkin-investigate" }.each do |task, skill| %>
+    <article class="stack">
+      <h3><%= link_to skill, "#{Rails.configuration.x.source_url}/tree/master/.agents/skills/#{skill}", class: "text-link" %></h3>
+      <p><%= t(".#{task}") %></p>
+      <%= render "agent_prompt", task: %>
+    </article>
+  <% end %>
+</div>

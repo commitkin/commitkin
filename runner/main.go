@@ -196,7 +196,7 @@ func check(ctx context.Context, d discovery, r *result) error {
 	return nil
 }
 
-const usage = "Usage: commitkin consumers [--consumer owner/repo] [--human] | commitkin check [--consumer owner/repo] [--human] | commitkin investigate [--run UUID | --pr URL] [--human] | commitkin ci | commitkin version"
+const usage = "Usage: commitkin consumers [--consumer owner/repo] [--human] | commitkin check [--consumer owner/repo] [--human] | commitkin investigate [--run UUID | --pr URL] [--human] | " + skillsUsage + " | commitkin ci | commitkin version"
 
 // version is set at build time from runner/VERSION.
 var version = "dev"
@@ -213,6 +213,8 @@ func run(ctx context.Context, args []string, client *http.Client) int {
 	case "-h", "--help", "help":
 		fmt.Println(usage)
 		return 0
+	case "skills":
+		return skills(args[1:])
 	case "ci":
 		origin, err := serviceURL(os.Getenv("COMMITKIN_URL"))
 		id := os.Getenv("EXECUTION_ID")
