@@ -29,6 +29,8 @@ class CLIInvestigationsTest < ActionDispatch::IntegrationTest
       app.fetch("environment").values_at("platform", "image_config", "postgres_config", "postgres_platform")
     assert_equal [ "sha256:" + "e" * 64, "sha256:" + "f" * 64, "linux/amd64" ],
       app.fetch("environment").values_at("prepared_image", "prepared_config", "prepared_platform")
+    assert_equal [ "sha256:" + "1" * 64, "sha256:" + "2" * 64 ],
+      app.fetch("environment").values_at("prepared_files_v1", "prepared_runtime_v1")
     assert_not_includes response.body, "ignored"
     [ { number: @run.number }, { head: @run.head_sha } ].each do |selector|
       investigate(producer: @producer.full_name, **selector)
@@ -152,6 +154,7 @@ class CLIInvestigationsTest < ActionDispatch::IntegrationTest
     execution.report!("base" => [ pass ], "candidate" => [ failure, failure ], "environment" => {
       "platform" => "linux/amd64", "ignored" => "ignored", "image" => "sha256:" + "c" * 64, "image_config" => "sha256:" + "a" * 64,
       "prepared_image" => "sha256:" + "e" * 64, "prepared_config" => "sha256:" + "f" * 64, "prepared_platform" => "linux/amd64",
+      "prepared_files_v1" => "sha256:" + "1" * 64, "prepared_runtime_v1" => "sha256:" + "2" * 64,
       "postgres" => "sha256:" + "d" * 64, "postgres_config" => "sha256:" + "b" * 64, "postgres_platform" => "linux/arm64"
     })
     execution

@@ -271,6 +271,20 @@ The v1 document keeps Docker's raw `image` and optional `postgres` IDs. The runn
 
 Classic Docker stores expose the configuration ID directly. For a local descriptor ID, the runner streams Docker's OCI export by ID without extracting it, hashes the index, manifest and config against their parent digests, and checks the config platform. It bounds inspection to two minutes and retains up to 16 MiB of candidate metadata with a 1 MiB limit per blob. For registry references the runner uses Docker Buildx to read metadata by digest. Both paths verify manifest hashes and require a unique platform match in an index. Missing Buildx, inaccessible metadata, unsupported stores or ambiguous platforms can leave the config unknown. A matching tag or raw ID alone never establishes parity. Check for `original_image_unknown`, `local_image_unknown` or `image_or_platform`.
 
+When the runner prepares a separate test image, its config can change even if the tests see the same dependencies. For example, Docker records a creation time and Commitkin's unique execution label. Newer runners include two optional SHA-256 fingerprints in `environment`. Both the pinned workflow runner and the local CLI must record a fingerprint to compare it.
+
+- `prepared_files_v1` covers the stopped preparation container's exported filesystem, including file paths, bytes, links, permissions, ownership, devices and exported extended attributes. It includes caches and build logs. Timestamps and archive order are excluded. The runner streams the export locally without extracting files or including mounted content. It allows one minute, 4 GiB each of archive and logical file data, and 250,000 entries. Failed or oversized exports leave the fingerprint unavailable and tests can still run.
+- `prepared_runtime_v1` covers Docker's inspected image settings, including environment, user, working directory and startup command. It omits the execution label and Docker Desktop's metadata for the two temporary binds and port scheme. Only aggregate hashes go into the report. The original image IDs, config digests and platforms remain available separately.
+
+After a successful reproduction, read `local.prepared_comparison` alongside `local.ci_differences`. Each of `config`, `platform`, `files` and `runtime` can be `match`, `changed` or `unknown`. The comparison is absent when neither run prepared a separate image.
+
+| Observation | How to interpret it |
+| --- | --- |
+| Config and platform match | Docker identifies the same image configuration and platform. Conflicting measurements require review. |
+| Config changed while platform, files and runtime match | Report that the measured contents match. Metadata could explain the change. Keep the `prepared_image_changed` warning. |
+| Files, runtime or platform changed | Review dependency preparation, cache contents, environment settings or architecture as indicated. A difference alone cannot identify the cause of a failure. |
+| Evidence is unknown | Report the gap. Older runs cannot establish which files or settings changed. Collect fresh evidence with an updated runner if needed. |
+
 Ruby attempts use `dependency_schema: rubygems-v2`. The hash covers the consumer lockfile, unrelated package names, versions, sources, Git revisions where available, and installed files and symlinks for registry and Git gems. Path dependencies represent application code and their trees are excluded. For completed native extensions, only the contents of regular `gem_make.out` and `mkmf.log` files directly in the extension output directory are omitted. Their presence, compiled files, and same-named files elsewhere still count. The target package is checked separately by artifact and installed SHA-256.
 
 The CLI flags a missing or incompatible Ruby schema as `dependency_schema` even if hashes match. Unequal hashes still produce `dependency_fingerprint`. Mixed schemas within a comparison make its dependency evidence inconsistent. Historical runs are never upgraded by inference. Matching evidence covers the recorded inputs and files only, leaving host kernels, CPU features and external services outside this comparison.

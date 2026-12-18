@@ -242,6 +242,9 @@ RUN grep -q 'answer, 42' /test_value.py
 	if err != nil || !s.Build.Reused || local.Environment.Image != r.image || ci.Environment.difference(local.Environment) != "" || verify(ci, local, fix, "python").Outcome != "review_required" {
 		t.Fatal(err, local)
 	}
+	if ci.Environment.hasPreparation() || local.Environment.hasPreparation() {
+		t.Fatal("already prepared inputs must not acquire a separate preparation", ci.Environment, local.Environment)
+	}
 	if _, err := resolveImage(ctx, r.image); err != nil {
 		t.Fatal("removed the retained image", err)
 	}

@@ -147,7 +147,7 @@ func compareWithPatch(ctx context.Context, c inputs, s settings, src sources, fi
 		}
 	}
 	e.Environment = &environment{Image: r.image, Postgres: r.dbImage}
-	e.Environment.Platform, e.Environment.ImageConfig = r.inspectImage(ctx, s.Image, r.image)
+	e.Environment.Platform, e.Environment.ImageConfig, _ = r.inspectImage(ctx, s.Image, r.image)
 	r.platform = e.Environment.Platform
 	if b := s.Build; b != nil && b.reuseID != "" {
 		if difference := b.recorded.difference(e.Environment); difference != "" {
@@ -159,16 +159,14 @@ func compareWithPatch(ctx context.Context, c inputs, s settings, src sources, fi
 		return e, fail("image_build_failed", errors.New("could not verify the built linux/amd64 image"))
 	}
 	if r.dbImage != "" {
-		e.Environment.PostgresPlatform, e.Environment.PostgresConfig = r.inspectImage(ctx, s.Postgres, r.dbImage)
+		e.Environment.PostgresPlatform, e.Environment.PostgresConfig, _ = r.inspectImage(ctx, s.Postgres, r.dbImage)
 	}
 	if !s.Prepared {
 		tag := r.label + ":prepared"
 		defer r.cleanupDocker("image", "rm", "--no-prune", tag)
-		if err = r.prepare(ctx, src.Consumer, tag); err != nil {
+		if err = r.prepare(ctx, src.Consumer, tag, e.Environment); err != nil {
 			return e, err
 		}
-		e.Environment.PreparedImage = r.image
-		e.Environment.PreparedPlatform, e.Environment.PreparedConfig = r.inspectImage(ctx, r.image, r.image)
 	}
 	if e.Base, err = r.side(ctx, "base", src.Base, src.Consumer); err != nil {
 		return e, err
@@ -198,7 +196,7 @@ func (r runtime) eco() ecosystem {
 	return ecosystems[r.config.Ecosystem]
 }
 
-func (r *runtime) prepare(ctx context.Context, consumer, tag string) error {
+func (r *runtime) prepare(ctx context.Context, consumer, tag string, env *environment) error {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Minute)
 	defer cancel()
 	name := r.label + "-prepare"
@@ -226,6 +224,11 @@ func (r *runtime) prepare(ctx context.Context, consumer, tag string) error {
 	r.image = image
 	if r.settings.Build != nil {
 		r.settings.Build.PreparedImage = image
+	}
+	env.PreparedImage = image
+	env.PreparedPlatform, env.PreparedConfig, env.PreparedRuntime = r.inspectImage(ctx, image, image)
+	if env.PreparedConfig != "" {
+		env.PreparedFiles = r.preparedFiles(ctx, name)
 	}
 	return nil
 }

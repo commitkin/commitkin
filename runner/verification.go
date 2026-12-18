@@ -20,8 +20,9 @@ type patch struct {
 }
 
 type verification struct {
-	Build       *imageBuild `json:"image_build,omitempty"`
-	Differences []string    `json:"ci_differences,omitempty"`
+	Prepared    *preparedComparison `json:"prepared_comparison,omitempty"`
+	Build       *imageBuild         `json:"image_build,omitempty"`
+	Differences []string            `json:"ci_differences,omitempty"`
 	evidence
 	Outcome string `json:"outcome"`
 	Note    string `json:"note,omitempty"`
@@ -69,14 +70,19 @@ func verify(recorded, local evidence, fix patch, ecosystem string) verification 
 	if difference := recorded.Environment.difference(local.Environment); difference != "" {
 		v.Differences = append(v.Differences, difference)
 	}
-	if difference := recorded.Environment.preparedDifference(local.Environment); difference != "" {
-		v.Differences = append(v.Differences, difference)
+	v.Prepared = recorded.Environment.comparePreparation(local.Environment)
+	preparedDifference := v.Prepared.difference()
+	if preparedDifference != "" {
+		v.Differences = append(v.Differences, preparedDifference)
 	}
 	if local.Base[0].Artifact != recorded.Base[0].Artifact || local.Candidate[0].Artifact != recorded.Candidate[0].Artifact {
 		v.Differences = append(v.Differences, "rebuilt_package_bytes")
 	}
 	if len(v.Differences) > 0 {
 		v.Note = "Local replay only. CI parity is unconfirmed (" + strings.Join(v.Differences, ", ") + ")."
+		if preparedDifference != "" {
+			v.Note += " " + v.Prepared.note()
+		}
 	}
 	v.Outcome = "reproduced"
 	if fix.archive == "" {
@@ -403,7 +409,7 @@ func (v *verification) recordBuild(b *imageBuild) {
 	}
 	v.Build = b
 	if b.Reused {
-		v.Note = strings.TrimSpace(v.Note + " Reused the hosted image by verified config and platform.")
+		v.Note = strings.TrimSpace(v.Note + " Reused the hosted input image by verified config and platform.")
 	} else {
 		v.Differences = append(v.Differences, "reconstructed_image")
 		v.Note = strings.TrimSpace(v.Note + " Reconstructed from the pinned consumer Dockerfile.")

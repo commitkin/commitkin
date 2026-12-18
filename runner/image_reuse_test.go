@@ -66,7 +66,7 @@ func TestLocalDescriptorEvidence(t *testing.T) {
 	} {
 		t.Setenv("EXPORT", tc.archive)
 		t.Setenv("STATUS", tc.status)
-		platform, got := (runtime{}).inspectImage(t.Context(), id, id)
+		platform, got, _ := (runtime{}).inspectImage(t.Context(), id, id)
 		if platform != buildPlatform || got != tc.want {
 			t.Fatal(tc, platform, got)
 		}
@@ -185,7 +185,7 @@ func TestBuildKitIdentityInDocker(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		platform, config := (runtime{}).inspectImage(ctx, id, id)
+		platform, config, _ := (runtime{}).inspectImage(ctx, id, id)
 		if platform != buildPlatform || !imageDigest.MatchString(config) {
 			t.Fatal(id, platform, config)
 		}
@@ -193,7 +193,7 @@ func TestBuildKitIdentityInDocker(t *testing.T) {
 		return &environment{Image: id, Platform: platform, ImageConfig: config}
 	}
 	ci := build()
-	platform, config := (runtime{}).inspectImage(ctx, ci.Image, ci.Image)
+	platform, config, _ := (runtime{}).inspectImage(ctx, ci.Image, ci.Image)
 	if diff := ci.difference(&environment{Image: ci.Image, Platform: platform, ImageConfig: config}); diff != "" {
 		t.Fatal(diff)
 	}

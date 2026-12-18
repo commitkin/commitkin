@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
 	"io"
@@ -45,36 +46,38 @@ type imageInspection struct {
 	ID                        string `json:"Id"`
 	Descriptor                *descriptor
 	GraphDriver               struct{ Name string }
+	Config                    jsontext.Value
 }
 
 // Inspect the immutable ID used for execution. A registry lookup is only
 // needed for descriptor IDs, and never resolves a mutable tag.
-func (r runtime) inspectImage(ctx context.Context, ref, id string) (platform, config string) {
+func (r runtime) inspectImage(ctx context.Context, ref, id string) (platform, config, settings string) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	data, err := r.dockerCommand(ctx, "image", "inspect", "--format", "{{json .}}", id).Output()
 	var img imageInspection
 	if err != nil || json.Unmarshal(data, &img) != nil || img.ID != id || !imageDigest.MatchString(id) {
-		return "", ""
+		return "", "", ""
 	}
 	platform = (imagePlatform{img.Os, img.Architecture, img.Variant}).name()
 	if platform == "" || img.Os == "unknown" || img.Architecture == "unknown" {
-		return "", ""
+		return "", "", ""
 	}
+	settings = r.preparedRuntime(img.Config)
 	if img.Descriptor == nil {
 		// Classic graph drivers expose the config digest directly. An
 		// unknown store or old API may instead have omitted a descriptor.
 		switch img.GraphDriver.Name {
 		case "overlay2", "aufs", "btrfs", "zfs", "vfs", "devicemapper", "fuse-overlayfs":
-			return platform, id
+			return platform, id, settings
 		}
-		return platform, ""
+		return platform, "", ""
 	}
 	if img.Descriptor.Digest != id {
-		return platform, ""
+		return platform, "", ""
 	}
 	if strings.HasPrefix(ref, "sha256:") {
-		return platform, r.savedConfig(ctx, *img.Descriptor, platform)
+		return platform, r.savedConfig(ctx, *img.Descriptor, platform), settings
 	}
 	repo, _, _ := strings.Cut(ref, "@")
 	if tag := strings.LastIndex(repo, ":"); tag > strings.LastIndex(repo, "/") {
@@ -88,7 +91,7 @@ func (r runtime) inspectImage(ctx context.Context, ref, id string) (platform, co
 			return nil
 		}
 		return out.Bytes()
-	})
+	}), settings
 }
 
 const (
