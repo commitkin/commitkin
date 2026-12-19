@@ -1,4 +1,4 @@
-# Enforced on every page Rails renders. Static error pages in public/ are served without it.
+# Enforced on regular pages and HTML exception responses.
 Rails.application.configure do
   config.content_security_policy do |policy|
     policy.default_src :self

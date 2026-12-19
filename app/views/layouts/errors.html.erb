@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="<%= I18n.locale %>">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="robots" content="noindex">
+    <meta name="color-scheme" content="light dark">
+    <title><%= page_title %></title>
+    <%= favicon_link_tag "icons/brand/commitkin-mark.svg", type: "image/svg+xml" %>
+    <%= stylesheet_link_tag :app %>
+  </head>
+  <body class="error-page">
+    <main class="container stack stack--loose">
+      <% logo = asset_path("icons/brand/commitkin.svg") %>
+      <svg class="error-page__logo" viewBox="0 0 1353 252" role="img" aria-label="<%= t("layouts.app_name") %>">
+        <use href="<%= logo %>#commitkin-mark"></use>
+        <use href="<%= logo %>#wordmark"></use>
+      </svg>
+      <%= yield %>
+    </main>
+  </body>
+</html>

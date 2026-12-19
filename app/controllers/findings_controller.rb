@@ -14,7 +14,12 @@ class FindingsController < ApplicationController
   def show
     cases = t("findings.cases")
     @finding = cases.find { it[:id] == params[:id] }
-    return head :not_found unless @finding
+    unless @finding
+      return head :not_found unless request.format.html?
+
+      self.response = ErrorsController.page(404)
+      return
+    end
 
     @investigation = t("findings.investigations.#{@finding[:id]}", default: nil)
     @patch = FindingPatch.new(Rails.root.join("config/findings/#{@finding[:id]}.patch").read) if @investigation

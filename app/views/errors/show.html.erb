@@ -1,0 +1,11 @@
+<%# locals: (status:, reason:) -%>
+<% title = t(".#{reason}.title") %>
+<% content_for :title, title %>
+<div class="stack">
+  <p class="error-page__status"><%= t(".status", status:) %></p>
+  <h1><%= title %></h1>
+  <p class="error-page__message"><%= t(".#{reason}.message") %></p>
+</div>
+<% unless reason == :unsupported_browser %>
+  <%= link_to t(".home"), root_path, class: "text-link" %>
+<% end %>

@@ -1,0 +1,20 @@
+en:
+  errors:
+    show:
+      status: "Error %{status}"
+      home: Go to Commitkin
+      bad_request:
+        title: Bad request
+        message: We couldn’t understand the request. Check the address and try again.
+      not_found:
+        title: Page not found
+        message: This page doesn’t exist or you don’t have access to it. If you followed a link from a GitHub Check, sign in with an account that can see the repository.
+      unsupported_browser:
+        title: Browser not supported
+        message: To use Commitkin, update your browser or open this page in a current version of Firefox, Chrome, Edge, or Safari.
+      rejected:
+        title: Change rejected
+        message: We couldn’t accept your change. Go back, reload the page, and try again.
+      internal_error:
+        title: Something went wrong
+        message: Commitkin hit an unexpected error. Please try again in a moment.

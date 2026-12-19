@@ -17,6 +17,9 @@ module Commitkin
   class Application < Rails::Application
     config.load_defaults 8.1
 
+    # ShowExceptions sits outside the normal CSP middleware.
+    config.exceptions_app = ActionDispatch::ContentSecurityPolicy::Middleware.new(->(env) { ErrorsController.call(env) })
+
     config.autoload_once_paths << root.join("app/middleware").to_s
     initializer "commitkin.middleware" do |app|
       app.config.middleware.insert_before 0, PublicHosts

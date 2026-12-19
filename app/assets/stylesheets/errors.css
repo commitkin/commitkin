@@ -1,0 +1,29 @@
+@layer pages {
+	.error-page {
+		grid-template-rows: 1fr;
+		align-items: center;
+	}
+
+	.error-page main {
+		max-width: 35rem;
+		padding-block: var(--space-2xl);
+	}
+
+	.error-page__logo {
+		width: 9rem;
+		margin-block-end: var(--space-xl);
+		color: var(--text-strong);
+	}
+
+	.error-page__status {
+		color: var(--brand-text);
+		font-family: var(--font-code);
+		font-size: var(--font-size-small);
+		font-weight: 500;
+	}
+
+	.error-page__message {
+		color: var(--text-secondary);
+		line-height: var(--leading-relaxed);
+	}
+}
