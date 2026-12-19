@@ -262,7 +262,7 @@ GEM
     omniauth-oauth2 (1.10.1)
       oauth2 (>= 2.0.2, < 3)
       omniauth (~> 2.3, >= 2.3.1)
-    openssl (4.0.2)
+    openssl (4.1.0)
     ostruct (0.6.3)
     parallel (2.3.0)
     parser (3.3.14.0)
