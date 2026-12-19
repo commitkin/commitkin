@@ -21,6 +21,16 @@ class EnrollmentsControllerTest < ActionDispatch::IntegrationTest
     assert_select "#app-enrollments ~ ul a[href=?]", enrollment_path(app_side)
   end
 
+  test "the signed-in header uses the login initial when the user has no avatar" do
+    @user.update!(avatar_url: nil)
+    get enrollments_path
+
+    assert_response :success
+    assert_select "button[aria-controls=account-menu]", text: @user.login.first.upcase
+    assert_select "header a[href=?]", cli_path, count: 2
+    assert_select "header a[href=?]", Rails.configuration.x.docs_url, count: 2
+  end
+
   test "an unavailable target re-renders the form with the reason" do
     create(:library, repository: @producer)
     stub_request(:get, "https://api.github.com/repos/someone/missing").to_return_json(body: { message: "Not Found" }, status: 404)

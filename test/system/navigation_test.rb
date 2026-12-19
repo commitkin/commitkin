@@ -2,46 +2,69 @@ require "application_system_test_case"
 
 class NavigationTest < ApplicationSystemTestCase
   PUBLIC_LINKS = [ "Why?", "Findings", "Agents & CLI", "Docs" ]
-  SIGNED_IN_LINKS = [ "Packages", "Runs", "Enrollments", *PUBLIC_LINKS, "Account settings", "Sign out" ]
+  SIGNED_IN_LINKS = [ "Packages", "Runs", "Enrollments", "Agents & CLI", "Docs" ]
 
   # System tests share one browser session, so set the phone viewport for each test.
   setup { page.current_window.resize_to(390, 844) }
 
-  test "signed-in users can reach Findings on tablets and desktops" do
+  test "signed-in navigation separates the workspace from resources and keeps public reading in the footer" do
     user = users(:one)
     stub_github_access(user)
-    # Resizing can put Account settings under the pointer and trigger a Turbo prefetch.
     stub_github_organization_membership(user, github_installations(:one).account.login)
-    page.current_window.resize_to(768, 1024)
     sign_in_via_github(user)
 
     find("button[aria-controls=site-menu]").click
-    within("#site-menu") { assert_link I18n.t("navigation.findings"), href: findings_path }
-    assert_header_order SIGNED_IN_LINKS
+    assert_header_order [ *SIGNED_IN_LINKS, "Account settings", "Sign out" ]
+    within("#site-menu") { click_link "Enrollments" }
+    assert_current_path enrollments_path
+    assert_selector "main h1", text: "Enrollments"
 
-    page.current_window.resize_to(1024, 768)
-    within(".site-nav:not(.site-nav--panel)") { click_link I18n.t("navigation.findings") }
-    assert_current_path findings_path
-    assert_header_fits
+    page.current_window.resize_to(768, 1024)
+    find("button[aria-controls=site-menu]").click
+    assert_selector "#site-menu a[aria-current=page]", text: "Enrollments"
+    assert_header_order [ *SIGNED_IN_LINKS, "Account settings", "Sign out" ]
+
+    [ 960, 1024, 1280 ].each do |width|
+      page.current_window.resize_to(width, 800)
+      assert_header_order [ *SIGNED_IN_LINKS, "Your account" ]
+      assert_selector ".site-header__desktop a[aria-current=page]", text: "Enrollments"
+      assert_header_fits
+    end
+    within("footer") do
+      assert_link "Why?", href: why_path
+      assert_link "Findings", href: findings_path
+    end
+
+    page.current_window.resize_to(390, 844)
+    assert_selector "button[aria-controls=site-menu][aria-expanded=false]"
+    assert_no_selector "#site-menu"
   end
 
-  test "signed-in readers can reach the essay beside the account controls at desktop width" do
-    stub_github_access
+  test "the account dropdown supports keyboard navigation, dismissal and sign out" do
+    user = users(:one)
+    stub_github_access(user)
+    stub_github_organization_membership(user, github_installations(:one).account.login)
     page.current_window.resize_to(960, 800)
-    sign_in_via_github(users(:one))
+    sign_in_via_github(user)
 
-    within(".site-header__desktop .site-nav") do
-      click_link "Why?"
-    end
-    assert_current_path why_path
-    assert_button I18n.t("navigation.sign_out")
-    assert_header_order SIGNED_IN_LINKS
-    assert_selector ".site-nav a[aria-current=page]", text: "Why?"
-    assert_header_fits
-    click_link I18n.t("navigation.packages")
-    assert_current_path libraries_path
-    # Turbo can show the cached Packages page while its request still needs the GitHub stubs.
-    assert_selector "html:not([aria-busy]) main h1", text: I18n.t("libraries.index.title")
+    toggle = find("button[aria-controls=account-menu]")
+    assert_no_selector "#account-menu"
+    toggle.send_keys(:enter)
+    assert_equal "true", toggle["aria-expanded"]
+    assert_selector "#account-menu", text: "@#{user.login}"
+    toggle.send_keys(:tab)
+    assert_selector "#account-menu a:focus", text: "Account settings"
+    find(":focus").send_keys(:escape)
+    assert_selector "button[aria-controls=account-menu][aria-expanded=false]:focus"
+
+    toggle.click
+    find("main h1").click
+    assert_no_selector "#account-menu"
+
+    toggle.click
+    within("#account-menu") { click_button "Sign out" }
+    assert_current_path new_session_path
+    assert_header_order [ *PUBLIC_LINKS, "Sign in" ]
   end
 
   test "a visitor can open the essay directly from the mobile menu by keyboard" do
@@ -101,7 +124,7 @@ class NavigationTest < ApplicationSystemTestCase
 
   def assert_header_order(expected)
     controls = all(".site-header__desktop a, .site-header__desktop button, #site-menu a, #site-menu button")
-    assert_equal expected, controls.map(&:text)
+    assert_equal expected, controls.map { |control| control["aria-label"] || control.text }
   end
 
   def assert_header_fits

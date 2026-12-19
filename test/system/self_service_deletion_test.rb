@@ -34,6 +34,7 @@ class SelfServiceDeletionTest < ApplicationSystemTestCase
     stub_request(:get, "https://api.github.com/app/installations/#{installation.github_id}").to_return(status: 404)
     page.current_window.resize_to(1400, 1000)
     sign_in_via_github(user)
+    find("button[aria-controls=account-menu]").click
     click_link I18n.t("navigation.account_settings")
     assert_text repositories(:one).full_name
     with_github_sign_in(user) do

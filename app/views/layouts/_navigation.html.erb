@@ -1,15 +1,36 @@
 <%# locals: (panel: false) %>
 <nav class="<%= class_names("site-nav", "site-nav--panel": panel) %>" aria-label="<%= t("navigation.label") %>">
   <% if authenticated? %>
-    <%= nav_link_to t("navigation.packages"), libraries_path, sections: %w[libraries consumers consumers/verifications] %>
-    <%= nav_link_to t("navigation.runs"), comparisons_path, sections: %w[comparisons comparisons/approvals] %>
-    <%= nav_link_to t("navigation.enrollments"), enrollments_path, sections: %w[enrollments enrollments/producer_approvals enrollments/consents] %>
+    <div class="site-nav__workspace">
+      <%= nav_link_to t("navigation.packages"), libraries_path, sections: %w[libraries consumers consumers/verifications] %>
+      <%= nav_link_to t("navigation.runs"), comparisons_path, sections: %w[comparisons comparisons/approvals] %>
+      <%= nav_link_to t("navigation.enrollments"), enrollments_path, sections: %w[enrollments enrollments/producer_approvals enrollments/consents] %>
+    </div>
+  <% else %>
+    <%= nav_link_to t("navigation.why"), marketing_link(why_path), sections: %w[why] %>
+    <%= nav_link_to t("navigation.findings"), marketing_link(findings_path), sections: %w[findings] %>
   <% end %>
-  <%= nav_link_to t("navigation.why"), marketing_link(why_path), sections: %w[why] %>
-  <%= nav_link_to t("navigation.findings"), marketing_link(findings_path), sections: %w[findings] %>
   <%= nav_link_to t("navigation.cli"), app_link(cli_path), sections: %w[cli cli_tokens] %>
   <%= link_to t("navigation.docs"), docs_url, class: "nav-link" %>
-  <% if authenticated? %>
-    <%= nav_link_to t("navigation.account_settings"), account_path, sections: %w[accounts] %>
-  <% end %>
 </nav>
+
+<% if authenticated? && !panel %>
+  <div class="account-menu" data-controller="menu" data-action="<%= menu_actions %>">
+    <button type="button" class="account-menu__toggle" aria-expanded="false" aria-controls="account-menu"
+      aria-label="<%= t("navigation.account") %>" data-menu-target="button" data-action="menu#toggle">
+      <% if Current.user.avatar_url.present? %>
+        <%= image_tag Current.user.avatar_url, alt: "", class: "avatar" %>
+      <% else %>
+        <span class="avatar account-menu__initial" aria-hidden="true"><%= Current.user.login.first.upcase %></span>
+      <% end %>
+    </button>
+    <div id="account-menu" class="account-menu__panel" hidden data-menu-target="panel">
+      <strong class="account-menu__login"><%= t("navigation.handle", login: Current.user.login) %></strong>
+      <%= render "layouts/account" %>
+    </div>
+  </div>
+<% elsif authenticated? %>
+  <%= render "layouts/account" %>
+<% else %>
+  <%= link_to t("navigation.sign_in"), app_link(new_session_path), class: "btn btn--primary" %>
+<% end %>

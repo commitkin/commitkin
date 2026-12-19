@@ -11,6 +11,11 @@ module ApplicationHelper
     [ content_for(:title), t("layouts.app_name") ].compact_blank.join(" · ")
   end
 
+  def menu_actions
+    "keydown.esc@window->menu#escape click@window->menu#dismiss focusin@window->menu#dismiss " \
+      "turbo:before-cache@document->menu#close resize@window->menu#checkVisibility"
+  end
+
   def nav_link_to(label, path, sections:)
     current = sections.include?(controller_path)
     link_to label, path, class: "nav-link", "aria-current": ("page" if current)

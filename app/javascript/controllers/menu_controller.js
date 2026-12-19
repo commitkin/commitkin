@@ -7,17 +7,31 @@ export default class extends Controller {
     this.#render(this.panelTarget.hidden)
   }
 
-  close() {
+  escape() {
     if (this.panelTarget.hidden) return
 
-    this.#render(false)
+    this.close()
     this.buttonTarget.focus()
+  }
+
+  dismiss(event) {
+    if (!this.element.contains(event.target)) this.close()
+  }
+
+  checkVisibility() {
+    if (!this.buttonTarget.getClientRects().length) this.close()
+  }
+
+  close() {
+    if (!this.panelTarget.hidden) this.#render(false)
   }
 
   #render(open) {
     this.panelTarget.hidden = !open
     this.buttonTarget.setAttribute("aria-expanded", open)
-    this.openIconTarget.toggleAttribute("hidden", open)
-    this.closeIconTarget.toggleAttribute("hidden", !open)
+    if (this.hasOpenIconTarget) {
+      this.openIconTarget.toggleAttribute("hidden", open)
+      this.closeIconTarget.toggleAttribute("hidden", !open)
+    }
   }
 }

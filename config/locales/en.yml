@@ -28,6 +28,7 @@ en:
     docs: Docs
     menu: Menu
     account: Your account
+    handle: "@%{login}"
     account_settings: Account settings
     sign_in: Sign in
     sign_out: Sign out
