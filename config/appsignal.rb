@@ -3,6 +3,7 @@ Appsignal.configure do |config|
   config.push_api_key = ENV["APPSIGNAL_PUSH_API_KEY"]
   config.active = config.env == "production" && config.push_api_key.present?
   config.revision = ENV["KAMAL_VERSION"]
+  config.ignore_actions += %w[Uptime#homepage Maintenance#success]
   config.send_params = false
   config.send_session_data = false
   # Erasure receipt URLs contain signed credentials, including in Rack's path fields.

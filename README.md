@@ -83,6 +83,17 @@ Run `mise exec -- bin/worktree` in a linked checkout to set it up and start Rail
 - **Skipped archive hook** — The next linked worktree setup automatically prunes registered databases once the old checkout is absent from both Git and disk. To clean up immediately, run `mise exec -- bin/worktree prune` from any checkout of the same clone.
 - **Recovery** — Check `git worktree list --porcelain`, close open connections and verify the original cluster before retrying. Preserve `commitkin-worktrees.json` and the `commitkin-instance` markers in Git’s directories. Databases without a verified registration need manual review, including checkouts removed before setup recorded their cluster.
 
+## AppSignal monitoring
+
+Both uptime monitors run every minute from four regions. The AppSignal Rails integration already excludes `Rails::HealthController#show` (`/up`) from APM. Commitkin adds two exclusions for successful operations.
+
+- `Uptime#homepage` covers successful AppSignalBot GETs to `https://www.commitkin.com/` with no query string. Other homepage requests keep their usual action.
+- `Maintenance#success` covers successful queued runs of `ExpireExecutionsJob` and `ResumeErasuresJob` every five minutes and `RetryStaleWebhooksJob` every ten minutes. The erasure and webhook jobs they enqueue remain monitored.
+
+[AppSignal ignores errors on excluded actions](https://docs.appsignal.com/guides/filter-data/ignore-actions), so raised exceptions and `Rails.error` reports must keep the original action. Custom metrics, logs, browser monitoring and uptime alerts stay enabled.
+
+In the 24 hours ending December 19, 2026 at 15:00 UTC, production recorded 7,056 APM requests. At that rate, filtering 5,760 successful homepage checks and 720 maintenance runs per day saves about **194,400 requests over 30 days**, leaving **17,280**. The seven days ending at the same time included heavier discovery and broadcast activity. About 36,200 requests would have remained in that week alone. Compare AppSignal's `site_throughput` with the 30,000 monthly allowance and use `transaction_duration` counts by namespace and action to investigate spikes.
+
 ## Tests
 
 ```sh

@@ -88,6 +88,10 @@ FactoryBot.define do
     candidate_sha { base_sha }
   end
 
+  factory :erasure do
+    sequence(:owner_key) { |n| Erasure.key(:owner, n) }
+  end
+
   factory :webhook_delivery do
     delivery_id { SecureRandom.uuid }
     event { "push" }
