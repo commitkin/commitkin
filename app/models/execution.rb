@@ -2,9 +2,6 @@ require "shellwords"
 
 class Execution < ApplicationRecord
   WORKFLOW = "commitkin-compatibility.yml"
-  # Causes the runner reports with a failed run. Anything else is recorded as runner_error.
-  RUNNER_ERRORS = %w[image_unavailable prepare_failed build_failed setup_failed package_unverified unrecognized_output
-    output_limit test_timeout archive_unavailable invalid_settings invalid_inputs database_unavailable timed_out runner_error]
   belongs_to :consumer, optional: true
   belongs_to :comparison, optional: true
 
@@ -128,27 +125,9 @@ class Execution < ApplicationRecord
   end
 
   def report!(payload)
-    if (code = payload["error"]).present?
-      result, reason = "incomplete", RUNNER_ERRORS.include?(code) ? code : "runner_error"
-      evidence = { "detail" => payload["detail"].to_s.first(1024).presence }.compact
-    else
-      report = CompatibilityEvidence.new(payload)
-      result, reason = report.verdict
-      evidence = report.attempts.dup
-    end
-    if (environment = payload["environment"]).is_a?(Hash)
-      settings = environment.slice("image", "postgres", "platform", "prepared_platform", "postgres_platform").select do |_, value|
-        value.is_a?(String) && value.present? && value.bytesize <= 128
-      end
-      %w[image_config prepared_image prepared_config prepared_files_v1 prepared_runtime_v1 postgres_config].each do |key|
-        value = environment[key]
-        settings[key] = value if value.is_a?(String) && value.match?(/\Asha256:[0-9a-f]{64}\z/)
-      end
-      evidence["environment"] = settings if settings.any?
-    end
-    seconds = payload["seconds"]
-    evidence["seconds"] = seconds if seconds.is_a?(Integer) && seconds.between?(0, 7200)
-    finish!(result, reason, evidence:, require_access: true)
+    report = CompatibilityEvidence.new(payload)
+    result, reason = report.verdict
+    finish!(result, reason, evidence: report.to_h, require_access: true)
   end
 
   private

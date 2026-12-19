@@ -64,12 +64,12 @@ the fix was already in lockrot.
   new regression for this comparison. Correlate the consumer workflow logs
   with the same run, base and proposed merge. A local replay, generic failed
   check or stale head is insufficient.
-- [ ] Verify a passing base and two fresh candidate failures with the same
-  test failure or downstream compiler diagnostic. Reject setup failures,
+- [ ] Verify a passing base and a candidate test failure or downstream compiler
+  diagnostic. Record any actual retries and their reasons. Reject setup failures,
   timeouts, flaky results and empty suites. Capture the actual diagnostic.
 - [ ] Run a separate control with the documented fix or revert. Keep everything
   else fixed when possible and disclose any other differences. Preserve its
-  passing output separately from the three Commitkin attempts.
+  passing output separately from the Commitkin attempts.
 - [ ] Only after verifying the production comparison and passing control,
   update the PR introduction to explain the historical change, its observed
   downstream impact and why the red check is expected.
@@ -100,7 +100,7 @@ Use an adjacent entry in `config/locales/views/findings.en.yml` as the template.
 | --- | --- |
 | `id`, `language`, `package`, `downstream` | Unique stable slug and exact grouping labels. Reuse existing spelling. |
 | `headline`, `impact`, `change` | Name the change and affected project, describe the observed consequence, then explain the mechanism. |
-| `observations` | Write specific outcomes for `base`, `candidate`, `retry` and `control`. The page renders fixed pass/fail/fail/pass badges. |
+| `observations` | Record base, candidate and control outcomes. Include `retry` only for an observed repeat failure. |
 | `excerpt` | Quote a short verbatim failure using a YAML literal block. |
 | `revisions`, `environment`, `test` | Demo PR base → head, relevant toolchain and target, consumer revision and test or build. |
 | `scope`, `fix` | What actually ran, reconstruction limits and the change proven by the control. |

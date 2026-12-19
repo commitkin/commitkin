@@ -74,7 +74,7 @@ func TestInvestigationSelection(t *testing.T) {
 	t.Setenv("COMMITKIN_URL", server.URL)
 	code, out, diagnostics := investigationOutput(t, "--run", testRun)
 	var decoded investigation
-	if err := json.Unmarshal([]byte(out), &decoded); err != nil || code != 0 || decoded.Version != 1 || len(decoded.Consumers) != 2 || decoded.Consumers[0].Repository != "owner/app" || strings.Contains(out, "fixture") || diagnostics != "" {
+	if err := json.Unmarshal([]byte(out), &decoded); err != nil || code != 0 || decoded.Version != 2 || len(decoded.Consumers) != 2 || decoded.Consumers[0].Repository != "owner/app" || strings.Contains(out, "fixture") || diagnostics != "" {
 		t.Fatal(code, out, diagnostics, err)
 	}
 	code, out, diagnostics = investigationOutput(t, "--run", testRun, "--human")
@@ -99,7 +99,7 @@ func TestInvestigationSelection(t *testing.T) {
 	} {
 		code, out, diagnostics := investigationOutput(t, tc.args...)
 		var result investigation
-		if err := json.Unmarshal([]byte(out), &result); err != nil || code != 2 || result.Version != 1 || !strings.Contains(result.Error, tc.message) || strings.Contains(out+diagnostics, "fixture") {
+		if err := json.Unmarshal([]byte(out), &result); err != nil || code != 2 || result.Version != 2 || !strings.Contains(result.Error, tc.message) || strings.Contains(out+diagnostics, "fixture") {
 			t.Fatalf("%v: %d %s %s %v", tc.args, code, out, diagnostics, err)
 		}
 	}
@@ -214,8 +214,15 @@ func TestInvestigationUsesOnlyPinnedGitObjects(t *testing.T) {
 	t.Setenv("COMMITKIN_TOKEN", "fixture")
 	code, out, diagnostics := investigationOutput(t, "--diff")
 	var d investigation
-	if err := json.Unmarshal([]byte(out), &d); err != nil || code != 0 || !strings.Contains(d.Diff, "+assert old") {
+	if err := json.Unmarshal([]byte(out), &d); err != nil || code != 0 || !strings.Contains(d.Diff, "+assert old") || d.Base != base || d.Candidate != candidate || strings.Contains(out, "consumers") {
 		t.Fatal(code, out, diagnostics, err)
+	}
+	code, out, diagnostics = investigationOutput(t, "--source", "base:file")
+	var text struct {
+		Revision, Source, Path string
+	}
+	if json.Unmarshal([]byte(out), &text) != nil || code != 0 || text.Revision != base || text.Source != "base\n" || text.Path != "file" || strings.Contains(out, "consumers") {
+		t.Fatal(code, out, diagnostics)
 	}
 	code, out, diagnostics = investigationOutput(t, "--source", "base:file", "--human")
 	if code != 0 || !strings.HasSuffix(out, "base\n\n") {
@@ -355,6 +362,56 @@ func TestReplayReportsDependencyDrift(t *testing.T) {
 	local := evidence{Environment: env, Base: []attempt{pass}, Candidate: []attempt{fail, fail}}
 	v := verify(recorded, local, patch{failure: fail.Failure}, "python")
 	if v.Outcome != "reproduced" || strings.Join(v.Differences, ",") != "dependency_fingerprint" {
+		t.Fatal(v)
+	}
+}
+
+func TestConciseAndFullEvidence(t *testing.T) {
+	sum := strings.Repeat("a", 64)
+	pass := attempt{Status: "pass", Artifact: sum, Installed: sum, Dependencies: sum, Tests: 3}
+	failed := failedAttempt(pass, []string{"cart_test.rb:18 expected 42"})
+	failed.Locations = []string{"cart_test.rb:18"}
+	doc := investigation{Version: 1, Run: testRun, Producer: "owner/lib", Status: "completed",
+		Base: strings.Repeat("b", 40), Head: strings.Repeat("c", 40), Candidate: strings.Repeat("d", 40),
+		PrivateCounts: map[string]int{"pass": 1}, Consumers: []investigationEntry{{
+			Repository: "owner/shop", Revision: strings.Repeat("e", 40), Execution: testRun, Verdict: "regression",
+			Log: "https://github.com/owner/shop/actions/runs/123", Command: []string{"rake"}, Lockfile: "Gemfile.lock", Missing: []string{"configuration"},
+			evidence: evidence{Base: []attempt{pass}, Candidate: []attempt{failed, failed}, Environment: &environment{Image: sum}, Retries: map[string]string{"base": "test_timeout"}},
+		}}}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(doc)
+	}))
+	defer server.Close()
+	t.Setenv("COMMITKIN_URL", server.URL)
+	t.Setenv("COMMITKIN_TOKEN", "fixture")
+	code, compact, stderr := investigationOutput(t, "--run", testRun)
+	var d investigation
+	if code != 0 || stderr != "" || json.Unmarshal([]byte(compact), &d) != nil || d.Version != 2 || len(d.Consumers) != 1 ||
+		d.Base != doc.Base || d.Head != doc.Head || d.Candidate != doc.Candidate || d.PrivateCounts["pass"] != 1 ||
+		strings.Contains(compact, sum) || strings.Count(compact, "expected 42") != 1 {
+		t.Fatal(compact, stderr)
+	}
+	c := d.Consumers[0]
+	if c.Log != doc.Consumers[0].Log || c.Revision != doc.Consumers[0].Revision || len(c.Candidate) != 2 || c.Candidate[1].Status != "fail" ||
+		c.Candidate[0].Locations[0] != "cart_test.rb:18" || c.Missing[0] != "configuration" || c.Retries["base"] != "test_timeout" {
+		t.Fatal(c)
+	}
+	code, full, stderr := investigationOutput(t, "--run", testRun, "--full")
+	want, _ := json.Marshal(doc)
+	if code != 0 || stderr != "" || strings.TrimSpace(full) != string(want) || len(compact) >= len(full) {
+		t.Fatal(full, stderr)
+	}
+	t.Logf("v1 %d bytes, v2 %d bytes", len(full), len(compact))
+}
+
+func TestCompactReplayPreservesLimits(t *testing.T) {
+	d := investigation{Version: 1, Run: testRun, Local: &verification{
+		Outcome: "review_required", Differences: []string{"prepared_image_changed"},
+		Prepared: &preparedComparison{Files: "unknown"}, Build: &imageBuild{Reused: true, Skipped: []string{"wrapper"}},
+		evidence: evidence{Base: []attempt{{Status: "pass"}}, Candidate: []attempt{{Status: "fail", Failure: "A"}}, Patched: []attempt{{Status: "pass", Tests: 5, Artifact: "hash"}}},
+	}}
+	v := d.summary(investigationOptions{}).(investigation).Local
+	if v.exitCode() != 2 || v.Outcome != "review_required" || !v.Build.Reused || len(v.Build.Skipped) != 1 || v.Prepared.Files != "unknown" || v.Differences[0] != "prepared_image_changed" || v.Patched[0].Tests != 5 || v.Patched[0].Artifact != "" || d.Local.Patched[0].Artifact != "hash" {
 		t.Fatal(v)
 	}
 }

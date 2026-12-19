@@ -7,19 +7,16 @@ class CLITokenTest < ApplicationSystemTestCase
     stub_github_organization_membership(@user, github_installations(:one).account.login, role: "admin")
   end
 
-  test "the failing run offers separate copy actions for the CLI and agent" do
+  test "the failing run offers one copyable evidence command" do
     run = create(:comparison, library: create(:library, repository: repositories(:one)), status: "completed", conclusion: "failure", completed_at: Time.current)
     sign_in_via_github(@user)
     visit comparison_path(run)
     within("section[aria-labelledby=investigate]") do
-      all(".code-block", count: 2).each do |block|
-        within(block) do
-          assert_text "commitkin investigate --run #{run.id}"
-          assert_no_text "--json"
-          find("button[aria-label='#{I18n.t("shared.copy")}']").click
-          assert_selector "[data-clipboard-target=status]", text: I18n.t("shared.copied"), visible: :all
-        end
-      end
+      assert_selector ".code-block", count: 1
+      assert_text "commitkin investigate --run #{run.id}"
+      assert_no_text "--json"
+      find("button[aria-label='#{I18n.t("shared.copy")}']").click
+      assert_selector "[data-clipboard-target=status]", text: I18n.t("shared.copied"), visible: :all
     end
   end
 

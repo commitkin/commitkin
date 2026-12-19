@@ -137,7 +137,12 @@ func TestHistoricalCommands(t *testing.T) {
 			t.Fatalf("ci failed for %s", id)
 		}
 		reports[id] = <-received
-		verdict, _ := reports[id].verdict()
+		report := reports[id]
+		if len(report.Base) != 1 || len(report.Candidate) != 1 || len(report.Retries) != 0 ||
+			len(f.Base) != 1 || len(f.Candidate) != 1 || len(f.Retries) != 0 {
+			t.Fatalf("%s: expected one run per side, local %+v, CI %+v", id, f, report)
+		}
+		verdict, _ := report.verdict()
 		if f.Verdict != expected[id] || verdict != f.Verdict {
 			t.Fatalf("%s: local %+v; CI %s; expected %s", id, f, verdict, expected[id])
 		}

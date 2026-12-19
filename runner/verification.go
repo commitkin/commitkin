@@ -20,6 +20,8 @@ type patch struct {
 }
 
 type verification struct {
+	Verdict     string              `json:"verdict,omitempty"`
+	Reason      string              `json:"reason,omitempty"`
 	Prepared    *preparedComparison `json:"prepared_comparison,omitempty"`
 	Build       *imageBuild         `json:"image_build,omitempty"`
 	Differences []string            `json:"ci_differences,omitempty"`
@@ -45,7 +47,10 @@ func reproduced(e evidence, failure string) bool {
 	if verdict != "regression" || failure == "" {
 		return false
 	}
-	observed := e.Candidate[0].Failure
+	return matchesFailure(e.Candidate[0].Failure, failure)
+}
+
+func matchesFailure(observed, failure string) bool {
 	if observed == failure {
 		return true
 	}
@@ -57,7 +62,7 @@ func reproduced(e evidence, failure string) bool {
 func verify(recorded, local evidence, fix patch, ecosystem string) verification {
 	v := verification{evidence: local, Outcome: "not_reproduced"}
 	if !reproduced(local, fix.failure) {
-		v.Note = "Expected a passing baseline and the original failure twice with unchanged dependencies."
+		v.Note = "The local comparison did not match the recorded regression."
 		return v
 	}
 	before, after := recorded.Base[0], local.Base[0]
@@ -107,10 +112,10 @@ func verify(recorded, local evidence, fix patch, ecosystem string) verification 
 		v.Note += " The producer patch left the tested package unchanged."
 	case fix.review || a.Tests == 0 || b.Tests == 0 || a.Tests-a.Skipped < b.Tests-b.Skipped || a.Assertions < b.Assertions || a.Skipped > b.Skipped:
 		v.Outcome = "review_required"
-		v.Note += " Check test selection, skips and assertions before accepting this patch."
+		v.Note += " The patch touches test inputs or the recorded counts do not establish unchanged coverage."
 	default:
 		v.Outcome = "verified_local"
-		v.Note += " Local tests passed. Review the diff for semantic weakening."
+		v.Note += " Local tests passed. Semantic equivalence is unverified."
 	}
 	v.Note = strings.TrimSpace(v.Note)
 	return v
@@ -315,7 +320,7 @@ func (d *investigation) retrieve(ctx context.Context, o investigationOptions) er
 		}
 	}
 	if len(selected) != 1 {
-		return errors.New("select one visible confirmed regression with --execution")
+		return errors.New("select one visible regression with --execution")
 	}
 	a := selected[0]
 	verdict, _ := a.verdict()

@@ -63,7 +63,7 @@
 
 <p>Commitkin runs a connected application’s existing tests against two builds of a package. One comes from the target branch. The other includes the proposed merge. The application stays at the same revision for both runs.</p>
 
-<p>If the tests pass on the target branch and fail with the proposed merge, Commitkin repeats the failing run. It reports a new regression only if the same failure happens twice.</p>
+<p><%= t(".attempts") %></p>
 
 <p>Independently maintained projects can opt in with approval from both sides. Their results are advisory. The package maintainer can still merge the change.</p>
 

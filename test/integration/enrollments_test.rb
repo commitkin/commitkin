@@ -267,7 +267,7 @@ class EnrollmentsTest < ActionDispatch::IntegrationTest
     run = @library.comparisons.sole
     run.executions.each do |execution|
       right = execution.consumer.repository == @app ? [ attempt("internal text") ] * 2 : [ attempt ]
-      execution.report!({ "base" => [ attempt ], "candidate" => right })
+      execution.report!("base" => [ attempt ], "candidate" => right, "retries" => { "base" => "test_timeout" })
     end
     assert_equal "success", run.verdict
     get comparison_path(run)
@@ -286,7 +286,7 @@ class EnrollmentsTest < ActionDispatch::IntegrationTest
     entry = response.parsed_body.fetch("consumers").sole
     assert_equal public_app.full_name, entry["repository"]
     assert_includes entry["missing"], "restricted_diagnostics"
-    assert_empty entry.slice("package_inputs", "reproduce")
+    assert_empty entry.slice("package_inputs", "reproduce", "retries")
     assert_equal [ { "status" => "pass" } ], entry["base"]
     assert_not_includes response.body, "internal text"
   end

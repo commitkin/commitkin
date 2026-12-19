@@ -108,6 +108,8 @@ func investigate(ctx context.Context, client *http.Client, args []string) int {
 	f.StringVar(&o.consumer, "consumer", "", "filter by owner/repo")
 	f.StringVar(&o.execution, "execution", "", "select a single execution UUID")
 	human := f.Bool("human", false, "show a readable summary instead of the default versioned JSON document")
+	full := f.Bool("full", false, "return the full version 1 evidence JSON instead of the concise version 2 report")
+	verbose := f.Bool("verbose", false, "stream full local logs to stderr")
 	f.BoolVar(&o.ssh, "ssh", false, "use SSH for GitHub fetches")
 	f.BoolVar(&o.diff, "diff", false, "include the tested producer diff")
 	f.StringVar(&o.source, "source", "", "read base:path, candidate:path or consumer:path")
@@ -134,14 +136,16 @@ func investigate(ctx context.Context, client *http.Client, args []string) int {
 				actions++
 			}
 		}
-		if o.buildImage != "" && (!revisionPattern.MatchString(o.buildImage) || !o.reproduce && o.producerPatch == "" && o.consumerPatch == "") {
+		if *human && *full {
+			err = errors.New("choose either --human or --full")
+		} else if o.buildImage != "" && (!revisionPattern.MatchString(o.buildImage) || !o.reproduce && o.producerPatch == "" && o.consumerPatch == "") {
 			err = errors.New("--build-image requires the full reviewed consumer commit SHA and a replay or patch action")
 		} else if o.reuseImage != "" && o.buildImage == "" {
 			err = errors.New("--reuse-image requires a full local sha256:ID and --build-image CONSUMER_SHA")
 		} else if f.NArg() != 0 || actions > 1 || o.consumer != "" && !validRepo(o.consumer) || o.execution != "" && !uuid.MatchString(o.execution) {
 			err = errors.New("choose one investigation action and valid selectors, see investigate --help")
 		} else {
-			err = d.load(ctx, client, o)
+			err = d.load(localOutput(ctx, *verbose), client, o)
 		}
 	}
 	code := 0
@@ -156,8 +160,14 @@ func investigate(ctx context.Context, client *http.Client, args []string) int {
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 		}
-	} else if json.NewEncoder(os.Stdout).Encode(d) != nil {
-		return 2
+	} else {
+		var output any = d
+		if !*full {
+			output = d.summary(o)
+		}
+		if json.NewEncoder(os.Stdout).Encode(output) != nil {
+			return 2
+		}
 	}
 	return code
 }
@@ -247,12 +257,13 @@ func (d investigation) print() {
 		}{{"Base", a.Base}, {"Candidate", a.Candidate}} {
 			for i, r := range side.attempts {
 				fmt.Printf("%s %d · %s", side.name, i+1, r.Status)
-				if r.Failure != "" && i == 0 {
+				if r.Failure != "" && (i == 0 || r.Failure != side.attempts[i-1].Failure) {
 					fmt.Printf(" %q", r.Failure)
 				}
 				fmt.Println()
 			}
 		}
+		printRetries(a.Retries)
 		if a.Reason != "" {
 			fmt.Printf("%s %q\n", a.Reason, a.Detail)
 		}
@@ -289,6 +300,7 @@ func (d investigation) print() {
 			fmt.Printf("Prepared image vs CI · config %s · platform %s · files %s · runtime %s\n", p.Config, p.Platform, p.Files, p.Runtime)
 		}
 		fmt.Printf("Local result: %s %s\n", d.Local.Outcome, d.Local.Note)
+		printRetries(d.Local.Retries)
 		for _, a := range d.Local.Patched {
 			fmt.Printf("Patched %s · %s", d.Local.Side, a.Status)
 			if a.Tests > 0 {

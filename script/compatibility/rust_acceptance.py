@@ -48,8 +48,6 @@ def main():
                suite=dict(lockfile="Cargo.lock", command=["cargo", "test", "--test", "test", "test_write_u64", "--", "--exact"]),
                regression_consumer="serde-json")
         report = json.loads((work / "go-removed-format/ci-reports.json").read_text())["serde-json"]
-        if len(report["candidate"]) != 2:
-            raise ValueError("Expected two candidate attempts")
         if not all("Downstream build failed" in a["failure"] and "E0599" in a["failure"] and "format" in a["failure"] for a in report["candidate"]):
             raise ValueError("The downstream build failed for a different reason")
 

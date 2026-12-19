@@ -11,8 +11,6 @@
 <% php_build = investigation[:php_build] %>
 <% side = investigation.fetch(:side) %>
 <% target = investigation.fetch(:patch_label) { side == "producer" ? finding[:package] : finding[:downstream] } %>
-<% focus = investigation.fetch(:focus) %>
-<% focus = t(".amd64_focus", focus:) if investigation[:amd64_rerun] %>
 
 <section class="finding__investigation investigation stack" id="investigation" aria-labelledby="investigation-title">
   <div class="cluster">
@@ -160,19 +158,7 @@
         <%= render "code_block", code: apply_patch, copy_label: t(".copy_patch") %>
       <% end %>
       <h3><%= t(".agent") %></h3>
-      <% prompt = if npm_command
-           t(".npm_prompt", command:, check_id:, focus:, side:, selector: investigation.fetch(:selector))
-         elsif php_build
-           t(".php_prompt", command:, check_id:, focus:, file:, replay:, patch: apply_patch)
-         elsif python_build
-           t(".python_prompt", command:, check_id:, focus:, selector:, replay:, patch: apply_patch,
-             preflight: harness ? t(".preflight_prompt", command: preflight) : "")
-         elsif rust_command
-           t(".rust_prompt", command:, check_id:, focus:, selector: investigation.fetch(:selector),
-             action: rust_build ? t(".rust_build_prompt", replay:, patch: apply_patch, file:) : t(".rust_verify"))
-         else
-           t(".prompt", command:, check_id:, focus:, side:)
-         end %>
+      <% prompt = t(".prompt", check_id:, command: investigation.fetch(:selector, command)) %>
       <%= render "code_block", copy_label: t("shared.copy_prompt"), code: prompt %>
     </div>
   </details>

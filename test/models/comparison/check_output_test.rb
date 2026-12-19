@@ -21,6 +21,14 @@ class Comparison::CheckOutputTest < ActiveSupport::TestCase
     assert_equal I18n.t("checks.failure"), Comparison::CheckOutput.new(comparison).summary("failure")
   end
 
+  test "failure includes one evidence command without a repair prompt" do
+    comparison = build(:comparison, id: SecureRandom.uuid)
+    summary = Comparison::CheckOutput.new(comparison).github_summary("failure")
+
+    assert_equal 1, summary.scan("commitkin investigate --run #{comparison.id}").size
+    assert_no_match(/\bpropose\b|patch|twice/i, summary)
+  end
+
   test "a success summary counts the tested apps" do
     comparison = create(:comparison)
     2.times { execute(comparison, create(:consumer, :enabled, library: comparison.library)) }

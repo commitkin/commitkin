@@ -269,9 +269,8 @@ func (r *runtime) buildImage(ctx context.Context, consumer, tag string) error {
 	args = append(args, fileArgs...)
 	cmd := exec.CommandContext(ctx, buildx, append(args, "-")...)
 	cmd.Dir, cmd.Env, cmd.Stdin = home, r.dockerEnv, input
-	fmt.Fprintf(os.Stderr, "Building reviewed %s (%s) with %s context for %s\n", b.Dockerfile, b.Digest, b.ContextType, buildPlatform)
-	cmd.Stderr = os.Stderr
-	if err = cmd.Run(); err != nil {
+	fmt.Fprintf(progress(ctx), "Building reviewed %s (%s) with %s context for %s\n", b.Dockerfile, b.Digest, b.ContextType, buildPlatform)
+	if err = runLogged(ctx, cmd); err != nil {
 		return fmt.Errorf("reviewed image build failed, check Buildx, linux/amd64 support and public dependencies: %w", err)
 	}
 	id, err := r.dockerCommand(ctx, "image", "inspect", "--format", "{{.Id}}", tag).Output()

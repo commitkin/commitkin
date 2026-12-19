@@ -35,22 +35,29 @@ type discovery struct {
 }
 
 type finding struct {
-	SelectedVersion string `json:"selected_version,omitempty"`
-	Repository      string `json:"repository"`
-	Revision        string `json:"revision,omitempty"`
-	Lockfile        string `json:"lockfile"`
-	Verdict         string `json:"verdict"`
-	Reason          string `json:"reason,omitempty"`
-	Failure         string `json:"failure,omitempty"`
+	Base            []string          `json:"base,omitempty"`
+	Candidate       []string          `json:"candidate,omitempty"`
+	Retries         map[string]string `json:"retries,omitempty"`
+	Locations       []string          `json:"locations,omitempty"`
+	BaseFailure     string            `json:"base_failure,omitempty"`
+	SelectedVersion string            `json:"selected_version,omitempty"`
+	Repository      string            `json:"repository"`
+	Revision        string            `json:"revision,omitempty"`
+	Lockfile        string            `json:"lockfile"`
+	Verdict         string            `json:"verdict"`
+	Reason          string            `json:"reason,omitempty"`
+	Failure         string            `json:"failure,omitempty"`
 }
 
 type result struct {
-	Version   int       `json:"version"`
-	Producer  string    `json:"producer,omitempty"`
-	Base      string    `json:"base,omitempty"`
-	Candidate string    `json:"candidate_tree,omitempty"`
-	Consumers []finding `json:"consumers"`
-	Error     string    `json:"error,omitempty"`
+	Gaps      []setupGap `json:"gaps"`
+	Untested  []consumer `json:"untested,omitempty"`
+	Version   int        `json:"version"`
+	Producer  string     `json:"producer,omitempty"`
+	Base      string     `json:"base,omitempty"`
+	Candidate string     `json:"candidate_tree,omitempty"`
+	Consumers []finding  `json:"consumers"`
+	Error     string     `json:"error,omitempty"`
 }
 
 func (r result) exitCode() int {
@@ -69,7 +76,7 @@ func (r result) exitCode() int {
 	return code
 }
 
-func (d *discovery) load(ctx context.Context, client *http.Client, selection string, includeGaps bool) error {
+func (d *discovery) load(ctx context.Context, client *http.Client, selection string) error {
 	rootOut, err := git(ctx, "", nil, "rev-parse", "--show-toplevel")
 	if err != nil {
 		return errors.New("run this command inside the producer repository")
@@ -97,9 +104,7 @@ func (d *discovery) load(ctx context.Context, client *http.Client, selection str
 		return errors.New("set COMMITKIN_TOKEN from " + addr + "/cli")
 	}
 	params := url.Values{"producer": {name}}
-	if includeGaps {
-		params.Set("include_gaps", "true")
-	}
+	params.Set("include_gaps", "true")
 	if selection != "" {
 		if !validRepo(selection) {
 			return errors.New("use --consumer owner/repo")
@@ -129,6 +134,8 @@ func (d *discovery) load(ctx context.Context, client *http.Client, selection str
 }
 
 func check(ctx context.Context, d discovery, r *result) error {
+	r.Gaps = d.Gaps
+	r.Untested = d.Consumers
 	if len(d.Consumers) == 0 {
 		return errors.New("no verified consumers available for this selection")
 	}
@@ -173,30 +180,45 @@ func check(ctx context.Context, d discovery, r *result) error {
 		} else {
 			src.Consumer = snap.archive
 			e, err := compare(ctx, inputs{packageFields: d.packageFields, Framework: c.Framework, Lockfile: c.Lockfile, Command: c.Command}, snap.settings, src)
-			if err != nil {
-				f.Verdict = "incomplete"
-				if errors.Is(err, errImageUnavailable) {
-					f.Verdict = "ci_only"
-				}
-				f.Reason = err.Error()
-			} else {
-				f.Verdict, f.Reason = e.verdict()
-				f.SelectedVersion = e.Base[0].SelectedVersion
-				for _, side := range [][]attempt{e.Candidate, e.Base} {
-					for _, a := range side {
-						if f.Failure == "" {
-							f.Failure = a.Failure
-						}
-					}
-				}
-			}
+			f.record(e, err)
 		}
 		r.Consumers = append(r.Consumers, f)
+		r.Untested = r.Untested[1:]
 	}
 	return nil
 }
 
-const usage = "Usage: commitkin consumers [--consumer owner/repo] [--human] | commitkin check [--consumer owner/repo] [--human] | commitkin investigate [--run UUID | --pr URL] [--human] | " + skillsUsage + " | commitkin ci | commitkin version"
+func (f *finding) record(e evidence, err error) {
+	f.Retries = e.Retries
+	for _, a := range e.Base {
+		f.Base = append(f.Base, a.Status)
+	}
+	for _, a := range e.Candidate {
+		f.Candidate = append(f.Candidate, a.Status)
+	}
+	if len(e.Base) > 0 {
+		base := e.Base[0]
+		f.SelectedVersion = base.SelectedVersion
+		f.Failure, f.Locations = base.Failure, base.Locations
+	}
+	if len(e.Candidate) > 0 && e.Candidate[0].Failure != "" {
+		candidate := e.Candidate[0]
+		if f.Failure != candidate.Failure {
+			f.BaseFailure = f.Failure
+		}
+		f.Failure, f.Locations = candidate.Failure, candidate.Locations
+	}
+	if err == nil {
+		f.Verdict, f.Reason = e.verdict()
+		return
+	}
+	f.Verdict, f.Reason = "incomplete", err.Error()
+	if errors.Is(err, errImageUnavailable) {
+		f.Verdict = "ci_only"
+	}
+}
+
+const usage = "Usage: commitkin consumers [--consumer owner/repo] [--human] | commitkin check [--consumer owner/repo] [--human] [--verbose] | commitkin investigate [--run UUID | --pr URL] [--human | --full] [--verbose] | " + skillsUsage + " | commitkin ci | commitkin version"
 
 // version is set at build time from runner/VERSION.
 var version = "dev"
@@ -236,6 +258,10 @@ func run(ctx context.Context, args []string, client *http.Client) int {
 		fs := flag.NewFlagSet(args[0], flag.ContinueOnError)
 		filter := fs.String("consumer", "", "select one owner/repo")
 		human := fs.Bool("human", false, "show a readable summary instead of the default versioned JSON document")
+		var verbose bool
+		if !listConsumers {
+			fs.BoolVar(&verbose, "verbose", false, "stream full local logs to stderr")
+		}
 		if listConsumers {
 			fs.Usage = func() {
 				fmt.Fprintln(fs.Output(), "Usage: commitkin consumers [--consumer owner/repo] [--human]")
@@ -253,14 +279,17 @@ func run(ctx context.Context, args []string, client *http.Client) int {
 			err = errors.New(usage)
 		}
 		if err == nil {
-			err = d.load(ctx, client, *filter, listConsumers)
+			ctx = localOutput(ctx, verbose)
+			err = d.load(ctx, client, *filter)
 		}
 		if listConsumers {
 			return reportConsumers(d, *filter, *human, err)
 		}
 		r := result{Version: 1, Producer: d.producer, Consumers: []finding{}}
 		if err == nil {
-			err = check(ctx, d, &r)
+			if _, err = d.consumerScope(*filter); err == nil {
+				err = check(ctx, d, &r)
+			}
 		}
 		if err != nil {
 			r.Error = err.Error()
@@ -268,6 +297,16 @@ func run(ctx context.Context, args []string, client *http.Client) int {
 		if *human {
 			for _, f := range r.Consumers {
 				fmt.Printf("%s (%s): %s %s\n", f.Repository, f.Lockfile, f.Verdict, strings.TrimSpace(f.Reason+" "+f.Failure))
+				if f.BaseFailure != "" {
+					fmt.Printf("  Baseline: %s\n", f.BaseFailure)
+				}
+				printRetries(f.Retries)
+			}
+			for _, c := range r.Untested {
+				fmt.Printf("%s (%s): untested\n", c.Repository, c.Lockfile)
+			}
+			if err == nil || r.Gaps != nil {
+				printGaps(r.Gaps)
 			}
 			if r.Error != "" {
 				fmt.Fprintln(os.Stderr, r.Error)

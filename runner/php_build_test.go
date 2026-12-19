@@ -264,7 +264,7 @@ RUN test -z "$COMMITKIN_TOKEN" \
 	if v.Outcome != "verified_local" || local.Patched[0].Artifact != replay.Candidate[0].Artifact || local.Base[0].Artifact != replay.Base[0].Artifact {
 		t.Fatal(v)
 	}
-	for _, a := range []attempt{local.Base[0], local.Candidate[0], local.Candidate[1], local.Patched[0]} {
+	for _, a := range []attempt{local.Base[0], local.Candidate[0], local.Patched[0]} {
 		if a.Tests != 1 || a.Skipped != 0 || a.Assertions != 2 || a.SelectedVersion != "3.0.2" || a.Dependencies != replay.Base[0].Dependencies {
 			t.Fatal(a)
 		}

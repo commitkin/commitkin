@@ -6,6 +6,8 @@ import (
 	"strings"
 )
 
+var errMissingResult = errors.New("test command ended without a result")
+
 func structuredResult(log string, code int, digest string) (attempt, error) {
 	return parseStructuredResult(log, code, digest, false)
 }
@@ -19,6 +21,9 @@ func parseStructuredResult(log string, code int, digest string, requirePHPUnit b
 	bundle := marker(before, "COMMITKIN_PACKAGE ")
 	if json.Unmarshal([]byte(bundle), &result) != nil || result.Artifact != digest || result.Installed != digest || !digestPattern.MatchString(result.Dependencies) {
 		return attempt{}, fail("package_unverified", errors.New("installed package could not be verified"))
+	}
+	if !strings.Contains(after, "COMMITKIN_RESULTS ") {
+		return attempt{}, fail("unrecognized_output", errMissingResult)
 	}
 	var report struct {
 		Passed   int

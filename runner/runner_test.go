@@ -256,9 +256,9 @@ func TestLocalSelectionAndOutput(t *testing.T) {
 		}
 		switch r.URL.Query().Get("consumer") {
 		case "acme/billing":
-			io.WriteString(w, `{"consumers":[]}`)
+			io.WriteString(w, `{"ecosystem":"rubygems","package":"pricing","manifest":"pricing.gemspec","consumers":[]}`)
 		case "":
-			io.WriteString(w, `{"default_branch":"main","consumers":[{"repository":"acme/store","default_branch":"main","lockfile":"Gemfile.lock"}]}`)
+			io.WriteString(w, `{"ecosystem":"rubygems","package":"pricing","manifest":"pricing.gemspec","default_branch":"main","consumers":[{"repository":"acme/store","default_branch":"main","lockfile":"Gemfile.lock","command":["rake"]}],"gaps":[{"repository":"acme/billing","lockfile":"Gemfile.lock","reason":"verifying"}]}`)
 		default:
 			t.Error("wrong consumer filter")
 		}
@@ -287,11 +287,16 @@ func TestLocalSelectionAndOutput(t *testing.T) {
 		return cmd.ProcessState.ExitCode(), stdout.String(), stderr.String()
 	}
 
+	t.Setenv("GIT_TRACE", "1")
 	code, out, diagnostics := runCheck()
 	var resultDoc result
-	if code != 2 || json.Unmarshal([]byte(out), &resultDoc) != nil || resultDoc.Version != 1 || resultDoc.Error != "" ||
-		len(resultDoc.Consumers) != 1 || resultDoc.Consumers[0].Verdict != "ci_only" || !strings.Contains(resultDoc.Consumers[0].Reason, "consumer workflow unavailable") {
+	if code != 2 || diagnostics != "" || json.Unmarshal([]byte(out), &resultDoc) != nil || resultDoc.Version != 1 || resultDoc.Error != "" ||
+		len(resultDoc.Gaps) != 1 || resultDoc.Gaps[0].Reason != "verifying" || len(resultDoc.Consumers) != 1 || resultDoc.Consumers[0].Verdict != "ci_only" || !strings.Contains(resultDoc.Consumers[0].Reason, "consumer workflow unavailable") {
 		t.Fatal(code, out, diagnostics)
+	}
+	verboseCode, verboseOut, trace := runCheck("--verbose")
+	if verboseCode != code || verboseOut != out || !strings.Contains(trace, "rev-parse") {
+		t.Fatal(verboseCode, verboseOut, trace)
 	}
 	code, out, diagnostics = runCheck("--human")
 	if code != 2 || !strings.HasPrefix(out, "acme/store (Gemfile.lock): ci_only consumer workflow unavailable") {
@@ -319,5 +324,88 @@ func TestLocalSelectionAndOutput(t *testing.T) {
 	code, out, diagnostics = runCheck("--consumer", "acme/billing", "--human")
 	if code != 2 || out != "" || !strings.Contains(diagnostics, "no verified consumers") {
 		t.Fatal(code, out, diagnostics)
+	}
+}
+
+func TestAttemptBudget(t *testing.T) {
+	pass := attempt{Status: "pass"}
+	failed := attempt{Status: "fail", Failure: "A"}
+	timeout := fail("test_timeout", context.DeadlineExceeded)
+	for _, tc := range []struct {
+		name, expected string
+		first          attempt
+		err            error
+		retry          string
+	}{
+		{"pass", "", pass, nil, ""},
+		{"assertion", "", failed, nil, ""},
+		{"recorded failure", "A", failed, nil, ""},
+		{"different failure", "B", failed, nil, "replay_mismatch"},
+		{"unexpected local pass", "A", pass, nil, "replay_mismatch"},
+		{"timeout", "", attempt{}, timeout, "test_timeout"},
+		{"database readiness", "", attempt{}, fail("database_unavailable", context.DeadlineExceeded), "database_unavailable"},
+		{"interrupted", "", attempt{}, fail("unrecognized_output", errMissingResult), "missing_result"},
+		{"empty", "", attempt{}, fail("unrecognized_output", errors.New("empty suite")), ""},
+		{"setup", "", attempt{}, fail("setup_failed", errors.New("bad config")), ""},
+		{"database configuration", "", attempt{}, fail("database_unavailable", errors.New("invalid settings")), ""},
+		{"unverified", "", attempt{}, fail("package_unverified", errors.New("mismatch")), ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			runs, reason, err := runAttempts(t.Context(), tc.expected, func() (attempt, error) {
+				calls++
+				if calls == 1 {
+					return tc.first, tc.err
+				}
+				return failed, nil
+			})
+			wantCalls, wantErr := 1, tc.err
+			var want []attempt
+			if tc.err == nil {
+				want = append(want, tc.first)
+			}
+			if tc.retry != "" {
+				wantCalls, wantErr = 2, nil
+				want = append(want, failed)
+			}
+			if calls != wantCalls || err != wantErr || reason != tc.retry || !reflect.DeepEqual(runs, want) {
+				t.Fatal(calls, runs, reason, err)
+			}
+		})
+	}
+	t.Run("two interruptions", func(t *testing.T) {
+		calls := 0
+		runs, reason, err := runAttempts(t.Context(), "", func() (attempt, error) {
+			calls++
+			return attempt{}, timeout
+		})
+		if calls != 2 || reason != "test_timeout" || err != timeout || len(runs) != 0 {
+			t.Fatal(calls, runs, reason, err)
+		}
+	})
+	t.Run("cancelled", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		calls := 0
+		_, reason, err := runAttempts(ctx, "", func() (attempt, error) {
+			calls++
+			cancel()
+			return attempt{}, timeout
+		})
+		if calls != 1 || reason != "" || err != context.Canceled {
+			t.Fatal(calls, reason, err)
+		}
+	})
+}
+
+func TestBoundedDiagnostics(t *testing.T) {
+	var tail logTail
+	for _, s := range []string{strings.Repeat("x", 1024), strings.Repeat("y", 2500), "end"} {
+		if n, err := tail.Write([]byte(s)); n != len(s) || err != nil {
+			t.Fatal(n, err)
+		}
+	}
+	if string(tail) != strings.Repeat("y", 2045)+"end" {
+		t.Fatal(string(tail))
 	}
 }

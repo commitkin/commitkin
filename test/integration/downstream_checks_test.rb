@@ -58,8 +58,8 @@ class DownstreamChecksTest < ActionDispatch::IntegrationTest
     assert_requested create
     run.executions.order(:id).each_with_index do |execution, index|
       dispatch(execution, 300 + index)
-      right = index.zero? ? [ attempt("broken test"), attempt("broken test") ] : [ attempt ]
-      report(execution, "base" => [ attempt ], "candidate" => right)
+      right = index.zero? ? [ attempt("broken test") ] : [ attempt ]
+      report(execution, "base" => [ attempt ], "candidate" => right, "retries" => { "base" => "missing_result" })
     end
     published = stub_request(:patch, api(@producer, "check-runs/77")).with(body: hash_including(conclusion: "failure")).to_return_json(body: { id: 77 })
     PublishCheckJob.perform_now(run)
@@ -68,7 +68,8 @@ class DownstreamChecksTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "pre", /broken test/
     assert_select "h4", I18n.t("checks.sides.base")
-    assert_select "h4:contains('#{I18n.t("checks.sides.candidate")}') + ol .badge--fail", count: 2
+    assert_select "p", I18n.t("comparisons.show.retry", reason: I18n.t("reasons.missing_result"))
+    assert_select "h4:contains('#{I18n.t("checks.sides.candidate")}') + ol .badge--fail", count: 1
     assert_select "#results ~ article", count: 2
     hidden = run.executions.find_by!(status: "regression").consumer.repository
     stub_github_access(@user, repositories: [ @producer, *[ @app, @second ].excluding(hidden) ])
@@ -76,9 +77,26 @@ class DownstreamChecksTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "#results ~ article", count: 1
     assert_select "#results ~ article pre", count: 0
-    assert_select "section[aria-labelledby=investigate] code", count: 2
+    assert_select "section[aria-labelledby=investigate] code", count: 1
     assert_not_includes response.body, "broken test"
     assert_no_match hidden.name, response.body
+  end
+
+  test "a retry with no completed candidate shows the reason without a test outcome" do
+    library = create(:library, repository: @producer)
+    consumer = create(:consumer, :enabled, library:, repository: @app)
+    comparison = create(:comparison, library:)
+    execution = create(:execution, consumer:, comparison:, kind: :comparison)
+    execution.report!("base" => [ attempt.stringify_keys ], "error" => "test_timeout", "retries" => { "candidate" => "missing_result" })
+
+    get comparison_path(comparison)
+
+    assert_response :success
+    assert_select "h4", text: I18n.t("checks.sides.candidate")
+    assert_select "p", text: I18n.t("comparisons.show.retry", reason: I18n.t("reasons.missing_result"))
+    assert_select "ol.attempts", count: 1
+    assert_select "ol.attempts .badge--pass", count: 1
+    assert_select "p", text: I18n.t("reasons.test_timeout")
   end
 
   test "Go comparison details distinguish required and selected versions and show the downstream compiler failure" do

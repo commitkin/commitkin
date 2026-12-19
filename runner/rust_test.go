@@ -58,7 +58,7 @@ checksum = "4a5f13b858c8d314ee3e8f639011f7ccefe71f97f96e50151fb991f267928e2c"
 	if !strings.Contains(failed.Failure, "shop::checkout") || failed.SelectedVersion != "1.0.16" {
 		t.Fatal(failed)
 	}
-	report.Candidate[1] = report.Base[0]
+	report.Candidate = append(report.Candidate, report.Base[0])
 	report.Candidate[1].Artifact, report.Candidate[1].Installed = failed.Artifact, failed.Artifact
 	if verdict, _ := report.verdict(); verdict != "flaky" {
 		t.Fatalf("failure followed by a pass: %s", verdict)

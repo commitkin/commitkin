@@ -9,7 +9,7 @@ en:
       open: "Investigation for %{headline}"
       languages: Findings by language
       language: "%{language} (%{count})"
-      intro: We replayed reported regressions on public demo pull requests. The base passed and the change failed twice. Open an investigation for the diagnosis, source references, patch and local test results.
+      intro: We replayed reported regressions on public demo pull requests. The base passed and the change failed. Each case shows the recorded attempts. Open an investigation for the diagnosis, source references, patch and local test results.
       outcomes: “Verified locally” covers the selected tests only. “Review required” means the patch needs a closer look. If the installed package or a dependency changed unexpectedly, the comparison can’t isolate the fix.
       controls: We tested historical fixes and reverts separately. Local patches leave the original GitHub check unchanged.
     show:

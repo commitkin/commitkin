@@ -51,9 +51,7 @@ func randomName() string {
 
 func docker(ctx context.Context, args ...string) error {
 	cmd := exec.CommandContext(ctx, "docker", args...)
-	cmd.Stdout = os.Stderr
-	cmd.Stderr = os.Stderr
-	return cmd.Run()
+	return runLogged(ctx, cmd)
 }
 
 func cleanupDocker(args ...string) {
@@ -90,6 +88,8 @@ func resolveImage(ctx context.Context, ref string) (string, error) {
 }
 
 type runtime struct {
+	retries                            map[string]string
+	expectedFailure                    string
 	dockerEnv                          []string
 	work, suite, image, dbImage, label string
 	platform                           string
@@ -125,7 +125,8 @@ func compareWithPatch(ctx context.Context, c inputs, s settings, src sources, fi
 		return e, err
 	}
 	defer os.RemoveAll(work)
-	r := runtime{work: work, label: randomName(), config: c, settings: s}
+	e.Retries = make(map[string]string)
+	r := runtime{work: work, label: randomName(), config: c, settings: s, retries: e.Retries}
 	if r.suite, err = eco.installSuite(work); err != nil {
 		return e, err
 	}
@@ -175,6 +176,9 @@ func compareWithPatch(ctx context.Context, c inputs, s settings, src sources, fi
 		e.Candidate = e.Base
 		return e, nil
 	}
+	if e.Base[0].Status == "pass" {
+		r.expectedFailure = fix.failure
+	}
 	e.Candidate, err = r.side(ctx, "candidate", src.Candidate, src.Consumer)
 	if err != nil || fix.archive == "" || !reproduced(e, fix.failure) {
 		return e, err
@@ -183,11 +187,7 @@ func compareWithPatch(ctx context.Context, c inputs, s settings, src sources, fi
 		e.Patched, err = r.side(ctx, "patched", fix.archive, src.Consumer)
 	} else {
 		path := filepath.Join(work, "candidate", eco.artifact)
-		a, testErr := r.test(ctx, path, e.Candidate[0].Artifact, fix.archive)
-		if testErr != nil {
-			return e, testErr
-		}
-		e.Patched = []attempt{a}
+		e.Patched, err = r.testSide(ctx, "patched", path, e.Candidate[0].Artifact, fix.archive)
 	}
 	return e, err
 }
@@ -207,12 +207,11 @@ func (r *runtime) prepare(ctx context.Context, consumer, tag string, env *enviro
 	args := append(r.sandbox(name, "default", "4g"), "-v", consumer+":/inputs/source.tar:ro",
 		"--entrypoint", "sh", r.image, "-ec", `"$1" "$2" prepare "$3" && rm -rf /work`, "prepare", eco.interpreter, eco.script, r.config.Lockfile)
 	cmd := r.dockerCommand(ctx, args...)
-	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
-	if err := cmd.Run(); err != nil {
+	if err := runLogged(ctx, cmd); err != nil {
 		return fail("prepare_failed", err)
 	}
 	commit := r.dockerCommand(ctx, "commit", name, tag)
-	commit.Stderr = os.Stderr
+	commit.Stderr = progress(ctx)
 	id, err := commit.Output()
 	if err != nil {
 		return fail("prepare_failed", err)
@@ -255,8 +254,7 @@ func (r runtime) side(ctx context.Context, side, archive, consumer string) ([]at
 	args := append(r.sandbox(name, "none", "3g"), "-v", archive+":/inputs/source.tar:ro", "--volume", "/output", "-e", "COMMITKIN_BUILD_SETUP="+r.settings.BuildSetup, "--entrypoint", eco.interpreter, r.image, eco.script, "build", r.config.Manifest, r.config.Package)
 	build, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	cmd := r.dockerCommand(build, args...)
-	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
-	err := cmd.Run()
+	err := runLogged(build, cmd)
 	cancel()
 	if err != nil {
 		return nil, fail("build_failed", fmt.Errorf("package build: %w", err))
@@ -264,7 +262,7 @@ func (r runtime) side(ctx context.Context, side, archive, consumer string) ([]at
 	// Copy the artifact out of the stopped build container as the runner's host user.
 	path := filepath.Join(dst, eco.artifact)
 	copyArtifact := r.dockerCommand(ctx, "cp", name+":/output/"+eco.artifact, path)
-	copyArtifact.Stderr = os.Stderr
+	copyArtifact.Stderr = progress(ctx)
 	if err := copyArtifact.Run(); err != nil {
 		return nil, fail("build_failed", err)
 	}
@@ -285,18 +283,50 @@ func (r runtime) side(ctx context.Context, side, archive, consumer string) ([]at
 	if err != nil {
 		return nil, err
 	}
-	var results []attempt
-	for range 2 {
-		a, err := r.test(ctx, path, hex.EncodeToString(h.Sum(nil)), consumer)
-		if err != nil {
-			return nil, err
-		}
-		results = append(results, a)
-		if a.Status == "pass" {
-			break
-		}
+	return r.testSide(ctx, side, path, hex.EncodeToString(h.Sum(nil)), consumer)
+}
+
+func (r runtime) testSide(ctx context.Context, side, path, digest, consumer string) ([]attempt, error) {
+	expected := ""
+	if side == "candidate" {
+		expected = r.expectedFailure
 	}
-	return results, nil
+	results, reason, err := runAttempts(ctx, expected, func() (attempt, error) {
+		return r.test(ctx, path, digest, consumer)
+	})
+	if reason != "" && r.retries != nil {
+		r.retries[side] = reason
+	}
+	return results, err
+}
+
+// An interrupted attempt has no trustworthy test status. Keep its reason separately.
+func runAttempts(ctx context.Context, expected string, run func() (attempt, error)) ([]attempt, string, error) {
+	first, err := run()
+	var results []attempt
+	var reason string
+	switch {
+	case err == nil:
+		results = append(results, first)
+		if expected == "" || matchesFailure(first.Failure, expected) {
+			return results, "", nil
+		}
+		reason = "replay_mismatch"
+	case errors.Is(err, errMissingResult):
+		reason = "missing_result"
+	case errorCode(err) == "test_timeout" || errorCode(err) == "database_unavailable" && errors.Is(err, context.DeadlineExceeded):
+		reason = errorCode(err)
+	default:
+		return nil, "", err
+	}
+	if ctx.Err() != nil {
+		return results, "", ctx.Err()
+	}
+	next, err := run()
+	if err == nil {
+		results = append(results, next)
+	}
+	return results, reason, err
 }
 
 type limitedLog struct {
@@ -315,7 +345,7 @@ func (l *limitedLog) Write(p []byte) (int, error) {
 	return n, nil
 }
 
-func (r runtime) test(ctx context.Context, artifact, digest, consumer string) (attempt, error) {
+func (r runtime) test(ctx context.Context, artifact, digest, consumer string) (result attempt, testErr error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
 	defer cancel()
 	name := randomName()
@@ -334,6 +364,9 @@ func (r runtime) test(ctx context.Context, artifact, digest, consumer string) (a
 		}
 		ready, stop := context.WithTimeout(ctx, time.Minute)
 		err := docker(ready, "exec", db, "sh", "-ec", "until pg_isready -U postgres; do sleep 1; done")
+		if ready.Err() != nil {
+			err = ready.Err()
+		}
 		stop()
 		if err != nil {
 			return attempt{}, fail("database_unavailable", err)
@@ -360,8 +393,15 @@ func (r runtime) test(ctx context.Context, artifact, digest, consumer string) (a
 	}
 	defer r.cleanupDocker("rm", "-fv", name)
 	var log limitedLog
+	if progress(ctx) == io.Discard {
+		defer func() {
+			if testErr != nil && log.Len() > 0 {
+				fmt.Fprintln(os.Stderr, strings.TrimSpace(string(log.Bytes()[max(0, log.Len()-2048):])))
+			}
+		}()
+	}
 	cmd := r.dockerCommand(ctx, args...)
-	out := io.MultiWriter(os.Stderr, &log)
+	out := io.MultiWriter(progress(ctx), &log)
 	cmd.Stdout = out
 	cmd.Stderr = out
 	err = cmd.Run()

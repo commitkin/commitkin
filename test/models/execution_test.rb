@@ -64,27 +64,15 @@ class ExecutionTest < ActiveSupport::TestCase
     assert_equal "setup_failed", @consumer.reload.state
   end
 
-  test "reports retain only supported evidence and well-formed optional diagnostics" do
+  test "a failed retry leaves the completed baseline visible and the check incomplete" do
     pass = JSON.parse(file_fixture("runner-verdicts.json").read).fetch("attempts").fetch("pass")
-    locations = (1..6).map { "test/request.rb:#{it}" }
-    attempt = pass.merge("tests" => 6, "skipped" => 0, "assertions" => -1, "locations" => [ nil, *locations ],
-      "selected_version" => [ "bad" ], "extra" => "unexpected")
-    @execution.report!("base" => [ attempt ], "candidate" => [ pass.merge("selected_version" => "1.2.3") ],
-      "environment" => { "image" => "a" * 129, "postgres" => false, "image_config" => "ruby:latest", "prepared_image" => "tag", "prepared_config" => [], "prepared_platform" => false,
-        "prepared_files_v1" => "invalid", "prepared_runtime_v1" => {}, "postgres_config" => 123, "other" => "ignored" })
+    @execution.report!("base" => [ pass ], "candidate" => [], "error" => "test_timeout", "retries" => { "candidate" => "missing_result" })
 
-    assert_predicate @execution.reload, :pass?
-    assert_equal pass.merge("tests" => 6, "skipped" => 0, "locations" => locations.first(5)), @execution.attempts("base").sole
-    assert_equal "1.2.3", @execution.selected_version("candidate")
-    assert_not @execution.evidence.key?("environment")
-  end
-
-  test "unknown and legacy runner errors are recorded as runner errors" do
-    %w[execution_error something_new].each do |code|
-      execution = create(:execution, consumer: @consumer)
-      execution.report!("error" => code)
-      assert_equal "runner_error", execution.reason
-    end
+    assert_predicate @execution.reload, :incomplete?
+    assert_equal "test_timeout", @execution.reason
+    assert_equal "missing_result", @execution.evidence.dig("retries", "candidate")
+    assert_equal [ pass ], @execution.attempts("base")
+    assert_empty @execution.attempts("candidate")
   end
 
   test "overdue executions are settled with the reason their runner went quiet" do

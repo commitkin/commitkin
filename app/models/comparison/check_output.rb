@@ -36,10 +36,6 @@ class Comparison::CheckOutput
     "commitkin investigate --run #{@comparison.id}"
   end
 
-  def prompt
-    I18n.t("checks.investigate.prompt", command:)
-  end
-
   def advisory_entries
     return [ Entry.new(I18n.t("checks.#{@advisory.notice}"), nil) ] if @advisory.notice
 
@@ -56,7 +52,7 @@ class Comparison::CheckOutput
 
   def with_investigation(text)
     cli = Rails.configuration.x.compatibility_origin + Rails.application.routes.url_helpers.cli_path
-    [ text, I18n.t("checks.investigate.guide", cli:), "```sh\n#{command}\n```", "```text\n#{prompt}\n```" ].join("\n\n")
+    [ text, I18n.t("checks.investigate.guide", cli:), "```sh\n#{command}\n```" ].join("\n\n")
   end
 
   # Counts only: the producer's PR may be public while the untested apps are private.

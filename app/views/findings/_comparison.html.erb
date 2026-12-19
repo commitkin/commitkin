@@ -3,6 +3,7 @@
   <h2><%= t(".title") %></h2>
   <dl class="finding__comparison">
     <% { base: :pass, candidate: :fail, retry: :fail, control: :pass }.each do |stage, outcome| %>
+      <% next if stage == :retry && observations[:retry].blank? %>
       <div>
         <dt><%= t(".#{stage}") %></dt>
         <dd>

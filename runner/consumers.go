@@ -172,20 +172,24 @@ func (r consumerReport) printHuman() {
 			fmt.Printf("  → %s\n", c.Check)
 		}
 	}
-	if len(r.Gaps) > 0 {
-		fmt.Println("\nSetup gaps")
-	}
-	for _, g := range r.Gaps {
-		fmt.Printf("  %s (%q) — %s\n", g.Repository, g.Lockfile, gapReasons[g.Reason])
-	}
+	printGaps(r.Gaps)
 	if r.Status == "empty" {
 		fmt.Println("No verified consumers visible for this selection. Check app access and verification.")
 	}
 	fmt.Println("\nNo tests run. Local readiness, code path coverage and breakage remain unknown.")
-	if r.Gaps == nil {
-		fmt.Println("This server did not report setup gaps.")
-	}
 	if slices.Contains(r.Unknowns, "default_branch") {
 		fmt.Println("Default branch information is incomplete.")
+	}
+}
+
+func printGaps(gaps []setupGap) {
+	if len(gaps) > 0 {
+		fmt.Println("\nSetup gaps")
+	}
+	for _, g := range gaps {
+		fmt.Printf("  %s (%q) — %s\n", g.Repository, g.Lockfile, gapReasons[g.Reason])
+	}
+	if gaps == nil {
+		fmt.Println("This server did not report setup gaps.")
 	}
 }

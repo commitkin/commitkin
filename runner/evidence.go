@@ -118,17 +118,17 @@ func (p *preparedComparison) difference() string {
 func (p *preparedComparison) note() string {
 	switch {
 	case p.Platform == "changed":
-		return "The prepared image platform changed. Check the OS and architecture."
+		return "The prepared image OS or architecture changed."
 	case p.Config == "unknown":
-		return "Prepared image identity is unavailable. Check the recorded config and platform."
+		return "Prepared image identity is unavailable."
 	case p.Config == "match":
-		return "Prepared image measurements conflict with the matching config. Review both reports."
+		return "Prepared image measurements conflict with the matching config."
 	case p.Files == "changed" && p.Runtime == "changed":
-		return "Prepared files and runtime settings changed. Review dependency preparation and image settings."
+		return "Prepared files and runtime settings changed."
 	case p.Files == "changed":
-		return "Prepared files changed. Check installed files, caches and build logs."
+		return "Prepared files changed."
 	case p.Runtime == "changed":
-		return "Prepared runtime settings changed. Review the image environment and startup command."
+		return "Prepared runtime settings changed."
 	case p.Files == "match" && p.Runtime == "match":
 		return "Measured files and runtime settings match despite different prepared image configs. Metadata can vary."
 	default:
@@ -137,13 +137,14 @@ func (p *preparedComparison) note() string {
 }
 
 type evidence struct {
-	Environment *environment `json:"environment,omitempty"`
-	Patched     []attempt    `json:"patched,omitempty"`
-	Base        []attempt    `json:"base"`
-	Candidate   []attempt    `json:"candidate"`
-	Seconds     int          `json:"seconds,omitempty"`
-	Error       string       `json:"error,omitempty"`
-	Detail      string       `json:"detail,omitempty"`
+	Retries     map[string]string `json:"retries,omitempty"`
+	Environment *environment      `json:"environment,omitempty"`
+	Patched     []attempt         `json:"patched,omitempty"`
+	Base        []attempt         `json:"base"`
+	Candidate   []attempt         `json:"candidate"`
+	Seconds     int               `json:"seconds,omitempty"`
+	Error       string            `json:"error,omitempty"`
+	Detail      string            `json:"detail,omitempty"`
 }
 
 var (
@@ -205,6 +206,9 @@ func testResult(log string, code int, digest string) (attempt, error) {
 	if code == 0 && passed && !failed {
 		result.Status = "pass"
 		return result, nil
+	}
+	if !miniSummary.MatchString(tests) && !rspecSummary.MatchString(tests) {
+		return attempt{}, fail("unrecognized_output", errMissingResult)
 	}
 	if code != 1 || !failed {
 		return attempt{}, fail("unrecognized_output", errors.New("test command did not produce a recognized nonempty result"))
@@ -309,12 +313,7 @@ func (e evidence) verdict() (string, string) {
 		}
 	}
 	for _, side := range sides {
-		if side[0].Status == "fail" && len(side) == 1 {
-			return "incomplete", "missing_retry"
-		}
-	}
-	for _, side := range sides {
-		if len(side) == 2 && (side[0].Status != "fail" || side[1].Status != "fail" || side[0].Failure != side[1].Failure) {
+		if len(side) == 2 && (side[0].Status != side[1].Status || side[0].Failure != side[1].Failure) {
 			return "flaky", "unstable_failure"
 		}
 	}

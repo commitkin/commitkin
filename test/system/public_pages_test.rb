@@ -8,7 +8,7 @@ class PublicPagesTest < ApplicationSystemTestCase
     digest = "a" * 64
     RunnerRelease.stub(:digests, { "linux-amd64" => digest }) do
       visit root_path
-      assert_selector "h1", text: "Give your coding agent the tests in other repos."
+      assert_selector "h1", text: "Will your change break downstream apps?"
       assert_no_horizontal_overflow
 
       click_link I18n.t("home.show.setup")
@@ -250,12 +250,9 @@ class PublicPagesTest < ApplicationSystemTestCase
       prompt = page.evaluate_script("window.copiedPrompt")
       page.execute_script("delete navigator.clipboard.writeText")
       assert_includes prompt, "GitHub check 152947801022"
-      assert_includes prompt, "--run and --execution"
-      assert_includes prompt, "both Meson targets"
-      assert_includes prompt, "Target the unpacked pandas source"
-      assert_includes prompt, "APPLY_PANDAS_FIX=1"
-      assert_includes prompt, "--reproduce --build-image c14920e63d57"
-      assert_includes prompt, "--consumer-patch ../proposals/cython-harness.patch"
+      assert_includes prompt, "--execution"
+      assert_not_includes prompt, "APPLY_PANDAS_FIX"
+      assert_not_includes prompt, "--consumer-patch"
       assert_no_horizontal_overflow
     end
   end
@@ -369,7 +366,7 @@ class PublicPagesTest < ApplicationSystemTestCase
       prompt = page.evaluate_script("window.copied")
       assert_includes prompt, "GitHub check 153394319779"
       assert_includes prompt, "--execution 01a27eb0-9459-7f6e-83fa-30fccb59bcfb"
-      assert_includes prompt, "--producer-patch"
+      assert_not_includes prompt, "--producer-patch"
     ensure
       page.execute_script("delete navigator.clipboard.writeText")
     end
@@ -397,9 +394,9 @@ class PublicPagesTest < ApplicationSystemTestCase
       prompt = page.evaluate_script("window.copied")
       assert_includes prompt, "GitHub check 153483944826"
       assert_includes prompt, "--execution 01a27f2e-3ebb-7cd8-897a-2448fcb0654e"
-      assert_includes prompt, "Prefer the nix fix"
-      assert_includes prompt, "--build-image 5805b55979fc5d8130c4388710c33801a769e5a9 --producer-patch rust-libc.patch"
-      assert_includes prompt, "Ask before using Docker or networked preparation"
+      assert_not_includes prompt, "Prefer the nix fix"
+      assert_not_includes prompt, "--build-image 5805b55979fc5d8130c4388710c33801a769e5a9 --producer-patch rust-libc.patch"
+      assert_includes prompt, "Don’t run repository code"
     ensure
       page.execute_script("delete navigator.clipboard.writeText")
     end
@@ -427,7 +424,7 @@ class PublicPagesTest < ApplicationSystemTestCase
       prompt = page.evaluate_script("window.copied")
       assert_includes prompt, command
       assert_includes prompt, "GitHub check #{check_id}"
-      assert_includes prompt, "fixture"
+      assert_not_includes prompt, "fixture"
     ensure
       page.execute_script("delete navigator.clipboard.writeText")
     end

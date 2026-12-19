@@ -1,6 +1,15 @@
 require "test_helper"
 
 class FindingsTest < ActionView::TestCase
+  test "only recorded stages appear in the comparison" do
+    view.lookup_context.prefixes << "application"
+    render partial: "findings/comparison", locals: { observations: { base: "passed", candidate: "failed", control: "passed" } }
+
+    assert_select "dt", count: 3
+    assert_select "dt", text: I18n.t("findings.comparison.retry"), count: 0
+    assert_select ".badge--fail", count: 1
+  end
+
   test "the patch viewer escapes file names and source code" do
     source = "--- a/<img>\n+++ b/<img>\n@@ -1 +1 @@\n-old\n+<script>alert(1)</script>\n"
     render partial: "findings/patch", locals: { patch: FindingPatch.new(source) }

@@ -21,7 +21,7 @@ func gitCommand(ctx context.Context, dir string, input []byte, args ...string) *
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = dir
 	cmd.Stdin = bytes.NewReader(input)
-	cmd.Stderr = os.Stderr
+	cmd.Stderr = progress(ctx)
 	// Git hooks may export an index or worktree. Scratch repositories must own their index.
 	for _, entry := range os.Environ() {
 		key, _, _ := strings.Cut(entry, "=")

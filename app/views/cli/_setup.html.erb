@@ -3,10 +3,10 @@
   <div class="stack">
     <h2 id="start"><%= t(".heading") %></h2>
     <ol data-turbo="false">
-      <li><%= link_to t(".download"), "#cli-download", class: "text-link" %></li>
-      <li><%= t(".install_html", command: link_to(t(".command"), "#install-skills", class: "text-link")) %></li>
       <li><%= t(".connect_html", connect: link_to(t(".connect"), docs_url("connect-a-library"), class: "text-link")) %></li>
+      <li><%= link_to t(".download"), "#cli-download", class: "text-link" %></li>
       <li><%= t(".token_html", token: link_to(t(".token"), "#cli_token", class: "text-link")) %></li>
+      <li><%= t(".install_html", command: link_to(t(".command"), "#install-skills", class: "text-link")) %></li>
       <li><%= t(".session") %></li>
     </ol>
     <p class="meta"><%= t(".other_html", manual: link_to(t(".manual"), docs_url("give-your-agent-the-skill"), class: "text-link")) %></p>

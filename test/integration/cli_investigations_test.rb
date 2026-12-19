@@ -23,7 +23,8 @@ class CLIInvestigationsTest < ActionDispatch::IntegrationTest
     assert_equal [ @execution.id, @execution.consumer_sha, @consumer.command_arguments ], app.values_at("execution", "revision", "command")
     assert_equal @library.runner_package.stringify_keys, app.fetch("package_inputs")
     assert_equal "commitkin investigate --run #{@run.id} --execution #{@execution.id} --reproduce", app.fetch("reproduce")
-    assert_equal %w[fail fail], app.fetch("candidate").pluck("status")
+    assert_equal [ "fail" ], app.fetch("candidate").pluck("status")
+    assert_equal({ "base" => "test_timeout" }, app.fetch("retries"))
     assert_equal "rubygems-v2", app.fetch("base").sole["dependency_schema"]
     assert_equal [ "linux/amd64", "sha256:" + "a" * 64, "sha256:" + "b" * 64, "linux/arm64" ],
       app.fetch("environment").values_at("platform", "image_config", "postgres_config", "postgres_platform")
@@ -113,7 +114,8 @@ class CLIInvestigationsTest < ActionDispatch::IntegrationTest
     @execution.update!(evidence: @execution.evidence.except("inputs"))
     investigate
     app = response.parsed_body.fetch("consumers").sole
-    assert_equal %w[fail fail], app.fetch("candidate").pluck("status")
+    assert_equal [ "fail" ], app.fetch("candidate").pluck("status")
+    assert_equal({ "base" => "test_timeout" }, app.fetch("retries"))
     assert_includes app.fetch("missing"), "configuration"
     assert_empty app.slice("reproduce", "package_inputs", "command", "lockfile", "framework")
   end
@@ -136,12 +138,7 @@ class CLIInvestigationsTest < ActionDispatch::IntegrationTest
     assert_not_includes summary, "sensitive"
     sign_in_as @user
     get comparison_path(@run)
-    assert_select "section[aria-labelledby=investigate] code", count: 2 do |blocks|
-      blocks.each do |block|
-        assert_includes block.text, command
-        assert_not_includes block.text, "--json"
-      end
-    end
+    assert_select "section[aria-labelledby=investigate] code", text: command, count: 1
   end
 
   private
@@ -151,7 +148,7 @@ class CLIInvestigationsTest < ActionDispatch::IntegrationTest
       base_sha: @run.base_sha, consumer_sha: generate(:git_sha))
     pass = { "status" => "pass", "artifact" => "a" * 64, "installed" => "a" * 64, "dependencies" => "b" * 64, "dependency_schema" => "rubygems-v2" }
     failure = pass.merge("status" => "fail", "failure" => "sensitive")
-    execution.report!("base" => [ pass ], "candidate" => [ failure, failure ], "environment" => {
+    execution.report!("base" => [ pass ], "candidate" => [ failure ], "retries" => { "base" => "test_timeout" }, "environment" => {
       "platform" => "linux/amd64", "ignored" => "ignored", "image" => "sha256:" + "c" * 64, "image_config" => "sha256:" + "a" * 64,
       "prepared_image" => "sha256:" + "e" * 64, "prepared_config" => "sha256:" + "f" * 64, "prepared_platform" => "linux/amd64",
       "prepared_files_v1" => "sha256:" + "1" * 64, "prepared_runtime_v1" => "sha256:" + "2" * 64,

@@ -23,8 +23,8 @@ en:
         heading: Investigate this regression
         cli: Set up the CLI and skill
         body_html: "%{cli}, then copy this command to read the evidence."
-        prompt: Ask your coding agent
         privacy: Your account determines which apps and logs you can see. Private app details stay with their team. Your agent uses your own subscription.
+      retry: "Retried after an interrupted attempt. %{reason}"
       pull_request: Pull request
       pull_request_link: "#%{number} on GitHub"
       revisions:

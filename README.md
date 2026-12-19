@@ -1,13 +1,13 @@
 # Commitkin
 
-Commitkin tests package changes against the apps that use them. Check your edits locally, get a GitHub check on the proposed merge and investigate failures with your own coding agent. Commitkin is free and open source.
+Commitkin finds apps that depend on your package and runs their existing tests against your changes. Get automatic GitHub PR checks, test local edits and reproduce failures at the exact revisions. Commitkin is free and open source.
 
 It supports npm packages, Python distributions, PHP Composer packages, Go modules, Rust crates and Ruby gems.
 
 ## Get started
 
 1. [Sign in](https://app.commitkin.com/session/new), [register your package](DOCS.md#connect-a-library) and connect a downstream app. Commitkin finds dependencies in connected repositories. [Independent apps can opt in](DOCS.md#connect-independently-owned-repositories) to a separate advisory check.
-2. Review the generated workflow in the app and verify its existing test command. The [PR check](DOCS.md#read-a-pr-check) uses the app’s own GitHub Actions minutes. A passing baseline and two matching failures on the proposed merge establish a new regression.
+2. Review the generated workflow in the app and verify its existing test command. The [PR check](DOCS.md#read-a-pr-check) uses the app’s own GitHub Actions minutes. Commitkin runs each side once by default. If the baseline passes and the proposed merge fails a test or downstream compilation with stable dependencies, the check reports a regression.
 3. To check edits or investigate a PR locally, install the latest CLI on macOS or Linux.
 
 ```sh
@@ -40,11 +40,11 @@ Ask “Which downstream apps can test this package? Don’t edit or run tests.�
 
 ## Investigate a regression
 
-Copy the command from the failing check or use the [commitkin-investigate](.agents/skills/commitkin-investigate) skill. In the PR checkout, ask “Investigate the failing Commitkin check on this PR and tell me what I should do.”
+Copy the command from the failing check or use the [commitkin-investigate](.agents/skills/commitkin-investigate) skill. In the PR checkout, ask “Which downstream test failed on this PR? Show the evidence and any gaps.”
 
 In the [Rails Action Cable investigation](https://www.commitkin.com/findings/websocket-driver-actioncable#investigation), a change in websocket-driver exposed two missing headers in a mock request. Updating the Rails fixture restored the selected test locally. The driver needed no change for that case. [Explore the historical findings](https://www.commitkin.com/findings).
 
-Your agent can [verify a package or app patch](DOCS.md#reproduce-and-verify-a-patch) in disposable Docker containers without editing your checkout. You provide the compute and any AI subscription. Commitkin sends no code to AI providers. Local results leave the GitHub check unchanged.
+You can optionally [verify a package or app patch](DOCS.md#reproduce-and-verify-a-patch) in disposable Docker containers without editing your checkout. You provide the compute and any AI subscription. Commitkin sends no code to AI providers. Local results leave the GitHub check unchanged.
 
 ## Local development
 
@@ -65,7 +65,7 @@ Setup builds the CLI for Linux and macOS, installs the binaries for download, an
 
 A change to `rails_worktree` broke Commitkin’s sign-in test. [See the passing baseline, confirmed regression, and passing revert.](https://github.com/justinko/rails_worktree/pull/1)
 
-Suppose your organization owns a `pricing` gem and a Rails application that lists it in its lockfile. Register the gem, add the generated workflow to the app, and verify its existing pricing test command. When a gem PR changes how discounts are rounded, Commitkin runs those tests against both packaged versions at the same app revision. A passing baseline followed by the same failure twice on the candidate produces a failing GitHub Check. Independent projects can use **Enrollments → Request testing for a public package** or **Invite a consumer**. Both maintainers approve. Their separate advisory check names public apps and reports private apps only as counts, such as **1 private app · New regression**. Only the private app’s team sees its repository, command, and logs.
+Suppose your organization owns a `pricing` gem and a Rails application that lists it in its lockfile. Register the gem, add the generated workflow to the app, and verify its existing pricing test command. When a gem PR changes how discounts are rounded, Commitkin runs those tests against both packaged versions at the same app revision. A passing baseline followed by a recognized candidate failure produces a failing GitHub Check. Independent projects can use **Enrollments → Request testing for a public package** or **Invite a consumer**. Both maintainers approve. Their separate advisory check names public apps and reports private apps only as counts, such as **1 private app · New regression**. Only the private app’s team sees its repository, command, and logs.
 
 ## GitHub App
 

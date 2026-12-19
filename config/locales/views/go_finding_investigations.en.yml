@@ -8,17 +8,12 @@ en:
         No upstream change is needed.
       amd64_rerun_html: >-
         The earlier arm64 runs flagged <code>image_or_platform</code>. We selected the
-        recorded Go image by digest for Docker pulls and lookups, leaving the shared tag
+        recorded Go image by digest for Docker pulls and lookups
+        (<code>golang@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f</code>), leaving the shared tag
         unchanged. For these runs alone, we set <code>DOCKER_DEFAULT_PLATFORM=linux/amd64</code>
         to select amd64 under emulation. Both <code>--reproduce</code> and
         <code>--consumer-patch</code> matched the CI diagnostics and reported no differences
         in the inputs the CLI checks.
-      amd64_focus: >-
-        %{focus} After Docker approval, use the recorded Go image index
-        golang@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f
-        for pulls and lookups without changing the shared tag. Scope DOCKER_DEFAULT_PLATFORM=linux/amd64
-        to both runs. This selects the platform only. Stop if you can’t verify the digest
-        and the amd64 image configuration against CI.
       go_patch_html: >-
         Apply this diff at the root of the %{consumer}. The patched run used the same
         candidate module ZIP. Other module versions and checksums stayed fixed.
@@ -45,9 +40,6 @@ en:
           from the same image and checks the error. It still checks mirror access and refusal
           without the reader CA. We used a local registry. The replay didn’t cover
           production traffic, a live cluster or vet.
-        focus: >-
-          Follow the image passed to Registry.Push. Check manifest conversion and its error handling,
-          then distinguish the registry test from the original vet failure.
         sources:
           - label: Push signature
             url: https://github.com/commitkin/demo-chalkos/blob/b438aea6a4df3cba52ae97890fdcf0ce46aaae1a/pkg/chalkbuild/registry.go#L112-L120
@@ -73,9 +65,6 @@ en:
           from Adele’s fix and adjusted the diff context for v1.0.3. A separate go build ./mux
           also failed twice and passed with the patch. We didn’t send a QUERY request or run
           the whole application.
-        focus: >-
-          Trace the missing Query method through processRouter. Compare route scoping in the adjacent
-          forwarders and check whether the tests exercise QUERY requests.
         sources:
           - label: Router interface
             url: https://github.com/commitkin/demo-chi/blob/34103b4046fb76169424ccc179a2831eb41c00e1/chi.go#L98-L109
@@ -101,9 +90,6 @@ en:
           found 83 leaf cases. Slashes in four subtest names made the runner count their parent,
           TestPrometheusLabelName, too. Local HTTP tests exercised health and range queries.
           QueryInstant compiled without a direct test. We didn’t query a live server.
-        focus: >-
-          Check all three Query and QueryRange assignments. Explain what happens to Infos, warnings
-          and errors and where the tests use local HTTP servers.
         sources:
           - label: Query signatures
             url: https://github.com/commitkin/demo-client-golang/blob/fac39d4b47fa24c6dab14c695c58576d9fc9a535/api/prometheus/v1/api.go#L484-L486
@@ -131,9 +117,6 @@ en:
           100,000 hours and localhost:19300. Both failures stopped before the endpoint assertion.
           We omitted the later test’s keepalive input and two assertions because the parent
           lacked that field. We didn’t test ingestion or measure data loss.
-        focus: >-
-          Trace method promotion from ServerConfig to the receiver. Check the endpoint and time_threshold
-          assertions and identify which keepalive checks the adapted test omits.
         sources:
           - label: HTTP decoder
             url: https://github.com/commitkin/demo-confighttp/blob/4e556749856061265485914abc63be2f87997741/server.go#L180-L197
@@ -164,9 +147,6 @@ en:
           conformance and nested receiver modules and didn’t call the live service.
           The first amd64 patch attempt stopped before tests with prepare_failed.
           The cause is unknown. Retrying without changes succeeded.
-        focus: >-
-          Compare CloudTasksServer with all three registration sites. Distinguish interface compliance
-          from support for the new RPCs and identify excluded modules.
         sources:
           - label: Server interface
             url: https://github.com/commitkin/demo-google-cloudtasks/blob/7f2339f5dd4751695386f2536055a48ad43ab958/apiv2/cloudtaskspb/cloudtasks_grpc.pb.go#L596-L644
@@ -201,9 +181,6 @@ en:
           The CLI flagged “Disabled” in two fixture strings. Both strings survived the pointer
           conversion. Reversing just the 33 test-line conversions restored all five original
           files, including their assertions.
-        focus: >-
-          Trace missing content and finish reasons through the stream handler. Separate the standalone
-          server build from the fixture updates needed to compile the tests. Check that all assertions survive.
         sources:
           - label: Nullable fields
             url: https://github.com/commitkin/demo-inference-gateway-sdk/blob/7cc5a1bd501a6ccfccff4f98c342257fe495dad8/generated_types.go#L1603-L1634
@@ -232,9 +209,6 @@ en:
           tokenizer build also passed with the patch. Every test run set aside commentreader_test.go
           and jstokenizer_test.go because both passed strings where even the parent required
           byte slices. This check covered neither template rendering nor the full suite.
-        focus: >-
-          Trace the three uses of utf8RuneParser and how Match consumes input. Check the retained
-          slash tests and explain why two tokenizer test files were set aside.
         sources:
           - label: Matcher
             url: https://github.com/commitkin/demo-parse/blob/8ef9e867e88e55966cfd36ea83001fec6bdc31c6/types.go#L35-L54
@@ -266,9 +240,6 @@ en:
         review: >-
           The CLI matched “only” in two new comments in the renderer. Neither changes which
           tests run. The test and all four expectations stayed intact.
-        focus: >-
-          Follow the boolean help suffix into DetermineGroups. Check which annotations survive
-          and distinguish the adapted spec from running the documentation generator.
         sources:
           - label: Boolean suffix
             url: https://github.com/commitkin/demo-pflag/blob/2c71367b4548d1f6239ad0301d7d0b141e802dd4/flag.go#L718-L729
@@ -299,9 +270,6 @@ en:
         review: >-
           The CLI matched “expect” in expectedBatch in the removed initializer.
           The replacement still sets that field. All 35 Go test files stayed unchanged.
-        focus: >-
-          Trace the four BatchResults errors. Check what Tx returns with and without a batch
-          transaction and whether the race tests cover the new method.
         sources:
           - label: BatchResults.Tx
             url: https://github.com/commitkin/demo-pgx/blob/0fe03cbcb330b86ed73a3ab58acd15d71ca39955/batch.go#L104-L137
@@ -328,9 +296,6 @@ en:
           even the filtered test build failed on both the base and the repaired candidate
           because Simnet lacks Start. The separate go build ignores test files and passed
           with the repair.
-        focus: >-
-          Trace both HTTPStream calls and who sends the response headers. Check what TestUpgradeFailures
-          exercises and why session_manager_test.go was excluded.
         sources:
           - label: Stream result
             url: https://github.com/commitkin/demo-quic-go/blob/dc19e6535ad2d5c2dc8a92883701b55bafae703f/http3/response_writer.go#L19-L30

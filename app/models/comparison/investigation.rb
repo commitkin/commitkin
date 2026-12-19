@@ -73,7 +73,7 @@ class Comparison::Investigation
     else
       result.merge!(locked_version: execution.locked_version, reason: execution.reason,
         detail: execution.evidence["detail"], runner: execution.runner_version,
-        environment: execution.evidence["environment"], seconds: execution.runner_seconds)
+        environment: execution.evidence["environment"], retries: execution.evidence["retries"], seconds: execution.runner_seconds)
       missing << "environment" unless result[:environment]
     end
     if inputs

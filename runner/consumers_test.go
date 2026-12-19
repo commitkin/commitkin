@@ -149,7 +149,7 @@ fi`,
 	}
 	checked := runCLI(2, 1, "check", "--consumer", "ACME/store")
 	var check result
-	if json.Unmarshal([]byte(checked), &check) != nil || check.Error != "" || len(check.Consumers) != 2 {
+	if json.Unmarshal([]byte(checked), &check) != nil || check.Error != "" || check.Gaps == nil || len(check.Consumers) != 2 {
 		t.Fatal(checked)
 	}
 	for _, c := range check.Consumers {
@@ -207,7 +207,7 @@ func consumersServer(t *testing.T, requests *atomic.Int32) *httptest.Server {
 		doc := map[string]any{"ecosystem": "npm", "package": "@acme/pricing", "manifest": "package.json", "default_branch": "main", "consumers": targets}
 		if q.Get("include_gaps") == "true" {
 			doc["gaps"] = []setupGap{}
-		} else if q.Get("consumer") != "ACME/store" {
+		} else {
 			t.Error("missing gap request")
 		}
 		switch q.Get("consumer") {

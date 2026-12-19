@@ -113,7 +113,7 @@ class Invoices(unittest.TestCase):
 			c := config
 			c.Framework = framework
 			c.Command = []string{"python", "-m", framework, "test_six.py"}
-			e, err := compare(ctx, c, settings, sources{base, candidate, xmlApp})
+			e, err := compareWithPatch(ctx, c, settings, sources{base, candidate, xmlApp}, patch{failure: "recorded diagnostic"})
 			if verdict, reason := e.verdict(); err != nil || verdict != "flaky" || reason != "unstable_failure" {
 				t.Fatalf("distinct IDs produced %s (%s): %v; %+v", verdict, reason, err, e)
 			}

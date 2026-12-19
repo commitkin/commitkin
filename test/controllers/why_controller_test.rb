@@ -28,6 +28,7 @@ class WhyControllerTest < ActionDispatch::IntegrationTest
     assert_select "article" do
       assert_select "h1", TITLE
       assert_select "h1 + .essay__body > p:first-child", text: /Twenty-two minutes/
+      assert_select "p", text: I18n.t("why.essay.attempts")
       assert_select "time", count: 0
       assert_select "h2", 3
       assert_select "a[href=?]", "https://github.com/faye/websocket-driver-ruby", "websocket-driver"

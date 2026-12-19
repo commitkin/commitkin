@@ -1,11 +1,11 @@
 en:
   home:
     show:
-      title: Downstream testing for coding agents
-      meta_description: Let your coding agent test changes to npm packages, Python packages, PHP Composer packages, Go modules, Rust crates and Ruby gems against the apps that use them.
-      heading_html: Give your coding agent <mark class="highlight">the tests in other repos.</mark>
-      description: Commitkin lets Codex, Claude Code, Cursor and other coding agents test package changes against the apps that depend on them. Catch regressions, investigate failures and verify fixes before you merge.
-      setup: Set up your agent
+      title: Downstream compatibility testing
+      meta_description: Test changes to npm packages, Python packages, PHP Composer packages, Go modules, Rust crates and Ruby gems against the apps that use them.
+      heading_html: Will your change <mark class="highlight">break downstream apps?</mark>
+      description: Commitkin finds apps that depend on your package and runs their existing tests against your pull request. See which tests failed, inspect the evidence and reproduce failures locally.
+      setup: Get started
       example: See a real investigation
       connect: Connect your repositories
       download: Download the CLI
@@ -20,21 +20,21 @@ en:
           title: Verify the tests
           body: Review and commit the workflow in a downstream app. Verify its existing test command in GitHub Actions.
         install:
-          title: Set up your agent
-          body: Install the CLI and add both skills with one command for your agent. Set your read-only token in the agent’s environment.
+          title: Check pull requests
+          body: Commitkin automatically tests the proposed merge against verified apps and reports results on GitHub.
         ask:
-          title: Ask for a check
-          body: Start a session in your package checkout. Ask which apps can test your edits, then run their tests before opening a PR.
+          title: Run locally
+          body: Use the CLI to test edits or reproduce a failure. Coding agents can use the same commands and evidence.
       outcomes:
         sign_in_regression: See how Commitkin caught a simulated regression in its own sign-in tests.
         heading: What a check tells you
-        description: On a pull request, Commitkin runs the same app tests against the target branch and the proposed merge. It reports a new regression when the original passes and the same failure happens twice with your change. A pass covers only the tests that ran.
+        description: On a pull request, Commitkin runs the same app tests against the target branch and the proposed merge. It reports a new regression when the original passes and a test or compilation fails with your change. A pass covers only the tests that ran.
         rust_example_html: In our Rust replay, serde_json’s integer serialization test passed with the original itoa crate. When we removed %{method} from itoa, serde_json failed to compile on both attempts.
         php_example_html: Guzzle’s middleware test passed with the original PSR-7 library. Removing %{method} made the same PHPUnit test fail on both attempts.
         setup: Setup guides
       local:
-        heading: What to ask your agent
-        description: Use commitkin-check in your package checkout and commitkin-investigate for a failed PR check. Copy a prompt or run the command yourself.
+        heading: Check a change locally
+        description: Run a command in your package checkout or copy a prompt for your coding agent.
         discover:
           title: Find downstream tests
           copy: Copy discovery command
@@ -45,9 +45,9 @@ en:
           title: Trace a failed PR check
           copy: Copy investigation command
         reproduce:
-          title: Verify a fix
+          title: Reproduce a failure
           copy: Copy reproduction command
-        guide: How to verify a patch
+        guide: How to reproduce a failure
         output_html: The CLI returns JSON by default. Add %{flag} for a readable summary. For a replay, use the run and execution IDs from the investigation.
       investigation:
         example: Historical replay
@@ -74,7 +74,7 @@ en:
       reporting: Reporting
       billing: Billing
       regression: Regression
-      failure: Billing’s invoice test passed on the original package and failed twice with your changes.
+      failure: Billing’s invoice test passed on the original package and failed with your changes.
     replay:
       heading: 'Historical replay · concurrent-ruby #1062'
       question_html: When concurrent-ruby stopped loading %{library}, would apps that depended on it still start?

@@ -129,17 +129,6 @@
       "reason": "setup_error"
     },
     {
-      "name": "missing retry",
-      "base": [
-        "pass"
-      ],
-      "candidate": [
-        "fail"
-      ],
-      "verdict": "incomplete",
-      "reason": "missing_retry"
-    },
-    {
       "name": "different bundle",
       "base": [
         "pass"
@@ -160,6 +149,39 @@
       ],
       "verdict": "incomplete",
       "reason": "setup_error"
+    },
+    {
+      "name": "single regression",
+      "base": [
+        "pass"
+      ],
+      "candidate": [
+        "fail"
+      ],
+      "verdict": "regression",
+      "reason": "candidate_failed"
+    },
+    {
+      "name": "single baseline",
+      "base": [
+        "fail"
+      ],
+      "candidate": [
+        "fail"
+      ],
+      "verdict": "baseline_failure",
+      "reason": "parent_failed"
+    },
+    {
+      "name": "single changed failure",
+      "base": [
+        "other"
+      ],
+      "candidate": [
+        "fail"
+      ],
+      "verdict": "incomplete",
+      "reason": "changed_failure"
     }
   ]
 }

@@ -1,23 +1,46 @@
 class CompatibilityEvidence
   HASH = /\A[\da-f]{64}\z/
 
+  RUNNER_ERRORS = %w[image_unavailable prepare_failed build_failed setup_failed package_unverified unrecognized_output
+    output_limit test_timeout archive_unavailable invalid_settings invalid_inputs database_unavailable timed_out runner_error]
+  RETRY_REASONS = %w[test_timeout database_unavailable missing_result]
+
   attr_reader :attempts
 
   def initialize(payload)
+    @payload = payload
+    @error = payload["error"].presence
+    sides = payload.slice("base", "candidate").select { |_, runs| valid?(runs) }
     @attempts = {}
-    return unless valid?(payload["base"]) && valid?(payload["candidate"])
+    return if sides.size < 2 && !@error
 
-    @attempts = payload.slice("base", "candidate").transform_values do |runs|
+    @attempts = sides.transform_values do |runs|
       runs.map { |attempt| attempt_details(attempt) }
     end
   end
 
+  def to_h
+    evidence = @attempts.dup
+    evidence["detail"] = @payload["detail"].to_s.first(1024) if @error && @payload["detail"].present?
+    if (retries = @payload["retries"]).is_a?(Hash)
+      reasons = retries.slice("base", "candidate").select { |_, reason| RETRY_REASONS.include?(reason) }
+      evidence["retries"] = reasons if reasons.any?
+    end
+    if (environment = @payload["environment"]).is_a?(Hash)
+      settings = environment_details(environment)
+      evidence["environment"] = settings if settings.any?
+    end
+    seconds = @payload["seconds"]
+    evidence["seconds"] = seconds if seconds.is_a?(Integer) && seconds.between?(0, 7200)
+    evidence
+  end
+
   def verdict
-    return [ "incomplete", "setup_error" ] if @attempts.empty?
+    return [ "incomplete", RUNNER_ERRORS.include?(@error) ? @error : "runner_error" ] if @error
+    return [ "incomplete", "setup_error" ] if @attempts.size < 2
 
     left, right = @attempts.values_at("base", "candidate")
     return [ "incomplete", "dependencies_changed" ] unless (left + right).pluck("dependency_schema", "dependencies").uniq.one?
-    return [ "incomplete", "missing_retry" ] if [ left, right ].any? { |runs| runs.first["status"] == "fail" && runs.one? }
     return [ "flaky", "unstable_failure" ] unless [ left, right ].all? { |runs| stable?(runs) }
     return [ "incomplete", "changed_failure" ] if left.first["failure"] && right.first["failure"] && left.first["failure"] != right.first["failure"]
     return [ "baseline_failure", "parent_failed" ] if left.first["failure"]
@@ -26,6 +49,17 @@ class CompatibilityEvidence
   end
 
   private
+
+  def environment_details(environment)
+    settings = environment.slice("image", "postgres", "platform", "prepared_platform", "postgres_platform").select do |_, value|
+      value.is_a?(String) && value.present? && value.bytesize <= 128
+    end
+    %w[image_config prepared_image prepared_config prepared_files_v1 prepared_runtime_v1 postgres_config].each do |key|
+      value = environment[key]
+      settings[key] = value if value.is_a?(String) && value.match?(/\Asha256:[0-9a-f]{64}\z/)
+    end
+    settings
+  end
 
   def valid?(runs)
     runs.is_a?(Array) && runs.length.in?(1..2) && runs.all? do |attempt|
@@ -55,7 +89,6 @@ class CompatibilityEvidence
   end
 
   def stable?(runs)
-    return runs.one? if runs.first["status"] == "pass"
-    runs.size == 2 && runs.last["status"] == "fail" && runs.first["failure"] == runs.last["failure"]
+    runs.pluck("status", "failure").uniq.one?
   end
 end

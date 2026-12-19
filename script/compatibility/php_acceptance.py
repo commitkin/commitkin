@@ -54,8 +54,6 @@ def main():
                suite=dict(lockfile="composer.lock", command=["vendor/bin/phpunit", "--filter", "testAddsTransferEncodingWhenNoContentLength", TEST]),
                regression_consumer="guzzle")
         report = json.loads((work / "go-removed-stream-for/ci-reports.json").read_text())["guzzle"]
-        if len(report["candidate"]) != 2:
-            raise ValueError("Expected two candidate attempts")
         if not all("undefined method" in run["failure"] and "Utils::streamFor" in run["failure"] for run in report["candidate"]):
             raise ValueError("The downstream test failed for a different reason")
 
