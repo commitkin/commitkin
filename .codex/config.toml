@@ -1,0 +1,6 @@
+[mcp_servers.appsignal]
+url = "https://appsignal.com/api/mcp"
+enabled = false
+
+[mcp_servers.appsignal_commitkin]
+url = "https://appsignal.com/api/mcp"
