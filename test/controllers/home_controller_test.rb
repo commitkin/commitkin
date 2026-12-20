@@ -11,6 +11,7 @@ class HomeControllerTest < ActionDispatch::IntegrationTest
     assert_select "main a[href=?]", cli_path, text: I18n.t("home.show.download")
     assert_select ".compatibility-home__overview" do
       assert_select "h1", "Will your change break downstream apps?"
+      assert_select ".compatibility-home__lead", /Commitkin finds connected apps that depend on your package/
       assert_select "a[href=?]", cli_path(anchor: "agent-setup"), text: I18n.t("home.show.setup")
       assert_select "a[href=?]", finding_path("websocket-driver-actioncable", anchor: "investigation"), text: I18n.t("home.show.example")
       assert_select "figcaption", "Example conversation"
@@ -25,6 +26,8 @@ class HomeControllerTest < ActionDispatch::IntegrationTest
     assert_select "code", text: /--json/, count: 0
     assert_select "#local", text: I18n.t("home.show.local.heading")
     assert_select "#how-it-works + ol li", 4
+    assert_select "#how-it-works + ol li:first-child", text: /reads lockfiles in connected repos/
+    assert_select "#enrollment + p", text: /testing a public package if both maintainers approve/
     assert_select "section[aria-labelledby=how-it-works] a[href=?]", cli_path(anchor: "install-skills")
     assert_select "section[aria-labelledby=investigate] a[href=?]", finding_path("websocket-driver-actioncable", anchor: "investigation")
     assert_select "#outcomes ~ dl .badge", 4

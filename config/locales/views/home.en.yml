@@ -2,9 +2,9 @@ en:
   home:
     show:
       title: Downstream compatibility testing
-      meta_description: Test changes to npm packages, Python packages, PHP Composer packages, Go modules, Rust crates and Ruby gems against the apps that use them.
+      meta_description: Test changes to npm packages, Python packages, PHP Composer packages, Go modules, Rust crates and Ruby gems against connected apps that use them.
       heading_html: Will your change <mark class="highlight">break downstream apps?</mark>
-      description: Commitkin finds apps that depend on your package and runs their existing tests with and without your change. See which apps break, which tests fail and what went untested.
+      description: Commitkin finds connected apps that depend on your package and runs their existing tests with and without your change. See which apps break, which tests fail and what went untested.
       setup: Get started
       example: See a real investigation
       connect: Connect your repositories
@@ -15,7 +15,7 @@ en:
         heading: Set up downstream testing
         register:
           title: Connect your repos
-          body: Install the GitHub App on your package and downstream repos. Register your package in Commitkin.
+          body: Install the GitHub App and register your package. Commitkin reads lockfiles in connected repos to find apps that use it.
         verify:
           title: Verify the tests
           body: Review and commit the workflow in a downstream app. Verify its existing test command in GitHub Actions.
@@ -62,7 +62,7 @@ en:
         privacy: Use your own agent and subscription. Commitkin never sends code to a model. Review your agent’s data policy before sharing private evidence. GitHub checks work without an agent.
       enrollment:
         heading: Apps you don't own
-        description: Public and private apps can opt in to a public package. Both maintainers approve, and the app chooses its test command and pays for its own Actions minutes.
+        description: Public and private apps can opt in to testing a public package if both maintainers approve. Each app chooses its test command and uses its own Actions minutes.
         privacy: The separate advisory check names public apps and counts private ones, such as “1 private app · New regression.” A private app's name, command, and logs stay with its team.
     conversation:
       caption: Example conversation
