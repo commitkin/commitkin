@@ -318,8 +318,19 @@
 		gap: var(--space-xs);
 
 		& input {
+			min-width: 0;
 			font-family: var(--font-code);
 			font-size: var(--font-size-small);
+		}
+
+		& .btn {
+			min-width: 8em;
+
+			& span {
+				display: inline-flex;
+				align-items: center;
+				gap: inherit;
+			}
 		}
 	}
 

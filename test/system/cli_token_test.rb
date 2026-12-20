@@ -28,8 +28,21 @@ class CLITokenTest < ApplicationSystemTestCase
       click_button I18n.t("cli.token.create")
       token = find("#cli-token-value").value
       assert_match(/\Acommitkin_[0-9a-f]{64}\z/, token)
-      within("#cli_token") { click_button I18n.t("shared.copy") }
-      assert_selector "[data-clipboard-target=status]", text: I18n.t("shared.copied"), visible: :all
+      within("#cli_token") do
+        page.execute_script("window.copies = []; navigator.clipboard.writeText = async text => window.copies.push(text)")
+        button = find_button(I18n.t("shared.copy"))
+        width = button.rect.width
+        button.click
+        button.assert_text :visible, I18n.t("shared.copied")
+        assert_equal width, button.rect.width
+        assert_selector "[aria-live=polite]", text: I18n.t("shared.copied"), visible: :all
+        button.click
+        button.assert_text :visible, I18n.t("shared.copied")
+        assert_equal [ token, token ], page.evaluate_script("window.copies")
+        button.assert_text :visible, I18n.t("shared.copy"), wait: 4
+      ensure
+        page.execute_script("delete navigator.clipboard.writeText; delete window.copies")
+      end
 
       accept_confirm(I18n.t("cli.token.replace_confirm")) { click_button I18n.t("cli.token.replace") }
       assert_no_field "cli-token-value", with: token
@@ -38,6 +51,25 @@ class CLITokenTest < ApplicationSystemTestCase
       assert_text I18n.t("cli_tokens.destroy.revoked")
       assert_button I18n.t("cli.token.create")
       assert_nil @user.reload.cli_token_digest
+    end
+  end
+
+  test "a denied token copy selects the token without claiming success" do
+    sign_in_via_github(@user)
+    visit cli_path
+    click_button I18n.t("cli.token.create")
+    within("#cli_token") do
+      field = find("#cli-token-value")
+      page.execute_script(<<~JS)
+        navigator.clipboard.writeText = async () => {
+          delete navigator.clipboard.writeText
+          throw new DOMException("Clipboard denied", "NotAllowedError")
+        }
+      JS
+      click_button I18n.t("shared.copy")
+      assert_text I18n.t("shared.copy_manually")
+      assert_selector ".copy-field button", exact_text: I18n.t("shared.copy")
+      assert_equal [ 0, field.value.length ], field.evaluate_script("[this.selectionStart, this.selectionEnd]")
     end
   end
 end
