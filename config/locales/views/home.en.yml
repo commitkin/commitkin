@@ -4,7 +4,7 @@ en:
       title: Downstream compatibility testing
       meta_description: Test changes to npm packages, Python packages, PHP Composer packages, Go modules, Rust crates and Ruby gems against the apps that use them.
       heading_html: Will your change <mark class="highlight">break downstream apps?</mark>
-      description: Commitkin finds apps that depend on your package and runs their existing tests against your pull request. See which tests failed, inspect the evidence and reproduce failures locally.
+      description: Commitkin finds apps that depend on your package and runs their existing tests with and without your change. See which apps break, which tests fail and what went untested.
       setup: Get started
       example: See a real investigation
       connect: Connect your repositories
@@ -34,7 +34,7 @@ en:
         setup: Setup guides
       local:
         heading: Check a change locally
-        description: Run a command in your package checkout or copy a prompt for your coding agent.
+        description: Choose a command or a prompt for your coding agent. Testing your edits already includes discovery.
         discover:
           title: Find downstream tests
           copy: Copy discovery command
@@ -42,7 +42,7 @@ en:
           title: Test your edits
           copy: Copy local check command
         investigate:
-          title: Trace a failed PR check
+          title: See why a PR check failed
           copy: Copy investigation command
         reproduce:
           title: Reproduce a failure

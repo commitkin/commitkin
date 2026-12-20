@@ -218,7 +218,15 @@ func (f *finding) record(e evidence, err error) {
 	}
 }
 
-const usage = "Usage: commitkin consumers [--consumer owner/repo] [--human] | commitkin check [--consumer owner/repo] [--human] [--verbose] | commitkin investigate [--run UUID | --pr URL] [--human | --full] [--verbose] | " + skillsUsage + " | commitkin ci | commitkin version"
+const usage = `Usage:
+  commitkin consumers       List downstream apps and setup gaps without running tests
+  commitkin check           Discover apps and test local changes in Docker
+  commitkin investigate     Read evidence from a hosted check
+  ` + skillsUsage + `
+  commitkin ci
+  commitkin version
+
+Add --help to consumers, check, investigate or skills for options.`
 
 // version is set at build time from runner/VERSION.
 var version = "dev"
@@ -233,6 +241,7 @@ func run(ctx context.Context, args []string, client *http.Client) int {
 		fmt.Println("commitkin " + version)
 		return 0
 	case "-h", "--help", "help":
+		fmt.Println("Find downstream apps and see which tests fail with your package change.")
 		fmt.Println(usage)
 		return 0
 	case "skills":
@@ -261,8 +270,12 @@ func run(ctx context.Context, args []string, client *http.Client) int {
 		var verbose bool
 		if !listConsumers {
 			fs.BoolVar(&verbose, "verbose", false, "stream full local logs to stderr")
-		}
-		if listConsumers {
+			fs.Usage = func() {
+				fmt.Fprintln(fs.Output(), "Usage: commitkin check [--consumer owner/repo] [--human] [--verbose]")
+				fmt.Fprintln(fs.Output(), "Discover downstream apps and run their tests locally against the base and your changes in Docker.")
+				fs.PrintDefaults()
+			}
+		} else {
 			fs.Usage = func() {
 				fmt.Fprintln(fs.Output(), "Usage: commitkin consumers [--consumer owner/repo] [--human]")
 				fmt.Fprintln(fs.Output(), "List visible downstream test targets and setup gaps without checking local readiness or running tests.")
