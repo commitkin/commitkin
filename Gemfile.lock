@@ -159,7 +159,7 @@ GEM
     globalid (1.5.0)
       activesupport (>= 6.1)
     hashdiff (2.0.0)
-    hashie (5.2.0)
+    hashie (6.1.0)
       logger
     i18n (1.15.2)
       concurrent-ruby (~> 1.0)
