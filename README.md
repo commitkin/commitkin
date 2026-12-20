@@ -1,12 +1,12 @@
 # Commitkin
 
-Commitkin shows which downstream apps your package change breaks. It finds dependent apps and runs their existing tests against the base and your change, on pull requests or locally. See the failing test, exact revisions and gaps in coverage. Commitkin is free and open source.
+Commitkin reads lockfiles in connected repositories to find apps that depend on your package. On pull requests or locally, it runs their existing tests with and without your change to show which apps break. See the failing test, exact revisions and gaps in coverage. Commitkin is free and open source.
 
 It supports npm packages, Python distributions, PHP Composer packages, Go modules, Rust crates and Ruby gems.
 
 ## Get started
 
-1. [Sign in](https://app.commitkin.com/session/new), [register your package](DOCS.md#connect-a-library) and connect a downstream app. Commitkin finds dependencies in connected repositories. [Independent apps can opt in](DOCS.md#connect-independently-owned-repositories) to a separate advisory check.
+1. [Sign in](https://app.commitkin.com/session/new), [register your package](DOCS.md#connect-a-library) and connect a downstream app. For public packages, [independently owned apps can opt in](DOCS.md#connect-independently-owned-repositories) to a separate advisory check with both maintainers’ approval.
 2. Review the generated workflow in the app and verify its existing test command. The [PR check](DOCS.md#read-a-pr-check) uses the app’s own GitHub Actions minutes. Commitkin runs each side once by default. If the baseline passes and the proposed merge fails a test or downstream compilation with stable dependencies, the check reports a regression.
 3. To check edits or investigate a PR locally, install the latest CLI on macOS or Linux.
 

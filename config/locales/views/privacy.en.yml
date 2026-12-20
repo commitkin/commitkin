@@ -2,7 +2,7 @@ en:
   privacy:
     show:
       title: Privacy
-      summary: Commitkin uses GitHub data to find apps that depend on your package and report how your changes affect their tests.
+      summary: Commitkin reads lockfiles in connected repositories to find apps that depend on your package and reports how your changes affect their tests.
       permissions:
         heading: What the GitHub App can access
         body: You choose which repositories to connect. Commitkin reads repository metadata and contents to find packages and lockfiles. It reads pull requests to identify the revisions to compare and organization membership to check who can manage coverage.

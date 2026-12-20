@@ -7,7 +7,7 @@ en:
       linux-arm64: Linux (ARM64)
     show:
       title: Commitkin CLI
-      description: Discover downstream apps and see which tests fail with your change. Use the CLI directly or with a coding agent.
+      description: Find connected apps that depend on your package and see which tests fail with your change. Use the CLI directly or with a coding agent.
       discovery:
         heading: Discover downstream tests
         description: From your package checkout, use your read-only token to see verified commands and setup gaps for apps you can access. Discovery works on a clean checkout without Docker. It runs no tests.
@@ -42,7 +42,7 @@ en:
         agent: Your coding agent can inspect the same evidence. You provide local compute and any AI subscription. Commitkin sends no code to AI providers and publishes no diagnosis or patch.
       usage:
         heading: Check uncommitted changes
-        description: From the package checkout, run one check to discover apps and test the remote default branch against a temporary merge of your edits. The CLI uses your Git credentials and runs tests in disposable Docker containers. Review workflows first. Dependency setup can use the network.
+        description: From your package checkout, one check finds connected apps and runs their tests against the remote default branch and a temporary merge of your edits. The CLI uses your Git credentials and runs tests in disposable Docker containers. Review workflows first. Dependency setup can use the network.
         token: Set COMMITKIN_TOKEN to your read-only token for all three commands. Keep it out of chat and source control.
         check: Copy local check command
         consumer: Copy single-app check command
