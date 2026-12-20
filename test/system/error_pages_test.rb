@@ -1,4 +1,5 @@
 require "application_system_test_case"
+require "selenium/webdriver/bidi/protocol"
 
 class ErrorPagesSystemTest < ApplicationSystemTestCase
   driven_by :selenium, using: :headless_firefox, options: { name: :firefox_bidi } do |options|
@@ -6,8 +7,8 @@ class ErrorPagesSystemTest < ApplicationSystemTestCase
   end
 
   test "a missing page loads the brand and fonts without CSP violations" do
-    bidi = page.driver.browser.bidi
-    script = bidi.send_cmd("script.addPreloadScript", functionDeclaration: <<~JS)
+    scripts = Selenium::WebDriver::BiDi::Protocol::Script.new(page.driver.browser)
+    preload = scripts.add_preload_script(function_declaration: <<~JS)
       () => {
         window.violations = []
         document.addEventListener("securitypolicyviolation", event => window.violations.push(event.violatedDirective))
@@ -31,6 +32,6 @@ class ErrorPagesSystemTest < ApplicationSystemTestCase
     click_link I18n.t("errors.show.home")
     assert_current_path root_path
   ensure
-    bidi.send_cmd("script.removePreloadScript", script: script.fetch("script")) if script
+    scripts.remove_preload_script(script: preload.script) if preload
   end
 end
