@@ -102,6 +102,15 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_no_horizontal_overflow
   end
 
+  test "a mobile visitor can open the Ruby finding from the homepage examples" do
+    visit root_path
+    within ".compatibility-home__examples" do
+      find("a[aria-label='View finding for RubyGems']").click
+    end
+    assert_current_path finding_path("puma")
+    assert_selector "article h1", text: "Puma’s shutdown change leaves Solid Queue running"
+  end
+
   test "a mobile visitor can follow an investigation link from the findings index" do
     visit findings_path
     within("#minitest") { click_link "Investigation" }

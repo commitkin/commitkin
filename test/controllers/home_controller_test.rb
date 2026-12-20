@@ -31,8 +31,11 @@ class HomeControllerTest < ActionDispatch::IntegrationTest
     assert_select "section[aria-labelledby=how-it-works] a[href=?]", cli_path(anchor: "install-skills")
     assert_select "section[aria-labelledby=investigate] a[href=?]", finding_path("websocket-driver-actioncable", anchor: "investigation")
     assert_select "#outcomes ~ dl .badge", 4
-    assert_select "section[aria-labelledby=outcomes] a[href=?]", "https://github.com/justinko/rails_worktree/pull/1",
-      text: I18n.t("home.show.outcomes.sign_in_regression")
+    assert_select ".compatibility-home__examples" do
+      %w[guzzle-psr7 chrono puma].each do |id|
+        assert_select "a[href=?]", finding_path(id), text: I18n.t("home.show.outcomes.view_finding")
+      end
+    end
     assert_select ".replay" do
       assert_select "h2", Comparison::CHECK_NAME
       assert_select ".replay__header .meta", "Historical replay · concurrent-ruby #1062"
@@ -97,13 +100,12 @@ class HomeControllerTest < ActionDispatch::IntegrationTest
     end
     assert_select "meta[name=description][content*='Rust crates']"
     assert_select "meta[name=description][content*='PHP Composer packages']"
-    assert_select "section[aria-labelledby=outcomes] code", text: "Buffer::format"
+    assert_select "section[aria-labelledby=outcomes] code", text: "quarter()"
     { npm: "configure-an-npm-consumer", python: "configure-a-python-consumer", php: "configure-a-php-consumer",
       go: "configure-a-go-consumer", rust: "configure-a-rust-consumer", rubygems: "configure-a-ruby-consumer" }.each do |ecosystem, anchor|
       assert_select "section[aria-labelledby=how-it-works] a[href=?]", "#{Rails.configuration.x.docs_url}##{anchor}",
         text: I18n.t("package_ecosystems.#{ecosystem}")
     end
-    assert_select "code", text: "Utils::streamFor()"
     assert_select "header .site-header__logo[href='/']"
     [ "header .site-header__desktop", "#site-menu", "main" ].each do |section|
       assert_select "#{section} a[href=?]", "https://app.commitkin.com/session/new"

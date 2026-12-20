@@ -57,18 +57,15 @@
     <p><%= t(".outcomes.description") %></p>
     <%= render "check_legend", list_class: "compatibility-home__outcomes" %>
     <ul class="compatibility-home__examples" role="list">
-      <li class="card stack">
-        <p class="eyebrow"><%= t("package_ecosystems.php") %></p>
-        <p><%= t(".outcomes.php_example_html", method: tag.code("Utils::streamFor()")) %></p>
-      </li>
-      <li class="card stack">
-        <p class="eyebrow"><%= t("package_ecosystems.rust") %></p>
-        <p><%= t(".outcomes.rust_example_html", method: tag.code("Buffer::format")) %></p>
-      </li>
-      <li class="card stack">
-        <p class="eyebrow"><%= t("package_ecosystems.rubygems") %></p>
-        <p><%= link_to t(".outcomes.sign_in_regression"), "https://github.com/justinko/rails_worktree/pull/1", class: "text-link" %></p>
-      </li>
+      <% { php: "guzzle-psr7", rust: "chrono", rubygems: "puma" }.each do |ecosystem, finding| %>
+        <% label = t("package_ecosystems.#{ecosystem}") %>
+        <li class="card stack">
+          <p class="eyebrow"><%= label %></p>
+          <p><%= t(".outcomes.examples.#{ecosystem}_html") %></p>
+          <%= link_to t(".outcomes.view_finding"), marketing_link(finding_path(finding)), class: "text-link",
+                aria: { label: t(".outcomes.finding_label", ecosystem: label) } %>
+        </li>
+      <% end %>
     </ul>
   </section>
 

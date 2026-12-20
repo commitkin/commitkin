@@ -26,11 +26,14 @@ en:
           title: Run locally
           body: Use the CLI to test edits or reproduce a failure. Coding agents can use the same commands and evidence.
       outcomes:
-        sign_in_regression: See how Commitkin caught a simulated regression in its own sign-in tests.
         heading: What a check tells you
         description: On a pull request, Commitkin runs the same app tests against the target branch and the proposed merge. It reports a new regression when the original passes and a test or compilation fails with your change. A pass covers only the tests that ran.
-        rust_example_html: In our Rust replay, serde_json’s integer serialization test passed with the original itoa crate. When we removed %{method} from itoa, serde_json failed to compile on both attempts.
-        php_example_html: Guzzle’s middleware test passed with the original PSR-7 library. Removing %{method} made the same PHPUnit test fail on both attempts.
+        examples:
+          php_html: Ratchet passed the WebSocket version as a number. When Guzzle PSR-7 started requiring strings for header values, Ratchet’s handshake test failed.
+          rust_html: All 181 tests in Apache Arrow’s arithmetic library passed. When Chrono added <code>quarter()</code>, it clashed with Arrow’s own method and the build failed.
+          rubygems_html: Puma and Solid Queue stopped in under a second. After Puma changed its shutdown order, both were still running 10 seconds after the stop command.
+        view_finding: View finding →
+        finding_label: View finding for %{ecosystem}
         setup: Setup guides
       local:
         heading: Check a change locally

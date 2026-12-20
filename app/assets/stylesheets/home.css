@@ -295,6 +295,12 @@
 			grid-template-columns: repeat(3, minmax(0, 1fr));
 		}
 
+		& > li {
+			display: grid;
+			grid-template-rows: auto 1fr auto;
+			justify-items: start;
+		}
+
 		& p:not(.eyebrow) {
 			color: var(--text-secondary);
 		}
