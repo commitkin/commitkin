@@ -6,6 +6,7 @@ en:
       heading_html: Will your change <mark class="highlight">break downstream apps?</mark>
       description: Commitkin finds connected apps that depend on your package and runs their existing tests with and without your change. See which apps break, which tests fail and what went untested.
       setup: Get started
+      cli_guide: CLI setup guide
       example: See a real investigation
       connect: Connect your repositories
       download: Download the CLI

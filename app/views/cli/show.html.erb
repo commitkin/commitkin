@@ -40,7 +40,7 @@
     <section class="card stack" id="cli_token">
       <h2><%= t("cli.token.heading") %></h2>
       <p><%= t(".signed_out_token") %></p>
-      <div><%= link_to t("navigation.sign_in"), new_session_path, class: "btn btn--primary" %></div>
+      <div><%= link_to t("navigation.sign_in"), new_session_path, class: "btn btn--primary", data: acquisition_click("cli_sign_in_clicked") %></div>
     </section>
   <% end %>
 

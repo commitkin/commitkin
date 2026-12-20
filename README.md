@@ -98,6 +98,9 @@ After editing `.agents/skills/commitkin-check/SKILL.md`, run `mise exec -- go -C
 
 Run the [historical acceptance test](DOCS.md#verification) to exercise package builds and real downstream tests in Docker. UI pull requests use the repository’s [PR media workflow](.agents/skills/pr-media/SKILL.md).
 
+## Product analytics
+
+See [Anonymous onboarding totals](ANALYTICS.md) for event definitions, referral tags, opt-out limits and read-only rollout checks.
 
 ## Contributing
 

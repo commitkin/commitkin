@@ -85,7 +85,7 @@ class ErrorPagesTest < ActionDispatch::IntegrationTest
     assert_error_page 406, :unsupported_browser
     assert_select "main a", false
 
-    AnalyticsCounter.stub(:referrer_category, ->(*) { raise ActionController::UnknownFormat }) do
+    with_homepage_failure(ActionController::UnknownFormat) do
       get root_path
       assert_response :not_acceptable
       assert_empty response.body
@@ -100,7 +100,7 @@ class ErrorPagesTest < ActionDispatch::IntegrationTest
   end
 
   test "wildcard requests get the dynamic server error and unsupported formats keep Rails' HTML fallback" do
-    AnalyticsCounter.stub(:referrer_category, ->(*) { raise "internal failure" }) do
+    with_homepage_failure("internal failure") do
       get root_path, headers: { "Accept" => "*/*" }
       assert_error_page 500, :internal_error
     end
@@ -114,7 +114,7 @@ class ErrorPagesTest < ActionDispatch::IntegrationTest
     error = RuntimeError.new("private failure")
     reports = capture_error_reports do
       assert_not_called(Appsignal, :set_action) do
-        AnalyticsCounter.stub(:referrer_category, ->(*) { raise error }) do
+        with_homepage_failure(error) do
           get root_path, headers: { "User-Agent" => "AppSignalBot/1.0 (+https://appsignal.com)" }
         end
       end
@@ -129,7 +129,7 @@ class ErrorPagesTest < ActionDispatch::IntegrationTest
   test "rendering failures report both errors and explicitly serve the emergency file" do
     reports = capture_error_reports do
       ErrorsController.stub(:render, ->(*) { raise IOError, "private template failure" }) do
-        AnalyticsCounter.stub(:referrer_category, ->(*) { raise "original error" }) { get root_path }
+        with_homepage_failure("original error") { get root_path }
       end
     end
     assert_equal [ "original error", "private template failure" ], reports.map { it.error.message }
@@ -153,7 +153,7 @@ class ErrorPagesTest < ActionDispatch::IntegrationTest
     assert_response :not_acceptable
     assert_empty response.body
 
-    AnalyticsCounter.stub(:referrer_category, ->(*) { raise "internal failure" }) { head root_path }
+    with_homepage_failure("internal failure") { head root_path }
     assert_response :internal_server_error
     assert_empty response.body
   end
@@ -165,7 +165,7 @@ class ErrorPagesTest < ActionDispatch::IntegrationTest
     assert_json_error 406, "Not Acceptable"
     post analytics_events_path, params: "{", headers: { "Content-Type" => "application/json", "Accept" => "application/json" }
     assert_json_error 400, "Bad Request"
-    AnalyticsCounter.stub(:referrer_category, ->(*) { raise "private failure" }) { get root_path, as: :json }
+    with_homepage_failure("private failure") { get root_path, as: :json }
     assert_json_error 500, "Internal Server Error"
 
     post "/webhooks/github", as: :json
@@ -174,6 +174,10 @@ class ErrorPagesTest < ActionDispatch::IntegrationTest
   end
 
   private
+
+  def with_homepage_failure(failure, &block)
+    stub_any_instance(HomeController) { |controller| controller.stub(:show, -> { raise failure }, &block) }
+  end
 
   def assert_error_page(status, reason)
     assert_response status

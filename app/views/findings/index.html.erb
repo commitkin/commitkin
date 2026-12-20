@@ -25,11 +25,11 @@
             <ul class="stack">
               <% findings.each do |finding| %>
                 <li id="<%= finding[:id] %>">
-                  <%= link_to finding[:headline], finding_path(finding[:id]), class: "text-link" %>
+                  <%= link_to finding[:headline], finding_path(finding[:id]), class: "text-link", data: acquisition_click("findings_index_detail_clicked") %>
                   <% if investigation = @investigations[finding[:id].to_sym] %>
                     <div class="findings__investigation cluster">
                       <%= link_to t("findings.investigation.title"), finding_path(finding[:id], anchor: "investigation"),
-                            class: "text-link", aria: { label: t(".open", headline: finding[:headline]) } %>
+                            class: "text-link", data: acquisition_click("findings_index_detail_clicked"), aria: { label: t(".open", headline: finding[:headline]) } %>
                       <%= investigation_badge(investigation) %>
                     </div>
                   <% end %>

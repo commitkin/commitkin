@@ -1,7 +1,8 @@
 en:
   analytics:
     heading: Product analytics
-    policy: We send PostHog anonymous daily totals for homepage views by referral category, Connect clicks, sign-ins, package registrations, and packages that complete their first downstream check.
+    policy: We send PostHog anonymous daily totals for visits to the homepage, Findings and CLI guide, clicks on setup and example links, sign-in attempts, new and returning sign-ins, GitHub App installations, package registrations and first downstream checks. We group visits and actions by broad referral source, including a shared GitHub outreach tag. We don’t link these counts to people.
+    choices: Opting out sets a preference cookie across Commitkin sites. It stops browser and sign-in counts and excludes future registrations in this browser and their first checks. Previously counted registrations can still contribute a first check. GitHub reports new installations separately, so those totals can’t reflect a browser preference.
     allow: Turn counting on
     decline: Opt out of counting
     status:

@@ -39,7 +39,12 @@ module GitHub
 
       def handle_installation_created_or_updated(installation)
         record = GitHubInstallation.upsert_from_payload!(installation)
-        RepositorySyncJob.perform_later(record) if record
+        return unless record
+
+        if @payload[:action] == "created" && record.previously_new_record?
+          AnalyticsCounter.measure { AnalyticsCounter.record!("installation_created") }
+        end
+        RepositorySyncJob.perform_later(record)
       end
 
       def handle_installation_suspended(installation)

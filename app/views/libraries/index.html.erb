@@ -2,13 +2,13 @@
 <div class="stack stack--loose">
   <% header_actions = capture do %>
     <% if @installed %><%= link_to t(".register"), new_library_path, class: "btn btn--primary" %><% end %>
-    <%= link_to t("github.manage_access"), github_app_install_url, class: "btn btn--secondary" %>
+    <%= github_app_link :manage_access, style: "secondary" %>
   <% end %>
   <%= render "page_header", title: t(".title"), description: t(".description"), actions: header_actions %>
 
   <% if !@installed %>
     <%= render "empty_state", title: t(".install.title"), body: t(".install.body"),
-      actions: link_to(t("github.install"), github_app_install_url, class: "btn btn--primary") %>
+      actions: github_app_link(:install) %>
   <% elsif @libraries.empty? %>
     <% empty_actions = capture do %>
       <%= link_to t(".register"), new_library_path, class: "btn btn--primary" %>

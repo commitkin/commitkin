@@ -143,7 +143,7 @@
         <p><%= t(".tools") %></p>
       <% end %>
       <p><%= t(".access_html",
-               cli: link_to(t(".cli"), app_link(cli_path), class: "text-link"),
+               cli: link_to(t(".cli"), app_link(cli_path), class: "text-link", data: acquisition_click("finding_cli_clicked")),
                guide: link_to(t(".guide"), docs_url("investigate-a-failed-check"), class: "text-link")) %></p>
       <h3><%= t(".command") %></h3>
       <%= render "code_block", code: command, copy_label: t("shared.copy_investigation") %>

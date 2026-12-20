@@ -1,5 +1,18 @@
 class AnalyticsCounter < ApplicationRecord
-  REFERRERS = %w[github search direct other].freeze
+  REFERRERS = %w[github-outreach github search direct other].freeze
+  PAGE_EVENTS = %w[
+    homepage_viewed get_started_clicked homepage_cli_clicked homepage_example_clicked homepage_findings_clicked homepage_sign_in_clicked
+    findings_index_viewed findings_index_detail_clicked findings_index_sign_in_clicked
+    finding_viewed finding_check_clicked finding_connect_clicked finding_cli_clicked finding_sign_in_clicked
+    cli_viewed cli_download_clicked cli_sign_in_clicked sign_in_started
+  ].freeze
+
+  # Isolate optional writes even inside a webhook or comparison transaction.
+  def self.measure(&block)
+    return unless Rails.configuration.x.analytics_enabled
+
+    Rails.error.handle { transaction(requires_new: true, &block) }
+  end
 
   def self.referrer_category(referer)
     return "direct" if referer.blank?

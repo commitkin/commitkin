@@ -17,7 +17,7 @@
   <% else %>
     <% if @apps.empty? %>
       <%= render "empty_state", title: t(".app.unavailable.title"), body: t(".app.unavailable.body"),
-        actions: link_to(t("github.manage_access"), github_app_install_url, class: "btn btn--primary") %>
+        actions: github_app_link(:manage_access) %>
     <% else %>
       <%= form_with url: enrollments_path, class: "form card" do |form| %>
         <%= render "enrollments/errors", enrollment: @enrollment %>

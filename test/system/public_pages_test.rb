@@ -12,6 +12,12 @@ class PublicPagesTest < ApplicationSystemTestCase
       assert_no_horizontal_overflow
 
       click_link I18n.t("home.show.setup")
+      assert_current_path new_session_path
+      assert_button I18n.t("sessions.new.button")
+      assert_no_horizontal_overflow
+
+      visit root_path
+      click_link I18n.t("home.show.cli_guide")
       assert_current_path %r{/cli#agent-setup\z}, url: true
       assert_selector "#agent-setup h1", text: I18n.t("cli.show.title")
       click_link I18n.t("cli.setup.command")
@@ -32,6 +38,9 @@ class PublicPagesTest < ApplicationSystemTestCase
       assert_current_path new_session_path
       assert_selector "h1", text: I18n.t("sessions.new.heading")
       assert_button I18n.t("sessions.new.button")
+      assert_equal 1, AnalyticsCounter.where(metric: "homepage_cli_clicked").sum(:total)
+      assert_equal 1, AnalyticsCounter.where(metric: "cli_viewed").sum(:total)
+      assert_equal 1, AnalyticsCounter.where(metric: "cli_sign_in_clicked").sum(:total)
     end
   end
 
@@ -669,6 +678,34 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_no_horizontal_overflow
   end
 
+  test "the Findings index and detail count separate views and actions" do
+    visit findings_path(ref: "github-outreach")
+    within("#puma") { click_link href: finding_path("puma") }
+    assert_current_path finding_path("puma")
+    click_link I18n.t("findings.show.connect")
+    assert_current_path new_session_path
+    assert_equal %w[findings_index_detail_clicked findings_index_viewed], AnalyticsCounter.where(referrer_category: "github-outreach").order(:metric).pluck(:metric)
+    assert_equal 1, AnalyticsCounter.where(metric: "finding_viewed").sum(:total)
+    assert_equal 1, AnalyticsCounter.where(metric: "finding_connect_clicked").sum(:total)
+  end
+
+  test "outreach applies to the landing page and its clicks without carrying into GitHub sign-in" do
+    user = users(:one)
+    stub_github_access(user, repositories: [])
+    visit root_path(ref: "github-outreach")
+    click_link I18n.t("home.show.setup")
+    assert_current_path new_session_path
+    with_github_sign_in(user) do
+      click_button I18n.t("sessions.new.button")
+      assert_current_path libraries_path
+    end
+    assert_link I18n.t("github.install")
+    assert_equal %w[get_started_clicked homepage_viewed], AnalyticsCounter.where(referrer_category: "github-outreach").order(:metric).pluck(:metric)
+    assert_equal 1, AnalyticsCounter.where(metric: "sign_in_started").sum(:total)
+    assert_equal 1, AnalyticsCounter.where(metric: "returning_login").sum(:total)
+    assert_not AnalyticsCounter.exists?(metric: "installation_created")
+  end
+
   test "a visitor is counted by default and can opt out and back in" do
     visit root_path
     assert_selector "[data-controller=acquisition]"
@@ -690,6 +727,10 @@ class PublicPagesTest < ApplicationSystemTestCase
     page.current_window.resize_to(1280, 800)
     visit root_path
     assert_selector ".agent-example"
+    assert_no_horizontal_overflow
+    click_link I18n.t("home.show.setup")
+    assert_current_path new_session_path
+    assert_button I18n.t("sessions.new.button")
     assert_no_horizontal_overflow
   end
 

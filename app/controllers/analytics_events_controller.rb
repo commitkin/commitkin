@@ -8,16 +8,21 @@ class AnalyticsEventsController < ApplicationController
   def create
     return head :no_content unless count_analytics?
 
-    case params.expect(:event)
-    when "homepage_viewed"
-      category = params[:referrer_category]
-      return head :bad_request unless AnalyticsCounter::REFERRERS.include?(category)
-      AnalyticsCounter.record!("homepage_viewed", referrer_category: category)
-    when "connect_clicked"
-      AnalyticsCounter.record!("connect_clicked")
+    event = params.expect(:event)
+    category = params[:referrer_category]
+    case event
+    when *AnalyticsCounter::PAGE_EVENTS, "connect_clicked"
+      # Older homepages submit Connect without a category.
+      unless (event == "connect_clicked" && category.nil?) || AnalyticsCounter::REFERRERS.include?(category)
+        return head :bad_request
+      end
+    when "install_clicked", "manage_access_clicked"
+      return head :bad_request unless category.nil? && authenticated?
     else
       return head :bad_request
     end
+
+    AnalyticsCounter.measure { AnalyticsCounter.record!(event, referrer_category: category || "") }
     head :no_content
   end
 end

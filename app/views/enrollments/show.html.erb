@@ -69,6 +69,6 @@
     <% end %>
   <% else %>
     <%= render "empty_state", title: t(".install.title"), body: t(".install.body"),
-      actions: link_to(t("github.install"), github_app_install_url, class: "btn btn--primary") %>
+      actions: github_app_link(:install) %>
   <% end %>
 </div>
