@@ -152,43 +152,50 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_selector "pre", text: "expected: 100000h0m0s actual  : 24h0m0s"
     assert_selector "h2", text: "Related findings"
     assert_no_horizontal_overflow
+    click_link href: finding_path("banbot")
+    assert_current_path finding_path("banbot")
+    assert_selector "pre", text: "adv/main.go:10:8: undefined: entry.AddCmdJob"
+    assert_text "TestMainBlankImportRegistersFundingRateSource"
+    assert_link href: finding_path("chalkos")
+    assert_no_horizontal_overflow
     click_link "Adding Query to chi’s Router interface breaks Adele Framework’s mux build"
     assert_current_path finding_path("chi")
     assert_selector "pre", text: "*Mux does not implement chi.Router (missing method Query)"
     assert_link href: finding_path("chalkos")
-    assert_link href: finding_path("client-golang")
+    assert_link href: finding_path("banbot")
     assert_no_horizontal_overflow
-    click_link "An extra Prometheus query result stops OpenChoreo’s metrics adapter from compiling"
+    click_link "All findings"
+    within("#client-golang") { click_link "An extra Prometheus query result stops OpenChoreo’s metrics adapter from compiling" }
     assert_current_path finding_path("client-golang")
     assert_selector "pre", text: "assignment mismatch: 3 variables but c.api.QueryRange returns 4 values"
-    assert_link href: finding_path("chi")
+    assert_link href: finding_path("banbot")
     assert_no_horizontal_overflow
     click_link href: finding_path("chalkos")
     assert_current_path finding_path("chalkos")
     assert_selector "pre", text: "pkg/registry/osimage_test.go:66:92: cannot use img"
-    assert_link href: finding_path("client-golang")
+    assert_link href: finding_path("banbot")
     assert_link href: finding_path("chi")
     assert_no_horizontal_overflow
     click_link "All findings"
     within("#inference-gateway-sdk") { click_link "Nullable stream fields in the Inference Gateway SDK break the ADK server build" }
     assert_current_path finding_path("inference-gateway-sdk")
     assert_selector "pre", text: "mismatched types *string and untyped string"
+    assert_link href: finding_path("banbot")
     assert_link href: finding_path("chalkos")
-    assert_link href: finding_path("chi")
     assert_no_horizontal_overflow
     click_link "All findings"
     within("#parse") { click_link "Adding Match to parse’s Parser interface breaks templ’s JavaScript tokenizer build" }
     assert_current_path finding_path("parse")
     assert_selector "pre", text: "utf8RuneParser does not implement parse.Parser[string] (missing method Match)"
+    assert_link href: finding_path("banbot")
     assert_link href: finding_path("chalkos")
-    assert_link href: finding_path("chi")
     assert_no_horizontal_overflow
     click_link "All findings"
     within("#pflag") { click_link "A pflag help change crashes Open Component Model’s documentation generator" }
     assert_current_path finding_path("pflag")
     assert_selector "pre", text: "panic: runtime error: invalid memory address or nil pointer dereference"
+    assert_link href: finding_path("banbot")
     assert_link href: finding_path("chalkos")
-    assert_link href: finding_path("chi")
     assert_no_horizontal_overflow
   end
 
@@ -357,13 +364,30 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_no_horizontal_overflow
   end
 
+  test "mobile visitors can read the Go compiler diagnostics and follow related replays" do
+    open_bookmarked_finding "go-gh"
+    assert_selector "pre", text: "ghMarkdown.WithoutIndentation()"
+    assert_text "TestPRView_Preview"
+    assert_link href: finding_path("banbot")
+    assert_link href: finding_path("chalkos")
+    assert_no_horizontal_overflow
+
+    open_bookmarked_finding "go-unifi"
+    assert_selector "pre", text: "undefined: settings.SettingIpsSuppression"
+    assert_text "TestIpsSuppressionAlertsRoundTrip"
+    assert_link href: finding_path("chalkos")
+    assert_no_horizontal_overflow
+    click_link href: finding_path("banbot")
+    assert_current_path finding_path("banbot")
+  end
+
   test "a mobile visitor can read both Cloud Tasks registration errors from a bookmarked finding" do
     open_bookmarked_finding "google-cloudtasks"
     assert_selector "pre", text: "cmd/emulator/main.go:149:45"
     assert_selector "pre", text: "emulator/emulator.go:135:39"
     assert_selector "pre", text: "missing method BatchCreateTasks"
+    assert_link href: finding_path("banbot")
     assert_link href: finding_path("chalkos")
-    assert_link href: finding_path("chi")
     assert_no_horizontal_overflow
   end
 

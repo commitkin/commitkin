@@ -1,6 +1,12 @@
 require "test_helper"
 
 class FindingsControllerTest < ActionDispatch::IntegrationTest
+  COMPARISON_ONLY = {
+    "banbot" => 156419636678,
+    "go-gh" => 156419737035,
+    "go-unifi" => 156419857267
+  }.freeze
+
   setup do
     host! PublicHosts::MARKETING
     https!
@@ -14,12 +20,12 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select ".site-nav a[aria-current=page][href=?]", findings_path, text: "Findings", count: 2
     assert_select "main h1", "Downstream findings"
-    assert_select "main .eyebrow", "58 historical replays"
+    assert_select "main .eyebrow", "61 historical replays"
     groups = {
       "JavaScript" => %w[pierre-highlights dayjs jsdom lezer-lr react-hook-form typescript-eslint],
       "Python" => %w[click-kedro cython docutils packaging packaging-markers pandas-index pydantic-expression pytest pytest-xdist-nodeid pytest-fixture-registry],
       "PHP" => %w[commonmark composer doctrine-orm guzzle-psr7 laravel-framework monolog php-parser phpstan-infinite phpunit symfony twig],
-      "Go" => %w[chalkos chi client-golang confighttp google-cloudtasks inference-gateway-sdk parse pflag pgx quic-go],
+      "Go" => %w[banbot chalkos chi client-golang confighttp go-gh go-unifi google-cloudtasks inference-gateway-sdk parse pflag pgx quic-go],
       "Rust" => %w[rust-bindgen chrono flate2 rust-libc rust-object aws-smithy-types],
       "Ruby" => %w[actionview-rspec-rails activerecord-heya concurrent-ruby fluentd grape i18n-discourse json-trino minitest protocol-http1 puma puma-excon rbs rdoc ruby-llm websocket-driver-actioncable]
     }
@@ -34,8 +40,9 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
     end
     groups.values.flatten.each do |id|
       assert_select "main li##{id} a[href=?]", finding_path(id)
-      assert_select "main li##{id} a[href=?]", finding_path(id, anchor: "investigation")
-      assert_select "main li##{id} .badge", count: 1
+      investigation_count = COMPARISON_ONLY.key?(id) ? 0 : 1
+      assert_select "main li##{id} a[href=?]", finding_path(id, anchor: "investigation"), count: investigation_count
+      assert_select "main li##{id} .badge", count: investigation_count
     end
 
     assert_select "#websocket-driver-actioncable .badge--pass", "Verified locally"
@@ -54,7 +61,8 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
         finding = I18n.t("findings.cases").find { it[:id] == id }
         assert_select "h1", finding[:headline]
         assert_select ".finding__comparison .badge" do |badges|
-          assert_equal %w[Passed Failed Failed Passed], badges.map(&:text)
+          expected = COMPARISON_ONLY.key?(id) ? %w[Passed Failed Passed] : %w[Passed Failed Failed Passed]
+          assert_equal expected, badges.map(&:text), id
         end
         finding[:observations].each_value do |observation|
           assert_select ".finding__comparison dd span", observation
@@ -82,7 +90,13 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
         original = css_select("article a[href^='https://github.com/']").reject { it.ancestors("#investigation").any? }
         assert_equal 5, original.size
         assert_equal 2, original.count { it["href"].match?(%r{/(blob|tree)/}) }
-        assert_select "#investigation", count: 1
+        if (check_id = COMPARISON_ONLY[id])
+          assert_select "a[href=?]", "#{demo}/checks?check_run_id=#{check_id}"
+          assert_select "#investigation", count: 0
+          assert_select ".finding__comparison dt", text: "Repeat run", count: 0
+        else
+          assert_select "#investigation", count: 1
+        end
       end
     end
   end
@@ -402,6 +416,8 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
   test "Go investigations identify the tested consumer, historical repair and local replay limits" do
     I18n.t("findings.cases").select { it[:language] == "Go" }.each do |finding|
       id = finding.fetch(:id)
+      next if COMPARISON_ONLY.key?(id)
+
       get finding_path(id)
       assert_select "#investigation" do
         assert_select "p code", /^go test /

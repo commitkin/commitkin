@@ -9,7 +9,7 @@ en:
       open: "Investigation for %{headline}"
       languages: Findings by language
       language: "%{language} (%{count})"
-      intro: We replayed reported regressions on public demo pull requests. The base passed and the change failed. Each case shows the recorded attempts. Open an investigation for the diagnosis, source references, patch and local test results.
+      intro: We replayed historical compatibility failures on public demo pull requests. Each case shows what passed on the base and failed with the change. Where available, investigations include a diagnosis, source references, a patch and local test results.
       outcomes: “Verified locally” covers the selected tests only. “Review required” means the patch needs a closer look. If the installed package or a dependency changed unexpectedly, the comparison can’t isolate the fix.
       controls: We tested historical fixes and reverts separately. Local patches leave the original GitHub check unchanged.
     show:
@@ -761,6 +761,33 @@ en:
           output: https://github.com/commitkin/demo-shopware-twig/blob/1a4564fd01170a3d2ec17888a1ac7d9273cf5866/demo/evidence/commitkin.log
           control: https://github.com/commitkin/demo-shopware-twig/blob/1a4564fd01170a3d2ec17888a1ac7d9273cf5866/demo/evidence/candidate-with-fix.log
           report: https://github.com/shopware/shopware/issues/18028
+      - id: banbot
+        language: Go
+        package: Banbot
+        downstream: Banstrats
+        headline: Banbot’s switch to Cobra stops Banstrats’ chart commands from compiling
+        impact: Banstrats built with its pinned Banbot v0.4.0. Developers who pointed it at Banbot’s main branch instead could no longer build the application.
+        change: Banstrats registered its kline and demo commands by passing an entry.CmdJob to entry.AddCmdJob. Banbot removed both names when it switched to Cobra. Go rejected both registrations in adv/main.go.
+        observations:
+          base: The root registration test passed
+          candidate: Compilation stopped at both chart registrations
+          control: The build and test passed after a local revert
+        excerpt: |-
+          adv/main.go:10:8: undefined: entry.AddCmdJob
+          adv/main.go:10:25: undefined: entry.CmdJob
+          adv/main.go:18:8: undefined: entry.AddCmdJob
+          adv/main.go:18:25: undefined: entry.CmdJob
+        revisions: bed8e63c8874 → da520c373241
+        environment: Go 1.26.11 on x86-64 Linux. We pinned banexg v0.2.57, Cobra v1.10.2, pflag v1.0.9 and mousetrap v1.1.0 and added 142 checksums to go.sum. All 254 other modules kept the same versions and checksums across builds.
+        test: We ran go test -run ^TestMainBlankImportRegistersFundingRateSource$ . on Banstrats abca0cc626ca. The root package imports adv, so Go must compile both chart commands before the test can check registration metadata. The adv package had no tests yet.
+        scope: Commitkin ran once per side, replacing Banbot v0.4.0 with verified module ZIPs from dfdfc9c04e82 and 10d746ee20b0. On arm64 Linux, go build ./... passed with the pinned release and the parent. Two local builds with the change failed identically. We never started the application or fetched market data.
+        fix: Banstrats migrated both commands to AddCommandFactory and added a chart registration test in dd0c33f722e1. That API came after the July change, so our separate local control reverted the Banbot change and kept Banstrats unchanged.
+        links:
+          demo: https://github.com/commitkin/demo-banbot/pull/1
+          check: https://github.com/commitkin/demo-banbot/pull/1/checks?check_run_id=156419636678
+          output: https://github.com/commitkin/demo-banstrats/blob/892370c2cb3ff6392ab2804d5b2996468cd70f16/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-banstrats/blob/892370c2cb3ff6392ab2804d5b2996468cd70f16/demo/evidence/revert.log
+          report: https://github.com/banbox/banbot/issues/171
       - id: chalkos
         language: Go
         package: chalkos
@@ -863,6 +890,55 @@ en:
           output: https://github.com/commitkin/demo-oteldb/blob/2443ef3cdedc2139fe8edae821ab07855816f096/evidence/commitkin.log
           control: https://github.com/commitkin/demo-oteldb/blob/2443ef3cdedc2139fe8edae821ab07855816f096/evidence/candidate-with-fix.log
           report: https://github.com/oteldb/oteldb/pull/1432
+      - id: go-gh
+        language: Go
+        package: go-gh
+        downstream: GitHub CLI
+        headline: Glamour v2 in go-gh stops GitHub CLI’s pull request preview test from compiling
+        impact: GitHub CLI uses go-gh to render Markdown in gh pr view. Pairing the new go-gh with the previous CLI source broke the wrapper that passes rendering options between the two packages.
+        change: go-gh switched its exported Markdown functions to charm.land/glamour/v2. The CLI still imported github.com/charmbracelet/glamour. Go treats the two packages’ TermRendererOption types as distinct.
+        observations:
+          base: All 12 preview subtests passed
+          candidate: The compiler rejected five uses of TermRendererOption before the test ran
+          control: All 12 subtests passed locally after changing the wrapper import
+        excerpt: |-
+          pkg/markdown/markdown.go:12:9: cannot use ghMarkdown.WithoutIndentation() (value of func type "charm.land/glamour/v2".TermRendererOption) as "github.com/charmbracelet/glamour".TermRendererOption value in return statement
+        revisions: e44c0dc7d120 → c1efa53cbf4e
+        environment: Go 1.27.5 on x86-64 Linux. We kept the original Glamour dependency, added go-gh’s Glamour v2 requirement to both runs and added 347 checksums to go.sum. All 459 other modules kept the same versions and checksums.
+        test: We ran go test -run ^TestPRView_Preview$ ./pkg/cmd/pr/view on GitHub CLI 401854ece831 with the original test and Markdown wrapper.
+        scope: Commitkin ran once per side with go-gh 7a33a08c5595 and 7de215ca6ceb against the CLI just before its coordinated migration. Two local runs reproduced the same compiler errors. This checks source compatibility only. The wrapped-link test arrived with the migration.
+        fix: GitHub CLI switched the wrapper’s Glamour import to charm.land/glamour/v2 in pull request 14148. Applying only that import change passed on macOS arm64 with Go 1.27.5 and the same candidate ZIP.
+        links:
+          demo: https://github.com/commitkin/demo-go-gh/pull/1
+          check: https://github.com/commitkin/demo-go-gh/pull/1/checks?check_run_id=156419737035
+          output: https://github.com/commitkin/demo-gh-go-gh/blob/3e53c5b50622a3906f9c99693be468725e668b6f/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-gh-go-gh/blob/3e53c5b50622a3906f9c99693be468725e668b6f/evidence/candidate-with-fix.log
+          report: https://github.com/cli/cli/pull/14148
+      - id: go-unifi
+        language: Go
+        package: go-unifi
+        downstream: Terraform provider for UniFi
+        headline: New go-unifi models stop the UniFi Terraform provider from compiling
+        impact: The provider could no longer build the code that converts intrusion prevention alert rules between Terraform and UniFi. Its round-trip test stopped at compilation.
+        change: When go-unifi regenerated its models for UniFi Network 10, it moved alert suppression out of the IPS settings and removed settings.SettingIpsSuppression. The provider still used that type in two conversion functions. It also read assisted-roaming fields that the SDK had removed from each radio.
+        observations:
+          base: The alert suppression round-trip test passed
+          candidate: Go rejected the missing suppression type and radio fields
+          control: The test passed locally with the earlier SDK pin
+        excerpt: |-
+          unifi/setting_resource.go:3466:60: undefined: settings.SettingIpsSuppression
+          unifi/setting_resource.go:3481:53: undefined: settings.SettingIpsSuppression
+        revisions: ce1d7476612e → b77b3d7695c0
+        environment: Go 1.27.5 on x86-64 Linux, with local runs on arm64 Linux. We added 411 missing checksums to go.sum without changing go.mod. The other 513 modules kept the same versions and checksums.
+        test: We ran go test -run ^TestIpsSuppressionAlertsRoundTrip$ ./unifi on provider 7150ba56da76 with the original source and tests. This test checks how the provider converts alert rules without contacting a controller.
+        scope: Commitkin ran once per side with SDK ZIPs two commits apart. After ead99009383e, the regeneration in 9bdbee48a828 broke the SDK’s own build. The repair in 91a2ea464e8a exposed the provider errors before the later DNS pointer change. Two local runs reproduced the same provider errors.
+        fix: The provider restored its earlier SDK pin and later adapted to v1.34.1. Our separate control switched only the SDK back to ead99009383e on the original provider source. The maintainers also made bot merges wait for CI.
+        links:
+          demo: https://github.com/commitkin/demo-go-unifi/pull/1
+          check: https://github.com/commitkin/demo-go-unifi/pull/1/checks?check_run_id=156419857267
+          output: https://github.com/commitkin/demo-terraform-provider-unifi/blob/99959642b41da624c8dfb6a1810bbf3574a58bf1/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-terraform-provider-unifi/blob/99959642b41da624c8dfb6a1810bbf3574a58bf1/evidence/rollback.log
+          report: https://github.com/ubiquiti-community/terraform-provider-unifi/issues/486
       - id: google-cloudtasks
         language: Go
         package: Google Cloud Tasks
