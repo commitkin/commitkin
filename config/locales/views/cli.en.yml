@@ -65,7 +65,6 @@ en:
       token_html: Set COMMITKIN_TOKEN to your %{token}. Keep it out of chat.
       name: commitkin-check
       session_html: "Choose one command, then start a new session in your package checkout. Use %{skill} for local changes and failed PRs."
-      skill: Install the agent skill
       copy: Copy skill install command for %{agent}
       codex: Codex
       claude: Claude Code

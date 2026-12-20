@@ -39,7 +39,7 @@ class PublicPagesTest < ApplicationSystemTestCase
     visit root_path
     click_link I18n.t("shared.install_agent_skill")
     assert_current_path %r{/cli#install-skills\z}, url: true
-    assert_selector "#install-skills", text: I18n.t("cli.setup.skill")
+    assert_selector "#install-skills", text: I18n.t("shared.install_agent_skill")
     assert_not AnalyticsCounter.exists?(metric: "connect_clicked")
 
     visit root_path
