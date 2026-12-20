@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,7 +11,7 @@ import (
 func TestSkillsInstall(t *testing.T) {
 	t.Setenv("COMMITKIN_TOKEN", "")
 	t.Setenv("PATH", "")
-	sourceSkills, err := filepath.Abs("../.agents/skills")
+	want, err := os.ReadFile("../.agents/skills/commitkin-check/SKILL.md")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -27,22 +26,16 @@ func TestSkillsInstall(t *testing.T) {
 				t.Fatalf("install: %d %s %s", code, out, diag)
 			}
 			entries, err := os.ReadDir(dir)
-			if err != nil || len(entries) != 2 {
+			if err != nil || len(entries) != 1 {
 				t.Fatalf("unexpected skills: %v %v", entries, err)
 			}
-			for _, name := range []string{"commitkin-check", "commitkin-investigate"} {
-				path := filepath.Join(dir, name, "SKILL.md")
-				want, err := os.ReadFile(filepath.Join(sourceSkills, name, "SKILL.md"))
-				if err != nil {
-					t.Fatal(err)
-				}
-				got, err := os.ReadFile(path)
-				if err != nil || !bytes.Equal(got, want) || !strings.Contains(out, path) {
-					t.Fatalf("%s: %v. Run mise exec -- go -C runner generate assets.go to refresh bundled skills", path, err)
-				}
+			path := filepath.Join(dir, "commitkin-check", "SKILL.md")
+			got, err := os.ReadFile(path)
+			if err != nil || !bytes.Equal(got, want) || !strings.Contains(out, path) {
+				t.Fatalf("%s: %v. Run mise exec -- go -C runner generate assets.go to refresh the bundled skill", path, err)
 			}
 			code, out, diag = cliOutput(t, "skills", "install", agent)
-			if code != 0 || strings.Count(out, "Already installed") != 2 || diag != "" {
+			if code != 0 || strings.Count(out, "Already installed") != 1 || diag != "" {
 				t.Fatalf("repeat install: %d %s %s", code, out, diag)
 			}
 		})
@@ -53,19 +46,19 @@ func TestSkillsConflict(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	dir := filepath.Join(home, ".agents", "skills")
-	path := filepath.Join(dir, "commitkin-investigate", "SKILL.md")
-	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte("custom"), 0600); err != nil {
-		t.Fatal(err)
+	path := filepath.Join(dir, "commitkin-check", "SKILL.md")
+	legacy := filepath.Join(dir, "commitkin-investigate", "SKILL.md")
+	for _, file := range []string{path, legacy} {
+		if err := os.MkdirAll(filepath.Dir(file), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte("custom"), 0600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	code, _, diag := cliOutput(t, "skills", "install", "codex")
 	if code != 2 || !strings.Contains(diag, path) || !strings.Contains(diag, "--force") {
 		t.Fatalf("conflict: %d %s", code, diag)
-	}
-	if _, err := os.Stat(filepath.Join(dir, "commitkin-check")); !errors.Is(err, os.ErrNotExist) {
-		t.Fatal("installed first skill despite conflict")
 	}
 	if data, err := os.ReadFile(path); err != nil || string(data) != "custom" {
 		t.Fatal("changed custom skill")
@@ -74,13 +67,16 @@ func TestSkillsConflict(t *testing.T) {
 	if code != 0 {
 		t.Fatal(diag)
 	}
-	if data, err := os.ReadFile(path); err != nil || !bytes.Equal(data, investigateSkill) {
+	if data, err := os.ReadFile(path); err != nil || !bytes.Equal(data, checkSkill) {
 		t.Fatal("failed to replace custom skill")
+	}
+	if data, err := os.ReadFile(legacy); err != nil || string(data) != "custom" {
+		t.Fatal("changed former investigation skill")
 	}
 }
 
 func TestSkillsUnsafePaths(t *testing.T) {
-	for _, name := range []string{".claude", ".claude/skills", ".claude/skills/commitkin-check", ".claude/skills/commitkin-investigate/SKILL.md"} {
+	for _, name := range []string{".claude", ".claude/skills", ".claude/skills/commitkin-check", ".claude/skills/commitkin-check/SKILL.md"} {
 		t.Run(name, func(t *testing.T) {
 			home := t.TempDir()
 			t.Setenv("HOME", home)

@@ -78,7 +78,7 @@ esac
         self.assertEqual(f"commitkin {version}\n",
                          subprocess.check_output([self.binary, "--version"], text=True))
 
-    def test_bundled_skills(self):
+    def test_bundled_skill(self):
         result = self.install()
         self.assertEqual(0, result.returncode, result.stderr)
         for agent, config in [("codex", ".agents"), ("claude", ".claude"), ("cursor", ".cursor")]:
@@ -86,8 +86,7 @@ esac
                 subprocess.run([self.binary, "skills", "install", agent], check=True,
                                cwd=home, env={"HOME": home, "PATH": ""}, capture_output=True)
                 expected = {
-                    Path(config, "skills", name, "SKILL.md"): (ROOT / ".agents/skills" / name / "SKILL.md").read_bytes()
-                    for name in ("commitkin-check", "commitkin-investigate")
+                    Path(config, "skills/commitkin-check/SKILL.md"): (ROOT / ".agents/skills/commitkin-check/SKILL.md").read_bytes()
                 }
                 installed = {
                     path.relative_to(home): path.read_bytes() for path in Path(home).rglob("*") if path.is_file()

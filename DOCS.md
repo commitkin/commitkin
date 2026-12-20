@@ -1,10 +1,10 @@
 # Downstream compatibility checks
 
-Commitkin compares a package built from the current target branch with one built from the proposed merge. It runs the same downstream tests once per side at the same app revision. A passing baseline and a recognized candidate failure with verified artifacts and unchanged unrelated dependencies indicate a regression. Checks support npm packages, Python distributions, PHP Composer packages, Go modules, Rust crates and Ruby gems.
+Commitkin finds downstream apps that depend on your package. For each verified test command, it runs the same app revision against the target branch and the proposed merge, once per side by default. A passing baseline and a recognized candidate failure with verified artifacts and unchanged unrelated dependencies indicate a regression. Checks support npm packages, Python distributions, PHP Composer packages, Go modules, Rust crates and Ruby gems.
 
 - [Connect a library](#connect-a-library) or [enroll an independently owned app](#connect-independently-owned-repositories).
 - [Discover downstream tests](#discover-downstream-tests-before-editing), [test edits locally](#check-a-working-tree-locally) or [read the GitHub check](#read-a-pr-check).
-- [Investigate a failure](#investigate-a-failed-check), [install the agent skills](#give-your-agent-the-skill) or [inspect the evidence yourself](#read-the-evidence).
+- [Investigate a failure](#investigate-a-failed-check), [install the agent skill](#give-your-agent-the-skill) or [inspect the evidence yourself](#read-the-evidence).
 - [Verify a patch](#reproduce-and-verify-a-patch), [interpret the result](#interpret-local-results) or [review a custom Docker build](#replay-a-reviewed-docker-build), including [reusing a retained image](#reusing-an-immutable-image).
 
 ## Connect a library
@@ -106,7 +106,7 @@ The check for apps in your installation reports counts and omits repository name
 
 ## Discover downstream tests before editing
 
-From anywhere in the package checkout, run `commitkin consumers` with the same [read-only token](#check-a-working-tree-locally) as `check`. A clean checkout works. If `commitkin --help` doesn't list `consumers`, use a build from this revision (`mise exec -- go -C runner build -o ../tmp/commitkin .` in the Commitkin repository) and substitute its path below.
+For discovery alone, run `commitkin consumers` from the package checkout with the same [read-only token](#check-a-working-tree-locally) as `check`. A clean checkout works. If `commitkin --help` doesn't list `consumers`, use a build from this revision (`mise exec -- go -C runner build -o ../tmp/commitkin .` in the Commitkin repository) and substitute its path below.
 
 ```sh
 commitkin consumers
@@ -144,17 +144,17 @@ commitkin check --consumer acme/billing-app
 commitkin check --human
 ```
 
-Choose one command from the package checkout. Use `--consumer` to narrow the check to one app. Commitkin looks up its GitHub origin, obtains enabled test commands visible to your account, and fetches each consumer once with your own Git credentials. For each command it compares the producer's remote default branch against a temporary merge of your working tree, including non-ignored new files. Both builds run against the same consumer revision. The CLI does not upload the working tree or test results to Commitkin. Review the workflow before running it. Dependency preparation can use the network.
+Choose one command from the package checkout. `check` includes discovery, so you can skip `commitkin consumers`. Use `--consumer` to narrow the check to one app. Commitkin looks up its GitHub origin, obtains enabled test commands visible to your account, and fetches each consumer once with your own Git credentials. For each command it compares the producer's remote default branch against a temporary merge of your working tree, including non-ignored new files. Both builds run against the same consumer revision. The CLI does not upload the working tree or test results to Commitkin. Review the workflow before running it. Dependency preparation can use the network.
 
 The local runner reads literal `COMMITKIN_<ECOSYSTEM>_*` settings from the consumer's reviewed Commitkin workflow. A custom Actions step, an expression needed for setup, or an unavailable private image can make that consumer CI only. Docker uses its local Linux architecture by default. On an ARM machine, set `DOCKER_DEFAULT_PLATFORM=linux/amd64` to match the generated GitHub Actions workflow. A local pass covers the listed suites. The official PR check runs separately in GitHub Actions.
 
-By default, `check` writes a single versioned JSON document to stdout, including on errors. It reports the base commit, candidate tree, consumer revisions, per-side outcomes, verdicts, failure locations and diagnostics when available. The same lookup supplies visible setup `gaps` (null if unknown). An interrupted check lists remaining eligible targets under `untested`. A separate discovery call is optional. Add `--human` for a terminal summary with one line per consumer check. Use `--verbose` to stream full local logs to stderr.
+By default, `check` writes a single versioned JSON document to stdout, including on errors. It reports the base commit, candidate tree, consumer revisions, per-side outcomes, verdicts, failure locations and diagnostics when available. The same lookup supplies visible setup `gaps` (null if unknown). An interrupted check lists remaining eligible targets under `untested`. Add `--human` for a terminal summary with one line per consumer check. Use `--verbose` to stream full local logs to stderr.
 
 Exit status 0 means all selected checks passed, 1 means at least one regression, and 2 means coverage was empty or inconclusive.
 
 ## Investigate a failed check
 
-Open **Details** on the failing check. Copy the run-specific command to inspect the evidence yourself or with your coding agent. Investigation is optional. The check itself needs no AI.
+Open **Details** on the failing check. If you need more evidence, copy the run-specific command. By default, `investigate` reads recorded results without executing repository code.
 
 [Install the latest CLI](#check-a-working-tree-locally) and set `COMMITKIN_TOKEN` to your [read-only token](https://app.commitkin.com/cli). The same token works for `consumers`, `check` and `investigate`. Choose one lookup. Reading evidence by PR URL or run ID requires no checkout or Docker.
 
@@ -174,24 +174,17 @@ Commitkin remains free and open source. Your agent uses your subscription or pro
 
 ### Give your agent the skill
 
-[Install the CLI](#check-a-working-tree-locally), then run the command for your agent. It installs both `commitkin-check` and `commitkin-investigate` for your user account. Start a new session in your package checkout afterward.
+The [commitkin-check skill](.agents/skills/commitkin-check/SKILL.md) covers discovery, local checks and hosted evidence. [Install the CLI](#check-a-working-tree-locally) and choose one command.
 
-| Agent | Install both skills | Personal skills directory |
+| Agent | Install commitkin-check | Personal skills directory |
 | --- | --- | --- |
 | [Codex](https://developers.openai.com/codex/skills/) | `commitkin skills install codex` | `~/.agents/skills/` |
 | [Claude Code](https://code.claude.com/docs/en/skills) | `commitkin skills install claude` | `~/.claude/skills/` |
 | [Cursor](https://cursor.com/docs/skills) | `commitkin skills install cursor` | `~/.cursor/skills/` |
 
-The CLI bundles the skills. Installation works offline without a checkout, Docker or credentials. Set `COMMITKIN_TOKEN` separately in your agent’s environment before asking it to use Commitkin.
+Installation works offline. For manual setup, copy the [commitkin-check directory](.agents/skills/commitkin-check) into your personal skills directory. Set `COMMITKIN_TOKEN` privately in your agent’s environment and start a new session in your package checkout.
 
-Rerun the command after upgrading the CLI. Identical files stay untouched. If a skill differs, review and back up your edits before replacing it with the bundled version, for example `commitkin skills install codex --force`. This can replace both skill files. The installer refuses symbolic links in the destination under your home directory.
-
-For manual installation, including when `commitkin --help` lacks `skills`, copy either or both skill directories linked below from a reviewed checkout into your personal skills directory. Keep each directory name and its `SKILL.md` file together and start a new session.
-
-- Use [commitkin-check](.agents/skills/commitkin-check) in the package checkout. Try “List the downstream apps and setup gaps without running tests.” After editing, try “Check my edits against acme/store only and report any untested lockfiles.” A local check includes [discovery](#discover-downstream-tests-before-editing). Local checks require workflow review and permission to run repository code and access the network.
-- Use [commitkin-investigate](.agents/skills/commitkin-investigate) for a hosted failure. Try “Which downstream test failed on this PR? Show the evidence and any gaps.”
-
-For other agents, paste the [local check instructions](.agents/skills/commitkin-check/SKILL.md) or [investigation instructions](.agents/skills/commitkin-investigate/SKILL.md).
+On upgrade, rerun the install command. Review and back up local edits before using `--force` to replace a differing `commitkin-check/SKILL.md`. The installer refuses symlinks and leaves any old standalone investigation skill untouched. You can remove that directory manually.
 
 ### Read the evidence
 

@@ -7,12 +7,12 @@
       <li><%= link_to t(".download"), "#cli-download", class: "text-link" %></li>
       <li><%= t(".token_html", token: link_to(t(".token"), "#cli_token", class: "text-link")) %></li>
       <li><%= t(".install_html", command: link_to(t(".command"), "#install-skills", class: "text-link")) %></li>
-      <li><%= t(".session") %></li>
     </ol>
     <p class="meta"><%= t(".other_html", manual: link_to(t(".manual"), docs_url("give-your-agent-the-skill"), class: "text-link")) %></p>
   </div>
   <div class="card stack">
-    <h2 id="install-skills"><%= t(".skills") %></h2>
+    <h2 id="install-skills"><%= t("shared.install_agent_skill") %></h2>
+    <p><%= t(".session_html", skill: link_to(t(".name"), "#{Rails.configuration.x.source_url}/tree/master/.agents/skills/commitkin-check", class: "text-link")) %></p>
     <% %w[codex claude cursor].each do |agent| %>
       <% name = t(".#{agent}") %>
       <div class="stack">
@@ -24,11 +24,7 @@
 </section>
 
 <div class="cli-skills">
-  <% { check: "commitkin-check", investigate: "commitkin-investigate" }.each do |task, skill| %>
-    <article class="stack">
-      <h3><%= link_to skill, "#{Rails.configuration.x.source_url}/tree/master/.agents/skills/#{skill}", class: "text-link" %></h3>
-      <p><%= t(".#{task}") %></p>
-      <%= render "agent_prompt", task: %>
-    </article>
+  <% %i[check investigate].each do |task| %>
+    <%= render "agent_prompt", task: %>
   <% end %>
 </div>

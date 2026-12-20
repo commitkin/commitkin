@@ -18,8 +18,8 @@ func skills(args []string) int {
 	}
 	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
 		fmt.Println("Usage:", skillsUsage)
-		fmt.Println("Install commitkin-check and commitkin-investigate in your personal skills directory.")
-		fmt.Println("Use --force to replace existing SKILL.md files that differ.")
+		fmt.Println("Install commitkin-check in your personal skills directory.")
+		fmt.Println("Use --force to replace a differing SKILL.md.")
 		return 0
 	}
 
@@ -32,7 +32,7 @@ func skills(args []string) int {
 		fmt.Fprintln(os.Stderr, "Usage:", skillsUsage)
 		return 2
 	}
-	if err := installSkills(agent, force); err != nil {
+	if err := installSkill(agent, force); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 2
 	}
@@ -40,7 +40,7 @@ func skills(args []string) int {
 	return 0
 }
 
-func installSkills(agent string, force bool) error {
+func installSkill(agent string, force bool) error {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return err
@@ -54,37 +54,23 @@ func installSkills(agent string, force bool) error {
 	}
 	defer root.Close()
 
-	dir := filepath.Join(agent, "skills")
-	files := []struct {
-		path    string
-		data    []byte
-		current bool
-	}{
-		{path: filepath.Join(dir, "commitkin-check", "SKILL.md"), data: checkSkill},
-		{path: filepath.Join(dir, "commitkin-investigate", "SKILL.md"), data: investigateSkill},
+	path := filepath.Join(agent, "skills", "commitkin-check", "SKILL.md")
+	current, err := checkSkillFile(root, path, force)
+	if err != nil {
+		return err
 	}
-
-	// Check both destinations before changing either skill, even with --force.
-	for i, file := range files {
-		files[i].current, err = checkSkillFile(root, file.path, file.data, force)
-		if err != nil {
-			return err
-		}
+	if current {
+		fmt.Println("Already installed", filepath.Join(home, path))
+		return nil
 	}
-	for _, file := range files {
-		if file.current {
-			fmt.Println("Already installed", filepath.Join(home, file.path))
-			continue
-		}
-		if err := writeSkill(root, file.path, file.data, force); err != nil {
-			return err
-		}
-		fmt.Println("Installed", filepath.Join(home, file.path))
+	if err := writeSkill(root, path, force); err != nil {
+		return err
 	}
+	fmt.Println("Installed", filepath.Join(home, path))
 	return nil
 }
 
-func checkSkillFile(root *os.Root, path string, data []byte, force bool) (bool, error) {
+func checkSkillFile(root *os.Root, path string, force bool) (bool, error) {
 	var dir string
 	for _, part := range strings.Split(filepath.Dir(path), string(filepath.Separator)) {
 		dir = filepath.Join(dir, part)
@@ -110,12 +96,12 @@ func checkSkillFile(root *os.Root, path string, data []byte, force bool) (bool, 
 	if !info.Mode().IsRegular() {
 		return false, fmt.Errorf("expected a regular file at %s", filepath.Join(root.Name(), path))
 	}
-	if info.Size() == int64(len(data)) {
+	if info.Size() == int64(len(checkSkill)) {
 		existing, err := root.ReadFile(path)
 		if err != nil {
 			return false, err
 		}
-		if bytes.Equal(existing, data) {
+		if bytes.Equal(existing, checkSkill) {
 			return true, nil
 		}
 	}
@@ -125,7 +111,7 @@ func checkSkillFile(root *os.Root, path string, data []byte, force bool) (bool, 
 	return false, nil
 }
 
-func writeSkill(root *os.Root, path string, data []byte, force bool) error {
+func writeSkill(root *os.Root, path string, force bool) error {
 	dir := filepath.Dir(path)
 	if err := root.MkdirAll(dir, 0755); err != nil {
 		return err
@@ -136,7 +122,7 @@ func writeSkill(root *os.Root, path string, data []byte, force bool) error {
 		return err
 	}
 	defer root.Remove(tmp)
-	_, err = file.Write(data)
+	_, err = file.Write(checkSkill)
 	closeErr := file.Close()
 	if err != nil {
 		return err

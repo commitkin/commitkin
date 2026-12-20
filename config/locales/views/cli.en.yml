@@ -7,7 +7,7 @@ en:
       linux-arm64: Linux (ARM64)
     show:
       title: Commitkin CLI
-      description: Discover downstream tests, check local changes and investigate failed pull requests. Run the CLI yourself or use it with a coding agent.
+      description: Discover downstream apps and see which tests fail with your change. Use the CLI directly or with a coding agent.
       discovery:
         heading: Discover downstream tests
         description: From your package checkout, use your read-only token to see verified commands and setup gaps for apps you can access. Discovery works on a clean checkout without Docker. It runs no tests.
@@ -25,13 +25,13 @@ en:
         unavailable_body: Run bin/build-runner and bin/install-runner on this installation.
       investigate:
         heading: Investigate a failed check
-        intro: Run this from the PR branch or copy the run command from the failing check. The CLI returns concise JSON by default. Add --full for the complete v1 report, --human for a readable summary or --verbose for local logs.
-        select: Replace the URL or RUN_UUID to look up a specific PR or run. Pin follow-ups to the run and execution IDs in the result. A public PR link grants no access to private evidence. Producers see private opted-in apps as counts.
+        intro: Need more detail than the PR check shows? Read the recorded failures and revisions from the PR checkout without rerunning tests. Use --human for a summary or --full for the complete v1 JSON.
+        select: Use a PR URL or run ID for a specific check. Pin follow-ups to its run and execution IDs. Use --diff for the package change or --source for a file. Private opted-in apps appear to producers as counts.
         pr: Copy PR lookup
         run: Copy run lookup
         diff: Copy producer diff command
-        replay: Reproduce and verify locally
-        review: Inspect the pinned workflow and original test command before running code. Git uses your credentials for source access. Choose reproduction or an optional patch check. Each patch command includes the original comparison and tests one unified diff without editing your checkout.
+        replay: Optional local replay
+        review: Review the pinned workflow and test command before running code. Git uses your credentials for source access. Choose one command. Each patch check includes reproduction and leaves your checkout unchanged. Use --verbose for local logs.
         network: Dependency preparation can use the network. Supported custom Docker builds need separate approval with --build-image and the full reviewed consumer SHA. Review the build instructions and context first.
         reproduce: Copy reproduction command
         consumer: Copy consumer patch command
@@ -42,7 +42,7 @@ en:
         agent: Your coding agent can inspect the same evidence. You provide local compute and any AI subscription. Commitkin sends no code to AI providers and publishes no diagnosis or patch.
       usage:
         heading: Check uncommitted changes
-        description: From the package checkout, compare the remote default branch with a temporary merge of your edits. The CLI fetches verified apps you can access with your Git credentials and runs their tests locally in disposable Docker containers. Review the workflows first. Dependency setup can use the network.
+        description: From the package checkout, run one check to discover apps and test the remote default branch against a temporary merge of your edits. The CLI uses your Git credentials and runs tests in disposable Docker containers. Review workflows first. Dependency setup can use the network.
         token: Set COMMITKIN_TOKEN to your read-only token for all three commands. Keep it out of chat and source control.
         check: Copy local check command
         consumer: Copy single-app check command
@@ -60,19 +60,17 @@ en:
       connect_html: "%{connect}, register the package and verify a downstream app’s test command."
       download: Install the CLI
       token: read-only token
-      install_html: "Using a coding agent? %{command} to install both skills offline."
+      install_html: "Using a coding agent? %{command} to install the skill offline."
       command: Run the command for your agent
       token_html: Set COMMITKIN_TOKEN to your %{token}. Keep it out of chat.
-      session: Run commitkin consumers in the package checkout, or try a prompt below in a new agent session.
-      skills: Install both skills
+      name: commitkin-check
+      session_html: "Choose one command, then start a new session in your package checkout. Use %{skill} for local changes and failed PRs."
       copy: Copy skill install command for %{agent}
       codex: Codex
       claude: Claude Code
       cursor: Cursor
       manual: manual setup guide
       other_html: "Using another agent or an older CLI? See the %{manual}."
-      check: Find available tests before editing or check local changes before opening a PR.
-      investigate: Inspect a failed PR check and reproduce it with the original tests.
     platform:
       download: Download
       digest: SHA-256

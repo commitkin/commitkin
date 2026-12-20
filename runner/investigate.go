@@ -124,6 +124,11 @@ func investigate(ctx context.Context, client *http.Client, args []string) int {
 	f.BoolVar(&o.reproduce, "reproduce", false, "replay the comparison locally in Docker")
 	f.StringVar(&o.producerPatch, "producer-patch", "", "verify a producer unified diff")
 	f.StringVar(&o.consumerPatch, "consumer-patch", "", "verify a consumer unified diff")
+	f.Usage = func() {
+		fmt.Fprintln(f.Output(), "Usage: commitkin investigate [--run UUID | --pr URL] [options]")
+		fmt.Fprintln(f.Output(), "Read evidence from a hosted check. Only reproduction and patch checks run tests.")
+		f.PrintDefaults()
+	}
 	d := investigation{Version: 1}
 	err := f.Parse(args)
 	if errors.Is(err, flag.ErrHelp) {
