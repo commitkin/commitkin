@@ -1,4 +1,25 @@
 module ApplicationHelper
+  def acquisition_attributes
+    return unless @referrer_category
+
+    tag.attributes(data: { controller: "acquisition", acquisition_url_value: analytics_events_path,
+      acquisition_view_value: ("#{@acquisition_page}_viewed" if @acquisition_page),
+      acquisition_referrer_value: @referrer_category })
+  end
+
+  def acquisition_click(event)
+    { action: "click->acquisition#capture", acquisition_event: event } if @acquisition_page
+  end
+
+  def github_app_link(label, style: "primary")
+    if count_analytics?
+      event = label == :install ? "install_clicked" : "manage_access_clicked"
+      data = { controller: "acquisition", acquisition_url_value: analytics_events_path,
+        action: "click->acquisition#capture", acquisition_event: event }
+    end
+    link_to t("github.#{label}"), github_app_install_url, class: "btn btn--#{style}", data:
+  end
+
   def app_link(path)
     request.host == PublicHosts::MARKETING ? "https://#{PublicHosts::APP}#{path}" : path
   end

@@ -28,8 +28,8 @@ class LibrariesController < ApplicationController
     repository = access.repositories.where.missing(:library).find(input.fetch(:repository_id))
     access.require_admin!(repository.github_installation)
     @library = repository.build_library(input.except(:repository_id))
-    @library.build_pending_first_check_count if count_analytics?
     if @library.register
+      AnalyticsCounter.measure { @library.create_pending_first_check_count! } if count_analytics?
       @library.discover
       redirect_to @library, notice: t(".saved")
     else

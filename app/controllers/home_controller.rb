@@ -4,7 +4,7 @@ class HomeController < ApplicationController
   layout "marketing"
 
   def show
-    @referrer_category = AnalyticsCounter.referrer_category(request.referer)
+    measure_page "homepage"
     return if request.host == PublicHosts::MARKETING
 
     if authenticated?

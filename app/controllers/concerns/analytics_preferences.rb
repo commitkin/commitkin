@@ -8,6 +8,15 @@ module AnalyticsPreferences
 
   private
 
+  def measure_page(page = nil)
+    return unless count_analytics?
+
+    Rails.error.handle do
+      @referrer_category = params[:ref] == "github-outreach" ? "github-outreach" : AnalyticsCounter.referrer_category(request.referer)
+      @acquisition_page = page
+    end
+  end
+
   def analytics_cookie_name
     Rails.configuration.x.analytics_cookie_name
   end

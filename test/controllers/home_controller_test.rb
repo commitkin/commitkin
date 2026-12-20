@@ -12,7 +12,8 @@ class HomeControllerTest < ActionDispatch::IntegrationTest
     assert_select ".compatibility-home__overview" do
       assert_select "h1", "Will your change break downstream apps?"
       assert_select ".compatibility-home__lead", /Commitkin finds connected apps that depend on your package/
-      assert_select "a[href=?]", cli_path(anchor: "agent-setup"), text: I18n.t("home.show.setup")
+      assert_select "a.btn--primary[href=?]", new_session_path, text: I18n.t("home.show.setup")
+      assert_select "a[href=?]", cli_path(anchor: "agent-setup"), text: I18n.t("home.show.cli_guide")
       assert_select "a[href=?]", finding_path("websocket-driver-actioncable", anchor: "investigation"), text: I18n.t("home.show.example")
       assert_select "figcaption", "Example conversation"
       assert_select "div:has(.badge--fail) > dt", "Billing"
@@ -113,7 +114,8 @@ class HomeControllerTest < ActionDispatch::IntegrationTest
     end
     assert_select "main header p", text: /Free and open source/
     assert_select "main a[href=?]", "https://app.commitkin.com/cli#install-skills", text: I18n.t("shared.install_agent_skill")
-    assert_select "main header a[href=?]", "https://app.commitkin.com/cli#agent-setup", text: I18n.t("home.show.setup")
+    assert_select "main header a.btn--primary[href=?]", "https://app.commitkin.com/session/new", text: I18n.t("home.show.setup")
+    assert_select "main header a[href=?]", "https://app.commitkin.com/cli#agent-setup", text: I18n.t("home.show.cli_guide")
     assert_select "section[aria-labelledby=local] a[href=?]", "https://app.commitkin.com/cli#investigate", text: I18n.t("home.show.local.guide")
     assert_select "main a[href=?]", "/privacy"
     assert_select "footer a[href=?]", "/privacy"

@@ -48,7 +48,7 @@ class Library < ApplicationRecord
   end
 
   def count_first_check!
-    PendingFirstCheckCount.transaction do
+    AnalyticsCounter.measure do
       claimed = PendingFirstCheckCount.where(library: self).delete_all
       AnalyticsCounter.record!("first_package_check_completed") if claimed == 1
     end

@@ -3,6 +3,7 @@ class FindingsController < ApplicationController
   layout "marketing"
 
   def index
+    measure_page "findings_index"
     cases = t("findings.cases")
     @count = cases.size
     @investigations = t("findings.investigations")
@@ -21,6 +22,7 @@ class FindingsController < ApplicationController
       return
     end
 
+    measure_page "finding"
     @investigation = t("findings.investigations.#{@finding[:id]}", default: nil)
     @patch = FindingPatch.new(Rails.root.join("config/findings/#{@finding[:id]}.patch").read) if @investigation
 

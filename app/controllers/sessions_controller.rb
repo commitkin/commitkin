@@ -3,7 +3,9 @@ class SessionsController < ApplicationController
   rate_limit to: 10, within: 3.minutes, only: :create, with: -> { redirect_to new_session_path, alert: t(".rate_limited") }
 
   def new
-    redirect_to libraries_path if authenticated?
+    return redirect_to libraries_path if authenticated?
+
+    measure_page
   end
 
   def create
@@ -33,7 +35,14 @@ class SessionsController < ApplicationController
     end
 
     start_new_session_for user
-    AnalyticsCounter.record!("signed_in") if count_analytics?
+    if count_analytics?
+      AnalyticsCounter.measure do
+        AnalyticsCounter.record!("signed_in")
+        if auth_hash.provider == "github"
+          AnalyticsCounter.record!(user.previously_new_record? ? "signed_up" : "returning_login")
+        end
+      end
+    end
     redirect_to after_authentication_url
   rescue Erasure::Pending
     redirect_to new_session_path, alert: t(".deletion_pending")

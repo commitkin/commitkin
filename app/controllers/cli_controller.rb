@@ -2,6 +2,7 @@ class CLIController < ApplicationController
   allow_unauthenticated_access
 
   def show
+    measure_page "cli"
     @digests = RunnerRelease.digests
   end
 

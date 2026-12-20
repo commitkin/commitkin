@@ -11,7 +11,7 @@
     <% if session[:return_to_after_authenticating] %>
       <p class="meta"><%= t(".return") %></p>
     <% end %>
-    <%= form_tag("/auth/github", method: :post, data: { turbo: false }) do %>
+    <%= form_tag("/auth/github", method: :post, data: { turbo: false, action: "submit->acquisition#capture", acquisition_event: "sign_in_started" }) do %>
       <button type="submit" class="btn btn--primary sign-in__button">
         <%= icon "github", library: "brand", class: "icon icon--control", "aria-hidden": true %>
         <%= t(".button") %>

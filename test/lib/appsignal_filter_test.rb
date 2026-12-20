@@ -36,9 +36,11 @@ class AppsignalFilterTest < ActionDispatch::IntegrationTest
   test "a probe that raises keeps the original action and exception" do
     host! PublicHosts::MARKETING
     assert_not_called(Appsignal, :set_action) do
-      AnalyticsCounter.stub(:referrer_category, ->(*) { raise "probe failed" }) do
-        error = assert_raises(RuntimeError) { get root_path, headers: PROBE }
-        assert_equal "probe failed", error.message
+      stub_any_instance(HomeController) do |controller|
+        controller.stub(:show, -> { raise "probe failed" }) do
+          error = assert_raises(RuntimeError) { get root_path, headers: PROBE }
+          assert_equal "probe failed", error.message
+        end
       end
     end
   end
