@@ -239,7 +239,7 @@ class AnswerTest extends PHPUnit\Framework\TestCase {
 }`,
 		})
 	}
-	doc := `FROM composer:2.11.3@sha256:5b2137f112f939a92788ceb5e55f54859d9dbf467a44037cf7760bdda949f365
+	doc := `FROM composer:2.11.4@sha256:d301f89c4b4af25be5c735b80cac42e3caaa06c638006b10fa81ab39c4d92646
 RUN test -z "$COMMITKIN_TOKEN" \
  && test "$(uname -m)" = x86_64
 `
