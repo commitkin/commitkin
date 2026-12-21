@@ -364,6 +364,27 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_no_horizontal_overflow
   end
 
+  test "mobile visitors can read the Datadog, Flow and Agio compiler diagnostics" do
+    open_bookmarked_finding "datadog-api-client-go"
+    assert_selector "pre", text: "NullableString"
+    assert_selector "pre", text: "NullableInt64"
+    assert_selector ".finding__comparison", text: "316 passes"
+    assert_text "350 passing events, including 34 parent results"
+    assert_no_horizontal_overflow
+
+    open_bookmarked_finding "flow-vault"
+    assert_selector "pre", text: "wrong type for method Metadata"
+    assert_text "TestVaultFromName_EmptyAndDemo"
+    assert_no_horizontal_overflow
+
+    open_bookmarked_finding "nsgo"
+    assert_selector "pre", text: "chatview/quota.go:273:126"
+    assert_text "TestSidebarShowsTheAccountsLimits"
+    assert_link href: finding_path("banbot")
+    assert_link href: finding_path("chalkos")
+    assert_no_horizontal_overflow
+  end
+
   test "mobile visitors can read the Go compiler diagnostics and follow related replays" do
     open_bookmarked_finding "go-gh"
     assert_selector "pre", text: "ghMarkdown.WithoutIndentation()"

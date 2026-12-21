@@ -890,6 +890,57 @@ en:
           output: https://github.com/commitkin/demo-oteldb/blob/2443ef3cdedc2139fe8edae821ab07855816f096/evidence/commitkin.log
           control: https://github.com/commitkin/demo-oteldb/blob/2443ef3cdedc2139fe8edae821ab07855816f096/evidence/candidate-with-fix.log
           report: https://github.com/oteldb/oteldb/pull/1432
+      - id: datadog-api-client-go
+        language: Go
+        package: Datadog Go client
+        downstream: Datadog Terraform provider
+        headline: Six nullable fields in the Datadog Go client stop the Terraform provider from compiling
+        impact: The provider could no longer build its metric metadata resource against the updated client. Compilation stopped before any unit test could run.
+        change: To accept nulls in GetMetricMetadata responses, the client changed five string pointers and one integer pointer in its V1 MetricMetadata model to nullable types. The provider used that same model to build requests. It still passed ordinary pointers for type, description, short name, unit, per unit and the StatsD interval.
+        observations:
+          base: Commitkin counted 316 passes on the hosted runner
+          candidate: Go rejected all six metric metadata assignments on lines 72–77
+          control: The unit tests passed locally with only the metric metadata fix
+        excerpt: |-
+          datadog/resource_datadog_metric_metadata.go:72:19: cannot use datadog.PtrString(d.Get("type").(string)) (value of type *string) as "github.com/DataDog/datadog-api-client-go/v2/api/datadog".NullableString value in struct literal
+          datadog/resource_datadog_metric_metadata.go:77:19: cannot use datadog.PtrInt64(int64(d.Get("statsd_interval").(int))) (value of type *int64) as "github.com/DataDog/datadog-api-client-go/v2/api/datadog".NullableInt64 value in struct literal
+        revisions: 74d193b9a84b → 36ce4eb23d29
+        environment: Go 1.27.5 on x86-64 Linux. To fit the runner’s memory, we built one package at a time (-p=1) and precompiled datadogV2 with GOMAXPROCS=2 and GOMEMLIMIT=2900MiB. Only V2 used -l -N -dwarf=false -c=1. The changed V1 model and the provider kept their default compiler flags.
+        test: We ran go test -timeout=120s ./datadog on provider 0bf7b921eb8d. Its go.mod pinned the parent of the November 16 change. We added 65 checksums to go.sum for offline builds. All 200 other modules kept the same versions and checksums.
+        scope: Commitkin ran once per side with verified ZIPs for b7affa0faf23 and 0ee14ca9ef03. On macOS arm64, we reproduced the six errors twice with default compiler flags and twice with the V2 memory settings. We excluded the acceptance suite and the fix’s new null test. We made no Datadog API calls and did not test how the provider handles a null response.
+        fix: We applied only resource_datadog_metric_metadata.go from the provider’s November 20 fix. It wraps the five strings and the interval in nullable types and checks for a nil interval before reading it. With the same candidate ZIP, the local control passed under both compiler configurations. For both the base and the control, gotestsum counted 350 passing events, including 34 parent results that Commitkin excludes.
+        links:
+          demo: https://github.com/commitkin/demo-datadog-api-client-go/pull/1
+          check: https://github.com/commitkin/demo-datadog-api-client-go/pull/1/checks?check_run_id=156457423600
+          output: https://github.com/commitkin/demo-terraform-provider-datadog/blob/8b7357b5dd107f72ffb6b11a942f15f2cde82429/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-terraform-provider-datadog/blob/8b7357b5dd107f72ffb6b11a942f15f2cde82429/demo/evidence/control.log
+          report: https://github.com/DataDog/terraform-provider-datadog/pull/4576
+      - id: flow-vault
+        language: Go
+        package: flowexec/vault
+        downstream: Flow CLI
+        headline: An extra return value in vault’s Metadata method stops Flow CLI from compiling
+        impact: Flow CLI’s built-in demo provider no longer satisfied the vault.Provider interface. Go rejected the return statement that supplies the provider before the test could run.
+        change: Vault added an error result so providers could report failures when reading metadata. Flow’s demo provider still returned only the metadata. Even though the selected test never calls Metadata, Go checks the method signature when Flow returns the provider.
+        observations:
+          base: The empty name and demo provider test passed
+          candidate: Go rejected demoVaultProvider at demo.go line 64
+          control: The same test passed when the provider returned the metadata and a nil error
+        excerpt: |-
+          internal/vault/demo.go:64:9: cannot use &demoVaultProvider{…} (value of type *demoVaultProvider) as Vault value in return statement: *demoVaultProvider does not implement "github.com/flowexec/vault".Provider (wrong type for method Metadata)
+            have Metadata() "github.com/flowexec/vault".Metadata
+            want Metadata() ("github.com/flowexec/vault".Metadata, error)
+        revisions: 54c9361f9a75 → 23541754c50a
+        environment: Go 1.27.5 on x86-64 Linux. Go kept the v0.2.1 requirement and loaded each verified module ZIP through a temporary replacement. We added flock v0.13.0 before both runs, which selected testify v1.11.1, and completed go.sum. All other module versions and checksums stayed fixed across attempts.
+        test: Flow CLI 4ab69e4920d5, running go test -v -run ^TestVaultFromName_EmptyAndDemo$ ./internal/vault with the original test.
+        scope: We replayed vault PR 18 from 93e0e04bdf2c to 8305c840b713, two commits before v0.3.0. We kept the Go packages needed by this test and replaced one unused example URL with a placeholder. Commitkin ran each side once. Two local candidate runs reproduced the compiler error. This covers only Go interface compatibility.
+        fix: Flow PR 418 updated the demo provider’s Metadata method. With the candidate ZIP unchanged, we applied only the two changed lines in demo.go. The test passed on macOS arm64 with Go 1.27.5.
+        links:
+          demo: https://github.com/commitkin/demo-flow-vault/pull/1
+          check: https://github.com/commitkin/demo-flow-vault/pull/1/checks?check_run_id=156450200418
+          output: https://github.com/commitkin/demo-flow-cli/blob/4c52c1b694ec1697b1d816cd8cdfeaa5d4c52d33/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-flow-cli/blob/4c52c1b694ec1697b1d816cd8cdfeaa5d4c52d33/demo/evidence/control.log
+          report: https://github.com/flowexec/flow/pull/418
       - id: go-gh
         language: Go
         package: go-gh
@@ -991,6 +1042,30 @@ en:
           output: https://github.com/commitkin/demo-inference-gateway-adk/blob/f735ededb7aaae28e0a167e88c51a0faee77f5dc/evidence/commitkin.log
           control: https://github.com/commitkin/demo-inference-gateway-adk/blob/f735ededb7aaae28e0a167e88c51a0faee77f5dc/evidence/candidate-with-fix.log
           report: https://github.com/inference-gateway/adk/pull/444
+      - id: nsgo
+        language: Go
+        package: NSGo
+        downstream: Agio
+        headline: NSGo’s new FlexShrink type stops Agio’s sidebar test from compiling
+        impact: Agio uses NSGo to display account limits in its sidebar. Go rejected the panel’s style settings before the test could check how much quota remained.
+        change: NSGo replaced the float32 field on core.Style with a type that distinguishes an unset shrink factor from an explicit zero. Agio still assigned the numbers 0 and 1 directly.
+        observations:
+          base: The sidebar test passed
+          candidate: Go rejected the numeric FlexShrink values in chatview
+          control: The test passed locally with Agio’s typed values
+        excerpt: |-
+          chatview/quota.go:273:126: cannot use 0 (untyped int constant) as core.FlexShrink value in struct literal
+        revisions: 11be29ab196c → 5da3ff4d8cfc
+        environment: Go 1.27.5 on x86-64 Linux. We added 17 checksums and pinned golang.org/x/mod v0.43.0 for offline setup. Both NSGo builds already selected that version. All 55 other dependencies kept the same versions and checksums.
+        test: We ran go test -run ^TestSidebarShowsTheAccountsLimits$ ./chatview on Agio a79263a433be. The original test uses a fake agent and simulated account limits.
+        scope: We compared NSGo d7b806fa50da with bd26513c94d0 plus the three-line fix from b84aa6d55419. Without that fix, NSGo’s own ui/chat package failed first. Commitkin ran each side once with no retries. Two separate local runs reproduced the Agio errors.
+        fix: We applied only the seven chatview file changes from Agio PR 11. With core.NoShrink for zero and core.Shrink(1) for one, the unchanged test passed locally on Linux arm64 with the same candidate ZIP.
+        links:
+          demo: https://github.com/commitkin/demo-nsgo/pull/1
+          check: https://github.com/commitkin/demo-nsgo/pull/1/checks?check_run_id=156476469399
+          output: https://github.com/commitkin/demo-nsgo-agio/blob/5cac9e4fbea3456292b17ba7aa69bc5182eeed06/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-nsgo-agio/blob/a1f1bafe192611280f487f341d206c03bda45c37/evidence/candidate-with-fix.log
+          report: https://github.com/nsgo-dev/nsgo-agio/issues/10
       - id: parse
         language: Go
         package: parse
