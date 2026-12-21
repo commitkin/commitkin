@@ -238,9 +238,40 @@ def run_binary(args):
     return result.returncode
 
 
-def evaluate(code):
+def build_evidence(output):
+    scripts, outputs = {}, set()
+    for line in output.splitlines():
+        if not line.startswith(b"{"):
+            continue
+        message = json.loads(line)
+        reason = message.get("reason")
+        if reason == "compiler-artifact" and "custom-build" in message["target"]["kind"]:
+            scripts[message["package_id"]] = str(Path(message["manifest_path"]).parent)
+        elif reason == "build-script-executed":
+            manifest = scripts.get(message["package_id"])
+            if manifest and message.get("out_dir"):
+                outputs.add((manifest, Path(message["out_dir"])))
+        elif reason == "build-finished" and isinstance(message.get("success"), bool):
+            return message["success"], outputs
+    raise SetupError("Missing Cargo build result")
+
+
+def evaluate(code, output):
+    built, script_outputs = build_evidence(output)
     records = [json.loads(p.read_text()) for p in RECORDS.iterdir()]
-    compiles = {e["key"]: e for e in records if e["kind"] == "compile"}
+    compiles = {}
+    for e in records:
+        if e["kind"] != "compile":
+            continue
+        # A completed build script can run rustc for feature detection. Its
+        # scratch outputs are neither Cargo targets nor proof of linkage.
+        if (e["manifest"], Path(e["key"]).parent) in script_outputs:
+            if e["test"] or e["status"] not in (0, 1):
+                raise SetupError("Unexpected compiler invocation in build script output")
+            continue
+        if e["key"] in compiles:
+            raise SetupError("Ambiguous compiler evidence")
+        compiles[e["key"]] = e
     eligible = {key for key, e in compiles.items() if e["manifest"] == str(TARGET)}
     def extern_key(path):
         file = Path(path)
@@ -254,7 +285,7 @@ def evaluate(code):
     failures, passes = [], 0
     for key, e in compiles.items():
         if e["status"]:
-            if key not in eligible or not e["errors"] or e["name"] == "build_script_build":
+            if built or key not in eligible or not e["errors"] or e["name"] == "build_script_build":
                 raise SetupError("Unconfirmed compiler or toolchain failure")
             # A dev dependency can also use the changed crate. Report only an
             # independently observed error in the downstream application's own source.
@@ -264,22 +295,25 @@ def evaluate(code):
     for e in (r for r in records if r["kind"] == "test"):
         key = e["binary"]
         unit = compiles.get(key)
-        if not unit or not unit["test"] or unit["manifest"] != root:
+        if not built or not unit or not unit["test"] or unit["manifest"] != root:
             raise SetupError("Unsupported test harness")
         output = e["output"]
         summary = re.findall(r"^test result: (ok|FAILED)\. (\d+) passed; (\d+) failed; (\d+) ignored;", output, re.M)
         if len(summary) != 1:
             raise SetupError("Missing standard Rust test summary")
-        _, passed, failed, _ = summary[0]
+        outcome, passed, failed, _ = summary[0]
+        passed, failed = int(passed), int(failed)
+        if (outcome == "FAILED") != bool(failed) or e["status"] != (101 if failed else 0):
+            raise SetupError("Inconsistent Rust test result")
         # libtest marks #[should_panic] tests as "test name - should panic ... ok".
         names = re.findall(r"^test (\S+)(?: - should panic)? \.\.\. (ok|FAILED)$", output, re.M)
-        if int(passed) != sum(s == "ok" for _, s in names) or int(failed) != sum(s == "FAILED" for _, s in names):
+        if passed != sum(s == "ok" for _, s in names) or failed != sum(s == "FAILED" for _, s in names):
             raise SetupError("Incomplete named test evidence")
-        if not e["status"] and not int(failed):
+        if not failed:
             if key in eligible:
-                passes += int(passed)
+                passes += passed
             continue
-        if key not in eligible or not int(failed) or not e["status"]:
+        if key not in eligible:
             raise SetupError("Failure outside confirmed Rust coverage")
         for test, status in names:
             if status == "FAILED":
@@ -326,14 +360,15 @@ def main():
     os.environ["CARGO_TARGET_DIR"] = tempfile.mkdtemp(prefix="commitkin-rust-tests-")
     print("COMMITKIN_PACKAGE", json.dumps(record), flush=True)
     print("COMMITKIN_TEST_START", flush=True)
-    result = subprocess.run(["cargo", "test", "--frozen", *patch, *tests, "--", *harness, "--format", "pretty", "--color", "never"],
+    result = subprocess.run(["cargo", "test", "--frozen", "--message-format=json-render-diagnostics", *patch, *tests,
+                             "--", *harness, "--format", "pretty", "--color", "never"],
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     if result.returncode not in (0, 101):
         raise SetupError(f"Cargo exited with status {result.returncode}")
     if result.returncode:
         for line in result.stderr.decode(errors="replace").splitlines()[-30:]:
             print("cargo |", line, file=sys.stderr)
-    report = evaluate(result.returncode)
+    report = evaluate(result.returncode, result.stdout)
     print("COMMITKIN_RESULTS", json.dumps(report), flush=True)
     return 1 if report["failures"] else 0
 
