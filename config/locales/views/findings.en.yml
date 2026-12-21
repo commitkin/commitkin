@@ -941,6 +941,35 @@ en:
           output: https://github.com/commitkin/demo-flow-cli/blob/4c52c1b694ec1697b1d816cd8cdfeaa5d4c52d33/demo/evidence/commitkin.log
           control: https://github.com/commitkin/demo-flow-cli/blob/4c52c1b694ec1697b1d816cd8cdfeaa5d4c52d33/demo/evidence/control.log
           report: https://github.com/flowexec/flow/pull/418
+      - id: go-fs
+        language: Go
+        package: go-fs
+        downstream: Domonda go-htmlform
+        headline: A go-fs multipart change stops Domonda go-htmlform’s upload test from compiling
+        impact: Domonda go-htmlform’s existing multipart handler calls a constructor removed by the proposed go-fs change, so Go stops before TestHandler_POST can exercise an upload.
+        change: >-
+          go-fs PR #25 removed multipartfs.FromRequestForm and added NewFromRequest. The consumer must also register the returned filesystem with fs.Register before uploaded fs.File values are available.
+        observations:
+          base: The hosted comparison passed TestHandler_POST on the base; the exact source ZIP also passed once locally.
+          candidate: The hosted comparison recorded one candidate build failure with the undefined multipartfs.FromRequestForm diagnostic; two independent local attempts failed the same way.
+          control: The unchanged candidate ZIP passed locally after applying only the go-htmlform PR #1 handler constructor and registration changes.
+        excerpt: |-
+          ./handler.go:539:29: undefined: multipartfs.FromRequestForm
+        revisions: 4ac9a7f642c5 → ab12af22e9bd (proposed merge 35f52b9ca089)
+        environment: >-
+          Consumer go-htmlform a830ecec0831c01e6f0a8fa3695fdd83e4060898; command `go test -run '^TestHandler_POST$' .`. Local Go 1.27.5 darwin/arm64 and hosted Go 1.27.5-bookworm linux/amd64. Base and candidate ZIP SHA-256 values matched hosted artifact and installed hashes: 6677c92f5995a38a26123c8573612f574234f71b30702b9684c74973fc79fce5 and 29eafd172532e5ab894f946e2efa768e4e2adee16265f6e31cd417a53f35c242. Both sides selected v1.0.0-beta.1 and shared unrelated dependency fingerprint fe88fba62bdd24124285d96e83b1229dd3dbc23b89a85cfb47f8c90d04d1e4e2.
+        test: >-
+          `go test -run '^TestHandler_POST$' .` on go-htmlform a830ecec0831c01e6f0a8fa3695fdd83e4060898.
+        scope: >-
+          Upstream go-fs PR #25 changed the API from ac648b577177 to b15cb0ad5f32. Hosted comparison: one base pass, one candidate build failure and no retry. Local exact ZIPs: one base pass, two matching candidate compiler failures and one passing handler-only control. A separate command-verification workflow passed each side with the base artifact; it is excluded from these counts. The replay used an isolated workspace and checksum-only go.sum additions; 57 other modules stayed fixed. The candidate commit title says beta.2, but the pinned consumer requires beta.1 and the runner substituted the candidate ZIP at that unchanged requirement. Domonda PR #1 later bumped go-fs to rc.8 and adapted the handler; PR #2 later renamed the module. This shows a compile failure before upload behavior runs, not a runtime upload failure. Neither later change introduced it.
+        fix: >-
+          In the separate local control, only the go-htmlform PR #1 handler changes were applied: call multipartfs.NewFromRequest and register the result with fs.Register. The candidate ZIP stayed unchanged and the original consumer comparison remained untouched.
+        links:
+          demo: https://github.com/commitkin/demo-go-fs-multipart/pull/1
+          check: https://github.com/commitkin/demo-go-fs-multipart/pull/1/checks?check_run_id=156653398989
+          output: https://github.com/commitkin/demo-go-htmlform/blob/de81edda63bfc95b595b31037fe71ef4ef0e8de3/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-go-htmlform/blob/de81edda63bfc95b595b31037fe71ef4ef0e8de3/demo/evidence/control.log
+          report: https://github.com/domonda/go-htmlform/pull/1
       - id: go-gh
         language: Go
         package: go-gh
