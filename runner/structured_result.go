@@ -26,6 +26,7 @@ func parseStructuredResult(log string, code int, digest string, requirePHPUnit b
 		return attempt{}, fail("unrecognized_output", errMissingResult)
 	}
 	var report struct {
+		Baseline json.RawMessage
 		Passed   int
 		Failures []string
 		PHPUnit  *struct{ Assertions, Skipped int }
@@ -48,6 +49,7 @@ func parseStructuredResult(log string, code int, digest string, requirePHPUnit b
 		}
 		if code == 0 && report.Passed > 0 && len(report.Failures) == 0 {
 			result.Status = "pass"
+			result.goBaseline = report.Baseline
 			return result, nil
 		}
 		if code == 1 && len(report.Failures) > 0 {

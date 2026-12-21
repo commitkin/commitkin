@@ -91,6 +91,7 @@ type runtime struct {
 	retries                            map[string]string
 	expectedFailure                    string
 	dockerEnv                          []string
+	goBaseline                         bool
 	work, suite, image, dbImage, label string
 	platform                           string
 	config                             inputs
@@ -178,6 +179,12 @@ func compareWithPatch(ctx context.Context, c inputs, s settings, src sources, fi
 	}
 	if e.Base[0].Status == "pass" {
 		r.expectedFailure = fix.failure
+		if c.Ecosystem == "go" && len(e.Base[0].goBaseline) > 0 {
+			if err := os.WriteFile(filepath.Join(r.suite, "baseline.json"), e.Base[0].goBaseline, 0444); err != nil {
+				return e, err
+			}
+			r.goBaseline = true
+		}
 	}
 	e.Candidate, err = r.side(ctx, "candidate", src.Candidate, src.Consumer)
 	if err != nil || fix.archive == "" || !reproduced(e, fix.failure) {
@@ -260,19 +267,26 @@ func (r runtime) side(ctx context.Context, side, archive, consumer string) ([]at
 		return nil, fail("build_failed", fmt.Errorf("package build: %w", err))
 	}
 	// Copy the artifact out of the stopped build container as the runner's host user.
+	files := []string{eco.artifact}
+	if r.goBaseline {
+		files = append(files, "removed.json")
+	}
+	for _, file := range files {
+		path := filepath.Join(dst, file)
+		copyArtifact := r.dockerCommand(ctx, "cp", name+":/output/"+file, path)
+		copyArtifact.Stderr = progress(ctx)
+		if err := copyArtifact.Run(); err != nil {
+			return nil, fail("build_failed", err)
+		}
+		info, err := os.Lstat(path)
+		if err != nil || !info.Mode().IsRegular() {
+			return nil, fail("build_failed", errors.New("build did not produce a regular package"))
+		}
+		if err := os.Chmod(path, 0444); err != nil {
+			return nil, err
+		}
+	}
 	path := filepath.Join(dst, eco.artifact)
-	copyArtifact := r.dockerCommand(ctx, "cp", name+":/output/"+eco.artifact, path)
-	copyArtifact.Stderr = progress(ctx)
-	if err := copyArtifact.Run(); err != nil {
-		return nil, fail("build_failed", err)
-	}
-	info, err := os.Lstat(path)
-	if err != nil || !info.Mode().IsRegular() {
-		return nil, fail("build_failed", errors.New("build did not produce a regular package"))
-	}
-	if err := os.Chmod(path, 0444); err != nil {
-		return nil, err
-	}
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
@@ -383,6 +397,9 @@ func (r runtime) test(ctx context.Context, artifact, digest, consumer string) (r
 	eco := r.eco()
 	for _, v := range eco.env {
 		args = append(args, "-e", v)
+	}
+	if r.goBaseline {
+		args = append(args, "-v", filepath.Join(filepath.Dir(artifact), "removed.json")+":/inputs/removed.json:ro")
 	}
 	args = append(args, "-e", "COMMITKIN_FRAMEWORK="+r.config.Framework)
 	args = append(args, "-v", consumer+":/inputs/source.tar:ro", "-v", artifact+":/inputs/"+eco.artifact+":ro", "-e", "COMMITKIN_COMMAND="+string(command), "-e", "COMMITKIN_SETUP="+r.settings.Setup, "--entrypoint", eco.interpreter, r.image, eco.script, "test", r.config.Lockfile, r.config.Package)

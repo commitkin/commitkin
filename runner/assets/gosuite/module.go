@@ -119,6 +119,9 @@ func zipVersion(path string) module.Version {
 }
 
 func build(target string) error {
+	if err := recordRemovedPackages(target, "."); err != nil {
+		return err
+	}
 	if err := hook("COMMITKIN_BUILD_SETUP"); err != nil {
 		return err
 	}
@@ -235,6 +238,8 @@ func fingerprint(graph []selectedModule, target, dest string) (string, string, e
 	return fmt.Sprintf("%x", sha256.Sum256([]byte(strings.Join(entries, "\n")))), selected, nil
 }
 
+const targetDir = "/tmp/commitkin-go-target"
+
 func install(target string) (map[string]string, error) {
 	file, err := manifest()
 	if err != nil {
@@ -267,7 +272,7 @@ func install(target string) (map[string]string, error) {
 		return nil, errors.New("consumer does not select the target")
 	}
 	const archive = "/inputs/change.zip"
-	const dest = "/tmp/commitkin-go-target"
+	const dest = targetDir
 	version := zipVersion(target)
 	if err := modzip.Unzip(dest, version, archive); err != nil {
 		return nil, err

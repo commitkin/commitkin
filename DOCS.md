@@ -52,7 +52,9 @@ Set `COMMITKIN_PHP_PREPARED` for an image with the app’s locked distributions 
 
 Choose the app’s `go.mod` and enter its existing command, for example `go test ./...` or `go test -tags=integration -run '^TestCheckout$' ./payments`. Commitkin supports package selection and the `-run`, `-tags`, `-short`, `-race`, `-v` and `-timeout` flags. It requests JSON test events and forces a fresh run. A passing result requires an executed test or example in a selected downstream package that imports the target, directly or transitively.
 
-The downloaded workflow sets `COMMITKIN_GO_IMAGE` to `golang:1.27.5-bookworm`. Preparation downloads the trusted consumer’s dependencies and verifies its committed checksums. Both producer revisions are packaged offline using the Go module ZIP rules. Each attempt extracts its ZIP into a fresh directory, adds a temporary local replacement, and verifies the selected copy against the ZIP. Commitkin compares the other selected modules and their checksums across attempts. A repeated downstream compiler error can establish a regression when the baseline passed. Missing dependencies, unconfirmed build errors and changes to other dependencies give an incomplete result.
+The downloaded workflow sets `COMMITKIN_GO_IMAGE` to `golang:1.27.5-bookworm`. Preparation downloads the trusted consumer’s dependencies and verifies its committed checksums. Both producer revisions are packaged offline using the Go module ZIP rules. Each attempt extracts its ZIP into a fresh directory, adds a temporary local replacement, and verifies the selected copy against the ZIP. Commitkin compares the other selected modules and their checksums across attempts.
+
+After a passing baseline, Commitkin can confirm a compiler error in the app or in a pinned dependency that imports the target and is built for the selected app tests. It recompiles the selected package with vet disabled and matches the compiler diagnostic to an active source file. It can also confirm a removed package when the same active app import resolved to the base ZIP, the directory is absent from both the proposed source and ZIP, and Go’s package loader and test command agree on the import and source position. These build and load failures do not count as executed tests. Other missing dependencies, unconfirmed errors and changes to unrelated dependencies give an incomplete result.
 
 Use a standalone module outside `go.work` membership, with module resolution enabled and a published target dependency. An active vendor directory or an existing replacement for the target prevents verification. For private dependencies, populate `/opt/commitkin/go-mod` in a credential-free image with the consumer dependencies. Cache the helper’s pinned `golang.org/x/mod` dependency separately under `/opt/commitkin/go-helper-mod`, then set `COMMITKIN_GO_PREPARED` to `true`. Use Go 1.26 or later, which the runner helper’s `golang.org/x/mod` dependency requires. Toolchain downloads are disabled. The optional `COMMITKIN_GO_SETUP`, `COMMITKIN_GO_BUILD_SETUP` and `COMMITKIN_GO_POSTGRES` settings apply only to Go runs.
 
@@ -91,7 +93,7 @@ Commitkin automatically checks open, non-draft, same-repository PRs into the lib
 | Finding | GitHub Check | Meaning |
 |---|---|---|
 | No new regression | Success | Every verified app's selected test command ran and passed on the parent and proposed merge. |
-| New regression | Failure | The parent passed. The candidate produced a recognized test failure or a verified downstream compiler diagnostic. |
+| New regression | Failure | The parent passed. The candidate produced a recognized test failure or a verified downstream build or package load diagnostic. |
 | Baseline failure or changed failure | Neutral if there is no regression | The parent also failed, so the result does not establish a new break. |
 | Flaky, incomplete, or no coverage | Neutral if there is no regression | The attempts disagreed, setup failed, inputs changed, or the command did not produce a test result. |
 | Superseded | Cancelled | A newer revision, closed PR, or change to eligibility replaced this comparison. |
@@ -323,7 +325,7 @@ The CLI flags a missing or incompatible Ruby schema as `dependency_schema` even 
 
 ## Verification
 
-Run the Go and Rails suites, browser tests, the npm, Python, PHP and Rust Docker tests, and all six acceptance replays. The replay exercises the packaged local command and the hosted command using frozen GitHub inputs, runs the consumer tests in Docker, and checks the reported evidence with Rails.
+Run the Go and Rails suites, browser tests, the npm, Python, PHP, Go and Rust Docker tests, and all six acceptance replays. The replay exercises the packaged local command and the hosted command using frozen GitHub inputs, runs the consumer tests in Docker, and checks the reported evidence with Rails.
 
 ```sh
 mise exec -- go -C runner test -race ./...
@@ -333,6 +335,7 @@ COMMITKIN_IMAGE_DOCKER=1 mise exec -- go -C runner test -run TestBuildKitIdentit
 COMMITKIN_NPM_DOCKER=1 mise exec -- go -C runner test -run TestNpmFrameworksInDocker -timeout 15m
 COMMITKIN_PYTHON_DOCKER=1 mise exec -- go -C runner test -run 'Test(PythonFrameworks|ReviewedImage)InDocker' -timeout 15m
 COMMITKIN_PHP_DOCKER=1 mise exec -- go -C runner test -run TestCombinedPHPInDocker -timeout 15m
+COMMITKIN_GO_DOCKER=1 mise exec -- go -C runner test -run TestGoPackageRemovalInDocker -timeout 15m
 COMMITKIN_RUST_DOCKER=1 mise exec -- go -C runner test -run 'Test(RustCargo|StdinImage)InDocker' -timeout 15m
 mise exec -- python3 script/compatibility/npm_acceptance.py --cache tmp/downstream-acceptance
 mise exec -- python3 script/compatibility/python_acceptance.py --cache tmp/downstream-acceptance
