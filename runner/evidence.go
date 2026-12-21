@@ -13,6 +13,7 @@ import (
 )
 
 type attempt struct {
+	goBaseline       json.RawMessage
 	Locations        []string `json:"locations,omitempty"`
 	Tests            int      `json:"tests,omitempty"`
 	Assertions       int      `json:"assertions,omitempty"`

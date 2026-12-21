@@ -10,11 +10,18 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
+
+	"golang.org/x/mod/module"
 )
 
-type selection struct{ tests, build, packages []string }
+type selection struct {
+	tests, build, packages []string
+	base                   baseline
+	targetDir              string
+}
 
 var packagePattern = regexp.MustCompile(`^(\.|\./[\w./~-]+|[\w][\w./~-]*)$`)
 
@@ -66,56 +73,75 @@ func testSelection(args []string) (selection, error) {
 }
 
 type pkg struct {
-	ImportPath, ForTest, Dir                           string
-	Deps, GoFiles, CgoFiles, TestGoFiles, XTestGoFiles []string
-	DepOnly                                            bool
-	Module                                             *selectedModule
+	ImportPath, ForTest, Dir                string
+	Match, Imports, Deps, GoFiles, CgoFiles []string
+	DepOnly, Incomplete                     bool
+	Module                                  *selectedModule
+	Error                                   *loadError
+	DepsErrors                              []loadError
 }
 
 type coverage struct {
-	roots  map[string]bool
-	builds map[string]pkg
+	target   string
+	roots    map[string]bool
+	builds   map[string]pkg
+	packages map[string]pkg
+	removed  *removal
 }
 
 func (s selection) eligible(target string) (coverage, error) {
-	c := coverage{roots: map[string]bool{}, builds: map[string]pkg{}}
-	args := append([]string{"go", "list", "-mod=readonly", "-deps", "-test", "-json=ImportPath,ForTest,Dir,Deps,GoFiles,CgoFiles,TestGoFiles,XTestGoFiles,DepOnly,Module"}, s.build...)
+	c := coverage{target: target, roots: map[string]bool{}, builds: map[string]pkg{}, packages: map[string]pkg{}}
+	args := append([]string{"go", "list", "-mod=readonly", "-deps", "-test", "-json=ImportPath,ForTest,Dir,Match,Imports,Deps,GoFiles,CgoFiles,DepOnly,Module,Error,DepsErrors,Incomplete"}, s.build...)
 	data, err := command(append(args, s.packages...)...)
-	if err != nil {
-		return c, err
+	probing := err != nil
+	if probing {
+		var exit *exec.ExitError
+		if len(s.base.Imports) == 0 || !errors.As(err, &exit) || exit.ExitCode() != 1 {
+			return c, err
+		}
+		// Request structured loader errors only after the normal preflight failed.
+		data, err = command(append(append(args, "-e"), s.packages...)...)
+		if err != nil {
+			return c, err
+		}
 	}
 	targets := map[string]bool{}
-	modules := map[string]pkg{}
+
 	dec := json.NewDecoder(bytes.NewReader(data))
 	for dec.More() {
 		var p pkg
 		if err := dec.Decode(&p); err != nil {
 			return c, err
 		}
-		if p.Module == nil {
-			continue
+		if !probing && (p.Incomplete || p.Error != nil || len(p.DepsErrors) > 0) {
+			return c, errors.New("incomplete Go package selection")
 		}
-		if p.Module.Main {
-			modules[p.ImportPath] = p
-		}
-		if p.Module.Path == target {
+		c.packages[p.ImportPath] = p
+		if p.Module != nil && p.Module.Path == target {
 			targets[p.ImportPath] = true
 		}
 	}
-	for id, p := range modules {
+	if probing {
+		err := s.confirmRemoval(&c)
+		return c, err
+	}
+	for id, p := range c.packages {
+		if p.Module == nil || targets[id] || !slices.ContainsFunc(p.Deps, func(dep string) bool { return targets[dep] }) {
+			continue
+		}
+		if !p.Module.Main {
+			if p.pinned() {
+				c.builds[id] = p
+			}
+			continue
+		}
+		c.builds[id] = p
 		root := p
 		if p.ForTest != "" {
-			root = modules[p.ForTest]
+			root = c.packages[p.ForTest]
 		}
-		for _, dep := range p.Deps {
-			if !targets[dep] {
-				continue
-			}
-			c.builds[id] = root
-			if root.ImportPath != "" && !root.DepOnly {
-				c.roots[root.ImportPath] = true
-			}
-			break
+		if len(root.Match) > 0 && !root.DepOnly && root.Module != nil && root.Module.Main {
+			c.roots[root.ImportPath] = true
 		}
 	}
 	if len(c.roots) == 0 {
@@ -124,8 +150,39 @@ func (s selection) eligible(target string) (coverage, error) {
 	return c, nil
 }
 
+// Only the original versioned cache entry covered by mod verify and the graph fingerprint qualifies.
+func (p pkg) pinned() bool {
+	m := p.Module
+	if m.Replace != nil || m.Version == "" || m.Sum == "" || m.GoModSum == "" {
+		return false
+	}
+	path, err := module.EscapePath(m.Path)
+	version, versionErr := module.EscapeVersion(m.Version)
+	cache := os.Getenv("GOMODCACHE")
+	if err != nil || versionErr != nil || cache == "" || m.Dir != filepath.Join(cache, path+"@"+version) {
+		return false
+	}
+	id, _, _ := strings.Cut(p.ImportPath, " ")
+	rel := strings.TrimPrefix(id, m.Path+"/")
+	return id == m.Path && p.Dir == m.Dir || rel != id && filepath.IsLocal(rel) && p.Dir == filepath.Join(m.Dir, rel)
+}
+
+func (c coverage) build(root, id string) (pkg, bool) {
+	p, ok := c.builds[id]
+	if !ok || p.ForTest != "" && p.ForTest != root {
+		return pkg{}, false
+	}
+	// Go's test binary lists the exact build IDs, including test-specific variants.
+	binary, ok := c.packages[root+".test"]
+	if !ok {
+		binary = c.packages[root]
+	}
+	return p, id == binary.ImportPath || slices.Contains(binary.Deps, id)
+}
+
 type event struct{ Action, ImportPath, Package, Test, Output, FailedBuild string }
 type results struct {
+	Baseline *baseline `json:",omitempty"`
 	Passed   int
 	Failures []string
 }
@@ -149,7 +206,7 @@ func stableOutput(line string) string {
 //go:embed compiler.sh
 var compilerWrapper []byte
 
-func (s selection) compilerFailure(p pkg, lines []string) (string, error) {
+func (s selection) compilerFailure(root string, p pkg, lines []string) (string, error) {
 	// vet also emits build-fail events. Require the compiler itself to reproduce a
 	// source diagnostic in this downstream package with the same build flags.
 	dir, err := os.MkdirTemp("", "commitkin-compiler-")
@@ -162,9 +219,10 @@ func (s selection) compilerFailure(p pkg, lines []string) (string, error) {
 		return "", err
 	}
 	args := append([]string{"test", "-mod=readonly", "-c", "-vet=off", "-toolexec=" + wrapper, "-o", filepath.Join(dir, "test")}, s.build...)
-	cmd := exec.Command("go", append(args, p.ImportPath)...)
-	cmd.Env = append(os.Environ(), "COMMITKIN_COMPILER_DIR="+dir)
-	if err := cmd.Run(); err == nil {
+	cmd := exec.Command("go", append(args, root)...)
+	cmd.Env = append(os.Environ(), "COMMITKIN_COMPILER_DIR="+dir, "COMMITKIN_BUILD_ID="+p.ImportPath)
+	var exit *exec.ExitError
+	if err := cmd.Run(); !errors.As(err, &exit) || exit.ExitCode() != 1 {
 		return "", nil
 	}
 	output, err := os.ReadFile(filepath.Join(dir, "diagnostics"))
@@ -179,7 +237,7 @@ func (s selection) compilerFailure(p pkg, lines []string) (string, error) {
 		return "", err
 	}
 	files := map[string]bool{}
-	for _, group := range [][]string{p.GoFiles, p.CgoFiles, p.TestGoFiles, p.XTestGoFiles} {
+	for _, group := range [][]string{p.GoFiles, p.CgoFiles} {
 		for _, file := range group {
 			files[filepath.Join(p.Dir, file)] = true
 		}
@@ -213,11 +271,16 @@ func (s selection) compilerFailure(p pkg, lines []string) (string, error) {
 		return "", nil
 	}
 	sort.Strings(messages)
-	return "Downstream build failed · " + p.ImportPath + " · " + strings.Join(messages, " | "), nil
+	owner, _, _ := strings.Cut(p.ImportPath, " ")
+	if p.Module.Main && p.ForTest != "" {
+		owner = p.ForTest
+	}
+	return "Downstream build failed · " + owner + " · " + strings.Join(messages, " | "), nil
 }
 
 func (s selection) run(eligible coverage) (results, error) {
 	args := append([]string{"test", "-mod=readonly", "-json", "-count=1"}, s.tests...)
+	base := eligible.baseline(s.targetDir)
 	cmd := exec.Command("go", append(args, s.packages...)...)
 	cmd.Stderr = os.Stderr
 	stdout, err := cmd.StdoutPipe()
@@ -233,9 +296,11 @@ func (s selection) run(eligible coverage) (results, error) {
 	packageFailures := map[string]string{}
 	failing := map[string][]string{}
 	parents := map[string]bool{}
-	passed := map[string]bool{}
+	passed := map[string]string{}
 	timedOut := false
 	var report results
+	tested := map[string]bool{}
+	named := false
 	dec := json.NewDecoder(stdout)
 	for dec.More() {
 		if dec.InputOffset() > 16<<20 {
@@ -264,6 +329,7 @@ func (s selection) run(eligible coverage) (results, error) {
 			}
 			continue
 		}
+		named = true
 		if !eligible.roots[e.Package] {
 			continue
 		}
@@ -278,7 +344,7 @@ func (s selection) run(eligible coverage) (results, error) {
 				logs[id] = append(logs[id], stableOutput(line))
 			}
 		case "pass":
-			passed[id] = true
+			passed[id] = e.Package
 		case "fail":
 			failing[e.Package] = append(failing[e.Package], strings.TrimSpace(id+" "+strings.Join(logs[id], " ")))
 		}
@@ -287,24 +353,44 @@ func (s selection) run(eligible coverage) (results, error) {
 	if timedOut {
 		return results{}, errors.New("go test timed out")
 	}
-	for test := range passed {
+	for test, root := range passed {
 		if !parents[test] {
 			report.Passed++
+			tested[root] = true
 		}
 	}
 	if err == nil {
+		if eligible.removed != nil {
+			return results{}, errors.New("package load error did not recur")
+		}
+		if report.Passed > 0 {
+			base.Roots = tested
+			report.Baseline = base
+		}
 		return report, nil
 	}
 	var exited *exec.ExitError
 	if !errors.As(err, &exited) || exited.ExitCode() != 1 || len(packageFailures) == 0 {
 		return results{}, fmt.Errorf("go test did not complete: %w", err)
 	}
+	if m := eligible.removed; m != nil {
+		expected := []string{"# " + m.Root + "\n", m.Message + "\n"}
+		if named || len(packageFailures) != 1 || packageFailures[m.Root] != m.Path ||
+			len(failedBuild) != 1 || !failedBuild[m.Path] ||
+			len(buildLogs) != 1 || !slices.Equal(buildLogs[m.Path], expected) {
+			return results{}, errors.New("unconfirmed package load failure")
+		}
+		return results{Failures: []string{"Downstream package load failed · " + m.Root + " · " + m.Message}}, nil
+	}
 	for name, build := range packageFailures {
 		if !eligible.roots[name] {
 			return results{}, fmt.Errorf("failure outside selected target coverage: %s", name)
 		}
-		if p, ok := eligible.builds[build]; ok && failedBuild[build] {
-			cause, err := s.compilerFailure(p, buildLogs[build])
+		if p, ok := eligible.build(name, build); ok && failedBuild[build] {
+			if !p.Module.Main && (!s.base.Roots[name] || len(failedBuild) != 1 || named) {
+				return results{}, fmt.Errorf("unconfirmed dependency build in %s", name)
+			}
+			cause, err := s.compilerFailure(name, p, buildLogs[build])
 			if err != nil {
 				return results{}, err
 			}
@@ -342,6 +428,10 @@ func execute() (int, error) {
 		if err != nil {
 			return 2, err
 		}
+		s.targetDir = targetDir
+		if err := s.useBaseline(record); err != nil {
+			return 2, err
+		}
 		eligible, err := s.eligible(target)
 		if err != nil {
 			return 2, err
@@ -354,6 +444,10 @@ func execute() (int, error) {
 		results, err := s.run(eligible)
 		if err != nil {
 			return 2, err
+		}
+		if results.Baseline != nil {
+			results.Baseline.Version = record["selected_version"]
+			results.Baseline.Dependencies = record["dependencies"]
 		}
 		b, err = json.Marshal(results)
 		if err != nil {

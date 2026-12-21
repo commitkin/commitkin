@@ -51,6 +51,42 @@ func TestSharedVerdicts(t *testing.T) {
 	}
 }
 
+func TestGoComparisonEvidence(t *testing.T) {
+	digest := strings.Repeat("a", 64)
+	other := strings.Repeat("b", 64)
+	log := fmt.Sprintf("COMMITKIN_PACKAGE {\"artifact\":%q,\"installed\":%q,\"dependencies\":%q,\"selected_version\":\"v1.0.0\"}\nCOMMITKIN_TEST_START\nCOMMITKIN_RESULTS ", digest, digest, other)
+	pass := log + `{"Passed":1,"Baseline":{"Roots":{"example.org/app":true}}}`
+	base, err := structuredResult(pass, 0, digest)
+	if err != nil || base.Tests != 1 || len(base.goBaseline) == 0 {
+		t.Fatal(base, err)
+	}
+	if _, err := structuredResult(pass, 0, other); errorCode(err) != "package_unverified" {
+		t.Fatal("accepted unverified baseline", err)
+	}
+	for _, failure := range []string{"Downstream package load failed · app · app.go:2:8: cannot find module providing package example.org/lib/api", "Downstream build failed · client · client.go:3:19: undefined: api.Value"} {
+		candidateLog := log + fmt.Sprintf(`{"Passed":0,"Failures":[%q]}`, failure)
+		candidate, err := structuredResult(candidateLog, 1, digest)
+		if err != nil || candidate.Tests != 0 || len(candidate.Locations) != 1 || !strings.HasPrefix(candidate.Failure, failure) {
+			t.Fatal(candidate, err)
+		}
+		if _, err := structuredResult(candidateLog, 1, other); errorCode(err) != "package_unverified" {
+			t.Fatal("accepted unverified candidate", err)
+		}
+		e := evidence{Base: []attempt{base}, Candidate: []attempt{candidate}}
+		if verdict, _ := e.verdict(); verdict != "regression" {
+			t.Fatal(verdict)
+		}
+		data, err := json.Marshal(boundedReport(e))
+		if err != nil || strings.Contains(string(data), "Roots") || !strings.Contains(string(data), failure) {
+			t.Fatal(string(data), err)
+		}
+		e.Candidate[0].Dependencies = digest
+		if verdict, reason := e.verdict(); verdict != "incomplete" || reason != "dependencies_changed" {
+			t.Fatal(verdict, reason)
+		}
+	}
+}
+
 func TestTestOutput(t *testing.T) {
 	sum := strings.Repeat("a", 64)
 	marker := fmt.Sprintf("COMMITKIN_BUNDLE {\"artifact\":%q,\"installed\":%q,\"dependencies\":%q}\nCOMMITKIN_TEST_START\n", sum, sum, sum)

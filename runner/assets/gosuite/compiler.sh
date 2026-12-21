@@ -7,7 +7,7 @@ case "$1" in
     "$@" >"$log" 2>&1
     status=$?
     cat "$log"
-    if [ "$status" != 0 ]; then cat "$log" >>"$COMMITKIN_COMPILER_DIR/diagnostics"; fi
+    if [ "$status" != 0 ] && [ "$TOOLEXEC_IMPORTPATH" = "$COMMITKIN_BUILD_ID" ]; then cat "$log" >>"$COMMITKIN_COMPILER_DIR/diagnostics"; fi
     rm -f "$log"
     exit "$status"
     ;;
