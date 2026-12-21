@@ -614,6 +614,18 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_no_horizontal_overflow
   end
 
+  test "mobile visitors can find the missing FastAPI log and follow a related Python finding" do
+    visit findings_path
+    click_link href: "#language-python"
+    assert_selector "h2:target", text: "Python"
+    within("#opentelemetry-api-fastapi") { click_link href: finding_path("opentelemetry-api-fastapi") }
+    assert_current_path finding_path("opentelemetry-api-fastapi")
+    assert_selector ".finding__output", text: "ValueError: not enough values to unpack (expected 1, got 0)"
+    assert_no_horizontal_overflow
+    click_link href: finding_path("click-kedro")
+    assert_current_path finding_path("click-kedro")
+  end
+
   test "mobile visitors can read the retained mxdev pin and follow related Python findings" do
     open_bookmarked_finding "packaging"
     assert_selector "pre", text: "At index 0 diff: 'my.package==1.0.0\\n' != '# my.package==1.0.0 -> mxdev disabled (source)\\n'"
@@ -685,6 +697,26 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_link href: finding_path("pytest")
     assert_link href: finding_path("pytest-xdist-nodeid")
     assert_no_horizontal_overflow
+  end
+
+  test "mobile visitors can read the missing gzip argument and follow a related Python finding" do
+    open_bookmarked_finding "starlette"
+    assert_selector ".finding__output", text: "missing 1 required keyword-only argument: 'thread_minimum_size'"
+    assert_selector ".finding__comparison", text: "The test passed locally with a 128 KiB default"
+    assert_no_horizontal_overflow
+    click_link href: finding_path("cython")
+    assert_current_path finding_path("cython")
+  end
+
+  test "mobile visitors can read the PEFT warning and return to the Python findings" do
+    open_bookmarked_finding "transformers"
+    assert_selector ".finding__output", text: "FutureWarning: `past_key_values` is deprecated"
+    assert_selector ".finding__output", text: "Use `cache` instead."
+    assert_no_horizontal_overflow
+    click_link "All findings"
+    click_link href: "#language-python"
+    assert_selector "h2:target", text: "Python"
+    assert_link href: finding_path("transformers")
   end
 
   test "mobile visitors can read Pest Rector’s type error from the PHP-Parser bookmark" do
