@@ -385,6 +385,20 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_no_horizontal_overflow
   end
 
+  test "mobile visitors can read the pinned dependency and missing import diagnostics" do
+    visit findings_path
+    click_link "Go (19)"
+    assert_selector "#language-go:target"
+    click_link href: finding_path("agentfox-workspace-api")
+    assert_current_path finding_path("agentfox-workspace-api")
+    assert_selector "pre", text: "dirty.go:247:12: undefined: tools.Workspace"
+    assert_no_horizontal_overflow
+
+    open_bookmarked_finding "go-fabric"
+    assert_selector "pre", text: "go-fabric/controller/thread: import lookup disabled by -mod=readonly"
+    assert_no_horizontal_overflow
+  end
+
   test "mobile visitors can read the Domonda multipart compiler failure and related Go findings" do
     open_bookmarked_finding "go-fs"
     assert_selector "h1", text: "A go-fs multipart change stops Domonda go-htmlform’s upload test from compiling"

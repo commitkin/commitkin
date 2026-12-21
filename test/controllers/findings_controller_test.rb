@@ -2,9 +2,11 @@ require "test_helper"
 
 class FindingsControllerTest < ActionDispatch::IntegrationTest
   COMPARISON_ONLY = {
+    "agentfox-workspace-api" => 156820056180,
     "banbot" => 156419636678,
     "datadog-api-client-go" => 156457423600,
     "flow-vault" => 156450200418,
+    "go-fabric" => 156819759625,
     "go-fs" => 156653398989,
     "go-gh" => 156419737035,
     "go-unifi" => 156419857267,
@@ -24,12 +26,12 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select ".site-nav a[aria-current=page][href=?]", findings_path, text: "Findings", count: 2
     assert_select "main h1", "Downstream findings"
-    assert_select "main .eyebrow", "65 historical replays"
+    assert_select "main .eyebrow", "67 historical replays"
     groups = {
       "JavaScript" => %w[pierre-highlights dayjs jsdom lezer-lr react-hook-form typescript-eslint],
       "Python" => %w[click-kedro cython docutils packaging packaging-markers pandas-index pydantic-expression pytest pytest-xdist-nodeid pytest-fixture-registry],
       "PHP" => %w[commonmark composer doctrine-orm guzzle-psr7 laravel-framework monolog php-parser phpstan-infinite phpunit symfony twig],
-      "Go" => %w[banbot chalkos chi client-golang confighttp datadog-api-client-go flow-vault go-fs go-gh go-unifi google-cloudtasks inference-gateway-sdk nsgo parse pflag pgx quic-go],
+      "Go" => %w[banbot chalkos chi client-golang confighttp datadog-api-client-go flow-vault agentfox-workspace-api go-fabric go-fs go-gh go-unifi google-cloudtasks inference-gateway-sdk nsgo parse pflag pgx quic-go],
       "Rust" => %w[rust-bindgen chrono flate2 rust-libc rust-object aws-smithy-types],
       "Ruby" => %w[actionview-rspec-rails activerecord-heya concurrent-ruby fluentd grape i18n-discourse json-trino minitest protocol-http1 puma puma-excon rbs rdoc ruby-llm websocket-driver-actioncable]
     }
@@ -88,7 +90,11 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
         links = css_select("article a[href^='/findings/']")
         assert_equal related.first(2).map { finding_path(it) }, links.map { it["href"] }
         finding[:links].each_value { |url| assert_select "a[href=?]", url }
-        demo = id == "go-fs" ? "https://github.com/commitkin/demo-go-fs-multipart/pull/1" : "https://github.com/commitkin/demo-#{id}/pull/1"
+        demo = case id
+        when "agentfox-workspace-api" then "https://github.com/commitkin/demo-agentkit-go/pull/1"
+        when "go-fs" then "https://github.com/commitkin/demo-go-fs-multipart/pull/1"
+        else "https://github.com/commitkin/demo-#{id}/pull/1"
+        end
         assert_select "a[href=?]", demo
         assert_select "a[href^=?]", "#{demo}/checks?check_run_id="
         original = css_select("article a[href^='https://github.com/']").reject { it.ancestors("#investigation").any? }
@@ -369,6 +375,22 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
       assert_select ".meta", /demo-skfolio@92bebe84e7b7/
       assert_select "a[href=?]", "https://github.com/skfolio/skfolio/commit/1aa2b483102c69807776b68ba9512d41a6258385"
     end
+  end
+
+  test "Go comparisons distinguish failures before test execution from separate local controls" do
+    get finding_path("agentfox-workspace-api")
+    assert_select ".finding__comparison dd", /All 26 agentrun tests passed/
+    assert_select ".finding__comparison dd", /All 26 tests passed locally after reverting only the root module change/
+    assert_select ".finding__output", /dirty.go:247:12: undefined: tools.Workspace/
+    assert_select ".summary-list dd", /No tests ran on the proposed change/
+    assert_select "article p", /Linux arm64.*local module proxy/
+
+    get finding_path("go-fabric")
+    assert_select ".finding__comparison dd", /TestThreadDatasetName/
+    assert_select ".finding__comparison dd", /could not load the adapter, so the test never started/
+    assert_select ".finding__comparison dd", /passed locally after changing only the import/
+    assert_select ".finding__output", %r{gofabric.go:37:2: cannot find module providing package github.com/SukramJ/go-fabric/controller/thread}
+    assert_select "article p", /same candidate ZIP.*Rosetta/
   end
 
   test "go-fs comparison renders the complete handler-only control" do
