@@ -941,6 +941,54 @@ en:
           output: https://github.com/commitkin/demo-flow-cli/blob/4c52c1b694ec1697b1d816cd8cdfeaa5d4c52d33/demo/evidence/commitkin.log
           control: https://github.com/commitkin/demo-flow-cli/blob/4c52c1b694ec1697b1d816cd8cdfeaa5d4c52d33/demo/evidence/control.log
           report: https://github.com/flowexec/flow/pull/418
+      - id: agentfox-workspace-api
+        language: Go
+        package: github.com/agent-fox-dev/agentkit-go
+        downstream: Agent Fox spec
+        headline: Moving the workspace API breaks the code search build in Agent Fox spec
+        impact: Agent Fox spec builds a code search index for an agent run. Go stopped while compiling the index package, before any of the 26 agentrun tests could start.
+        change: In pull request 139, agentkit-go moved Workspace and the directory walk API from tools to workspace. The same change updated codesearch, but Go packages it as a separate module. Updating only the root module left spec’s pinned copy of codesearch calling the old API.
+        observations:
+          base: All 26 agentrun tests passed
+          candidate: Go could not compile codesearch because tools.Workspace and three other names were undefined
+          control: All 26 tests passed locally after reverting only the root module change
+        excerpt: |-
+          /opt/commitkin/go-mod/github.com/agent-fox-dev/agentkit-go/codesearch@v0.0.0-20261015152137-0da59715aa03/dirty.go:247:12: undefined: tools.Workspace
+        revisions: cd8c344cfebe → 58d46630f341
+        environment: Go 1.27.5 on Linux amd64. The root module and codesearch both used v0.0.0-20261015152137-0da59715aa03. We required the effective root version directly, removed its replacement, excluded the v0.0.0 placeholder and added 224 go.sum lines. All 268 other modules kept their versions and checksums.
+        test: We ran go test ./internal/agentrun on demo c3527ea75370 with the original package and tests from Agent Fox spec cc4d0bc56a81.
+        scope: Commitkin ran once per side for agentkit-go pull request 139 only (9d1f05eb07e3 → 85939faff7e6). It verified both root ZIPs and confirmed the compiler errors in the pinned codesearch dependency. No tests ran on the proposed change.
+        fix: Reverting the root change restored the exact base ZIP. The local control used Linux arm64 and a separate image prepared from a local module proxy. Agent Fox spec updated both modules and its own code in pull request 119. We did not test that broader migration.
+        links:
+          demo: https://github.com/commitkin/demo-agentkit-go/pull/1
+          check: https://github.com/commitkin/demo-agentkit-go/pull/1/checks?check_run_id=156820056180
+          output: https://github.com/commitkin/demo-agent-fox-spec/blob/39f08794ad0bc68eee8fb18c55ec78c9093c5570/evidence/agentkit-139/commitkin.log
+          control: https://github.com/commitkin/demo-agent-fox-spec/blob/39f08794ad0bc68eee8fb18c55ec78c9093c5570/evidence/agentkit-139/reverted-root.log
+          report: https://github.com/agent-fox-dev/spec/pull/119
+      - id: go-fabric
+        language: Go
+        package: go-fabric
+        downstream: go-fabric-ui
+        headline: Moving the Thread decoder in go-fabric breaks go-fabric-ui’s credential adapter
+        impact: go-fabric-ui uses the decoder to read the network name from Thread credentials. Go could no longer load the adapter that checks those credentials.
+        change: In pull request 303, go-fabric moved the decoder from controller/thread to thread. The adapter still imported the old path.
+        observations:
+          base: TestThreadDatasetName passed (1 test)
+          candidate: Go could not load the adapter, so the test never started
+          control: The same test passed locally after changing only the import
+        excerpt: |-
+          fabricui/gofabric/gofabric.go:37:2: cannot find module providing package github.com/SukramJ/go-fabric/controller/thread: import lookup disabled by -mod=readonly
+        revisions: b4426e006271 → 7751db93a9b8
+        environment: Go 1.27.5 on Linux amd64. Each producer ZIP replaced go-fabric at v0.13.3. All 148 other modules kept the same versions and checksums.
+        test: "We ran go test -run '^TestThreadDatasetName$' ./fabricui/gofabric on go-fabric-ui 3c5b37a0a9c8. The test checks the decoded name and rejects invalid datasets."
+        scope: Commitkin ran once per side for go-fabric pull request 303 (0cc5d3e2d7eb → a0f512b15854). The demo kept the source, tests and go.mod from go-fabric-ui d4bd78a8470d, added 150 go.sum entries and replaced upstream automation. The package loader and go test identified the same missing import before any test ran on the proposed change.
+        fix: We applied only the import change from go-fabric-ui pull request 20, without the version bump. The original test passed with the same candidate ZIP on Linux amd64 under Rosetta. The local and hosted runs used the same base image but differed in their prepared filesystems.
+        links:
+          demo: https://github.com/commitkin/demo-go-fabric/pull/1
+          check: https://github.com/commitkin/demo-go-fabric/pull/1/checks?check_run_id=156819759625
+          output: https://github.com/commitkin/demo-go-fabric-ui/blob/dca914ee465fe68e4f31c85587828e3854972086/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-go-fabric-ui/blob/dca914ee465fe68e4f31c85587828e3854972086/demo/evidence/candidate-with-fix.log
+          report: https://github.com/thingfabric/go-fabric-ui/issues/19
       - id: go-fs
         language: Go
         package: go-fs
