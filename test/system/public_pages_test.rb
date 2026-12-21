@@ -356,6 +356,15 @@ class PublicPagesTest < ApplicationSystemTestCase
     end
   end
 
+  test "mobile visitors can read the Plurimath argument error and follow related Ruby findings" do
+    open_bookmarked_finding "umath"
+    assert_selector "pre", text: "wrong number of arguments (given 5, expected 3)"
+    assert_text "RawParser.ruby_result"
+    assert_link href: finding_path("actionview-rspec-rails")
+    assert_link href: finding_path("activerecord-heya")
+    assert_no_horizontal_overflow
+  end
+
   test "a mobile visitor can read the Action Cable socket assertion from a bookmarked finding" do
     open_bookmarked_finding "websocket-driver-actioncable"
     assert_selector "pre", text: "Expected process! to be called 1 times, but was called 0 times."
@@ -387,7 +396,7 @@ class PublicPagesTest < ApplicationSystemTestCase
 
   test "mobile visitors can read the pinned dependency and missing import diagnostics" do
     visit findings_path
-    click_link "Go (19)"
+    click_link "Go (20)"
     assert_selector "#language-go:target"
     click_link href: finding_path("agentfox-workspace-api")
     assert_current_path finding_path("agentfox-workspace-api")
@@ -396,6 +405,14 @@ class PublicPagesTest < ApplicationSystemTestCase
 
     open_bookmarked_finding "go-fabric"
     assert_selector "pre", text: "go-fabric/controller/thread: import lookup disabled by -mod=readonly"
+    assert_no_horizontal_overflow
+  end
+
+  test "mobile visitors can read the Goose parser error and the local control" do
+    open_bookmarked_finding "interpolate"
+    assert_selector "pre", text: "internal/sqlparser/parser.go:204:34: undefined: interpolate.Interpolate"
+    assert_text "go test -run '^TestEnvsub$' ./internal/sqlparser"
+    assert_text "interpolate.Expand(line, &envWrapper{})"
     assert_no_horizontal_overflow
   end
 
@@ -673,6 +690,15 @@ class PublicPagesTest < ApplicationSystemTestCase
   test "mobile visitors can read Pest Rector’s type error from the PHP-Parser bookmark" do
     open_bookmarked_finding "php-parser"
     assert_selector "pre", text: "PhpParser\\Node\\ArgPlaceholder"
+    assert_link href: finding_path("commonmark")
+    assert_link href: finding_path("composer")
+    assert_no_horizontal_overflow
+  end
+
+  test "mobile visitors can read the phpdotenv missing quote error and follow related PHP findings" do
+    open_bookmarked_finding "phpdotenv"
+    assert_selector "pre", text: "Encountered a missing closing quote"
+    assert_selector "pre", text: "src/Parser/Parser.php:30"
     assert_link href: finding_path("commonmark")
     assert_link href: finding_path("composer")
     assert_no_horizontal_overflow

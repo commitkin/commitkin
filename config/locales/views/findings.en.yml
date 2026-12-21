@@ -655,6 +655,31 @@ en:
           output: https://github.com/commitkin/demo-pest-rector/blob/07331e028dacb4147bbd6b92ef7f7c3a4559e6df/demo/evidence/commitkin.log
           control: https://github.com/commitkin/demo-pest-rector/blob/07331e028dacb4147bbd6b92ef7f7c3a4559e6df/demo/evidence/candidate-with-fix.log
           report: https://github.com/pestphp/pest-plugin-rector/commit/ea538bcaa819d86646f84eb8425ee1e7ce207881
+      - id: phpdotenv
+        language: PHP
+        package: phpdotenv
+        downstream: Open Accreditation
+        headline: Reporting a missing quote broke three Open Accreditation test cases
+        impact: Open Accreditation checks its shell reader against the parser Laravel uses. Two cases expected the parser to ignore an unfinished value, leaving either no setting or an earlier one. A third relied on that earlier setting to check a message about running a queue worker. All three stopped when the parser rejected the input.
+        change: At the end of a file, phpdotenv now sends an unfinished double-quoted value to the parser. The parser reports the missing quote. Previously the buffered lines silently disappeared.
+        observations:
+          base: All 86 tests passed with 2,546 assertions
+          candidate: 83 passed, two raised InvalidFileException and one failed an assertion
+          control: All 86 passed locally after restoring only src/Parser/Lines.php
+        excerpt: |-
+          Dotenv\Exception\InvalidFileException: Failed to parse dotenv file. Encountered a missing closing quote
+          /work/backend/vendor/vlucas/phpdotenv/src/Parser/Parser.php:30
+        revisions: 8a2846b14cd7 → 186cf1b920b1
+        environment: PHP 8.5.14, Composer 2.11.4 and PHPUnit 13.4.6 on Linux x86-64. The workflow limits runner console output to numeric summaries.
+        test: From backend, we ran vendor/bin/phpunit tests/Feature/DotenvReaderMatchesPhpDotenvTest.php. The Open Accreditation fork at 9cd038f20b4e preserved every file from 66699c250e2e and added only the Commitkin workflow.
+        scope: We replayed phpdotenv PR 621 from d704058e763a to 3f7ae9719384. Both ZIPs used the locked v5.7.0 label. The other 126 packages stayed fixed. Each side ran once on GitHub. Two local candidate runs, PR 622 on top and the v5.8.0 source all reproduced the same three cases. We did not reproduce the 14 reported after a dependency refresh.
+        fix: Restoring the parent’s Lines.php isolated the change to malformed input. The missing quote error was intentional. The control explains the failures. It does not establish a downstream fix.
+        links:
+          demo: https://github.com/commitkin/demo-phpdotenv/pull/1
+          check: https://github.com/commitkin/demo-phpdotenv/pull/1/checks?check_run_id=157039116899
+          output: https://github.com/commitkin/demo-phpdotenv/blob/4c17d60341cb0ddd4c980532c4367a29f0bb7484/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-phpdotenv/blob/4c17d60341cb0ddd4c980532c4367a29f0bb7484/demo/evidence/control.log
+          report: https://github.com/reisi007/open-accreditation/issues/58
       - id: phpstan-infinite
         language: PHP
         package: PHPStan
@@ -1120,6 +1145,30 @@ en:
           output: https://github.com/commitkin/demo-inference-gateway-adk/blob/f735ededb7aaae28e0a167e88c51a0faee77f5dc/evidence/commitkin.log
           control: https://github.com/commitkin/demo-inference-gateway-adk/blob/f735ededb7aaae28e0a167e88c51a0faee77f5dc/evidence/candidate-with-fix.log
           report: https://github.com/inference-gateway/adk/pull/444
+      - id: interpolate
+        language: Go
+        package: interpolate
+        downstream: Pressly Goose
+        headline: Renaming Interpolate to Expand stops Goose’s SQL parser from compiling
+        impact: Goose substitutes environment variables in SQL migrations. After the rename, Go rejected the parser before it could run any of the three substitution examples.
+        change: Goose called Interpolate with its environment wrapper first and the SQL line second. The library replaced that function with Expand and reversed the arguments.
+        observations:
+          base: All three TestEnvsub subtests passed
+          candidate: Compilation stopped at the call to interpolate.Interpolate
+          control: All three subtests passed locally after changing one call
+        excerpt: |-
+          internal/sqlparser/parser.go:204:34: undefined: interpolate.Interpolate
+        revisions: 8e60665a8bba → 78c6c33e56b6
+        environment: Go 1.27.5 on x86-64 Linux. We added 158 checksums to go.sum and kept the v0.0.2 requirement. Go loaded each verified module ZIP through a temporary replacement. The other 208 modules kept the same versions and checksums.
+        test: We ran go test -run '^TestEnvsub$' ./internal/sqlparser on Goose v3.30.0 at 8ac452db4352. The original test compares parsed migrations with expected SQL in both directions.
+        scope: Commitkin ran once per side. No tests started on the proposed merge. Two independent local builds reproduced the same compiler error. The comparison covers a596abda7fbc to 7e1e8e6d7268. Goose issue 1176 also reported a missing Lookup method in v0.2.0. That interface change came in the next commit, 5c3f5bbf5995.
+        fix: With the same candidate ZIP on macOS arm64, we changed only the call to interpolate.Expand(line, &envWrapper{}). Goose PR 1174 also replaced the wrapper with LookupFunc for v0.2.0.
+        links:
+          demo: https://github.com/commitkin/demo-interpolate/pull/1
+          check: https://github.com/commitkin/demo-interpolate/pull/1/checks?check_run_id=157031644314
+          output: https://github.com/commitkin/demo-goose/blob/1930303bc379a5b4e8388229370b29beaa50d310/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-goose/blob/1930303bc379a5b4e8388229370b29beaa50d310/demo/evidence/control.log
+          report: https://github.com/pressly/goose/issues/1176
       - id: nsgo
         language: Go
         package: NSGo
@@ -1780,6 +1829,31 @@ en:
           output: https://github.com/commitkin/demo-activeagent-ruby-llm/blob/6be625d95b0ab21227c9c0493e17082f836aa10b/demo/evidence/comparison.log
           control: https://github.com/commitkin/demo-activeagent-ruby-llm/blob/6be625d95b0ab21227c9c0493e17082f836aa10b/demo/evidence/control.log
           report: https://github.com/activeagents/activeagent/pull/587
+      - id: umath
+        language: Ruby
+        package: umath
+        downstream: Plurimath
+        headline: Removing two engine arguments breaks Plurimath’s UnicodeMath grammar test
+        impact: Plurimath’s grammar test reads the digits on either side of an encoded Arabic decimal separator. Ruby rejected the call to umath’s internal engine before the test could check either digit.
+        change: When umath moved native parsing to a Rust extension, its internal Ruby engine stopped accepting the mode and fallback arguments. Plurimath still passed both to Engine.run.
+        observations:
+          base: The original grammar example passed
+          candidate: The example failed because Engine.run received five arguments and expected three
+          control: The same example passed locally with the corrected adapter
+        excerpt: |-
+          ArgumentError:
+            wrong number of arguments (given 5, expected 3)
+        revisions: bfdfbe883340 → a5e41b80deb4
+        environment: Ruby 3.4.8, Bundler 2.6.9 and Parsanol 1.8.19.0 on x86-64 Linux. We reconstructed the bundle with amath pinned to 0.2.9. The local and hosted gem archives differed, but each installation matched its build and all other dependencies stayed fixed.
+        test: We ran bundle exec rspec spec/plurimath/unicode_math/parse_spec.rb on demo f4d667f2d1fa. The unchanged example from Plurimath 822358c3da09 used its pinned grammar-unicode-098 fixture and selected the Ruby engine.
+        scope: We compared umath’s December 14 merge d244f8c54f6c with its parent 2d16f98bd3bb. Both builds reported 0.2.7. Commitkin ran the example once per side. Two independent local runs reproduced the argument error. We did not build umath’s optional Rust extension or test the public Umath.parse API or the separate AsciiMath issue.
+        fix: Plurimath’s December 18 fix passes the already prepared grammar text to RawParser.ruby_result. Applying only the UnicodeMath parser file from 00b1762bce7a made the example pass with the same local candidate gem.
+        links:
+          demo: https://github.com/commitkin/demo-umath/pull/1
+          check: https://github.com/commitkin/demo-umath/pull/1/checks?check_run_id=157032827321
+          output: https://github.com/commitkin/demo-plurimath/blob/01a90943ce98899e5335a045d31f6f20e8c87937/demo/evidence/comparison.log
+          control: https://github.com/commitkin/demo-plurimath/blob/01a90943ce98899e5335a045d31f6f20e8c87937/demo/evidence/control.log
+          report: https://github.com/plurimath/plurimath/issues/717
       - id: websocket-driver-actioncable
         language: Ruby
         package: websocket-driver

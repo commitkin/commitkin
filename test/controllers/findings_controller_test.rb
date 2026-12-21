@@ -10,7 +10,10 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
     "go-fs" => 156653398989,
     "go-gh" => 156419737035,
     "go-unifi" => 156419857267,
-    "nsgo" => 156476469399
+    "interpolate" => 157031644314,
+    "nsgo" => 156476469399,
+    "phpdotenv" => 157039116899,
+    "umath" => 157032827321
   }.freeze
 
   setup do
@@ -26,14 +29,14 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select ".site-nav a[aria-current=page][href=?]", findings_path, text: "Findings", count: 2
     assert_select "main h1", "Downstream findings"
-    assert_select "main .eyebrow", "67 historical replays"
+    assert_select "main .eyebrow", "70 historical replays"
     groups = {
       "JavaScript" => %w[pierre-highlights dayjs jsdom lezer-lr react-hook-form typescript-eslint],
       "Python" => %w[click-kedro cython docutils packaging packaging-markers pandas-index pydantic-expression pytest pytest-xdist-nodeid pytest-fixture-registry],
-      "PHP" => %w[commonmark composer doctrine-orm guzzle-psr7 laravel-framework monolog php-parser phpstan-infinite phpunit symfony twig],
-      "Go" => %w[banbot chalkos chi client-golang confighttp datadog-api-client-go flow-vault agentfox-workspace-api go-fabric go-fs go-gh go-unifi google-cloudtasks inference-gateway-sdk nsgo parse pflag pgx quic-go],
+      "PHP" => %w[commonmark composer doctrine-orm guzzle-psr7 laravel-framework monolog php-parser phpdotenv phpstan-infinite phpunit symfony twig],
+      "Go" => %w[banbot chalkos chi client-golang confighttp datadog-api-client-go flow-vault agentfox-workspace-api go-fabric go-fs go-gh go-unifi google-cloudtasks inference-gateway-sdk interpolate nsgo parse pflag pgx quic-go],
       "Rust" => %w[rust-bindgen chrono flate2 rust-libc rust-object aws-smithy-types],
-      "Ruby" => %w[actionview-rspec-rails activerecord-heya concurrent-ruby fluentd grape i18n-discourse json-trino minitest protocol-http1 puma puma-excon rbs rdoc ruby-llm websocket-driver-actioncable]
+      "Ruby" => %w[actionview-rspec-rails activerecord-heya concurrent-ruby fluentd grape i18n-discourse json-trino minitest protocol-http1 puma puma-excon rbs rdoc ruby-llm umath websocket-driver-actioncable]
     }
     assert_select "main nav[aria-label=?] a", I18n.t("findings.index.languages") do |links|
       assert_equal groups.map { |language, ids| "#{language} (#{ids.size})" }, links.map(&:text)
@@ -391,6 +394,21 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
     assert_select ".finding__comparison dd", /passed locally after changing only the import/
     assert_select ".finding__output", %r{gofabric.go:37:2: cannot find module providing package github.com/SukramJ/go-fabric/controller/thread}
     assert_select "article p", /same candidate ZIP.*Rosetta/
+
+    get finding_path("interpolate")
+    assert_select ".finding__comparison dd", /All three TestEnvsub subtests passed/
+    assert_select ".finding__output", "internal/sqlparser/parser.go:204:34: undefined: interpolate.Interpolate"
+    assert_select ".summary-list dd", /No tests started on the proposed merge.*Lookup.*next commit/
+    assert_select "article p", /same candidate ZIP on macOS arm64.*interpolate\.Expand\(line, &envWrapper\{\}\)/
+  end
+
+  test "Plurimath compares one Ruby example and a separate parser-only control" do
+    get finding_path("umath")
+    assert_select ".finding__output", "ArgumentError:\n  wrong number of arguments (given 5, expected 3)"
+    assert_select ".summary-list dd", /reconstructed the bundle.*amath pinned to 0\.2\.9/
+    assert_select ".summary-list dd", /grammar-unicode-098.*Ruby engine/
+    assert_select ".summary-list dd", /once per side.*Two independent local runs.*optional Rust extension/
+    assert_select "article p", /RawParser\.ruby_result.*only the UnicodeMath parser file.*same local candidate gem/
   end
 
   test "go-fs comparison renders the complete handler-only control" do
@@ -398,6 +416,15 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select ".finding__comparison dd", text: /The same candidate ZIP passed locally after we changed only the handler to call multipartfs\.NewFromRequest and fs\.Register\./
+  end
+
+  test "phpdotenv distinguishes the three reproduced cases from the dependency refresh report" do
+    get finding_path("phpdotenv")
+    assert_select ".finding__comparison dd", /All 86 tests passed with 2,546 assertions/
+    assert_select ".finding__comparison dd", /83 passed, two raised InvalidFileException and one failed an assertion/
+    assert_select ".finding__comparison dd", %r{All 86 passed locally after restoring only src/Parser/Lines\.php}
+    assert_select ".summary-list dd", /same three cases.*did not reproduce the 14/
+    assert_select "article p", /malformed input.*intentional.*does not establish a downstream fix/
   end
 
   test "PHP image builds pin the released CLI replay and distinguish earlier controls" do
@@ -429,6 +456,8 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
   test "PHP investigations distinguish historical fixes, fresh artifacts and review limits" do
     I18n.t("findings.cases").select { it[:language] == "PHP" }.each do |finding|
       id = finding.fetch(:id)
+      next if COMPARISON_ONLY.key?(id)
+
       get finding_path(id)
       assert_select "#investigation" do
         assert_select "a[href*='/commit/']", text: "historical fix" do |links|
