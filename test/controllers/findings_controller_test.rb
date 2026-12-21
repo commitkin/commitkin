@@ -5,6 +5,7 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
     "banbot" => 156419636678,
     "datadog-api-client-go" => 156457423600,
     "flow-vault" => 156450200418,
+    "go-fs" => 156653398989,
     "go-gh" => 156419737035,
     "go-unifi" => 156419857267,
     "nsgo" => 156476469399
@@ -23,12 +24,12 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select ".site-nav a[aria-current=page][href=?]", findings_path, text: "Findings", count: 2
     assert_select "main h1", "Downstream findings"
-    assert_select "main .eyebrow", "64 historical replays"
+    assert_select "main .eyebrow", "65 historical replays"
     groups = {
       "JavaScript" => %w[pierre-highlights dayjs jsdom lezer-lr react-hook-form typescript-eslint],
       "Python" => %w[click-kedro cython docutils packaging packaging-markers pandas-index pydantic-expression pytest pytest-xdist-nodeid pytest-fixture-registry],
       "PHP" => %w[commonmark composer doctrine-orm guzzle-psr7 laravel-framework monolog php-parser phpstan-infinite phpunit symfony twig],
-      "Go" => %w[banbot chalkos chi client-golang confighttp datadog-api-client-go flow-vault go-gh go-unifi google-cloudtasks inference-gateway-sdk nsgo parse pflag pgx quic-go],
+      "Go" => %w[banbot chalkos chi client-golang confighttp datadog-api-client-go flow-vault go-fs go-gh go-unifi google-cloudtasks inference-gateway-sdk nsgo parse pflag pgx quic-go],
       "Rust" => %w[rust-bindgen chrono flate2 rust-libc rust-object aws-smithy-types],
       "Ruby" => %w[actionview-rspec-rails activerecord-heya concurrent-ruby fluentd grape i18n-discourse json-trino minitest protocol-http1 puma puma-excon rbs rdoc ruby-llm websocket-driver-actioncable]
     }
@@ -87,7 +88,7 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
         links = css_select("article a[href^='/findings/']")
         assert_equal related.first(2).map { finding_path(it) }, links.map { it["href"] }
         finding[:links].each_value { |url| assert_select "a[href=?]", url }
-        demo = "https://github.com/commitkin/demo-#{id}/pull/1"
+        demo = id == "go-fs" ? "https://github.com/commitkin/demo-go-fs-multipart/pull/1" : "https://github.com/commitkin/demo-#{id}/pull/1"
         assert_select "a[href=?]", demo
         assert_select "a[href^=?]", "#{demo}/checks?check_run_id="
         original = css_select("article a[href^='https://github.com/']").reject { it.ancestors("#investigation").any? }
@@ -368,6 +369,13 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
       assert_select ".meta", /demo-skfolio@92bebe84e7b7/
       assert_select "a[href=?]", "https://github.com/skfolio/skfolio/commit/1aa2b483102c69807776b68ba9512d41a6258385"
     end
+  end
+
+  test "go-fs comparison renders the complete handler-only control" do
+    get finding_path("go-fs")
+
+    assert_response :success
+    assert_select ".finding__comparison dd", text: /The same candidate ZIP passed locally after we changed only the handler to call multipartfs\.NewFromRequest and fs\.Register\./
   end
 
   test "PHP image builds pin the released CLI replay and distinguish earlier controls" do
