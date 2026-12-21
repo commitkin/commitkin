@@ -3,8 +3,11 @@ require "test_helper"
 class FindingsControllerTest < ActionDispatch::IntegrationTest
   COMPARISON_ONLY = {
     "banbot" => 156419636678,
+    "datadog-api-client-go" => 156457423600,
+    "flow-vault" => 156450200418,
     "go-gh" => 156419737035,
-    "go-unifi" => 156419857267
+    "go-unifi" => 156419857267,
+    "nsgo" => 156476469399
   }.freeze
 
   setup do
@@ -20,12 +23,12 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select ".site-nav a[aria-current=page][href=?]", findings_path, text: "Findings", count: 2
     assert_select "main h1", "Downstream findings"
-    assert_select "main .eyebrow", "61 historical replays"
+    assert_select "main .eyebrow", "64 historical replays"
     groups = {
       "JavaScript" => %w[pierre-highlights dayjs jsdom lezer-lr react-hook-form typescript-eslint],
       "Python" => %w[click-kedro cython docutils packaging packaging-markers pandas-index pydantic-expression pytest pytest-xdist-nodeid pytest-fixture-registry],
       "PHP" => %w[commonmark composer doctrine-orm guzzle-psr7 laravel-framework monolog php-parser phpstan-infinite phpunit symfony twig],
-      "Go" => %w[banbot chalkos chi client-golang confighttp go-gh go-unifi google-cloudtasks inference-gateway-sdk parse pflag pgx quic-go],
+      "Go" => %w[banbot chalkos chi client-golang confighttp datadog-api-client-go flow-vault go-gh go-unifi google-cloudtasks inference-gateway-sdk nsgo parse pflag pgx quic-go],
       "Rust" => %w[rust-bindgen chrono flate2 rust-libc rust-object aws-smithy-types],
       "Ruby" => %w[actionview-rspec-rails activerecord-heya concurrent-ruby fluentd grape i18n-discourse json-trino minitest protocol-http1 puma puma-excon rbs rdoc ruby-llm websocket-driver-actioncable]
     }
