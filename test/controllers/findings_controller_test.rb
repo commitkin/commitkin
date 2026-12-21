@@ -12,7 +12,10 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
     "go-unifi" => 156419857267,
     "interpolate" => 157031644314,
     "nsgo" => 156476469399,
+    "opentelemetry-api-fastapi" => 157106186230,
     "phpdotenv" => 157039116899,
+    "starlette" => 157107252320,
+    "transformers" => 157117658709,
     "umath" => 157032827321
   }.freeze
 
@@ -29,10 +32,10 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select ".site-nav a[aria-current=page][href=?]", findings_path, text: "Findings", count: 2
     assert_select "main h1", "Downstream findings"
-    assert_select "main .eyebrow", "70 historical replays"
+    assert_select "main .eyebrow", "73 historical replays"
     groups = {
       "JavaScript" => %w[pierre-highlights dayjs jsdom lezer-lr react-hook-form typescript-eslint],
-      "Python" => %w[click-kedro cython docutils packaging packaging-markers pandas-index pydantic-expression pytest pytest-xdist-nodeid pytest-fixture-registry],
+      "Python" => %w[click-kedro cython docutils opentelemetry-api-fastapi packaging packaging-markers pandas-index pydantic-expression pytest pytest-xdist-nodeid pytest-fixture-registry starlette transformers],
       "PHP" => %w[commonmark composer doctrine-orm guzzle-psr7 laravel-framework monolog php-parser phpdotenv phpstan-infinite phpunit symfony twig],
       "Go" => %w[banbot chalkos chi client-golang confighttp datadog-api-client-go flow-vault agentfox-workspace-api go-fabric go-fs go-gh go-unifi google-cloudtasks inference-gateway-sdk interpolate nsgo parse pflag pgx quic-go],
       "Rust" => %w[rust-bindgen chrono flate2 rust-libc rust-object aws-smithy-types],
@@ -96,6 +99,7 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
         demo = case id
         when "agentfox-workspace-api" then "https://github.com/commitkin/demo-agentkit-go/pull/1"
         when "go-fs" then "https://github.com/commitkin/demo-go-fs-multipart/pull/1"
+        when "opentelemetry-api-fastapi" then "https://github.com/commitkin/demo-opentelemetry-api/pull/1"
         else "https://github.com/commitkin/demo-#{id}/pull/1"
         end
         assert_select "a[href=?]", demo
@@ -296,6 +300,30 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
       get finding_path(id)
       assert_select "#investigation", text: scope
     end
+  end
+
+  test "FastAPI distinguishes the hosted log failure from the local trace and control" do
+    get finding_path("opentelemetry-api-fastapi")
+    assert_select ".finding__impact", /expects HTTP 500.*sampled and unsampled.*neither produced the expected exception log/
+    assert_select ".finding__comparison dd", /Both cases found zero log records/
+    assert_select ".summary-list dd", %r{once per side with an explicit logger provider.*separate local trace.*TypeError at fastapi/telemetry/_asgi.py:332.*#5731.*default provider}
+    assert_select "article p", /rebuilt the candidate locally.*#6018.*Both cases passed.*1\.46\.1.*Neither release wheel was tested/
+  end
+
+  test "Streamlit separates the gzip middleware failure from the reported Cloud startup error" do
+    get finding_path("starlette")
+    assert_select ".finding__impact", /Users reported.*startup on Streamlit Community Cloud/
+    assert_select "article p", /public middleware.*GZipResponder.*subclass of this internal responder/
+    assert_select ".summary-list dd", /one Streamlit middleware test once on the base and once on the proposed merge.*did not test Cloud startup.*1\.4\.0.*#3410/
+    assert_select "article p", /separate local build.*128 KiB default.*#3415.*asynchronous compression.*1,000 decoded bytes/
+  end
+
+  test "PEFT distinguishes the warning policy and local OPT control from the later version gate" do
+    get finding_path("transformers")
+    assert_select "article p", /OPT still accepted the old argument.*pytest configuration treats FutureWarning from Transformers as an error/
+    assert_select ".summary-list dd", /pytest once per side.*Both cases passed on the parent and failed on the proposed merge/
+    assert_select ".summary-list dd", /Unrelated dependency fingerprints matched within each comparison but differed between the hosted and local environments/
+    assert_select "article p", /separate local control.*restored the past_key_values argument.*#4165.*5\.24\.0\.dev0 and later.*5\.23\.0\.dev0/
   end
 
   test "Python investigations distinguish adaptations, changed tests and review warnings" do

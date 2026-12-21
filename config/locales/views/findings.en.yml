@@ -278,6 +278,42 @@ en:
           output: https://github.com/commitkin/demo-sphinx-doctest/blob/49d34b78f66ba367a99a862edf7095d402af63d3/demo/evidence/commitkin.log
           control: https://github.com/commitkin/demo-sphinx-doctest/blob/49d34b78f66ba367a99a862edf7095d402af63d3/demo/evidence/control.log
           report: https://github.com/sphinx-doc/sphinx/issues/14680
+      - id: opentelemetry-api-fastapi
+        language: Python
+        package: opentelemetry-api
+        downstream: FastAPI
+        headline: OpenTelemetry’s keyword-only logger arguments leave FastAPI without an exception log
+        impact: >-
+          FastAPI’s test deliberately raises an exception and expects HTTP 500. With the change, both the sampled and unsampled cases still returned 500,
+          but neither produced the expected exception log with the request’s trace context.
+        change: >-
+          FastAPI passed the logger name, version and provider positionally. OpenTelemetry made every argument after the name keyword-only.
+          Logger creation failed before the endpoint ran. The test client suppressed the server exception, so the test first detected the problem when it tried to read the missing log.
+        observations:
+          base: Both cases recorded one exception with trace context
+          candidate: Both cases found zero log records
+          control: Both passed locally after restoring positional arguments
+        excerpt: |-
+          >       (data,) = logs.get_finished_logs()
+          E       ValueError: not enough values to unpack (expected 1, got 0)
+        revisions: ec0497a55d59 → 3eeb2855d904
+        environment: Linux x86-64, CPython 3.14.2, pytest 9.1.1, parent SDK 1.46.0.dev0 and semantic conventions 0.67b0.dev0
+        test: FastAPI 0ff563d32852, test_exception_is_logged_once_with_trace_context with sampled True and False
+        scope: >-
+          Commitkin ran the test once per side with an explicit logger provider and both sampling settings. Only the API wheel changed.
+          The parent and candidate wheels for OpenTelemetry Python #5934 both reported 1.46.0.dev0. Two fresh local builds of the candidate reproduced both failures.
+          A separate local trace caught the TypeError at fastapi/telemetry/_asgi.py:332 where get_logger received three positional arguments instead of one.
+          Release 1.46.0 also included the later provider move in #5731. This test does not cover requests using the default provider.
+        fix: >-
+          We rebuilt the candidate locally with just the change from #6018 that lets the module-level get_logger accept positional arguments again.
+          Both cases passed. OpenTelemetry restored positional arguments in 1.46.1. Neither release wheel was tested.
+        links:
+          demo: https://github.com/commitkin/demo-opentelemetry-api/pull/1
+          check: https://github.com/commitkin/demo-opentelemetry-api/pull/1/checks?check_run_id=157106186230
+          output: https://github.com/commitkin/demo-fastapi-otel/blob/a914fcf60df64c04d55b7fb91d298af57eb40e0f/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-fastapi-otel/blob/a914fcf60df64c04d55b7fb91d298af57eb40e0f/demo/evidence/candidate-with-fix.log
+          report: https://github.com/open-telemetry/opentelemetry-python/issues/6017
+
       - id: packaging
         language: Python
         package: packaging
@@ -461,6 +497,76 @@ en:
           output: https://github.com/commitkin/demo-pytest-fixture-tools/blob/7ec4284fe9d2c7252e9d15e352fcf09648affd37/demo/evidence/commitkin.log
           control: https://github.com/commitkin/demo-pytest-fixture-tools/blob/7ec4284fe9d2c7252e9d15e352fcf09648affd37/demo/evidence/control.log
           report: https://github.com/pytest-dev/pytest-fixture-tools/issues/17
+
+      - id: starlette
+        language: Python
+        package: Starlette
+        downstream: Streamlit
+        headline: Starlette’s gzip change breaks a plain text request in Streamlit
+        impact: >-
+          When a client requested gzip, Streamlit raised a TypeError before it could return 1,000 bytes of plain text.
+          Users reported the same error during startup on Streamlit Community Cloud.
+        change: >-
+          Starlette added a size threshold for moving compression of large chunks to a worker thread.
+          Its public middleware passed that threshold to GZipResponder. Streamlit instantiated a subclass of this internal responder
+          without the new required argument, so even a small response failed before compression began.
+        observations:
+          base: The request returned HTTP 200 with gzip encoding
+          candidate: The request failed while Streamlit was creating the gzip responder
+          control: The test passed locally with a 128 KiB default
+        excerpt: |-
+          E           TypeError: GZipResponder.__init__() missing 1 required keyword-only argument: 'thread_minimum_size'
+        revisions: 252b1f1522dd → 20730751fa37
+        environment: Linux x86-64, Python 3.14.2, pytest 9.0.3 and 52 hashed wheels selected from Streamlit’s lockfile
+        test: Streamlit f04d42196d36, TestMediaAwareGZipMiddleware.test_compresses_text_content
+        scope: >-
+          Commitkin ran one Streamlit middleware test once on the base and once on the proposed merge.
+          It exercised MediaAwareGZipMiddleware directly. We did not test Cloud startup, health checks or compression on a worker thread.
+          Both source builds declared Starlette 1.3.1, the version in Streamlit’s lockfile. A fresh install could resolve 1.4.0, which included #3410.
+        fix: >-
+          In a separate local build, we applied only the 128 KiB default for thread_minimum_size from Starlette #3415.
+          The test passed with asynchronous compression still in place. A separate request returned all 1,000 decoded bytes.
+          Starlette shipped the default in 1.4.1. Streamlit capped Starlette and later switched to the public middleware.
+        links:
+          demo: https://github.com/commitkin/demo-starlette/pull/1
+          check: https://github.com/commitkin/demo-starlette/pull/1/checks?check_run_id=157107252320
+          output: https://github.com/commitkin/demo-streamlit-starlette/blob/b7e75f2fa7859a9174f4d1f34606f81ca8dd477c/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-streamlit-starlette/blob/b7e75f2fa7859a9174f4d1f34606f81ca8dd477c/demo/evidence/candidate-with-fix.log
+          report: https://github.com/streamlit/streamlit/issues/16341
+
+      - id: transformers
+        language: Python
+        package: Transformers
+        downstream: PEFT
+        headline: A Transformers cache rename turns a warning into a PEFT test failure
+        impact: Both PEFT cartridge cases stopped at the first forward call to the OPT model, before they could save and reload the adapter.
+        change: Transformers renamed past_key_values to cache. OPT still accepted the old argument, but it issued a FutureWarning when PEFT passed the cached keys and values under the old name. PEFT’s pytest configuration treats FutureWarning from Transformers as an error.
+        observations:
+          base: Both cases passed
+          candidate: Both failed on the same deprecation warning
+          control: Both passed locally after restoring the old OPT input name
+        excerpt: |-
+          tests/test_cartridge.py:141:
+          src/peft/peft_model.py:2377: in forward
+          E           FutureWarning: `past_key_values` is deprecated and will be removed in version 5.40.0 for `OPTForCausalLM.forward`. Use `cache` instead.
+        revisions: 921cae540d5d → 845ab9c13ce2
+        environment: Linux x86-64, CPython 3.13.13, pytest 9.2.0, PyTorch 2.15.0+cpu, Transformers 5.23.0.dev0
+        test: "PEFT cd9aa480b1a0, tests/test_cartridge.py::test_cartridge_forward_and_save_load[0] and [2]"
+        scope: >-
+          Commitkin ran pytest once per side with a reconstructed lockfile and a tiny OPT model cached offline.
+          Both cases passed on the parent and failed on the proposed merge. Two fresh local installs reproduced both failures.
+          Unrelated dependency fingerprints matched within each comparison but differed between the hosted and local environments.
+          The original PEFT job used Transformers ten commits after #50585. This replay isolates the rename under PEFT’s warning policy.
+        fix: >-
+          In a separate local control, we restored the past_key_values argument on OPTForCausalLM.forward and passed it internally as cache.
+          Both tests passed. PEFT took a different approach in #4165, switching to cache only for Transformers 5.24.0.dev0 and later.
+          Both builds tested here reported 5.23.0.dev0.
+        links:
+          demo: https://github.com/commitkin/demo-transformers/pull/1
+          check: https://github.com/commitkin/demo-transformers/pull/1/checks?check_run_id=157117658709
+          output: https://github.com/commitkin/demo-peft-transformers/blob/f973605b479be7c3c00596f68b8f93e2c562b350/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-peft-transformers/blob/f973605b479be7c3c00596f68b8f93e2c562b350/demo/evidence/control.log
+          report: https://github.com/huggingface/peft/pull/4165
       - id: commonmark
         language: PHP
         package: CommonMark
