@@ -390,6 +390,7 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_selector "h1", text: "A go-fs multipart change stops Domonda go-htmlform’s upload test from compiling"
     assert_selector "pre", text: "undefined: multipartfs.FromRequestForm"
     assert_text "TestHandler_POST"
+    assert_text "The same candidate ZIP passed locally after we changed only the handler to call multipartfs.NewFromRequest and fs.Register."
     assert_link href: finding_path("banbot")
     assert_link href: finding_path("chalkos")
     assert_link href: "https://github.com/commitkin/demo-go-fs-multipart/pull/1"

@@ -371,6 +371,13 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "go-fs comparison renders the complete handler-only control" do
+    get finding_path("go-fs")
+
+    assert_response :success
+    assert_select ".finding__comparison dd", text: /The same candidate ZIP passed locally after we changed only the handler to call multipartfs\.NewFromRequest and fs\.Register\./
+  end
+
   test "PHP image builds pin the released CLI replay and distinguish earlier controls" do
     {
       "doctrine-orm" => %w[01a27b59-72d1-71e7-84c7-7865ebf1382e 01a27b59-72d3-7df6-804c-575002592364 demo-zenstruck-filesystem dec32b0181986be20c78ebf72579b18fde244499 69.601 78.194 9/4/4/9],
