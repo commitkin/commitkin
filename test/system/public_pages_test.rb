@@ -622,13 +622,27 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_link href: finding_path("click-kedro")
   end
 
-  test "a mobile visitor can open the Docutils replay from a related Python finding" do
-    open_bookmarked_finding "cython"
-    click_link href: finding_path("docutils")
-    assert_current_path finding_path("docutils")
+  test "a mobile visitor can open the Pydantic AI replay from the Docutils bookmark" do
+    open_bookmarked_finding "docutils"
     assert_selector "pre", text: "KeyError: 'language'"
+    assert_no_horizontal_overflow
+    click_link href: finding_path("anthropic-pydantic-ai")
+    assert_current_path finding_path("anthropic-pydantic-ai")
+    assert_selector ".finding__output", text: "BetaMessageParam(role='user', content=user_content_params)"
+    assert_selector ".finding__output", text: "TypeError: 'typing.Union' object is not callable"
+    assert_selector ".finding__comparison", text: "Using dictionaries for both messages passed locally"
+    assert_link href: finding_path("click-kedro")
     assert_link href: finding_path("cython")
     assert_no_horizontal_overflow
+  end
+
+  test "mobile visitors can read Airflow’s extra pod fields and follow a related Python finding" do
+    open_bookmarked_finding "kubernetes-airflow"
+    assert_selector ".finding__output", text: "{'api_version': None, 'kind': None, 'status': None}"
+    assert_selector ".finding__comparison", text: "Giving the registered serializer priority made the test pass locally"
+    assert_no_horizontal_overflow
+    click_link href: finding_path("anthropic-pydantic-ai")
+    assert_current_path finding_path("anthropic-pydantic-ai")
   end
 
   test "mobile visitors can find the missing FastAPI log and follow a related Python finding" do
@@ -652,8 +666,8 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_selector "pre", text: "{'pandas': '0.25.0'}"
     assert_link href: finding_path("packaging")
     assert_no_horizontal_overflow
-    click_link href: finding_path("click-kedro")
-    assert_current_path finding_path("click-kedro")
+    click_link href: finding_path("anthropic-pydantic-ai")
+    assert_current_path finding_path("anthropic-pydantic-ai")
     assert_link href: finding_path("cython")
   end
 
@@ -721,8 +735,8 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_selector ".finding__output", text: "missing 1 required keyword-only argument: 'thread_minimum_size'"
     assert_selector ".finding__comparison", text: "The test passed locally with a 128 KiB default"
     assert_no_horizontal_overflow
-    click_link href: finding_path("cython")
-    assert_current_path finding_path("cython")
+    click_link href: finding_path("anthropic-pydantic-ai")
+    assert_current_path finding_path("anthropic-pydantic-ai")
   end
 
   test "mobile visitors can read the PEFT warning and return to the Python findings" do
@@ -812,6 +826,16 @@ class PublicPagesTest < ApplicationSystemTestCase
     click_link "All findings"
     assert_current_path findings_path
     assert_no_horizontal_overflow
+  end
+
+  test "mobile visitors can compare Deno’s encoded and original npm imports" do
+    open_bookmarked_finding "rust-url-deno"
+    assert_selector ".finding__output", text: '<import { helper } from "npm:package@%5E1.2.3/subpath";'
+    assert_selector ".finding__output", text: '>/* @ts-types="npm:@types/package@^1/subpath" */'
+    assert_selector ".finding__comparison", text: "1 passed after a local revert"
+    assert_no_horizontal_overflow
+    click_link href: finding_path("rust-bindgen")
+    assert_current_path finding_path("rust-bindgen")
   end
 
   test "desktop visitors can open a replay from a bookmarked link" do

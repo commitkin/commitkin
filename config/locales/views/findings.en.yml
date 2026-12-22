@@ -205,6 +205,34 @@ en:
           output: https://github.com/commitkin/demo-jhipster/blob/d3d7ef11463f392894b43a2121abb0bab2693998/demo/evidence/commitkin.log
           control: https://github.com/commitkin/demo-jhipster/blob/d3d7ef11463f392894b43a2121abb0bab2693998/demo/evidence/candidate-with-fix.log
           report: https://github.com/typescript-eslint/typescript-eslint/issues/12980
+      - id: anthropic-pydantic-ai
+        language: Python
+        package: anthropic
+        downstream: Pydantic AI
+        headline: Anthropic’s new message types break Pydantic AI’s inline system prompts
+        impact: Pydantic AI could no longer prepare a user message followed by a system instruction. It raised a TypeError on the first message, before it could send a request.
+        change: The Anthropic Python SDK changed BetaMessageParam from a TypedDict to a union of three role-specific types. Pydantic AI still called it to construct each message.
+        observations:
+          base: The user and system messages stayed in order
+          candidate: Constructing the user message raised a TypeError
+          control: Using dictionaries for both messages passed locally
+        excerpt: |-
+          >                   anthropic_messages.append(BetaMessageParam(role='user', content=user_content_params))
+          E                   TypeError: 'typing.Union' object is not callable
+        revisions: 25758c0c6a75 → 531816526463
+        environment: Linux x86-64, CPython 3.14.2, pytest 9.1.1, Pydantic 2.13.5
+        test: Pydantic AI 9e9d9aadf008, test_system_prompt_after_user_part_stays_inline
+        scope: >-
+          Commitkin ran the offline mapping test once per side with a dummy key. Both SDK source wheels identified as 1.17.0. The change shipped in 2.0.0.
+          The replay used a standalone subset of the workspace with hashed wheel pins and forbiddenfruit 0.1.5 in place of source-only 0.1.4.
+          Two fresh local candidate builds reproduced the failure.
+        fix: "Applying only the user and system dictionary replacements from Pydantic AI #11077 made the original test pass with the same candidate wheel. The test covers neither Bedrock nor live model requests."
+        links:
+          demo: https://github.com/commitkin/demo-anthropic-sdk-python/pull/1
+          check: https://github.com/commitkin/demo-anthropic-sdk-python/pull/1/checks?check_run_id=157166970020
+          output: https://github.com/commitkin/demo-pydantic-ai-anthropic/blob/6a0d02b66e1b1840607f62b5fa1fc37844e1cdbc/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-pydantic-ai-anthropic/blob/6a0d02b66e1b1840607f62b5fa1fc37844e1cdbc/demo/evidence/candidate-with-fix.log
+          report: https://github.com/pydantic/pydantic-ai/issues/10923
       - id: click-kedro
         language: Python
         package: Click
@@ -282,6 +310,36 @@ en:
           output: https://github.com/commitkin/demo-sphinx-doctest/blob/49d34b78f66ba367a99a862edf7095d402af63d3/demo/evidence/commitkin.log
           control: https://github.com/commitkin/demo-sphinx-doctest/blob/49d34b78f66ba367a99a862edf7095d402af63d3/demo/evidence/control.log
           report: https://github.com/sphinx-doc/sphinx/issues/14680
+      - id: kubernetes-airflow
+        language: Python
+        package: kubernetes
+        downstream: Apache Airflow
+        headline: Airflow’s Task SDK included unset fields when serializing a Kubernetes pod
+        impact: Airflow expected a pod’s name, namespace and one container with its name and image. The serialized data also contained unset fields at every level, including api_version, kind and status at the top.
+        change: Kubernetes regenerated V1Pod as a Pydantic model. Airflow checked for Pydantic models before consulting its registered serializers. The generic model dump bypassed the Kubernetes serializer that normally omits unset fields.
+        observations:
+          base: The original pod serialization test passed
+          candidate: The same test failed with three extra top-level fields and additional nested fields
+          control: Giving the registered serializer priority made the test pass locally
+        excerpt: |-
+          E         Left contains 3 more items:
+          E         {'api_version': None, 'kind': None, 'status': None}
+        revisions: 08c00d90bd34 → c9af8aad7bc3
+        environment: Linux x86-64, CPython 3.14.2, pytest 9.2.0, Pydantic 2.14.2, Task SDK 1.5.0 and Kubernetes provider 11.1.0 from Airflow source
+        test: Apache Airflow dd113fc35cfb, test_encode_k8s_v1pod in task-sdk/tests/task_sdk/serde/test_serializers.py, assertion at line 206
+        scope: >-
+          Commitkin ran the in-memory pod test once per side to isolate Kubernetes Python #2631. Both wheels identified as 36.0.0+snapshot.
+          Airflow’s provider required 37.x, so we ran the test from pinned Airflow source outside the normal provider installation.
+          Two local candidate installs reproduced the failure. The test covered neither a live cluster nor the full v37 release.
+        fix: >-
+          In a separate local control with the same candidate wheel, a one-line change to the Task SDK’s Pydantic check gave registered serializers priority and restored the expected dictionary.
+          The control excluded the deserialization and test changes from Airflow #77523.
+        links:
+          demo: https://github.com/commitkin/demo-kubernetes-python/pull/1
+          check: https://github.com/commitkin/demo-kubernetes-python/pull/1/checks?check_run_id=157168019536
+          output: https://github.com/commitkin/demo-airflow-kubernetes/blob/e0691dc3f9669ecd1b508a8d031508876f8f66dc/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-airflow-kubernetes/blob/e0691dc3f9669ecd1b508a8d031508876f8f66dc/demo/evidence/candidate-with-fix.log
+          report: https://github.com/apache/airflow/pull/77523
       - id: opentelemetry-api-fastapi
         language: Python
         package: opentelemetry-api
@@ -1558,6 +1616,37 @@ en:
           output: https://github.com/commitkin/demo-aws-smithy-json/blob/3cf1bf00a591796c3a0e874d4aca48230f1a98e5/replay/production.log
           control: https://github.com/commitkin/demo-aws-smithy-json/blob/3cf1bf00a591796c3a0e874d4aca48230f1a98e5/replay/s3-controls.log
           report: https://github.com/awslabs/aws-sdk-rust/issues/1459
+      - id: rust-url-deno
+        language: Rust
+        package: url
+        downstream: Deno
+        headline: Encoding carets in URL paths breaks Deno’s npm subpath imports
+        impact: When Deno rewrote imports for publication, two package paths contained %5E instead of the caret in the version range. One import also lost its type annotation.
+        change: The url crate began encoding ^ in URL paths. Deno used a URL such as npm:/package@^1.2.3/ to resolve imports under a package prefix. The encoded caret reached the rewritten import, where Deno’s test expected the original version range.
+        observations:
+          base: 1 passed with ^1.2.3
+          candidate: 1 failed with %5E1.2.3
+          control: 1 passed after a local revert
+        excerpt: |-
+          <import { helper } from "npm:package@%5E1.2.3/subpath";
+          <import { unsafe } from "npm:package@%5E1.2.3/sub*/path";
+          >/* @ts-types="npm:@types/package@^1/subpath" */ import { helper } from "npm:package@^1.2.3/subpath";
+          >import { unsafe } from "npm:package@^1.2.3/sub*/path";
+        revisions: 79c86e0baeb0 → 4ad7ed036305
+        environment: Rust 1.100.1, Linux x86-64, V8 150.4.0, Deno 15e499e04b45 in demo dd38b29e0a42
+        test: cargo test --lib tools::publish::unfurl::tests::test_unfurl_types_package -- --exact
+        scope: >-
+          Commitkin ran the original Deno publish test once per side in a standalone CLI workspace. Both builds of url 2.5.8 replaced the locked 2.5.7 and kept deno_semver 0.10.1.
+          The same assertion failed twice locally in Deno’s original workspace on macOS with Apple silicon.
+        fix: >-
+          Reverting only the caret encoding in URL paths made the test pass locally. Deno later updated deno_semver and preserved unencoded package references when rewriting imports.
+          The replay used the revision before that fix.
+        links:
+          demo: https://github.com/commitkin/demo-rust-url/pull/1
+          check: https://github.com/commitkin/demo-rust-url/pull/1/checks?check_run_id=157247936923
+          output: https://github.com/commitkin/demo-deno-url/blob/e3668d0b4c8e4f1bff9ab0e9a0b5a090ef77acf4/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-deno-url/blob/e3668d0b4c8e4f1bff9ab0e9a0b5a090ef77acf4/demo/evidence/candidate-with-revert.log
+          report: https://github.com/denoland/deno/pull/37250
       - id: actionview-rspec-rails
         language: Ruby
         package: Action View

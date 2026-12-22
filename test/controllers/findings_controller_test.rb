@@ -3,6 +3,7 @@ require "test_helper"
 class FindingsControllerTest < ActionDispatch::IntegrationTest
   COMPARISON_ONLY = {
     "agentfox-workspace-api" => 156820056180,
+    "anthropic-pydantic-ai" => 157166970020,
     "banbot" => 156419636678,
     "datadog-api-client-go" => 156457423600,
     "flow-vault" => 156450200418,
@@ -11,9 +12,11 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
     "go-gh" => 156419737035,
     "go-unifi" => 156419857267,
     "interpolate" => 157031644314,
+    "kubernetes-airflow" => 157168019536,
     "nsgo" => 156476469399,
     "opentelemetry-api-fastapi" => 157106186230,
     "phpdotenv" => 157039116899,
+    "rust-url-deno" => 157247936923,
     "starlette" => 157107252320,
     "transformers" => 157117658709,
     "umath" => 157032827321
@@ -32,14 +35,14 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select ".site-nav a[aria-current=page][href=?]", findings_path, text: "Findings", count: 2
     assert_select "main h1", "Downstream findings"
-    assert_select "main .eyebrow", "73 historical replays"
+    assert_select "main .eyebrow", "76 historical replays"
     assert_select "aside[aria-labelledby=migrations] a[href=?]", "https://app.commitkin.com/cli#migrate"
     groups = {
       "JavaScript" => %w[pierre-highlights dayjs jsdom lezer-lr react-hook-form typescript-eslint],
-      "Python" => %w[click-kedro cython docutils opentelemetry-api-fastapi packaging packaging-markers pandas-index pydantic-expression pytest pytest-xdist-nodeid pytest-fixture-registry starlette transformers],
+      "Python" => %w[anthropic-pydantic-ai click-kedro cython docutils kubernetes-airflow opentelemetry-api-fastapi packaging packaging-markers pandas-index pydantic-expression pytest pytest-xdist-nodeid pytest-fixture-registry starlette transformers],
       "PHP" => %w[commonmark composer doctrine-orm guzzle-psr7 laravel-framework monolog php-parser phpdotenv phpstan-infinite phpunit symfony twig],
       "Go" => %w[banbot chalkos chi client-golang confighttp datadog-api-client-go flow-vault agentfox-workspace-api go-fabric go-fs go-gh go-unifi google-cloudtasks inference-gateway-sdk interpolate nsgo parse pflag pgx quic-go],
-      "Rust" => %w[rust-bindgen chrono flate2 rust-libc rust-object aws-smithy-types],
+      "Rust" => %w[rust-bindgen chrono flate2 rust-libc rust-object aws-smithy-types rust-url-deno],
       "Ruby" => %w[actionview-rspec-rails activerecord-heya concurrent-ruby fluentd grape i18n-discourse json-trino minitest protocol-http1 puma puma-excon rbs rdoc ruby-llm umath websocket-driver-actioncable]
     }
     assert_select "main nav[aria-label=?] a", I18n.t("findings.index.languages") do |links|
@@ -85,8 +88,8 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
         end
         assert_select "a[href=?]", "https://app.commitkin.com/session/new", text: "Check your own package"
         related = case id
-        when "packaging" then %w[packaging-markers click-kedro]
-        when "packaging-markers" then %w[packaging click-kedro]
+        when "packaging" then %w[packaging-markers anthropic-pydantic-ai]
+        when "packaging-markers" then %w[packaging anthropic-pydantic-ai]
         when "pytest" then %w[pytest-xdist-nodeid pytest-fixture-registry]
         when "pytest-xdist-nodeid" then %w[pytest pytest-fixture-registry]
         when "pytest-fixture-registry" then %w[pytest pytest-xdist-nodeid]
@@ -99,8 +102,11 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
         finding[:links].each_value { |url| assert_select "a[href=?]", url }
         demo = case id
         when "agentfox-workspace-api" then "https://github.com/commitkin/demo-agentkit-go/pull/1"
+        when "anthropic-pydantic-ai" then "https://github.com/commitkin/demo-anthropic-sdk-python/pull/1"
         when "go-fs" then "https://github.com/commitkin/demo-go-fs-multipart/pull/1"
+        when "kubernetes-airflow" then "https://github.com/commitkin/demo-kubernetes-python/pull/1"
         when "opentelemetry-api-fastapi" then "https://github.com/commitkin/demo-opentelemetry-api/pull/1"
+        when "rust-url-deno" then "https://github.com/commitkin/demo-rust-url/pull/1"
         else "https://github.com/commitkin/demo-#{id}/pull/1"
         end
         assert_select "a[href=?]", demo
@@ -301,6 +307,21 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
       get finding_path(id)
       assert_select "#investigation", text: scope
     end
+  end
+
+  test "Pydantic AI distinguishes the offline SDK builds from the release and the separate dictionary fix" do
+    get finding_path("anthropic-pydantic-ai")
+    assert_select ".finding__output", /BetaMessageParam.*TypeError: 'typing.Union' object is not callable/m
+    assert_select ".summary-list dd", /9e9d9aadf008, test_system_prompt_after_user_part_stays_inline/
+    assert_select ".summary-list dd", /offline mapping test once per side.*dummy key.*1\.17\.0.*2\.0\.0.*forbiddenfruit 0\.1\.5.*0\.1\.4.*Two fresh local candidate builds/
+    assert_select "article p", /only the user and system dictionary replacements.*#11077.*same candidate wheel.*neither Bedrock nor live model requests/
+  end
+
+  test "Airflow tests pod serialization from pinned source outside the provider’s supported range" do
+    get finding_path("kubernetes-airflow")
+    assert_select ".summary-list dd", /dd113fc35cfb, test_encode_k8s_v1pod.*line 206/
+    assert_select ".summary-list dd", /in-memory pod test once per side.*36\.0\.0\+snapshot.*required 37\.x.*pinned Airflow source.*Two local candidate installs/
+    assert_select "article p", /separate local control.*same candidate wheel.*one-line change.*registered serializers.*excluded the deserialization and test changes.*#77523/
   end
 
   test "FastAPI distinguishes the hosted log failure from the local trace and control" do
@@ -546,6 +567,13 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
       get finding_path(id)
       assert_select "#investigation", text: scope
     end
+  end
+
+  test "Deno distinguishes the hosted publish test from local failures and the caret-only revert" do
+    get finding_path("rust-url-deno")
+    assert_select ".summary-list dd", "cargo test --lib tools::publish::unfurl::tests::test_unfurl_types_package -- --exact"
+    assert_select ".summary-list dd", /once per side.*url 2\.5\.8.*2\.5\.7.*deno_semver 0\.10\.1.*failed twice locally.*macOS/
+    assert_select "article p", /Reverting only the caret encoding in URL paths.*pass locally.*revision before that fix/
   end
 
   test "Rust investigations pin the replay and patch to the tested source" do
