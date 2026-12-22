@@ -329,7 +329,7 @@ The CLI flags a missing or incompatible Ruby schema as `dependency_schema` even 
 
 ## Verify a migration
 
-The local `migrate` preview checks an intentional dependency change in a standalone npm app with Vitest, Python app with pytest or PHP app with PHPUnit. Use it to answer a specific question such as “After an upgrade, does a cancelled chat still record usage for completed steps?” Start with a committed human change to validate the scenario without an agent. The CLI needs Git, Docker with Linux containers and registry access. Direct use requires no Commitkin account. Build this preview from source.
+The local `migrate` preview checks an intentional dependency change in a standalone npm app with Vitest, Python app with pytest, PHP app with PHPUnit or Go module with `go test`. Use it to answer a specific question such as “After an upgrade, does a cancelled chat still record usage for completed steps?” Start with a committed human change to validate the scenario without an agent. The CLI needs Git, Docker with Linux containers and registry access. Direct use requires no Commitkin account. Build this preview from source.
 
 ### Try the JobSync example
 
@@ -380,6 +380,20 @@ COMMITKIN_MIGRATIONS="$php_work/results" "$cli" migrate run --app "$php_work/app
 
 The app logs a warning and decides whether to raise an alert. The original PHPUnit test only checks that the warning was logged. After the dependency upgrade, the handler returns a level enum and the comparison to the old integer constant no longer matches. The [probe](script/migration/monolog/WorkflowTest.php) records `logged: true` and `alert: false`. Expect `behavior_changed` for the upgrade alone. The reference compares against `Monolog\Level::Warning` and restores the alert. Run `COMMITKIN_MONOLOG=1 mise exec -- go -C runner test -run '^TestMigrationMonolog$' -count=1` to check this example and its frozen replay without launching an agent.
 
+### Try the Go godotenv example
+
+The [Go example](script/migration/godotenv) creates a disposable order router with two commits and real godotenv checksums. It needs Python 3, Git, Docker and access to the public Go module proxy. From the Commitkin checkout, run
+
+```sh
+mise exec -- go -C runner build -ldflags="-X main.version=0.0.1" -o ../tmp/commitkin .
+cli="$PWD/tmp/commitkin"
+go_work=$(mise exec -- script/migration/godotenv/prepare)
+COMMITKIN_MIGRATIONS="$go_work/results" "$cli" migrate run --app "$go_work/app" \
+  --scenario "$go_work/scenario.json" --reference "$(git -C "$go_work/app" rev-parse HEAD)" --human
+```
+
+The original test sends `ROUTE=express` to the priority queue. It passes on both versions. The [workflow check](script/migration/godotenv/workflow_test.go) also tries `ROUTE=express#weekday`. With godotenv v1.4.0 the annotation is discarded. With v1.5.1 it becomes part of the value, so the order goes to the standard queue. Expect `behavior_changed` for the upgrade alone. The reference reads the route prefix and restores priority delivery. Run `COMMITKIN_GODOTENV=1 mise exec -- go -C runner test -run '^TestMigrationGodotenv$' -count=1` to verify the example and its frozen replay without an agent.
+
 ### Compare agent guidance
 
 Only proceed with the repository owner’s authorization for AI processing. Review the exact source, target files, guide, extra instructions and provider data policy. The following command can send source, prompts, guidance and tool output through your signed-in native Codex CLI. It requires a compatible restricted-read sandbox and the requested model in the scenario. Change the model before starting if needed. The preview was exercised with Codex CLI 0.179.0 on macOS.
@@ -421,7 +435,7 @@ JSON is the default. Use `--human` for a summary. A successful comparison or ini
 "$cli" migrate init --app /path/to/app --package ai --to 7.0.164 --scenario /private/scenario.json
 ```
 
-For connected consumers, run the same command from the package checkout with `--consumer owner/repo` and your read-only Commitkin token. The CLI matches the selected consumer to the local origin and chooses npm with Vitest, Python with pytest or PHP with PHPUnit from the verified settings. Discovery only establishes eligibility. Testing and sharing with a provider require separate authorization.
+For connected consumers, run the same command from the package checkout with `--consumer owner/repo` and your read-only Commitkin token. The CLI matches the selected consumer to the local origin and chooses npm with Vitest, Python with pytest, PHP with PHPUnit or Go with `go test` from the verified settings. Discovery only establishes eligibility. Testing and sharing with a provider require separate authorization.
 
 1. Use a standalone root npm app with a direct dependency, a v2 or v3 public-registry lockfile and Vitest (tested with Vitest 4). The CLI snapshots committed regular files up to 128 MiB. Keep secrets out of the commit. Symlinks, local packages, workspaces, private registries, `.npmrc`, agent configuration directories and environment files except `.env.example` are unsupported.
 2. Review the generated JSON. Set `target` to a full commit in the app or a directory beside the scenario containing exactly the reviewed `package.json` and `package-lock.json`. List approved direct companion names in `companions`. Review transitive changes too. Only this exact pair can enter verification. Pin the Node image by digest when comparing runs. The package needs a resolvable root entry.
@@ -449,6 +463,17 @@ For connected consumers, run the same command from the package checkout with `--
 2. Set `target` to a full commit SHA or a directory beside the scenario containing the approved `composer.json` and `composer.lock`. Use an exact release number without a leading `v` for `to`. Include any other packages that must change in `companions`. Review the lockfile diff, including transitive dependencies. Composer validates the lock, installs with scripts and plugins disabled and checks platform requirements. Commitkin records the target reference and fingerprints installed packages.
 3. Check the discovered `phpunit` paths. Select individual test files. Put the separate `WorkflowTest.php` beside your scenario. Write a PHPUnit test class named `CommitkinProbeTest` that records workflow values in `/tmp/observations.json`. Supply a matching object in `expected`. Both the suite and the probe must load the installed target and return fresh JUnit evidence for the selected files. A failed or skipped probe is inconclusive.
 4. Run a committed reference, or explicitly authorize Codex as above. Verification retains original tests and configuration and flags changes to test identities, assertion counts or skips. The probe runs in a separate offline container. Keep the scenario, probe, private results and expected answers out of agent inputs.
+
+### Set up your own Go migration
+
+```sh
+"$cli" migrate init --ecosystem go --app /path/to/app --package github.com/joho/godotenv --to v1.5.1 --scenario /private/scenario.json
+```
+
+1. Use one Go module at the root of the application. Commit a direct dependency and a complete `go.sum` with module and manifest checksums. Run `go mod download all` in a trusted checkout to fill missing entries before committing. The preview uses the public Go proxy and the image’s own toolchain. Workspaces, nested modules, vendoring, replacements and exclusions are unsupported.
+2. Set `target` to a full commit SHA or a directory beside the scenario with the reviewed `go.mod` and `go.sum`. Change only the target requirement in `go.mod`, keeping its module path. Specify the exact version with its leading `v`. Review checksum changes, including indirect dependencies. Setup checks the selected version, verifies the module cache and compares the installed target files with the approved sum.
+3. Review `go_test`, a list of distinct package directories such as `[".", "./orders"]`. Each selection runs the complete package with the default build tags. At least one passing test must come from a package that depends on the target. Commitkin compares passing test identities and skipped leaf counts. Edits to test files and `testdata` require review.
+4. Place `workflow_test.go` beside the scenario. Write one root-package test named `TestCommitkinWorkflow` without subtests. Have it write a JSON object to `/tmp/observations.json` and set `expected` to the intended values. The test runs separately in an offline container with the same read-only modules. Verify a committed reference before trying an authorized agent run.
 
 ### Run in CI
 

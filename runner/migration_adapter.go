@@ -22,6 +22,8 @@ type migrationAdapter interface {
 }
 
 type migrationConfig struct {
+	installSuite                                          func(string) (string, error)
+	testPackage                                           func(string) string
 	verifyCommand                                         func(consumer) bool
 	framework, image, lock, probe, frozenProbe, testProbe string
 	manifests                                             []string
@@ -50,6 +52,7 @@ func (c migrationConfig) accepts(app consumer) bool {
 type npmMigration struct{}
 type pythonMigration struct{}
 type phpMigration struct{}
+type goMigration struct{}
 
 func (s migrationScenario) adapter() migrationAdapter {
 	switch s.Ecosystem {
@@ -59,13 +62,15 @@ func (s migrationScenario) adapter() migrationAdapter {
 		return pythonMigration{}
 	case "php":
 		return phpMigration{}
+	case "go":
+		return goMigration{}
 	default:
 		return nil
 	}
 }
 
 func (s *migrationScenario) testFields() map[string]*[]string {
-	return map[string]*[]string{"vitest": &s.Vitest, "pytest": &s.Pytest, "phpunit": &s.PHPUnit}
+	return map[string]*[]string{"vitest": &s.Vitest, "pytest": &s.Pytest, "phpunit": &s.PHPUnit, "go_test": &s.GoTest}
 }
 
 func (s migrationScenario) tests() []string {
@@ -87,21 +92,34 @@ func (s *migrationScenario) configure(source tree) error {
 		return err
 	}
 	s.Image, s.Probe = config.image, config.probe
+	*s.testFields()[config.framework] = s.discoveredTests(source)
+	return nil
+}
+
+func (s migrationScenario) discoveredTests(source tree) []string {
+	adapter := s.adapter()
+	pkg := adapter.config().testPackage
 	tests := []string{}
 	for path := range source {
-		if adapter.discover(filepath.Base(path)) {
-			tests = append(tests, path)
+		if !adapter.discover(filepath.Base(path)) {
+			continue
 		}
+		if pkg != nil {
+			path = pkg(path)
+			if path == "" {
+				continue
+			}
+		}
+		tests = append(tests, path)
 	}
 	slices.Sort(tests)
-	*s.testFields()[config.framework] = tests
-	return nil
+	return slices.Compact(tests)
 }
 
 func (s migrationScenario) checkTarget() error {
 	adapter := s.adapter()
 	if adapter == nil {
-		return errors.New("supported migration ecosystems are npm, python and php")
+		return errors.New("supported migration ecosystems are npm, python, php and go")
 	}
 	framework := adapter.config().framework
 	for name, paths := range s.testFields() {

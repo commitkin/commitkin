@@ -16,6 +16,7 @@ import (
 )
 
 type installation struct {
+	Go        string `json:"go,omitempty"`
 	PHP       string `json:"php,omitempty"`
 	Composer  string `json:"composer,omitempty"`
 	Node      string `json:"node,omitempty"`
@@ -112,6 +113,11 @@ func (lab migrationLab) prepare(ctx context.Context, t tree) (dependencies, erro
 		return d, err
 	}
 	defer os.RemoveAll(dir)
+	if install := adapter.config().installSuite; install != nil {
+		if _, err = install(dir); err != nil {
+			return d, err
+		}
+	}
 	files, command := adapter.setup(lab.scenario, t, v)
 	if err = files.write(dir); err != nil {
 		return d, err

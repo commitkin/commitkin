@@ -1,0 +1,50 @@
+#!/usr/bin/env python3
+"""Create a disposable Go application with two pinned versions of godotenv."""
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+
+here = Path(__file__).resolve().parent
+work = Path(tempfile.mkdtemp(prefix="commitkin-godotenv-"))
+app = work / "app"
+app.mkdir()
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args], cwd=app, text=True).strip()
+
+
+def commit(version, message):
+    (app / "go.mod").write_text(
+        f"module example.org/router\n\ngo 1.26\n\nrequire github.com/joho/godotenv {version}\n"
+    )
+    sums = (here / "go.sum").read_text().splitlines(keepends=True)
+    (app / "go.sum").write_text("".join(line for line in sums if line.split()[1].split("/")[0] == version))
+    git("add", ".")
+    git("-c", "user.name=Demo", "-c", "user.email=demo@example.org", "commit", "-qm", message)
+    return git("rev-parse", "HEAD")
+
+
+git("init", "-q")
+for name in ("router.go", "router_test.go"):
+    shutil.copyfile(here / name, app / name)
+base = commit("v1.4.0", "Route express orders to the priority queue")
+source = app / "router.go"
+source.write_text(source.read_text().replace(
+    'import "github.com/joho/godotenv"', 'import (\n\t"strings"\n\n\t"github.com/joho/godotenv"\n)'
+).replace(
+    'if settings["ROUTE"] == "express" {',
+    'route, _, _ := strings.Cut(settings["ROUTE"], "#")\n\tif route == "express" {'
+))
+target = commit("v1.5.1", "Preserve the route prefix before a dispatch annotation")
+shutil.copyfile(here / "workflow_test.go", work / "workflow_test.go")
+scenario = {
+    "version": 1, "ecosystem": "go", "package": "github.com/joho/godotenv", "to": "v1.5.1",
+    "revision": base, "target": target, "image": "golang:1.27.5-bookworm",
+    "go_test": ["."], "probe": "workflow_test.go",
+    "expected": {"ordinary": "standard", "annotated": "priority"},
+}
+(work / "scenario.json").write_text(json.dumps(scenario, indent=2) + "\n")
+print(work)

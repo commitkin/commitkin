@@ -19,14 +19,14 @@ import (
 )
 
 const migrateUsage = `Usage:
-  commitkin migrate init [--ecosystem npm|python|php] --package NAME --to VERSION [--app DIR] [--scenario FILE] [--consumer OWNER/REPO]
+  commitkin migrate init [--ecosystem npm|python|php|go] --package NAME --to VERSION [--app DIR] [--scenario FILE] [--consumer OWNER/REPO]
   commitkin migrate run [--scenario FILE] [--app DIR] --reference SHA
   commitkin migrate run [--scenario FILE] [--app DIR] --agent codex --allow-ai [--attempts N] [--variation FILE]
   commitkin migrate report [--html FILE] RUN_ID [--open]
   commitkin migrate verify ATTEMPT_ID
   commitkin migrate compare RUN_ID RUN_ID
 
-Local, committed standalone npm (Vitest), Python (pytest) or PHP (PHPUnit) apps. Review the scenario and pinned
+Local, committed standalone npm (Vitest), Python (pytest), PHP (PHPUnit) or Go (go test) apps. Review the scenario and pinned
 source before running. Setup downloads dependencies. Only --agent codex with
 --allow-ai sends work to your configured provider. Add --human for text output.
 Exit 0 verified, 1 migration failure or changed behavior, 2 incomplete or review.`
@@ -102,7 +102,7 @@ func migrate(ctx context.Context, client *http.Client, args []string) int {
 		f.StringVar(&o.scenario, "scenario", "migration.json", "scenario file")
 		f.StringVar(&o.app, "app", ".", "application checkout")
 		if args[0] == "init" {
-			f.StringVar(&o.ecosystem, "ecosystem", "", "npm (default), python or php")
+			f.StringVar(&o.ecosystem, "ecosystem", "", "npm (default), python, php or go")
 			f.StringVar(&o.pkg, "package", "", "package name")
 			f.StringVar(&o.to, "to", "", "exact target version")
 			f.StringVar(&o.consumer, "consumer", "", "select a connected application from a producer checkout")
@@ -224,7 +224,7 @@ func (o migrateOptions) init(ctx context.Context, client *http.Client) (migratio
 		adapter := s.adapter()
 		if adapter == nil || len(scope.Consumers) != 1 ||
 			!adapter.config().accepts(scope.Consumers[0].consumer) || o.pkg != "" && o.pkg != d.Package {
-			return s, errors.New("select one standalone npm/Vitest, Python/pytest or PHP/PHPUnit consumer with a supported lockfile")
+			return s, errors.New("select one standalone npm/Vitest, Python/pytest, PHP/PHPUnit or Go/go test consumer with a supported lockfile")
 		}
 		remote, err := git(ctx, o.app, nil, "remote", "get-url", "origin")
 		name, _, nameErr := remoteName(strings.TrimSpace(string(remote)))
@@ -268,7 +268,7 @@ func (o migrateOptions) validate(s migrationScenario) error {
 	}
 	if s.Version != 1 ||
 		s.Probe == "" || len(s.Expected) == 0 || len(s.tests()) == 0 || s.Target == "" || s.Image == "" {
-		return errors.New("complete the v1 scenario including target, test files, protected probe and expected observations")
+		return errors.New("complete the v1 scenario including target, tests, protected probe and expected observations")
 	}
 	if o.reference != "" {
 		if o.agent != "" || o.allow || o.count != 1 || o.variation != "" || !revisionPattern.MatchString(o.reference) {
@@ -293,8 +293,16 @@ func (o migrateOptions) execute(ctx context.Context, store string) (*migrationRe
 		return nil, err
 	}
 	config := s.adapter().config()
+	var packages []string
+	if config.testPackage != nil {
+		packages = s.discoveredTests(base)
+	}
 	for _, test := range s.tests() {
-		if _, ok := base[test]; !ok || strings.HasPrefix(test, "-") {
+		_, ok := base[test]
+		if config.testPackage != nil {
+			ok = slices.Contains(packages, test)
+		}
+		if !ok || strings.HasPrefix(test, "-") {
 			return nil, fmt.Errorf("missing or invalid original test %q", test)
 		}
 	}

@@ -66,6 +66,9 @@ func TestPass(t *testing.T){}
 				t.Fatal(err)
 			}
 			r, err := s.run(c)
+			if tc.name == "pass" && (len(r.passedIDs) != 1 || r.passedIDs[0] != "example.org/app TestPass") || tc.name == "skip only" && r.skipped != 1 {
+				t.Fatalf("unexpected migration evidence %+v", r)
+			}
 			if err != nil || r.Passed != tc.passed || (tc.failure == "" && len(r.Failures) != 0) || !strings.Contains(strings.Join(r.Failures, " "), tc.failure) {
 				t.Fatalf("report %+v, err %v", r, err)
 			}

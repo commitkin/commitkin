@@ -104,7 +104,7 @@
   <section class="card stack" aria-labelledby="migrate">
     <h2 id="migrate"><%= t(".migration.heading") %></h2>
     <p><%= t(".migration.intro") %></p>
-    <% %w[npm python php].each do |ecosystem| %>
+    <% %w[npm python php go].each do |ecosystem| %>
       <h3><%= t(".migration.#{ecosystem}.heading") %></h3>
       <%= render "code_block", code: t(".migration.#{ecosystem}.command"), copy_label: t(".migration.#{ecosystem}.copy") %>
     <% end %>

@@ -182,9 +182,11 @@ func (c coverage) build(root, id string) (pkg, bool) {
 
 type event struct{ Action, ImportPath, Package, Test, Output, FailedBuild string }
 type results struct {
-	Baseline *baseline `json:",omitempty"`
-	Passed   int
-	Failures []string
+	Baseline  *baseline `json:",omitempty"`
+	Passed    int
+	passedIDs []string
+	skipped   int
+	Failures  []string
 }
 
 var diagnostic = regexp.MustCompile(`^(.+\.go):[0-9]+:[0-9]+: .+$`)
@@ -297,6 +299,7 @@ func (s selection) run(eligible coverage) (results, error) {
 	failing := map[string][]string{}
 	parents := map[string]bool{}
 	passed := map[string]string{}
+	skipped := map[string]bool{}
 	timedOut := false
 	var report results
 	tested := map[string]bool{}
@@ -343,6 +346,8 @@ func (s selection) run(eligible coverage) (results, error) {
 			if line != "" && !strings.HasPrefix(line, "===") && !strings.HasPrefix(line, "---") {
 				logs[id] = append(logs[id], stableOutput(line))
 			}
+		case "skip":
+			skipped[id] = true
 		case "pass":
 			passed[id] = e.Package
 		case "fail":
@@ -356,7 +361,13 @@ func (s selection) run(eligible coverage) (results, error) {
 	for test, root := range passed {
 		if !parents[test] {
 			report.Passed++
+			report.passedIDs = append(report.passedIDs, test)
 			tested[root] = true
+		}
+	}
+	for id := range skipped {
+		if !parents[id] {
+			report.skipped++
 		}
 	}
 	if err == nil {
@@ -410,6 +421,12 @@ func (s selection) run(eligible coverage) (results, error) {
 func execute() (int, error) {
 	mode := os.Args[1]
 	switch mode {
+	case "migration-install":
+		return 0, migrationInstall(os.Args[2])
+	case "migration-probe":
+		return 0, migrationProbe()
+	case "migration-test":
+		return 0, migrationTest(os.Args[2], os.Args[3:])
 	case "prepare":
 		return 0, prepare()
 	case "build":
