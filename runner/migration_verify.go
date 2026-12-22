@@ -16,6 +16,8 @@ import (
 )
 
 type installation struct {
+	Rust      string `json:"rust,omitempty"`
+	Cargo     string `json:"cargo,omitempty"`
 	Go        string `json:"go,omitempty"`
 	PHP       string `json:"php,omitempty"`
 	Composer  string `json:"composer,omitempty"`

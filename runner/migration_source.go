@@ -33,8 +33,9 @@ type migrationScenario struct {
 	Ecosystem  string       `json:"ecosystem,omitempty"`
 	Vitest     []string     `json:"vitest,omitzero"`
 	Pytest     []string     `json:"pytest,omitzero"`
-	GoTest     []string     `json:"go_test,omitzero"`
 	PHPUnit    []string     `json:"phpunit,omitzero"`
+	GoTest     []string     `json:"go_test,omitzero"`
+	Cargo      []string     `json:"cargo,omitzero"`
 	Probe      string       `json:"probe"`
 	Expected   observations `json:"expected"`
 	Guidance   []string     `json:"guidance,omitempty"`
@@ -96,7 +97,7 @@ func safeSource(path string) bool {
 	}
 	for _, part := range strings.Split(strings.ToLower(path), "/") {
 		switch part {
-		case ".git", "node_modules", ".codex", ".agents", ".commitkin-target", "commitkin.spec.ts", "commitkin_probe.py", "commitkinprobetest.php", "commitkin_probe_test.go", "auth.json", ".npmrc", ".venv", "__pycache__", ".pypirc":
+		case ".git", "node_modules", ".codex", ".agents", ".commitkin-target", "commitkin.spec.ts", "commitkin_probe.py", "commitkinprobetest.php", "commitkin_probe_test.go", "commitkin_probe.rs", "auth.json", ".npmrc", ".venv", "__pycache__", ".pypirc":
 			return false
 		}
 		if strings.HasPrefix(part, ".env") && part != ".env.example" {

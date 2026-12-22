@@ -23,12 +23,22 @@ class CargoEvidenceTest(unittest.TestCase):
                          output="test total ... ok\ntest result: ok. 1 passed; 0 failed; 0 ignored;")
         self.events = [self.library, self.probe, self.app, self.test]
 
-    def evaluate(self, code, messages, events):
+    def evaluate(self, code, messages, events, **options):
         with tempfile.TemporaryDirectory() as directory:
             suite.RECORDS = Path(directory)
             for event in events:
                 suite.event(event)
-            return suite.evaluate(code, b"\n".join(json.dumps(m).encode() for m in messages))
+            return suite.evaluate(code, b"\n".join(json.dumps(m).encode() for m in messages), **options)
+
+    def test_migration_tracks_identities_and_skips_only_with_linkage(self):
+        target = Path("/store/registry/target")
+        library = dict(self.library, manifest=str(target))
+        output = "test total ... ok\ntest shipping ... ignored\ntest result: ok. 1 passed; 0 failed; 1 ignored;"
+        events = [library, self.app, dict(self.test, output=output)]
+        report = self.evaluate(0, self.messages, events, migration_target=target)
+        self.assertEqual(report, dict(passed=["shop::total"], failures=[], skipped=1))
+        with self.assertRaises(suite.SetupError):
+            self.evaluate(0, self.messages, events, migration_target=Path("/store/other"))
 
     def test_only_completed_script_outputs_from_the_same_package_are_exempt(self):
         self.assertEqual(self.evaluate(0, self.messages, self.events), dict(passed=1, failures=[]))

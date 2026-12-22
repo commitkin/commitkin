@@ -10,7 +10,7 @@ en:
       description: Find connected apps that depend on your package and see which tests fail with your change. Use the CLI directly or with a coding agent.
       migration:
         heading: Test a migration
-        intro: In a standalone app checkout, choose the command for your test runner and supply the package and exact target version. Python apps need a requirements.txt with pinned versions and SHA-256 hashes. PHP apps need a reviewed composer.json and composer.lock. Go apps need a standalone module with go.mod and go.sum. If your CLI lacks migrate, build it from source. No Commitkin account is needed.
+        intro: In a standalone app checkout, choose the command for your test runner and supply the package and exact target version. Python apps need a requirements.txt with pinned versions and SHA-256 hashes. PHP apps need a reviewed composer.json and composer.lock. Go apps need a standalone module with go.mod and go.sum. Rust apps need Cargo.toml, Cargo.lock and integration tests under tests/. If your CLI lacks migrate, build it from source. No Commitkin account is needed.
         npm:
           heading: npm with Vitest
           command: commitkin migrate init --package ai --to 7.0.164
@@ -27,9 +27,13 @@ en:
           heading: Go with go test
           command: commitkin migrate init --ecosystem go --package github.com/joho/godotenv --to v1.5.1
           copy: Copy Go migration setup command
+        rust:
+          heading: Rust with Cargo
+          command: commitkin migrate init --ecosystem rust --package unicode-width --to 0.2.0
+          copy: Copy Rust migration setup command
         setup: Supply the reviewed dependency changes and a separate check for the behavior you want to preserve. Compare a human upgrade or repeated Codex attempts against the original. Open the private HTML report to inspect the tests, observations and patch.
         permission: Setup downloads dependencies. Only run Codex with the app owner’s approval to share source and guidance with the provider. Permission to run compatibility checks does not cover AI processing.
-        guide: Try the JobSync, Click, Monolog and godotenv examples
+        guide: Try the JobSync, Click, Monolog, godotenv and unicode-width examples
       discovery:
         heading: Discover downstream tests
         description: From your package checkout, use your read-only token to see verified commands and setup gaps for apps you can access. Discovery works on a clean checkout without Docker. It runs no tests.

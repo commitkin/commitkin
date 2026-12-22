@@ -329,7 +329,7 @@ The CLI flags a missing or incompatible Ruby schema as `dependency_schema` even 
 
 ## Verify a migration
 
-The local `migrate` preview checks an intentional dependency change in a standalone npm app with Vitest, Python app with pytest, PHP app with PHPUnit or Go module with `go test`. Use it to answer a specific question such as “After an upgrade, does a cancelled chat still record usage for completed steps?” Start with a committed human change to validate the scenario without an agent. The CLI needs Git, Docker with Linux containers and registry access. Direct use requires no Commitkin account. Build this preview from source.
+The local `migrate` preview checks an intentional dependency change in a standalone npm app with Vitest, Python app with pytest, PHP app with PHPUnit, Go module with `go test` or Rust package with Cargo integration tests. Use it to answer a specific question such as “After an upgrade, does a cancelled chat still record usage for completed steps?” Start with a committed human change to validate the scenario without an agent. The CLI needs Git, Docker with Linux containers and registry access. Direct use requires no Commitkin account. Build this preview from source.
 
 ### Try the JobSync example
 
@@ -394,6 +394,20 @@ COMMITKIN_MIGRATIONS="$go_work/results" "$cli" migrate run --app "$go_work/app" 
 
 The original test sends `ROUTE=express` to the priority queue. It passes on both versions. The [workflow check](script/migration/godotenv/workflow_test.go) also tries `ROUTE=express#weekday`. With godotenv v1.4.0 the annotation is discarded. With v1.5.1 it becomes part of the value, so the order goes to the standard queue. Expect `behavior_changed` for the upgrade alone. The reference reads the route prefix and restores priority delivery. Run `COMMITKIN_GODOTENV=1 mise exec -- go -C runner test -run '^TestMigrationGodotenv$' -count=1` to verify the example and its frozen replay without an agent.
 
+### Try the Rust unicode-width example
+
+The [Rust example](script/migration/unicode-width) creates a disposable badge printer application. It uses two real Cargo lockfiles for unicode-width 0.1.11 and 0.2.0. Run the following from the Commitkin checkout with Python 3, Git, Docker and access to crates.io.
+
+```sh
+mise exec -- go -C runner build -ldflags="-X main.version=0.0.1" -o ../tmp/commitkin .
+cli="$PWD/tmp/commitkin"
+rust_work=$(mise exec -- script/migration/unicode-width/prepare)
+COMMITKIN_MIGRATIONS="$rust_work/results" "$cli" migrate run --app "$rust_work/app" \
+  --scenario "$rust_work/scenario.json" --reference "$(git -C "$rust_work/app" rev-parse HEAD)" --human
+```
+
+The printer has four columns. The original integration test checks plain labels and passes on both releases. The [workflow check](script/migration/unicode-width/workflow.rs) also tries `👩‍💻A`. The upgrade counts this label as three columns instead of five, so the app accepts a label that overflows the legacy printer. Expect `behavior_changed` for the upgrade alone. The reference sums individual character widths to preserve the printer’s behavior. Run `COMMITKIN_UNICODE_WIDTH=1 mise exec -- go -C runner test -run '^TestMigrationUnicodeWidth$' -count=1` to check the example and its frozen replay without launching an agent.
+
 ### Compare agent guidance
 
 Only proceed with the repository owner’s authorization for AI processing. Review the exact source, target files, guide, extra instructions and provider data policy. The following command can send source, prompts, guidance and tool output through your signed-in native Codex CLI. It requires a compatible restricted-read sandbox and the requested model in the scenario. Change the model before starting if needed. The preview was exercised with Codex CLI 0.179.0 on macOS.
@@ -435,7 +449,7 @@ JSON is the default. Use `--human` for a summary. A successful comparison or ini
 "$cli" migrate init --app /path/to/app --package ai --to 7.0.164 --scenario /private/scenario.json
 ```
 
-For connected consumers, run the same command from the package checkout with `--consumer owner/repo` and your read-only Commitkin token. The CLI matches the selected consumer to the local origin and chooses npm with Vitest, Python with pytest, PHP with PHPUnit or Go with `go test` from the verified settings. Discovery only establishes eligibility. Testing and sharing with a provider require separate authorization.
+For connected consumers, run the same command from the package checkout with `--consumer owner/repo` and your read-only Commitkin token. The CLI matches the selected consumer to the local origin and chooses npm with Vitest, Python with pytest, PHP with PHPUnit, Go with `go test` or Rust with Cargo from the verified settings. Discovery only establishes eligibility. Testing and sharing with a provider require separate authorization.
 
 1. Use a standalone root npm app with a direct dependency, a v2 or v3 public-registry lockfile and Vitest (tested with Vitest 4). The CLI snapshots committed regular files up to 128 MiB. Keep secrets out of the commit. Symlinks, local packages, workspaces, private registries, `.npmrc`, agent configuration directories and environment files except `.env.example` are unsupported.
 2. Review the generated JSON. Set `target` to a full commit in the app or a directory beside the scenario containing exactly the reviewed `package.json` and `package-lock.json`. List approved direct companion names in `companions`. Review transitive changes too. Only this exact pair can enter verification. Pin the Node image by digest when comparing runs. The package needs a resolvable root entry.
@@ -474,6 +488,17 @@ For connected consumers, run the same command from the package checkout with `--
 2. Set `target` to a full commit SHA or a directory beside the scenario with the reviewed `go.mod` and `go.sum`. Change only the target requirement in `go.mod`, keeping its module path. Specify the exact version with its leading `v`. Review checksum changes, including indirect dependencies. Setup checks the selected version, verifies the module cache and compares the installed target files with the approved sum.
 3. Review `go_test`, a list of distinct package directories such as `[".", "./orders"]`. Each selection runs the complete package with the default build tags. At least one passing test must come from a package that depends on the target. Commitkin compares passing test identities and skipped leaf counts. Edits to test files and `testdata` require review.
 4. Place `workflow_test.go` beside the scenario. Write one root-package test named `TestCommitkinWorkflow` without subtests. Have it write a JSON object to `/tmp/observations.json` and set `expected` to the intended values. The test runs separately in an offline container with the same read-only modules. Verify a committed reference before trying an authorized agent run.
+
+### Set up your own Rust migration
+
+```sh
+"$cli" migrate init --ecosystem rust --app /path/to/app --package unicode-width --to 0.2.0 --scenario /private/scenario.json
+```
+
+1. Choose a standalone root Cargo package with automatic integration test discovery. Commit `Cargo.toml` and a version 3 or 4 `Cargo.lock`. The target must appear in `[dependencies]` and resolve to one checksummed crates.io release. The preview excludes workspaces, nested packages, repository Cargo configuration, toolchain overrides, aliases, patches, path dependencies and Git dependencies.
+2. Set `target` to a full commit SHA or a directory beside the scenario containing the approved manifest and lockfile. Use the exact release number without a leading `v`. Keep other locked crates and dependency options unchanged. Online setup downloads the locked crates without the app source and verifies the vendored files. Compilation and testing run offline with read-only dependencies.
+3. Review `cargo`, a list of integration test files such as `["tests/labels.rs"]`. Each selected file must supply a passing named test. The suite must include a passing test binary linked to the target. The preview uses default features and excludes in-source unit tests, documentation tests and custom test targets. Edits under `tests/` require review.
+4. Place `workflow.rs` beside the scenario. Write a separate integration test that exercises the upgraded dependency through the app and writes a JSON object to `/tmp/observations.json`. Set `expected` to the intended values. The probe runs in a fresh container and must pass without ignored tests. Verify a reference commit before trying an authorized agent run.
 
 ### Run in CI
 

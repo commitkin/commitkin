@@ -38,7 +38,7 @@ You can optionally [verify a package or app patch](DOCS.md#reproduce-and-verify-
 
 ## Verify a migration
 
-Can a human or Codex upgrade an existing app without changing what it does? The [local migration preview](DOCS.md#verify-a-migration) runs selected npm (Vitest), Python (pytest), PHP (PHPUnit) or Go (`go test`) tests and an independent workflow check against the original app, the dependency upgrade alone and each submitted change. Inspect the differences in a private HTML report. Try the JobSync, Click, Monolog and godotenv examples from source without a Commitkin account. Only an explicitly authorized Codex run shares inputs with an AI provider.
+Can a human or Codex upgrade an existing app without changing what it does? The [local migration preview](DOCS.md#verify-a-migration) runs selected npm (Vitest), Python (pytest), PHP (PHPUnit), Go (`go test`) or Rust (Cargo integration) tests and an independent workflow check against the original app, the dependency upgrade alone and each submitted change. Inspect the differences in a private HTML report. Try the JobSync, Click, Monolog, godotenv and unicode-width examples from source without a Commitkin account. Only an explicitly authorized Codex run shares inputs with an AI provider.
 
 ## Local development
 

@@ -42,7 +42,8 @@ func (goMigration) validTarget(s migrationScenario) bool {
 	return true
 }
 
-func (goMigration) discover(name string) bool {
+func (goMigration) discover(path string) bool {
+	name := filepath.Base(path)
 	return !strings.HasPrefix(name, "_") && !strings.HasPrefix(name, ".") && strings.HasSuffix(name, "_test.go")
 }
 

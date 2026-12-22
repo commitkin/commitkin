@@ -55,7 +55,8 @@ func (pythonMigration) validTarget(s migrationScenario) bool {
 	return true
 }
 
-func (pythonMigration) discover(name string) bool {
+func (pythonMigration) discover(path string) bool {
+	name := filepath.Base(path)
 	return strings.HasSuffix(name, "_test.py") || strings.HasPrefix(name, "test_") && strings.HasSuffix(name, ".py")
 }
 

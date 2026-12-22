@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+"""Create a disposable badge printer with two locked releases of unicode-width."""
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+
+here = Path(__file__).resolve().parent
+work = Path(tempfile.mkdtemp(prefix="commitkin-width-"))
+app = work / "app"
+(app / "src").mkdir(parents=True)
+(app / "tests").mkdir()
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args], cwd=app, text=True).strip()
+
+
+def commit(version, message):
+    (app / "Cargo.toml").write_text(f"""[package]
+name = "badge"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+unicode-width = "={version}"
+""")
+    shutil.copyfile(here / f"{version}.lock", app / "Cargo.lock")
+    git("add", ".")
+    git("-c", "user.name=Demo", "-c", "user.email=demo@example.org", "commit", "-qm", message)
+    return git("rev-parse", "HEAD")
+
+
+git("init", "-q")
+source = app / "src/lib.rs"
+shutil.copyfile(here / "lib.rs", source)
+shutil.copyfile(here / "labels.rs", app / "tests/labels.rs")
+base = commit("0.1.11", "Check whether a label fits on a badge")
+source.write_text(source.read_text().replace("UnicodeWidthStr", "UnicodeWidthChar").replace(
+    "label.width()", "label.chars().filter_map(UnicodeWidthChar::width).sum::<usize>()"
+))
+target = commit("0.2.0", "Count columns for each character on the legacy printer")
+shutil.copyfile(here / "workflow.rs", work / "workflow.rs")
+scenario = {
+    "version": 1, "ecosystem": "rust", "package": "unicode-width", "to": "0.2.0",
+    "revision": base, "target": target, "image": "rust:1.100.1-bookworm",
+    "cargo": ["tests/labels.rs"], "probe": "workflow.rs",
+    "expected": {"plain": True, "joined_emoji": False},
+}
+(work / "scenario.json").write_text(json.dumps(scenario, indent=2) + "\n")
+print(work)

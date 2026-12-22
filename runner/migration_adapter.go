@@ -3,7 +3,6 @@ package main
 import (
 	"errors"
 	"fmt"
-	"path/filepath"
 	"slices"
 	"strings"
 )
@@ -54,6 +53,7 @@ type npmMigration struct{}
 type pythonMigration struct{}
 type phpMigration struct{}
 type goMigration struct{}
+type rustMigration struct{}
 
 func (s migrationScenario) adapter() migrationAdapter {
 	switch s.Ecosystem {
@@ -65,13 +65,15 @@ func (s migrationScenario) adapter() migrationAdapter {
 		return phpMigration{}
 	case "go":
 		return goMigration{}
+	case "rust":
+		return rustMigration{}
 	default:
 		return nil
 	}
 }
 
 func (s *migrationScenario) testFields() map[string]*[]string {
-	return map[string]*[]string{"vitest": &s.Vitest, "pytest": &s.Pytest, "phpunit": &s.PHPUnit, "go_test": &s.GoTest}
+	return map[string]*[]string{"vitest": &s.Vitest, "pytest": &s.Pytest, "phpunit": &s.PHPUnit, "go_test": &s.GoTest, "cargo": &s.Cargo}
 }
 
 func (s migrationScenario) tests() []string {
@@ -102,7 +104,7 @@ func (s migrationScenario) discoveredTests(source tree) []string {
 	pkg := adapter.config().testPackage
 	tests := []string{}
 	for path := range source {
-		if !adapter.discover(filepath.Base(path)) {
+		if !adapter.discover(path) {
 			continue
 		}
 		if pkg != nil {
@@ -120,7 +122,7 @@ func (s migrationScenario) discoveredTests(source tree) []string {
 func (s migrationScenario) checkTarget() error {
 	adapter := s.adapter()
 	if adapter == nil {
-		return errors.New("supported migration ecosystems are npm, python, php and go")
+		return errors.New("supported migration ecosystems are npm, python, php, go and rust")
 	}
 	framework := adapter.config().framework
 	for name, paths := range s.testFields() {
