@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,17 +11,15 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 )
 
-//go:embed assets/migration.mjs
-var migrationInstaller []byte
-
 type installation struct {
-	Node      string `json:"node"`
-	NPM       string `json:"npm"`
+	Node      string `json:"node,omitempty"`
+	Python    string `json:"python,omitempty"`
+	Pip       string `json:"pip,omitempty"`
+	NPM       string `json:"npm,omitempty"`
 	Version   string `json:"version"`
 	Integrity string `json:"integrity"`
 	Files     string `json:"files"`
@@ -69,8 +66,11 @@ func (d dependencies) close() {
 func (lab migrationLab) container(ctx context.Context, network, dir string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
-	if err := os.MkdirAll(filepath.Join(dir, "node_modules"), 0700); err != nil {
-		return nil, err
+	// Nested mounts need an existing directory under the read-only checkout.
+	if path, ok := strings.CutPrefix(lab.scenario.adapter().config().volume, "/work/"); ok {
+		if err := os.MkdirAll(filepath.Join(dir, path), 0700); err != nil {
+			return nil, err
+		}
 	}
 	name := randomName()
 	defer cleanupDocker("rm", "-f", name)
@@ -98,20 +98,18 @@ func (lab migrationLab) container(ctx context.Context, network, dir string, args
 
 func (lab migrationLab) prepare(ctx context.Context, t tree) (dependencies, error) {
 	var d dependencies
-	graph, err := locked(t, lab.scenario.Package)
+	adapter := lab.scenario.adapter()
+	v, err := adapter.pin(t, lab.scenario.Package)
 	if err != nil {
 		return d, err
 	}
-	v := graph["node_modules/"+lab.scenario.Package]
+
 	dir, err := os.MkdirTemp(lab.work, "install-")
 	if err != nil {
 		return d, err
 	}
 	defer os.RemoveAll(dir)
-	files := tree{manifestFile: t[manifestFile], lockFile: t[lockFile], "install.mjs": migrationInstaller}
-	if lab.scenario.Prisma {
-		files["prisma/schema.prisma"] = t["prisma/schema.prisma"]
-	}
+	files, command := adapter.setup(lab.scenario, t, v)
 	if err = files.write(dir); err != nil {
 		return d, err
 	}
@@ -119,80 +117,17 @@ func (lab migrationLab) prepare(ctx context.Context, t tree) (dependencies, erro
 	if err = docker(ctx, "volume", "create", d.volume); err != nil {
 		return d, err
 	}
-	data, err := lab.container(ctx, "bridge", dir, "-v", d.volume+":/work/node_modules", lab.image, "-ec",
-		`npm ci --include=dev --ignore-scripts --no-audit --no-fund --fetch-retries=1 >&2
-   mkdir -p node_modules/.vite node_modules/.vite-temp
-   node install.mjs "$@"`, "prepare", lab.scenario.Package, v.Version, strconv.FormatBool(lab.scenario.Prisma))
+	args := []string{"-v", d.volume + ":" + adapter.config().volume, lab.image, "-ec"}
+	data, err := lab.container(ctx, "bridge", dir, append(args, command...)...)
 	if err != nil {
 		d.close()
 		return d, err
 	}
-	if err = json.Unmarshal(data, &d.installed); err != nil || d.installed.Version != v.Version || d.installed.Integrity != v.Integrity || d.installed.Files == "" {
+	if err = json.Unmarshal(data, &d.installed); err != nil || d.installed.Version != v.version || !slices.Contains(v.hashes, d.installed.Integrity) || d.installed.Files == "" {
 		d.close()
 		return d, errors.New("installed package did not match the approved lockfile")
 	}
 	return d, nil
-}
-
-type vitestReport struct {
-	NumPassedTests, NumFailedTests, NumTotalTests int
-	Success                                       bool
-	TestResults                                   []struct {
-		Name, Status, Message string
-		AssertionResults      []struct {
-			FullName, Status string
-			FailureMessages  []string
-		}
-	}
-}
-
-func (m *measurement) recordSuite(data []byte, selected ...string) error {
-	var r vitestReport
-	if err := json.Unmarshal(data, &r); err != nil {
-		return fmt.Errorf("missing Vitest evidence: %w", err)
-	}
-	failed := 0
-	found := map[string]bool{}
-	for _, suite := range r.TestResults {
-		path := strings.TrimPrefix(suite.Name, "/work/")
-		if path == "" || found[path] || len(selected) > 0 && !slices.Contains(selected, path) {
-			return errors.New("unexpected or duplicate Vitest suite")
-		}
-		found[path] = true
-		n := failed
-		for _, test := range suite.AssertionResults {
-			id := path + " / " + test.FullName
-			if test.FullName == "" {
-				return errors.New("missing test identity")
-			}
-			switch test.Status {
-			case "passed":
-				m.Passed = append(m.Passed, id)
-			case "failed":
-				failed++
-				m.Failures = append(m.Failures, id+": "+strings.Join(test.FailureMessages, "\n"))
-			case "pending", "skipped", "todo", "disabled":
-				m.Skipped++
-			default:
-				return errors.New("unrecognized test result")
-			}
-		}
-		if suite.Status == "failed" && failed == n {
-			m.Failures = append(m.Failures, suite.Name+": "+suite.Message)
-		}
-	}
-	for _, path := range selected {
-		if !found[path] {
-			return fmt.Errorf("missing Vitest suite %s", path)
-		}
-	}
-	slices.Sort(m.Passed)
-	if r.NumPassedTests != len(m.Passed) || r.NumFailedTests != failed ||
-		r.NumTotalTests != len(m.Passed)+failed+m.Skipped ||
-		r.Success != (len(m.Failures) == 0) || len(m.Passed)+len(m.Failures) == 0 {
-		return errors.New("empty or inconsistent Vitest evidence")
-	}
-	return nil
 }
 
 func (lab migrationLab) measure(ctx context.Context, t tree, d dependencies, baseline *measurement, review []string) (m measurement) {
@@ -207,44 +142,24 @@ func (lab migrationLab) measure(ctx context.Context, t tree, d dependencies, bas
 		m.Reason = err.Error()
 		return
 	}
+	adapter := lab.scenario.adapter()
+	config := adapter.config()
 	run := func(script string, tests ...string) ([]byte, error) {
-		args := []string{"--read-only", "--tmpfs", "/tmp:rw,nosuid,size=512m", "-v", d.volume + ":/work/node_modules:ro",
-			"--tmpfs", "/work/node_modules/.vite:rw", "--tmpfs", "/work/node_modules/.vite-temp:rw",
-			"-e", "HOME=/tmp", lab.image, "-ec", script, "verify",
-		}
+		args := []string{"--read-only", "--tmpfs", "/tmp:rw,nosuid,size=512m", "-v", d.volume + ":" + config.volume + ":ro", "-e", "HOME=/tmp"}
+		args = append(args, config.mounts...)
+		args = append(args, lab.image, "-ec", script, "verify")
 		return lab.container(ctx, "none", dir, append(args, tests...)...)
 	}
-	data, err := run(`code=0
- ./node_modules/.bin/vitest run --no-cache --reporter=json --outputFile=/tmp/tests.json "$@" >&2 || code=$?
- test "$code" -le 1
- node -e 'const r=require("/tmp/tests.json"); if(r.success !== (process.argv[1] === "0")) process.exit(2); console.log(JSON.stringify(r))' "$code"`, lab.scenario.Tests...)
-	if err == nil {
-		err = m.recordSuite(data, lab.scenario.Tests...)
-	}
-	if err != nil {
+	if err = adapter.suite(lab.scenario, run, &m); err != nil {
 		m.Reason = err.Error()
 		return
-	}
-	if lab.scenario.Typecheck {
-		data, err = run(`./node_modules/.bin/tsc --version
-code=0
-./node_modules/.bin/tsc --noEmit --incremental false --pretty false || code=$?
-echo "exit $code"`)
-		if err == nil {
-			m.Types, err = readTypeCheck(string(data))
-		}
-		if err != nil {
-			m.Reason = "type check did not complete: " + err.Error()
-			return
-		}
 	}
 	// A fresh container receives the probe only after the original suite has exited.
-	if err = os.WriteFile(filepath.Join(dir, "commitkin.spec.ts"), lab.probe, 0600); err != nil {
+	if err = os.WriteFile(filepath.Join(dir, config.testProbe), lab.probe, 0600); err != nil {
 		m.Reason = err.Error()
 		return
 	}
-	data, err = run(`./node_modules/.bin/vitest run --no-cache commitkin.spec.ts >&2
- cat /tmp/observations.json`)
+	data, err := run(config.probeCommand)
 	if err != nil {
 		m.Reason = "probe did not complete: " + err.Error()
 		return
@@ -255,23 +170,6 @@ echo "exit $code"`)
 	}
 	m.grade(lab.scenario.Expected, baseline)
 	return
-}
-
-func readTypeCheck(output string) (*typeCheck, error) {
-	compiler, body, ok := strings.Cut(strings.TrimSpace(output), "\n")
-	if !ok || !strings.HasPrefix(compiler, "Version ") {
-		return nil, errors.New("missing TypeScript version")
-	}
-	result := &typeCheck{Compiler: compiler}
-	if body == "exit 0" {
-		return result, nil
-	}
-	diagnostics, code, ok := strings.Cut(body, "\nexit ")
-	if !ok || (code != "1" && code != "2") || !strings.Contains(diagnostics, "error TS") {
-		return nil, errors.New("unexpected TypeScript output")
-	}
-	result.Diagnostics = diagnostics
-	return result, nil
 }
 
 func (m *measurement) grade(expected observations, baseline *measurement) {

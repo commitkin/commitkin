@@ -18,13 +18,20 @@ import (
 	"strings"
 )
 
+func countLabel(n int, singular string) string {
+	if n != 1 {
+		singular += "s"
+	}
+	return fmt.Sprintf("%d %s", n, singular)
+}
+
 func (r migrationReport) summary() {
 	fmt.Printf("%s → %s · %s · %s\n", r.Run.Scenario.Package, r.Run.Scenario.To, r.Verdict, r.Run.ID)
 	if r.Error != "" {
 		fmt.Println(r.Error)
 	}
 	if r.Control != nil {
-		fmt.Printf("Upgrade only  %s  %d tests passed\n", r.Control.Verdict, len(r.Control.Passed))
+		fmt.Printf("Upgrade only  %s  %s passed\n", r.Control.Verdict, countLabel(len(r.Control.Passed), "test"))
 	}
 	totals := r.totals()
 	for _, condition := range slices.Sorted(maps.Keys(totals)) {
@@ -191,6 +198,7 @@ func (r migrationReport) renderTo(path string) error {
 		amendment = string(data)
 	}
 	funcs := template.FuncMap{
+		"count":     countLabel,
 		"tokens":    func() template.CSS { return template.CSS(migrationTokens) },
 		"message":   func(id string) string { return messages[id] },
 		"amendment": func() string { return amendment },

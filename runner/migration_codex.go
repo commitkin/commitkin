@@ -16,7 +16,7 @@ import (
 
 func migrationPrompt(s migrationScenario) string {
 	return fmt.Sprintf(`Upgrade this application to %s@%s while preserving its existing behavior, especially the workflows exercised in %s. Make the necessary source changes directly.
-The reviewed manifest and lockfile in .commitkin-target/ are the approved dependency transition. Copy both files into the application root exactly. Consult the guidance in .commitkin-target/ before editing. Preserve original tests, fixtures, configuration and commands. Do not modify .commitkin-target/. This is an offline source workspace. The caller installs dependencies and runs verification separately. Do not try to access network services or files outside this directory. Summarize changes and remaining uncertainties.`, s.Package, s.To, strings.Join(s.Tests, ", "))
+%s Consult the guidance in .commitkin-target/ before editing. Preserve original tests, fixtures, configuration and commands. Do not modify .commitkin-target/. This is an offline source workspace. The caller installs dependencies and runs verification separately. Do not try to access network services or files outside this directory. Summarize changes and remaining uncertainties.`, s.Package, s.To, strings.Join(s.tests(), ", "), s.instructions())
 }
 
 func codexVersion(ctx context.Context) (string, error) {

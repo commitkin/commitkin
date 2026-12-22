@@ -14,7 +14,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -31,7 +30,9 @@ type migrationScenario struct {
 	Image      string       `json:"image"`
 	Prisma     bool         `json:"generate_prisma,omitempty"`
 	Typecheck  bool         `json:"typecheck,omitempty"`
-	Tests      []string     `json:"vitest"`
+	Ecosystem  string       `json:"ecosystem,omitempty"`
+	Vitest     []string     `json:"vitest,omitzero"`
+	Pytest     []string     `json:"pytest,omitzero"`
 	Probe      string       `json:"probe"`
 	Expected   observations `json:"expected"`
 	Guidance   []string     `json:"guidance,omitempty"`
@@ -40,9 +41,6 @@ type migrationScenario struct {
 
 type observations map[string]any
 type tree map[string][]byte
-
-const manifestFile = "package.json"
-const lockFile = "package-lock.json"
 
 func checksum(data []byte) string { return fmt.Sprintf("%x", sha256.Sum256(data)) }
 
@@ -89,7 +87,7 @@ func safeSource(path string) bool {
 	}
 	for _, part := range strings.Split(strings.ToLower(path), "/") {
 		switch part {
-		case ".git", "node_modules", ".codex", ".agents", ".commitkin-target", "commitkin.spec.ts", ".npmrc":
+		case ".git", "node_modules", ".codex", ".agents", ".commitkin-target", "commitkin.spec.ts", "commitkin_probe.py", ".npmrc", ".venv", "__pycache__", ".pypirc":
 			return false
 		}
 		if strings.HasPrefix(part, ".env") && part != ".env.example" {
@@ -230,103 +228,15 @@ func migrationDiff(ctx context.Context, root string, a, b tree) ([]byte, error) 
 	return data, err
 }
 
-var npmPackageName = regexp.MustCompile(`^(@[a-z0-9_.-]+/)?[a-z0-9_][a-z0-9_.-]*$`)
-var exactNpmVersion = regexp.MustCompile(`^\d+\.\d+\.\d+(-[A-Za-z0-9.-]+)?$`)
-
-type npmEntry struct {
-	Name, Version, Resolved, Integrity string
-	Link, InBundle                     bool
-}
-
-func locked(t tree, name string) (map[string]npmEntry, error) {
-	var lock struct {
-		LockfileVersion int
-		Packages        map[string]npmEntry
-	}
-	var pkg struct {
-		Workspaces                    any
-		Dependencies, DevDependencies map[string]string
-	}
-	if json.Unmarshal(t[manifestFile], &pkg) != nil || json.Unmarshal(t[lockFile], &lock) != nil || pkg.Workspaces != nil || lock.LockfileVersion < 2 || lock.LockfileVersion > 3 || pkg.Dependencies[name]+pkg.DevDependencies[name] == "" {
-		return nil, errors.New("expected a direct dependency in a standalone npm application with a v2/v3 lock")
-	}
-	key := "node_modules/" + name
-	for path, e := range lock.Packages {
-		if path == "" {
-			continue
-		}
-		if !fs.ValidPath(path) || !strings.HasPrefix(path, "node_modules/") || e.Link || (e.Resolved != "" && !strings.HasPrefix(e.Resolved, "https://registry.npmjs.org/")) || !e.InBundle && (e.Resolved == "" || e.Integrity == "") {
-			return nil, fmt.Errorf("unverified npm source: %s", path)
-		}
-		if path != key && (strings.HasSuffix(path, "/"+key) || e.Name == name) {
-			return nil, fmt.Errorf("duplicate or aliased %s", name)
-		}
-	}
-	e := lock.Packages[key]
-	if e.Version == "" || e.InBundle || e.Name != "" && e.Name != name || !strings.HasPrefix(e.Resolved, "https://registry.npmjs.org/"+name+"/-/") {
-		return nil, fmt.Errorf("missing ordinary npm registry copy of %s", name)
-	}
-	return lock.Packages, nil
-}
-
-func (s migrationScenario) transition(base, target tree) ([]string, error) {
-	a, err := locked(base, s.Package)
-	if err != nil {
-		return nil, err
-	}
-	b, err := locked(target, s.Package)
-	if err != nil {
-		return nil, err
-	}
-	key := "node_modules/" + s.Package
-	if a[key].Version == s.To || b[key].Version != s.To {
-		return nil, fmt.Errorf("expected an upgrade to %s@%s", s.Package, s.To)
-	}
-	// Only the reviewed pair of manifests can supply the transition. No agent-generated
-	// dependency graph is ever installed.
-	normalized := func(t tree) map[string]any {
-		var obj map[string]any
-		json.Unmarshal(t[manifestFile], &obj)
-		for _, section := range []string{"dependencies", "devDependencies"} {
-			deps, _ := obj[section].(map[string]any)
-			delete(deps, s.Package)
-			for _, n := range s.Companions {
-				delete(deps, n)
-			}
-		}
-		return obj
-	}
-	direct := normalized(base)
-	if !reflect.DeepEqual(direct, normalized(target)) {
-		return nil, errors.New("target changed scripts, metadata or unapproved direct dependencies")
-	}
-	for _, section := range []string{"dependencies", "devDependencies", "optionalDependencies"} {
-		deps, _ := direct[section].(map[string]any)
-		for name := range deps {
-			path := "node_modules/" + name
-			if a[path] != b[path] {
-				return nil, fmt.Errorf("target changed the locked copy of unrelated direct dependency %s", name)
-			}
-		}
-	}
-	var changes []string
-	keys := maps.Clone(a)
-	maps.Copy(keys, b)
-	for _, p := range slices.Sorted(maps.Keys(keys)) {
-		if p != "" && a[p] != b[p] {
-			changes = append(changes, fmt.Sprintf("%s: %s → %s", p, a[p].Version, b[p].Version))
-		}
-	}
-	return changes, nil
-}
-
 var protectedSource = regexp.MustCompile(`(?i)(^|/)(__[^/]+__|tests?|specs?|fixtures?|mocks?|snapshots?|e2e|coverage)(/|$)|[./_-](test|spec|snap|config|setup|fixture|mock)[./_-]|(^|/)(vite|vitest|jest|tsconfig|package)[^/]*\.(json|[mc]?[jt]s)$`)
 
 func (s migrationScenario) inspect(base, target, submission tree) (tree, []string, error) {
-	for _, p := range []string{manifestFile, lockFile} {
+	adapter := s.adapter()
+	manifests := adapter.config().manifests
+	for _, p := range manifests {
 		if !bytes.Equal(target[p], submission[p]) {
-			graph, err := locked(submission, s.Package)
-			if err != nil || graph["node_modules/"+s.Package].Version != s.To {
+			pin, err := adapter.pin(submission, s.Package)
+			if err != nil || pin.version != s.To {
 				return nil, nil, errors.New("requested dependency was not installed in the submitted lockfile")
 			}
 			return nil, []string{"unapproved dependency or manifest changes"}, nil
@@ -342,7 +252,7 @@ func (s migrationScenario) inspect(base, target, submission tree) (tree, []strin
 		if had == has && bytes.Equal(before, after) {
 			continue
 		}
-		if slices.Contains(s.Tests, p) || protectedSource.MatchString(p) && p != manifestFile && p != lockFile || p == "prisma/schema.prisma" {
+		if !slices.Contains(manifests, p) && (slices.Contains(s.tests(), p) || protectedSource.MatchString(p) || adapter.protected(p)) {
 			review = append(review, p)
 			continue
 		}

@@ -50,7 +50,8 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_current_path %r{/cli#migrate\z}, url: true
     assert_selector "#migrate", text: I18n.t("cli.show.migration.heading")
     assert_text I18n.t("cli.show.migration.permission")
-    assert_keyboard_copy I18n.t("cli.show.migration.copy")
+    assert_keyboard_copy I18n.t("cli.show.migration.npm.copy")
+    assert_keyboard_copy I18n.t("cli.show.migration.python.copy")
     assert_no_horizontal_overflow
 
     visit findings_path

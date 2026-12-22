@@ -19,14 +19,14 @@ import (
 )
 
 const migrateUsage = `Usage:
-  commitkin migrate init --package NAME --to VERSION [--app DIR] [--scenario FILE] [--consumer OWNER/REPO]
+  commitkin migrate init [--ecosystem npm|python] --package NAME --to VERSION [--app DIR] [--scenario FILE] [--consumer OWNER/REPO]
   commitkin migrate run [--scenario FILE] [--app DIR] --reference SHA
   commitkin migrate run [--scenario FILE] [--app DIR] --agent codex --allow-ai [--attempts N] [--variation FILE]
   commitkin migrate report [--html FILE] RUN_ID [--open]
   commitkin migrate verify ATTEMPT_ID
   commitkin migrate compare RUN_ID RUN_ID
 
-Local, committed standalone npm apps with Vitest. Review the scenario and pinned
+Local, committed standalone npm (Vitest) or Python (pytest) apps. Review the scenario and pinned
 source before running. Setup downloads dependencies. Only --agent codex with
 --allow-ai sends work to your configured provider. Add --human for text output.
 Exit 0 verified, 1 migration failure or changed behavior, 2 incomplete or review.`
@@ -75,9 +75,9 @@ type migrationReport struct {
 }
 
 type migrateOptions struct {
-	scenario, app, agent, reference, variation, pkg, to, consumer, html string
-	count                                                               int
-	allow, human, open                                                  bool
+	ecosystem, scenario, app, agent, reference, variation, pkg, to, consumer, html string
+	count                                                                          int
+	allow, human, open                                                             bool
 }
 
 func migrationStore() (string, error) {
@@ -102,7 +102,8 @@ func migrate(ctx context.Context, client *http.Client, args []string) int {
 		f.StringVar(&o.scenario, "scenario", "migration.json", "scenario file")
 		f.StringVar(&o.app, "app", ".", "application checkout")
 		if args[0] == "init" {
-			f.StringVar(&o.pkg, "package", "", "npm package")
+			f.StringVar(&o.ecosystem, "ecosystem", "", "npm (default) or python")
+			f.StringVar(&o.pkg, "package", "", "package name")
 			f.StringVar(&o.to, "to", "", "exact target version")
 			f.StringVar(&o.consumer, "consumer", "", "select a connected application from a producer checkout")
 		} else {
@@ -204,8 +205,8 @@ func migrate(ctx context.Context, client *http.Client, args []string) int {
 
 func (o migrateOptions) init(ctx context.Context, client *http.Client) (migrationScenario, error) {
 	s := migrationScenario{
-		Version: 1, Package: o.pkg, To: o.to, Image: "node:24-bookworm", Model: "gpt-6.2-sol",
-		Target: "target", Tests: []string{}, Probe: "workflow.spec.ts", Expected: observations{},
+		Version: 1, Package: o.pkg, To: o.to, Ecosystem: o.ecosystem, Model: "gpt-6.2-sol",
+		Target: "target", Expected: observations{},
 	}
 	if o.consumer != "" {
 		var d discovery
@@ -216,9 +217,14 @@ func (o migrateOptions) init(ctx context.Context, client *http.Client) (migratio
 		if err != nil {
 			return s, err
 		}
-		if scope.Ecosystem != "npm" || len(scope.Consumers) != 1 ||
-			scope.Consumers[0].Lockfile != lockFile || scope.Consumers[0].Framework != "vitest" || o.pkg != "" && o.pkg != d.Package {
-			return s, errors.New("select one standalone npm consumer with verified Vitest tests")
+		if s.Ecosystem != "" && s.Ecosystem != scope.Ecosystem {
+			return s, errors.New("consumer ecosystem does not match --ecosystem")
+		}
+		s.Ecosystem = scope.Ecosystem
+		adapter := s.adapter()
+		if adapter == nil || len(scope.Consumers) != 1 || scope.Consumers[0].Lockfile != adapter.config().lock ||
+			scope.Consumers[0].Framework != adapter.config().framework || o.pkg != "" && o.pkg != d.Package {
+			return s, errors.New("select one standalone npm/Vitest or Python/pytest consumer with a supported lockfile")
 		}
 		remote, err := git(ctx, o.app, nil, "remote", "get-url", "origin")
 		name, _, nameErr := remoteName(strings.TrimSpace(string(remote)))
@@ -228,8 +234,11 @@ func (o migrateOptions) init(ctx context.Context, client *http.Client) (migratio
 		s.Repository = o.consumer
 		s.Package = d.Package
 	}
-	if !npmPackageName.MatchString(s.Package) || !exactNpmVersion.MatchString(s.To) {
-		return s, errors.New("provide --package and an exact --to version")
+	if s.Ecosystem == "" {
+		s.Ecosystem = "npm"
+	}
+	if err := s.checkTarget(); err != nil {
+		return s, err
 	}
 	rev, err := git(ctx, o.app, nil, "rev-parse", "HEAD")
 	if err != nil {
@@ -240,13 +249,8 @@ func (o migrateOptions) init(ctx context.Context, client *http.Client) (migratio
 	if err != nil {
 		return s, err
 	}
-	if _, err = locked(source, s.Package); err != nil {
+	if err = s.configure(source); err != nil {
 		return s, err
-	}
-	for _, p := range slices.Sorted(maps.Keys(source)) {
-		if strings.HasSuffix(p, ".spec.ts") || strings.HasSuffix(p, ".test.ts") {
-			s.Tests = append(s.Tests, p)
-		}
 	}
 	file, err := os.OpenFile(o.scenario, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
@@ -259,9 +263,12 @@ func (o migrateOptions) init(ctx context.Context, client *http.Client) (migratio
 }
 
 func (o migrateOptions) validate(s migrationScenario) error {
-	if s.Version != 1 || !npmPackageName.MatchString(s.Package) || !exactNpmVersion.MatchString(s.To) ||
-		s.Probe == "" || len(s.Expected) == 0 || len(s.Tests) == 0 || s.Target == "" || s.Image == "" {
-		return errors.New("complete the v1 npm scenario including target, Vitest files, protected probe and expected observations")
+	if err := s.checkTarget(); err != nil {
+		return err
+	}
+	if s.Version != 1 ||
+		s.Probe == "" || len(s.Expected) == 0 || len(s.tests()) == 0 || s.Target == "" || s.Image == "" {
+		return errors.New("complete the v1 scenario including target, test files, protected probe and expected observations")
 	}
 	if o.reference != "" {
 		if o.agent != "" || o.allow || o.count != 1 || o.variation != "" || !revisionPattern.MatchString(o.reference) {
@@ -285,7 +292,8 @@ func (o migrateOptions) execute(ctx context.Context, store string) (*migrationRe
 	if err != nil {
 		return nil, err
 	}
-	for _, test := range s.Tests {
+	config := s.adapter().config()
+	for _, test := range s.tests() {
 		if _, ok := base[test]; !ok || strings.HasPrefix(test, "-") {
 			return nil, fmt.Errorf("missing or invalid original test %q", test)
 		}
@@ -310,9 +318,11 @@ func (o migrateOptions) execute(ctx context.Context, store string) (*migrationRe
 		if err != nil {
 			return nil, err
 		}
-		target = tree{manifestFile: ref[manifestFile], lockFile: ref[lockFile]}
+		for _, p := range config.manifests {
+			target[p] = ref[p]
+		}
 	} else {
-		for _, p := range []string{manifestFile, lockFile} {
+		for _, p := range config.manifests {
 			target[p], err = dir.ReadFile(filepath.Join(s.Target, p))
 			if err != nil {
 				return nil, err
@@ -344,7 +354,7 @@ func (o migrateOptions) execute(ctx context.Context, store string) (*migrationRe
 		input.Prompt = migrationPrompt(s)
 		for _, path := range s.Guidance {
 			name := filepath.Base(path)
-			if !safeSource(path) || name == "variation.md" || name == manifestFile || name == lockFile || files[name] != nil {
+			if !safeSource(path) || name == "variation.md" || slices.Contains(config.manifests, name) || files[name] != nil {
 				return nil, errors.New("expected unique guidance filenames")
 			}
 			files[name], err = dir.ReadFile(path)
@@ -389,7 +399,7 @@ func (o migrateOptions) execute(ctx context.Context, store string) (*migrationRe
 	if err = files.write(filepath.Join(path, "guidance")); err != nil {
 		return nil, err
 	}
-	if err = os.WriteFile(filepath.Join(path, "probe.ts"), probe, 0600); err != nil {
+	if err = os.WriteFile(filepath.Join(path, config.frozenProbe), probe, 0600); err != nil {
 		return nil, err
 	}
 	if err = saveJSON(filepath.Join(path, "run.json"), input); err != nil {
@@ -584,7 +594,11 @@ func replayMigration(ctx context.Context, store, id string) (measurement, error)
 	if err != nil {
 		return result, err
 	}
-	probe, err := os.ReadFile(filepath.Join(path, "probe.ts"))
+	adapter := r.Scenario.adapter()
+	if adapter == nil {
+		return result, errors.New("unsupported migration ecosystem")
+	}
+	probe, err := os.ReadFile(filepath.Join(path, adapter.config().frozenProbe))
 	if err != nil {
 		return result, err
 	}
@@ -612,6 +626,12 @@ func replayMigration(ctx context.Context, store, id string) (measurement, error)
 		if err != nil || checksum(data) != hash {
 			return result, errors.New("frozen guidance changed")
 		}
+	}
+	if err := r.Scenario.checkTarget(); err != nil {
+		return result, err
+	}
+	if _, err = r.Scenario.transition(base, target); err != nil {
+		return result, err
 	}
 	if _, err = resolveImage(ctx, r.Image); err != nil {
 		return result, err

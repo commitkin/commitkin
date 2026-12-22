@@ -1,0 +1,44 @@
+#!/usr/bin/env python3
+"""Create a disposable app with real, hash-pinned Click releases and a reference fix."""
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+
+here = Path(__file__).resolve().parent
+work = Path(tempfile.mkdtemp(prefix="commitkin-click-"))
+app = work / "app"
+app.mkdir()
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args], cwd=app, text=True).strip()
+
+
+def commit(message):
+    git("add", ".")
+    git("-c", "user.name=Demo", "-c", "user.email=demo@example.org", "commit", "-qm", message)
+    return git("rev-parse", "HEAD")
+
+
+git("init", "-q")
+for name in ("app.py", "test_app.py", "requirements.txt"):
+    shutil.copyfile(here / name, app / name)
+base = commit("Record the combined export transcript")
+lock = app / "requirements.txt"
+pins = lock.read_text().splitlines()
+pins[0] = "click==8.2.1 --hash=sha256:61a3265b914e850b85317d0b3109c7f8cd35a670f963866005d6ef1d5175a12b"
+lock.write_text("\n".join(pins) + "\n")
+source = app / "app.py"
+source.write_text(source.read_text().replace("result.stdout", "result.output"))
+target = commit("Keep the combined transcript with Click 8.2")
+shutil.copyfile(here / "workflow.py", work / "workflow.py")
+scenario = {
+    "version": 1, "ecosystem": "python", "package": "click", "to": "8.2.1",
+    "revision": base, "target": target, "image": "python:3.13.13-slim-bookworm",
+    "pytest": ["test_app.py"], "probe": "workflow.py",
+    "expected": {"transcript": ["Preparing", "Ready"]},
+}
+(work / "scenario.json").write_text(json.dumps(scenario, indent=2) + "\n")
+print(work)

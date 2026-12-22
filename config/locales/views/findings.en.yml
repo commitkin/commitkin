@@ -4,7 +4,7 @@ en:
       title: Downstream findings
       migration:
         title: Can an upgrade preserve existing behavior?
-        body: These historical checks show what broke before a migration. To evaluate an npm upgrade, replay the original tests and independently check what the app records, returns or displays. Compare the results across attempts in a private local report.
+        body: These historical checks show what broke before a migration. To evaluate an npm or Python upgrade, replay the original tests and independently check what the app records, returns or displays. Compare the results across attempts in a private local report.
         guide: Test a migration locally
       description: Explore npm, Python, PHP, Go, Rust and Ruby regressions with downstream test results, investigations and proposed fixes.
       scope:

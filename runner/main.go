@@ -222,7 +222,7 @@ const usage = `Usage:
   commitkin consumers       List downstream apps and setup gaps without running tests
   commitkin check           Discover apps and test local changes in Docker
   commitkin investigate     Read evidence from a hosted check
-  commitkin migrate         Verify an npm application upgrade locally
+  commitkin migrate         Verify an npm or Python application upgrade locally
   ` + skillsUsage + `
   commitkin ci
   commitkin version

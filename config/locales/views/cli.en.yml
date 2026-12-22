@@ -10,12 +10,18 @@ en:
       description: Find connected apps that depend on your package and see which tests fail with your change. Use the CLI directly or with a coding agent.
       migration:
         heading: Test a migration
-        intro: Local preview for standalone npm apps using Vitest. Start in the app checkout with the package and exact target version. If your CLI lacks migrate, build it from source. No Commitkin account is needed.
-        command: commitkin migrate init --package ai --to 7.0.164
-        copy: Copy migration setup command
+        intro: In a standalone app checkout, choose the command for your test runner and supply the package and exact target version. Python apps need a requirements.txt with pinned versions and SHA-256 hashes. If your CLI lacks migrate, build it from source. No Commitkin account is needed.
+        npm:
+          heading: npm with Vitest
+          command: commitkin migrate init --package ai --to 7.0.164
+          copy: Copy npm migration setup command
+        python:
+          heading: Python with pytest
+          command: commitkin migrate init --ecosystem python --package click --to 8.2.1
+          copy: Copy Python migration setup command
         setup: Supply the reviewed dependency changes and a separate check for the behavior you want to preserve. Compare a human upgrade or repeated Codex attempts against the original. Open the private HTML report to inspect the tests, observations and patch.
         permission: Setup downloads dependencies. Only run Codex with the app owner’s approval to share source and guidance with the provider. Permission to run compatibility checks does not cover AI processing.
-        guide: Set up a scenario and run the JobSync example
+        guide: Try the JobSync and Click examples
       discovery:
         heading: Discover downstream tests
         description: From your package checkout, use your read-only token to see verified commands and setup gaps for apps you can access. Discovery works on a clean checkout without Docker. It runs no tests.

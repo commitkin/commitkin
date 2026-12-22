@@ -323,9 +323,11 @@ Ruby attempts use `dependency_schema: rubygems-v2`. The hash covers the consumer
 
 The CLI flags a missing or incompatible Ruby schema as `dependency_schema` even if hashes match. Unequal hashes still produce `dependency_fingerprint`. Mixed schemas within a comparison make its dependency evidence inconsistent. Historical runs are never upgraded by inference. Matching evidence covers the recorded inputs and files only, leaving host kernels, CPU features and external services outside this comparison.
 
-## Verify an npm migration
+<a id="verify-an-npm-migration"></a>
 
-The local `migrate` preview checks an intentional dependency change in one standalone app. Use it to answer a specific question such as “After an upgrade, does a cancelled chat still record usage for completed steps?” Start with a committed human change to validate the scenario without an agent. The CLI needs Git, Docker with Linux containers and registry access. Direct use requires no Commitkin account. Build this preview from source.
+## Verify an npm or Python migration
+
+The local `migrate` preview checks an intentional dependency change in one standalone npm app with Vitest or Python app with pytest. Use it to answer a specific question such as “After an upgrade, does a cancelled chat still record usage for completed steps?” Start with a committed human change to validate the scenario without an agent. The CLI needs Git, Docker with Linux containers and registry access. Direct use requires no Commitkin account. Build this preview from source.
 
 ### Try the JobSync example
 
@@ -347,6 +349,20 @@ For a harness check, run the following after preparation. This also enables stat
 ```sh
 COMMITKIN_JOBSYNC="$work/jobsync" mise exec -- go -C runner test -run '^TestMigrationJobSync$' -count=1 -timeout 10m
 ```
+
+### Try the Python Click example
+
+The [Click example](script/migration/click) creates a small local Git repository with two commits. It uses real, hash-pinned wheels for Click 8.1.8 and 8.2.1. Review the example before running it. From the Commitkin checkout, run
+
+```sh
+mise exec -- go -C runner build -ldflags="-X main.version=0.0.1" -o ../tmp/commitkin .
+click_work=$(mise exec -- script/migration/click/prepare)
+cli="$PWD/tmp/commitkin"
+COMMITKIN_MIGRATIONS="$click_work/results" "$cli" migrate run --app "$click_work/app" --scenario "$click_work/scenario.json" \
+  --reference "$(git -C "$click_work/app" rev-parse HEAD)" --human
+```
+
+The original test checks that the last line is `Ready`. It still passes after the upgrade alone, but the protected probe sees that `Preparing` disappeared from the transcript. The reference change reads the combined output and restores both lines. Expect `behavior_changed` for the upgrade alone and `verified` for the reference. To exercise this example and replay the frozen attempt in the Go suite, run `COMMITKIN_CLICK=1 mise exec -- go -C runner test -run '^TestMigrationClick$' -count=1`. This downloads wheels and runs Docker. Neither command launches an agent.
 
 ### Compare agent guidance
 
@@ -383,18 +399,31 @@ Start with **Upgrade only**. If just installing the reviewed dependency changes 
 
 JSON is the default. Use `--human` for a summary. A successful comparison or initialization exits 0 regardless of the compared verdicts. The default store is `~/.commitkin/migrations/RUN_ID`, overridable via `COMMITKIN_MIGRATIONS`. Keep that variable set when reopening a run. Version 1 stores `run.json` with pins, instructions and hashes, `evidence.json` with controls and outcomes, and a private `report.html`. Each attempt retains `attempt.json`, the submission, patch and available agent events. Replay checks frozen inputs, reinstalls dependencies, compares installation identity and rechecks the submission against the recorded baseline. Keep the local Docker image and network access to the registry. A missing image or changed inputs prevent replay. Local hashes help detect drift. Anyone who controls the evidence directory can rewrite it.
 
-### Prepare your own scenario
+### Prepare an npm scenario
 
 ```sh
 "$cli" migrate init --app /path/to/app --package ai --to 7.0.164 --scenario /private/scenario.json
 ```
 
-For connected consumers, run the same command from the package checkout with `--consumer owner/repo` and your read-only Commitkin token. It checks the selected Vitest consumer against the local origin. Discovery only establishes eligibility. Testing and sharing with a provider require separate authorization.
+For connected consumers, run the same command from the package checkout with `--consumer owner/repo` and your read-only Commitkin token. The CLI matches the selected consumer to the local origin and chooses npm with Vitest or Python with pytest from the verified settings. Discovery only establishes eligibility. Testing and sharing with a provider require separate authorization.
 
 1. Use a standalone root npm app with a direct dependency, a v2 or v3 public-registry lockfile and Vitest (tested with Vitest 4). The CLI snapshots committed regular files up to 128 MiB. Keep secrets out of the commit. Symlinks, local packages, workspaces, private registries, `.npmrc`, agent configuration directories and environment files except `.env.example` are unsupported.
 2. Review the generated JSON. Set `target` to a full commit in the app or a directory beside the scenario containing exactly the reviewed `package.json` and `package-lock.json`. List approved direct companion names in `companions`. Review transitive changes too. Only this exact pair can enter verification. Pin the Node image by digest when comparing runs. The package needs a resolvable root entry.
 3. Select specific existing files in `vitest`. Optionally add `"typecheck": true` for a project with a root tsconfig and a local TypeScript compiler. This runs `tsc --noEmit --incremental false --pretty false` separately before the probe. Compiler errors fail verification. Keep `probe` and the scenario outside the app revision. Write a Vitest spec that runs as `commitkin.spec.ts` at the app root and writes a JSON object to `/tmp/observations.json`. Record what the app actually did. Set `expected` to independently reviewed values keyed by workflow. Missing observations are inconclusive. Keep expected answers out of `guidance`. Supply guide excerpts, examples, skills or codemod source as files relative to the scenario. The CLI copies them by basename and does not automatically execute migration tooling.
 4. Use `--reference` with a full commit containing your complete change, or authorize Codex as above. Setup runs `npm ci --ignore-scripts` in Docker with network access. JobSync also opts into Prisma generation. The runner checks installed version, integrity, entry point and package files. Two original runs must agree. Separate network-disabled containers with read-only source and dependencies then test the upgrade alone and each submission. Protected test and configuration edits are withheld and flagged. The probe runs after the original tests exit. It shares a process with application code, so review suspicious changes, mocks, bypasses and deliberate attempts to forge outputs.
+
+### Prepare a Python scenario
+
+```sh
+"$cli" migrate init --ecosystem python --app /path/to/app --package click --to 8.2.1 --scenario /private/scenario.json
+```
+
+1. Use a committed standalone app that imports from its root. Pin the application dependencies, pytest and all transitive dependencies in a root `requirements.txt`. Supply one unconditional `name==version` per distribution with one or more `--hash=sha256:…` entries. Use wheels available for the image. The preview excludes extras, environment markers, URLs, editable installs, source builds and lockfiles such as `uv.lock`.
+2. Set `target` to a commit or a directory beside the scenario containing the approved `requirements.txt`. List any other additions, removals, version changes or hash changes explicitly in `companions`. The CLI compares normalized distribution names. It installs only the two reviewed dependency sets, records the target wheel digest and fingerprints installed files for replay.
+3. Review the discovered `pytest` paths. The CLI runs selected test files with pytest in importlib mode. It then runs your separate `workflow.py` as `commitkin_probe.py` in a fresh offline container. Write one or more pytest tests that exercise the app and write the observed JSON object to `/tmp/observations.json`. Set `expected` in the scenario. A failed or skipped probe leaves the result inconclusive. See the [example probe](script/migration/click/workflow.py).
+4. Run a committed reference or explicitly authorize Codex as above. The example uses a reference only. To try Codex, set `model` to an available model. Keep the scenario, probe and private results outside the committed source. Only share guidance with the owner's approval. The same test protections, report and replay commands apply to both ecosystems.
+
+### Run in CI
 
 For your own CI, run the reference command on a trusted disposable worker with reviewed inputs and a private results directory. Capture JSON even on nonzero exits and propagate the exit status. Keep provider credentials out of untrusted pull request jobs. Run authorized agent experiments separately. No report is posted to a PR or Findings. Remove the run directory, temporary checkout and any exported copies when finished. Revoke provider access through your provider. Local deletion cannot retract material already sent.
 

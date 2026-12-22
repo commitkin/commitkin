@@ -26,7 +26,7 @@ func migrationFixture(v string) tree {
 
 func TestMigrationTransition(t *testing.T) {
 	base, target := migrationFixture("1.0.0"), migrationFixture("2.0.0")
-	s := migrationScenario{Package: "library", To: "2.0.0", Tests: []string{"custom.ts"}}
+	s := migrationScenario{Package: "library", To: "2.0.0", Vitest: []string{"custom.ts"}}
 	if changes, err := s.transition(base, target); err != nil || len(changes) != 1 {
 		t.Fatal(changes, err)
 	}
@@ -101,11 +101,11 @@ func TestMigrationInitAndConsent(t *testing.T) {
 	}
 	code, out, _ := cliOutput(t, "migrate", "init", "--package", "library", "--to", "2.0.0")
 	var s migrationScenario
-	if code != 0 || json.Unmarshal([]byte(out), &s) != nil || !revisionPattern.MatchString(s.Revision) {
+	if code != 0 || json.Unmarshal([]byte(out), &s) != nil || !revisionPattern.MatchString(s.Revision) || s.Probe != "workflow.spec.ts" || s.Image != "node:24-bookworm" || s.Ecosystem != "npm" {
 		t.Fatal(code, out)
 	}
 	s.Expected = observations{"workflow": true}
-	s.Tests = []string{"custom.ts"}
+	s.Vitest = []string{"custom.ts"}
 	if err := saveJSON("migration.json", s); err != nil {
 		t.Fatal(err)
 	}

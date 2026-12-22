@@ -47,8 +47,9 @@ class CLIControllerTest < ActionDispatch::IntegrationTest
     end
     assert_select "section[aria-labelledby=migrate]" do
       assert_select "code", "commitkin migrate init --package ai --to 7.0.164"
+      assert_select "code", "commitkin migrate init --ecosystem python --package click --to 8.2.1"
       assert_select "p", text: I18n.t("cli.show.migration.permission")
-      assert_select "a[href=?]", "#{Rails.configuration.x.docs_url}#verify-an-npm-migration"
+      assert_select "a[href=?]", "#{Rails.configuration.x.docs_url}#verify-an-npm-or-python-migration"
     end
     assert_select "section[aria-labelledby=consumers]" do
       assert_select "code", "commitkin consumers"

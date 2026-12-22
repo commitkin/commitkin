@@ -152,16 +152,16 @@
     {{range .Attempts}}
       {{if .Evidence.Changed}}
         <p><strong>{{.Condition}} · {{range .Evidence.Changed}}{{.}} {{end}}</strong> changed.
-          {{len .Evidence.Passed}} original tests passed, {{len .Evidence.Failures}} failures.</p>
+          {{count (len .Evidence.Passed) "original test"}} passed, {{count (len .Evidence.Failures) "failure"}}.</p>
       {{end}}
     {{end}}
 
     {{if .Control}}
       {{if eq .Control.Verdict "verified"}}
-        <p>The dependency upgrade alone passed {{len .Control.Passed}} selected tests and matched all {{len .Control.Observed}} workflows.
+        <p>The dependency upgrade alone passed {{count (len .Control.Passed) "selected test"}} and matched {{count (len .Control.Observed) "workflow"}}.
           These checks found no need for source edits.</p>
       {{else}}
-        <p>Upgrade only · <mark>{{label .Control.Verdict}}</mark> · {{len .Control.Passed}} tests passed, {{len .Control.Failures}} failures.</p>
+        <p>Upgrade only · <mark>{{label .Control.Verdict}}</mark> · {{count (len .Control.Passed) "test"}} passed, {{count (len .Control.Failures) "failure"}}.</p>
       {{end}}
       {{$totals := totals}}
       {{range $condition, $total := $totals}}
@@ -232,7 +232,7 @@
           <p>Actual model · {{if .Model}}{{.Model}}{{else}}Unreported by the CLI{{end}}<br>
             <small>Local agent history · {{.ID}}/events.jsonl</small></p>
         {{end}}
-        <p>{{len .Evidence.Passed}} original tests passed · {{len .Evidence.Failures}} failures · {{.Evidence.Skipped}} skipped</p>
+        <p>{{count (len .Evidence.Passed) "original test"}} passed · {{count (len .Evidence.Failures) "failure"}} · {{.Evidence.Skipped}} skipped</p>
         {{with .Evidence.Types}}
           <p>TypeScript · {{.Compiler}} · {{if .Diagnostics}}failed{{else}}passed{{end}}</p>
           {{with .Diagnostics}}<pre>{{.}}</pre>{{end}}
@@ -273,7 +273,7 @@
     <h2>Reproduction</h2>
     <p>Use the attempt commands with the original migration store and Docker image. Replay runs the frozen submission without invoking an agent.</p>
     <p>Application revision · <code>{{.Run.Scenario.Revision}}</code><br>
-      Runtime · {{.Run.Platform}}{{with .Control}} · Node {{.Installed.Node}} · npm {{.Installed.NPM}}{{end}}</p>
+      Runtime · {{.Run.Platform}}{{with .Control}}{{if .Installed.Python}} · Python {{.Installed.Python}} · pip {{.Installed.Pip}}{{else}} · Node {{.Installed.Node}} · npm {{.Installed.NPM}}{{end}}{{end}}</p>
     {{if .Run.Guidance}}
       <details>
         <summary><span>Guidance files in the local store</span></summary>
