@@ -44,8 +44,8 @@ func TestMigrationJobSync(t *testing.T) {
 			// Deliberately lose the first step's usage. This is a harness control only.
 			const route = "src/app/api/ai/chat/route.ts"
 			mutant := maps.Clone(source)
-			b := bytes.Replace(source[route], []byte("onFinish: ({ totalUsage, finishReason })"), []byte("onFinish: ({ totalUsage, finishReason, steps })"), 1)
-			mutant[route] = bytes.Replace(b, []byte("turnUsage = totalUsage;"), []byte("turnUsage = steps?.at(-1)?.usage ?? totalUsage;"), 1)
+			b := bytes.Replace(source[route].data, []byte("onFinish: ({ totalUsage, finishReason })"), []byte("onFinish: ({ totalUsage, finishReason, steps })"), 1)
+			mutant[route] = regularFile(bytes.Replace(b, []byte("turnUsage = totalUsage;"), []byte("turnUsage = steps?.at(-1)?.usage ?? totalUsage;"), 1))
 			bad := lab.measure(ctx, mutant, d, &m, nil)
 			if bad.Verdict != "behavior_changed" || !slices.Equal(bad.Changed, []string{"Multi-step tool call"}) || !slices.Equal(m.Passed, bad.Passed) || len(bad.Passed) != 50 || len(bad.Failures) > 0 {
 				t.Fatalf("negative control: %s %s %v %v", bad.Verdict, bad.Reason, bad.Failures, bad.Observed)

@@ -72,7 +72,7 @@ func (a pythonMigration) protected(path string) bool {
 // A conditional lock needs marker evaluation before we can approve a transition.
 func pythonPins(t tree, name string) (map[string]migrationPin, error) {
 	pins := map[string]migrationPin{}
-	for line := range strings.Lines(continuedLine.ReplaceAllString(string(t[pythonLock]), " ")) {
+	for line := range strings.Lines(continuedLine.ReplaceAllString(string(t[pythonLock].data), " ")) {
 		line, _, _ = strings.Cut(line, "#")
 		line = strings.TrimSpace(line)
 		if line == "" {
@@ -140,7 +140,7 @@ func (pythonMigration) transition(s migrationScenario, base, target tree) ([]str
 }
 
 func (pythonMigration) setup(s migrationScenario, t tree, _ migrationPin) (tree, []string) {
-	files := tree{pythonLock: t[pythonLock], "suite.py": PythonSuite, "migration.py": pythonMigrationScript}
+	files := tree{pythonLock: t[pythonLock], "suite.py": regularFile(PythonSuite), "migration.py": regularFile(pythonMigrationScript)}
 	return files, []string{`cp suite.py migration.py /opt/commitkin/
 python -I -B /opt/commitkin/migration.py install "$@"`, "prepare", distributionKey(s.Package)}
 }

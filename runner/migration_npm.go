@@ -50,7 +50,7 @@ func (npmMigration) pin(t tree, name string) (migrationPin, error) {
 }
 
 func (npmMigration) setup(s migrationScenario, t tree, v migrationPin) (tree, []string) {
-	files := tree{manifestFile: t[manifestFile], lockFile: t[lockFile], "install.mjs": migrationInstaller}
+	files := tree{manifestFile: t[manifestFile], lockFile: t[lockFile], "install.mjs": regularFile(migrationInstaller)}
 	if s.Prisma {
 		files["prisma/schema.prisma"] = t["prisma/schema.prisma"]
 	}
@@ -103,7 +103,7 @@ func locked(t tree, name string) (map[string]npmEntry, error) {
 		Workspaces                    any
 		Dependencies, DevDependencies map[string]string
 	}
-	if json.Unmarshal(t[manifestFile], &pkg) != nil || json.Unmarshal(t[lockFile], &lock) != nil || pkg.Workspaces != nil || lock.LockfileVersion < 2 || lock.LockfileVersion > 3 || pkg.Dependencies[name]+pkg.DevDependencies[name] == "" {
+	if json.Unmarshal(t[manifestFile].data, &pkg) != nil || json.Unmarshal(t[lockFile].data, &lock) != nil || pkg.Workspaces != nil || lock.LockfileVersion < 2 || lock.LockfileVersion > 3 || pkg.Dependencies[name]+pkg.DevDependencies[name] == "" {
 		return nil, errors.New("expected a direct dependency in a standalone npm application with a v2/v3 lock")
 	}
 	key := "node_modules/" + name
@@ -142,7 +142,7 @@ func (npmMigration) transition(s migrationScenario, base, target tree) ([]string
 	// dependency graph is ever installed.
 	normalized := func(t tree) map[string]any {
 		var obj map[string]any
-		json.Unmarshal(t[manifestFile], &obj)
+		json.Unmarshal(t[manifestFile].data, &obj)
 		for _, section := range []string{"dependencies", "devDependencies"} {
 			deps, _ := obj[section].(map[string]any)
 			delete(deps, s.Package)

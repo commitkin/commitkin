@@ -24,9 +24,9 @@ func phpFixture(version string) tree {
         "source":{"type":"git","url":"https://github.com/%[1]s.git","reference":"%[3]s"}}`, name, v, ref)
 	}
 	return tree{
-		composerManifest:    []byte(fmt.Sprintf(`{"require":{"demo/log":"%s"},"require-dev":{"phpunit/phpunit":"^12"}}`, version)),
-		composerLock:        []byte(fmt.Sprintf(`{"packages":[%s],"packages-dev":[%s]}`, library("demo/log", version), library("phpunit/phpunit", "12.5.50"))),
-		"tests/AppTest.php": []byte("original"), "src/App.php": {},
+		composerManifest:    regularFile([]byte(fmt.Sprintf(`{"require":{"demo/log":"%s"},"require-dev":{"phpunit/phpunit":"^12"}}`, version))),
+		composerLock:        regularFile([]byte(fmt.Sprintf(`{"packages":[%s],"packages-dev":[%s]}`, library("demo/log", version), library("phpunit/phpunit", "12.5.50")))),
+		"tests/AppTest.php": regularFile([]byte("original")), "src/App.php": {},
 	}
 }
 
@@ -87,14 +87,14 @@ func TestPHPMigrationReviewedDependencies(t *testing.T) {
 		{composerLock, `"type":"library"`, `"type":"library","replace":{"demo/log":"*"}`},
 	} {
 		bad := maps.Clone(target)
-		bad[change[0]] = bytes.ReplaceAll(bad[change[0]], []byte(change[1]), []byte(change[2]))
+		bad[change[0]] = regularFile(bytes.ReplaceAll(bad[change[0]].data, []byte(change[1]), []byte(change[2])))
 		if _, err := s.transition(base, bad); err == nil {
 			t.Errorf("accepted %v", change)
 		}
 	}
 	for _, file := range []string{"vendor/bin/phpunit", "vendor/demo/log/src/Log.php"} {
 		bad := maps.Clone(base)
-		bad[file] = []byte("vendored")
+		bad[file] = regularFile([]byte("vendored"))
 		if _, err := s.transition(bad, target); err == nil {
 			t.Errorf("accepted %s", file)
 		}
@@ -103,17 +103,17 @@ func TestPHPMigrationReviewedDependencies(t *testing.T) {
 		t.Fatal("accepted the old version")
 	}
 	edit := maps.Clone(target)
-	edit[composerManifest] = append(bytes.Clone(edit[composerManifest]), ' ')
+	edit[composerManifest] = regularFile(append(bytes.Clone(edit[composerManifest].data), ' '))
 	if clean, review, err := s.inspect(base, target, edit); err != nil || clean != nil || len(review) == 0 {
 		t.Fatal(review, err)
 	}
 	edit = maps.Clone(target)
 	for _, p := range []string{"phpunit.xml.dist", "bootstrap.php", "ExtraTest.php", "tests/AppTest.php", "vendor/bin/phpunit"} {
-		edit[p] = []byte("modified")
+		edit[p] = regularFile([]byte("modified"))
 	}
-	edit["src/App.php"] = []byte("upgraded")
+	edit["src/App.php"] = regularFile([]byte("upgraded"))
 	clean, review, err := s.inspect(base, target, edit)
-	if err != nil || len(review) != 5 || string(clean["tests/AppTest.php"]) != "original" || string(clean["src/App.php"]) != "upgraded" || clean["vendor/bin/phpunit"] != nil {
+	if err != nil || len(review) != 5 || string(clean["tests/AppTest.php"].data) != "original" || string(clean["src/App.php"].data) != "upgraded" || clean["vendor/bin/phpunit"].data != nil {
 		t.Fatal(review, err)
 	}
 	if safeSource("auth.json") || safeSource("CommitkinProbeTest.php") {

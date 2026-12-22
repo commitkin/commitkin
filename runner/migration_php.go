@@ -91,7 +91,7 @@ func composerInputsFor(t tree, name string) (composerInputs, error) {
 		Dev      []composerPackage `json:"packages-dev"`
 		Aliases  []json.RawMessage
 	}
-	if json.Unmarshal(t[composerManifest], &data.manifest) != nil || json.Unmarshal(t[composerLock], &lock) != nil || len(lock.Aliases) > 0 {
+	if json.Unmarshal(t[composerManifest].data, &data.manifest) != nil || json.Unmarshal(t[composerLock].data, &lock) != nil || len(lock.Aliases) > 0 {
 		return data, errors.New("expected a root composer.json and composer.lock without aliases")
 	}
 	root := data.manifest
@@ -185,7 +185,7 @@ func (phpMigration) transition(s migrationScenario, base, target tree) ([]string
 }
 
 func (phpMigration) setup(s migrationScenario, t tree, _ migrationPin) (tree, []string) {
-	files := tree{composerManifest: t[composerManifest], composerLock: t[composerLock], "migration.php": phpMigrationScript, "composer_suite.php": ComposerSuite}
+	files := tree{composerManifest: t[composerManifest], composerLock: t[composerLock], "migration.php": regularFile(phpMigrationScript), "composer_suite.php": regularFile(ComposerSuite)}
 	return files, []string{`php migration.php install "$@"
 mkdir vendor/.commitkin
 cp migration.php composer_suite.php vendor/.commitkin/`, "prepare", s.Package}

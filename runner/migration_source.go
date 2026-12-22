@@ -41,7 +41,14 @@ type migrationScenario struct {
 }
 
 type observations map[string]any
-type tree map[string][]byte
+type sourceFile struct {
+	data       []byte
+	executable bool
+}
+
+func regularFile(data []byte) sourceFile { return sourceFile{data: data} }
+
+type tree map[string]sourceFile
 
 func checksum(data []byte) string { return fmt.Sprintf("%x", sha256.Sum256(data)) }
 
@@ -135,10 +142,11 @@ func readMigrationSource(ctx context.Context, root, rev string) (tree, error) {
 		if h.Typeflag != tar.TypeReg || !safeSource(h.Name) || left < 0 || len(files) >= 50000 {
 			return nil, fmt.Errorf("unsupported or oversized source: %s", h.Name)
 		}
-		files[h.Name], err = io.ReadAll(tr)
+		data, err := io.ReadAll(tr)
 		if err != nil {
 			return nil, err
 		}
+		files[h.Name] = sourceFile{data, h.Mode&0111 != 0}
 	}
 	if _, err = io.Copy(io.Discard, out); err != nil {
 		return nil, err
@@ -150,7 +158,7 @@ func readMigrationSource(ctx context.Context, root, rev string) (tree, error) {
 }
 
 func (t tree) write(dir string) error {
-	for p, data := range t {
+	for p, file := range t {
 		if !fs.ValidPath(p) {
 			return fmt.Errorf("invalid snapshot path %q", p)
 		}
@@ -158,7 +166,11 @@ func (t tree) write(dir string) error {
 		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 			return err
 		}
-		if err := os.WriteFile(path, data, 0600); err != nil {
+		mode := fs.FileMode(0600)
+		if file.executable {
+			mode = 0700
+		}
+		if err := os.WriteFile(path, file.data, mode); err != nil {
 			return err
 		}
 	}
@@ -193,8 +205,12 @@ func readWorkspace(dir string) (tree, error) {
 		if left < 0 || len(files) >= 50000 || !info.Mode().IsRegular() {
 			return errors.New("unsupported or oversized submission")
 		}
-		files[p], err = os.ReadFile(path)
-		return err
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		files[p] = sourceFile{data, info.Mode()&0111 != 0}
+		return nil
 	})
 	return files, err
 }
@@ -202,7 +218,11 @@ func readWorkspace(dir string) (tree, error) {
 func (t tree) digest() string {
 	h := sha256.New()
 	for _, p := range slices.Sorted(maps.Keys(t)) {
-		fmt.Fprintf(h, "%s\x00%x\n", p, sha256.Sum256(t[p]))
+		// Keep digests of previously frozen non-executable trees stable.
+		if t[p].executable {
+			h.Write([]byte{0})
+		}
+		fmt.Fprintf(h, "%s\x00%x\n", p, sha256.Sum256(t[p].data))
 	}
 	return fmt.Sprintf("%x", h.Sum(nil))
 }
@@ -236,7 +256,7 @@ func (s migrationScenario) inspect(base, target, submission tree) (tree, []strin
 	manifests := adapter.config().manifests
 	tests := s.tests()
 	for _, p := range manifests {
-		if !bytes.Equal(target[p], submission[p]) {
+		if target[p].executable != submission[p].executable || !bytes.Equal(target[p].data, submission[p].data) {
 			pin, err := adapter.pin(submission, s.Package)
 			if err != nil || pin.version != s.To {
 				return nil, nil, errors.New("requested dependency was not installed in the submitted lockfile")
@@ -251,7 +271,7 @@ func (s migrationScenario) inspect(base, target, submission tree) (tree, []strin
 	for _, p := range slices.Sorted(maps.Keys(paths)) {
 		before, had := base[p]
 		after, has := submission[p]
-		if had == has && bytes.Equal(before, after) {
+		if had == has && before.executable == after.executable && bytes.Equal(before.data, after.data) {
 			continue
 		}
 		if !slices.Contains(manifests, p) && (slices.Contains(tests, p) || protectedSource.MatchString(p) || adapter.protected(p)) {

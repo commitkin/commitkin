@@ -307,8 +307,8 @@ func (o migrateOptions) execute(ctx context.Context, store string) (*migrationRe
 	if err != nil {
 		return nil, err
 	}
-	for path, data := range base {
-		if bytes.Equal(data, probe) {
+	for path, file := range base {
+		if bytes.Equal(file.data, probe) {
 			return nil, fmt.Errorf("keep the protected probe outside the agent source (%s)", path)
 		}
 	}
@@ -323,10 +323,11 @@ func (o migrateOptions) execute(ctx context.Context, store string) (*migrationRe
 		}
 	} else {
 		for _, p := range config.manifests {
-			target[p], err = dir.ReadFile(filepath.Join(s.Target, p))
+			data, err := dir.ReadFile(filepath.Join(s.Target, p))
 			if err != nil {
 				return nil, err
 			}
+			target[p] = regularFile(data)
 		}
 	}
 	changes, err := s.transition(base, target)
@@ -354,25 +355,27 @@ func (o migrateOptions) execute(ctx context.Context, store string) (*migrationRe
 		input.Prompt = migrationPrompt(s)
 		for _, path := range s.Guidance {
 			name := filepath.Base(path)
-			if !safeSource(path) || name == "variation.md" || slices.Contains(config.manifests, name) || files[name] != nil {
+			if !safeSource(path) || name == "variation.md" || slices.Contains(config.manifests, name) || files[name].data != nil {
 				return nil, errors.New("expected unique guidance filenames")
 			}
-			files[name], err = dir.ReadFile(path)
+			data, err := dir.ReadFile(path)
 			if err != nil {
 				return nil, err
 			}
+			files[name] = regularFile(data)
 		}
 		if o.variation != "" {
-			files["variation.md"], err = os.ReadFile(o.variation)
+			data, err := os.ReadFile(o.variation)
 			if err != nil {
 				return nil, err
 			}
+			files["variation.md"] = regularFile(data)
 		}
-		for p, data := range files {
-			if bytes.Equal(data, probe) {
+		for p, file := range files {
+			if bytes.Equal(file.data, probe) {
 				return nil, errors.New("keep the protected probe out of agent guidance")
 			}
-			input.Guidance[p] = checksum(data)
+			input.Guidance[p] = checksum(file.data)
 		}
 	}
 	input.Image, err = resolveImage(ctx, s.Image)
@@ -452,7 +455,7 @@ func (r *migrationReport) evaluate(ctx context.Context, lab migrationLab, base, 
 		if reference != nil {
 			conditions = []string{"reference"}
 		}
-		if guidance["variation.md"] != nil {
+		if guidance["variation.md"].data != nil {
 			conditions = append(conditions, "revised")
 			if i%2 == 1 {
 				slices.Reverse(conditions)

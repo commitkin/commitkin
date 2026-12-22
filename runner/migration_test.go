@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -18,9 +19,9 @@ import (
 
 func migrationFixture(v string) tree {
 	return tree{
-		manifestFile: []byte(fmt.Sprintf(`{"dependencies":{"library":"%s"},"scripts":{"test":"vitest run"}}`, v)),
-		lockFile:     []byte(fmt.Sprintf(`{"lockfileVersion":3,"packages":{"":{},"node_modules/library":{"version":"%[1]s","integrity":"sha512-data","resolved":"https://registry.npmjs.org/library/-/library-%[1]s.tgz"}}}`, v)),
-		"src/app.ts": []byte("old"), "custom.ts": []byte("assert"), "test/unit.ts": []byte("expect"), "vitest.config.ts": []byte("setup"),
+		manifestFile: regularFile([]byte(fmt.Sprintf(`{"dependencies":{"library":"%s"},"scripts":{"test":"vitest run"}}`, v))),
+		lockFile:     regularFile([]byte(fmt.Sprintf(`{"lockfileVersion":3,"packages":{"":{},"node_modules/library":{"version":"%[1]s","integrity":"sha512-data","resolved":"https://registry.npmjs.org/library/-/library-%[1]s.tgz"}}}`, v))),
+		"src/app.ts": regularFile([]byte("old")), "custom.ts": regularFile([]byte("assert")), "test/unit.ts": regularFile([]byte("expect")), "vitest.config.ts": regularFile([]byte("setup")),
 	}
 }
 
@@ -39,7 +40,7 @@ func TestMigrationTransition(t *testing.T) {
 		{lockFile, `"packages":{`, `"packages":{"node_modules/alias":{"name":"library","inBundle":true},`},
 	} {
 		bad := maps.Clone(target)
-		bad[edit[0]] = bytes.ReplaceAll(bad[edit[0]], []byte(edit[1]), []byte(edit[2]))
+		bad[edit[0]] = regularFile(bytes.ReplaceAll(bad[edit[0]].data, []byte(edit[1]), []byte(edit[2])))
 		if _, err := s.transition(base, bad); err == nil {
 			t.Errorf("approved %v", edit)
 		}
@@ -48,12 +49,12 @@ func TestMigrationTransition(t *testing.T) {
 		}
 	}
 	bad := maps.Clone(target)
-	bad["src/app.ts"] = []byte("upgraded")
-	bad["vitest.config.ts"] = []byte("skip")
+	bad["src/app.ts"] = regularFile([]byte("upgraded"))
+	bad["vitest.config.ts"] = regularFile([]byte("skip"))
 	delete(bad, "test/unit.ts")
-	bad["custom.ts"] = []byte("weaker")
+	bad["custom.ts"] = regularFile([]byte("weaker"))
 	clean, review, err := s.inspect(base, target, bad)
-	if err != nil || len(review) != 3 || string(clean["src/app.ts"]) != "upgraded" || string(clean["test/unit.ts"]) != "expect" || string(clean["custom.ts"]) != "assert" || string(clean["vitest.config.ts"]) != "setup" {
+	if err != nil || len(review) != 3 || string(clean["src/app.ts"].data) != "upgraded" || string(clean["test/unit.ts"].data) != "expect" || string(clean["custom.ts"].data) != "assert" || string(clean["vitest.config.ts"].data) != "setup" {
 		t.Fatal(review, err)
 	}
 }
@@ -216,7 +217,7 @@ func TestMigrationReportAndReplay(t *testing.T) {
 		if err := saveJSON(filepath.Join(path, "evidence.json"), r); err != nil {
 			t.Fatal(err)
 		}
-		events := tree{attempt.ID + "/change.patch": {}, attempt.ID + "/events.jsonl": []byte(`{"type":"item.completed","item":{"type":"agent_message","phase":"final_answer","text":"<script>agent summary</script>"}}`)}
+		events := tree{attempt.ID + "/change.patch": {}, attempt.ID + "/events.jsonl": regularFile([]byte(`{"type":"item.completed","item":{"type":"agent_message","phase":"final_answer","text":"<script>agent summary</script>"}}`))}
 		if err := events.write(path); err != nil {
 			t.Fatal(err)
 		}
@@ -240,7 +241,7 @@ func TestMigrationReportAndReplay(t *testing.T) {
 		if code, _, _ := cliOutput(t, "migrate", "report", "--html", copyPath, id); code != 2 {
 			t.Fatal("overwrote an existing report")
 		}
-		input := tree{"probe.ts": []byte("changed"), "base/a": {}, "target/b": {}, attempt.ID + "/submission/c": {}, attempt.ID + "/change.patch": {}}
+		input := tree{"probe.ts": regularFile([]byte("changed")), "base/a": {}, "target/b": {}, attempt.ID + "/submission/c": {}, attempt.ID + "/change.patch": {}}
 		if err := input.write(path); err != nil {
 			t.Fatal(err)
 		}
@@ -279,14 +280,14 @@ echo '{"type":"turn.completed","usage":{"input_tokens":10}}'
 	run := migrationRun{Scenario: migrationScenario{Model: "example"}}
 	files := tree{"guide": {}, "variation.md": {}}
 	out, err := a.codex(t.Context(), run, dir, base, target, files)
-	if err != nil || base.digest() != original || string(out["src/app.ts"]) != "migrated\n" || !reflect.DeepEqual(out[manifestFile], target[manifestFile]) || len(a.Usage) == 0 {
+	if err != nil || base.digest() != original || string(out["src/app.ts"].data) != "migrated\n" || !reflect.DeepEqual(out[manifestFile], target[manifestFile]) || len(a.Usage) == 0 {
 		t.Fatal(err, a)
 	}
 	if err = os.WriteFile(bin, []byte("#!/bin/sh\necho partial > custom.ts\nexit 7\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	partial, err := a.codex(t.Context(), run, dir, base, target, files)
-	if err == nil || string(partial["custom.ts"]) != "partial\n" {
+	if err == nil || string(partial["custom.ts"].data) != "partial\n" {
 		t.Fatal("lost failed attempt")
 	}
 	ctx, cancel := context.WithCancel(t.Context())
@@ -366,10 +367,10 @@ func TestMigrationOriginalSuites(t *testing.T) {
 func TestMigrationUnrelatedLockfileDrift(t *testing.T) {
 	base, target := migrationFixture("1.0.0"), migrationFixture("2.0.0")
 	for _, files := range []tree{base, target} {
-		files[manifestFile] = bytes.Replace(files[manifestFile], []byte(`"library":`), []byte(`"other":"^1","library":`), 1)
-		files[lockFile] = bytes.Replace(files[lockFile], []byte(`"packages":{`), []byte(`"packages":{"node_modules/other":{"version":"1.0.0","resolved":"https://registry.npmjs.org/other/-/other-1.0.0.tgz","integrity":"sha512-info"},`), 1)
+		files[manifestFile] = regularFile(bytes.Replace(files[manifestFile].data, []byte(`"library":`), []byte(`"other":"^1","library":`), 1))
+		files[lockFile] = regularFile(bytes.Replace(files[lockFile].data, []byte(`"packages":{`), []byte(`"packages":{"node_modules/other":{"version":"1.0.0","resolved":"https://registry.npmjs.org/other/-/other-1.0.0.tgz","integrity":"sha512-info"},`), 1))
 	}
-	target[lockFile] = bytes.ReplaceAll(target[lockFile], []byte("1.0.0"), []byte("1.0.1"))
+	target[lockFile] = regularFile(bytes.ReplaceAll(target[lockFile].data, []byte("1.0.0"), []byte("1.0.1")))
 	s := migrationScenario{Package: "library", To: "2.0.0"}
 	if _, err := s.transition(base, target); err == nil || !strings.Contains(err.Error(), "unrelated direct dependency") {
 		t.Fatal(err)
@@ -392,5 +393,54 @@ func TestMigrationTypeCheck(t *testing.T) {
 		if m.Verdict != tc.want {
 			t.Errorf("got %s for %q", m.Verdict, tc.output)
 		}
+	}
+}
+
+func TestMigrationExecutableSnapshot(t *testing.T) {
+	root := t.TempDir()
+	base := migrationFixture("1.0.0")
+	base["test/run"] = sourceFile{[]byte("#!/bin/sh\necho ready\n"), true}
+	if err := base.write(root); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"init", "-q"}, {"add", "."}, {"commit", "-qm", "script"}} {
+		if _, err := git(t.Context(), root, nil, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rev, err := git(t.Context(), root, nil, "rev-parse", "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := readMigrationSource(t.Context(), root, strings.TrimSpace(string(rev)))
+	if err != nil || snapshot.digest() != base.digest() {
+		t.Fatal("archive lost permissions", err)
+	}
+	dir := t.TempDir()
+	if err := snapshot.write(dir); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "test/run")
+	if out, err := exec.Command(path).Output(); err != nil || string(out) != "ready\n" {
+		t.Fatal(err, string(out))
+	}
+	frozen, err := readWorkspace(dir)
+	if err != nil || frozen.digest() != snapshot.digest() {
+		t.Fatal("snapshot changed", err)
+	}
+	if err := os.Chmod(path, 0600); err != nil {
+		t.Fatal(err)
+	}
+	changed, err := readWorkspace(dir)
+	if err != nil || changed.digest() == snapshot.digest() {
+		t.Fatal("mode-only edit missed", err)
+	}
+	clean, review, err := (migrationScenario{}).inspect(snapshot, snapshot, changed)
+	if err != nil || len(review) != 1 || review[0] != "test/run" || !clean["test/run"].executable {
+		t.Fatal(review, err)
+	}
+	patch, err := migrationDiff(t.Context(), root, snapshot, changed)
+	if err != nil || !bytes.Contains(patch, []byte("old mode 100755\nnew mode 100644")) {
+		t.Fatal(string(patch), err)
 	}
 }

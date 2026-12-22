@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
@@ -16,15 +17,21 @@ assert.equal(manifest.version, version);
 assert.equal(installed.version, version);
 assert.equal(installed.integrity, locked.integrity);
 assert.equal(installed.resolved, locked.resolved);
-const entry = createRequire("/work/package.json").resolve(name);
-assert(realpathSync(entry).startsWith("/work/" + location + "/"));
+let entry;
+try {
+  entry = createRequire(import.meta.url).resolve(name);
+} catch (error) {
+  if (error.code !== "ERR_PACKAGE_PATH_NOT_EXPORTED") throw error;
+  entry = fileURLToPath(import.meta.resolve(name));
+}
+assert(realpathSync(entry).startsWith(join(process.cwd(), location) + "/"));
 
 function fingerprint() {
   const hash = createHash("sha256");
   const files = readdirSync(location, {recursive: true}).sort();
   for (const path of files) {
     const file = join(location, path);
-    assert.equal(realpathSync(file), "/work/" + file);
+    assert.equal(realpathSync(file), join(process.cwd(), file));
     if (statSync(file).isFile()) {
       hash.update(path + "\0").update(createHash("sha256").update(readFileSync(file)).digest());
     }

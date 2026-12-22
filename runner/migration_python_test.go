@@ -18,7 +18,7 @@ func pythonFixture(t *testing.T) tree {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return tree{pythonLock: lock, "test_cart.py": []byte("original"), "tests/receipt_test.py": {}, "cart.py": {}}
+	return tree{pythonLock: regularFile(lock), "test_cart.py": regularFile([]byte("original")), "tests/receipt_test.py": {}, "cart.py": {}}
 }
 
 func TestPythonMigrationInit(t *testing.T) {
@@ -72,13 +72,13 @@ func TestPythonMigrationInit(t *testing.T) {
 func TestPythonMigrationApprovesOnlyReviewedPins(t *testing.T) {
 	base := pythonFixture(t)
 	s := migrationScenario{Ecosystem: "python", Package: "Click", To: "8.2.1", Pytest: []string{"test_cart.py"}}
-	lock := strings.Replace(string(base[pythonLock]), "8.1.8", "8.2.1", 1)
-	target := tree{pythonLock: []byte(lock)}
+	lock := strings.Replace(string(base[pythonLock].data), "8.1.8", "8.2.1", 1)
+	target := tree{pythonLock: regularFile([]byte(lock))}
 	if changes, err := s.transition(base, target); err != nil || !slices.Equal(changes, []string{"click: 8.1.8 → 8.2.1"}) {
 		t.Fatal(changes, err)
 	}
 	for _, bad := range []string{
-		string(base[pythonLock]),
+		string(base[pythonLock].data),
 		strings.Replace(lock, "==", "<=", 1),
 		strings.Replace(lock, "--hash=sha256:", "--hash=md5:", 1),
 		strings.Replace(lock, "pytest==", "other==", 1),
@@ -88,24 +88,24 @@ func TestPythonMigrationApprovesOnlyReviewedPins(t *testing.T) {
 		lock + strings.Replace(strings.Split(lock, "\n")[0], "click", "CLICK", 1),
 		lock + "another==1.0\n",
 	} {
-		if _, err := s.transition(base, tree{pythonLock: []byte(bad)}); err == nil {
+		if _, err := s.transition(base, tree{pythonLock: regularFile([]byte(bad))}); err == nil {
 			t.Errorf("accepted %s", bad)
 		}
 	}
 	s.Companions = []string{"PyTest"}
-	if changes, err := s.transition(base, tree{pythonLock: []byte(strings.Replace(lock, "8.4.2", "8.4.3", 1))}); err != nil || len(changes) != 2 {
+	if changes, err := s.transition(base, tree{pythonLock: regularFile([]byte(strings.Replace(lock, "8.4.2", "8.4.3", 1)))}); err != nil || len(changes) != 2 {
 		t.Fatal(changes, err)
 	}
 	submission := mergeTarget(base, target)
 	for _, p := range []string{"test_cart.py", "conftest.py", "pytest.ini", "pyproject.toml", "other_test.py"} {
-		submission[p] = []byte("changed")
+		submission[p] = regularFile([]byte("changed"))
 	}
-	submission["cart.py"] = []byte("updated")
+	submission["cart.py"] = regularFile([]byte("updated"))
 	clean, review, err := s.inspect(base, target, submission)
-	if err != nil || len(review) != 5 || string(clean["cart.py"]) != "updated" || !bytes.Equal(clean["test_cart.py"], base["test_cart.py"]) || clean["conftest.py"] != nil {
+	if err != nil || len(review) != 5 || string(clean["cart.py"].data) != "updated" || !bytes.Equal(clean["test_cart.py"].data, base["test_cart.py"].data) || clean["conftest.py"].data != nil {
 		t.Fatal(review, err)
 	}
-	submission[pythonLock] = []byte(lock + "# unapproved edit\n")
+	submission[pythonLock] = regularFile([]byte(lock + "# unapproved edit\n"))
 	if clean, review, err := s.inspect(base, target, submission); err != nil || clean != nil || len(review) == 0 {
 		t.Fatal(review, err)
 	}
