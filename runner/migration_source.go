@@ -1,7 +1,7 @@
 package main
 
 import (
-	"archive/tar"
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/sha256"
@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -44,6 +45,14 @@ type migrationScenario struct {
 }
 
 type observations map[string]any
+
+// Use the same lossless representation for scenarios, probe output and saved evidence.
+func (o *observations) UnmarshalJSON(data []byte) error {
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.UseNumber()
+	return decoder.Decode((*map[string]any)(o))
+}
+
 type sourceFile struct {
 	data       []byte
 	executable bool
@@ -113,7 +122,36 @@ func readMigrationSource(ctx context.Context, root, rev string) (tree, error) {
 	if !revisionPattern.MatchString(rev) {
 		return nil, errors.New("pin the application to a full commit SHA")
 	}
-	cmd := gitCommand(ctx, root, nil, "archive", rev)
+	// Read Git objects directly. Archives apply export-ignore and export-subst.
+	var listing limitedLog
+	cmd := gitCommand(ctx, root, nil, "--no-replace-objects", "ls-tree", "-rz", "--full-tree", rev+"^{commit}")
+	cmd.Stdout = &listing
+	if err := cmd.Run(); err != nil {
+		return nil, err
+	}
+	if listing.overflow {
+		return nil, errors.New("oversized source listing")
+	}
+	type entry struct {
+		path, id   string
+		executable bool
+	}
+	var entries []entry
+	var ids bytes.Buffer
+	for record := range strings.SplitSeq(strings.TrimSuffix(listing.String(), "\x00"), "\x00") {
+		if record == "" {
+			continue
+		}
+		meta, path, _ := strings.Cut(record, "\t")
+		mode, id, _ := strings.Cut(meta, " blob ")
+		if (mode != "100644" && mode != "100755") || !revisionPattern.MatchString(id) || !safeSource(path) || len(entries) >= 50000 {
+			return nil, fmt.Errorf("unsupported or oversized source: %s", path)
+		}
+		entries = append(entries, entry{path, id, mode == "100755"})
+		fmt.Fprintln(&ids, id)
+	}
+
+	cmd = gitCommand(ctx, root, ids.Bytes(), "--no-replace-objects", "cat-file", "--batch")
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		return nil, err
@@ -127,32 +165,28 @@ func readMigrationSource(ctx context.Context, root, rev string) (tree, error) {
 			cmd.Wait()
 		}
 	}()
+	reader := bufio.NewReader(out)
 	files := tree{}
-	tr := tar.NewReader(out)
-	left := int64(128 << 20)
-	for {
-		h, err := tr.Next()
-		if err == io.EOF {
-			break
-		}
+	left := 128 << 20
+	for _, e := range entries {
+		header, err := reader.ReadString('\n')
 		if err != nil {
 			return nil, err
 		}
-		if h.Typeflag == tar.TypeDir || h.Typeflag == tar.TypeXGlobalHeader {
-			continue
+		raw, ok := strings.CutPrefix(strings.TrimSuffix(header, "\n"), e.id+" blob ")
+		size, err := strconv.Atoi(raw)
+		if !ok || err != nil || size < 0 || size > left {
+			return nil, fmt.Errorf("missing or oversized blob: %s", e.path)
 		}
-		left -= h.Size
-		if h.Typeflag != tar.TypeReg || !safeSource(h.Name) || left < 0 || len(files) >= 50000 {
-			return nil, fmt.Errorf("unsupported or oversized source: %s", h.Name)
-		}
-		data, err := io.ReadAll(tr)
-		if err != nil {
+		left -= size
+		data := make([]byte, size+1)
+		if _, err := io.ReadFull(reader, data); err != nil {
 			return nil, err
 		}
-		files[h.Name] = sourceFile{data, h.Mode&0111 != 0}
-	}
-	if _, err = io.Copy(io.Discard, out); err != nil {
-		return nil, err
+		if data[size] != '\n' {
+			return nil, errors.New("invalid Git blob separator")
+		}
+		files[e.path] = sourceFile{data[:size], e.executable}
 	}
 	if err = cmd.Wait(); err != nil {
 		return nil, err

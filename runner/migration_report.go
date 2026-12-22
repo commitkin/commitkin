@@ -12,7 +12,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"reflect"
 	goruntime "runtime"
 	"slices"
 	"strings"
@@ -65,9 +64,10 @@ func openMigration(ctx context.Context, path string) error {
 }
 
 type migrationTotals struct {
-	Attempts  int            `json:"attempts"`
-	Verified  int            `json:"verified"`
-	Workflows map[string]int `json:"matched_observations"`
+	ActualModels []*string      `json:"actual_models,omitempty"`
+	Attempts     int            `json:"attempts"`
+	Verified     int            `json:"verified"`
+	Workflows    map[string]int `json:"matched_observations"`
 }
 
 func (r migrationReport) totals() map[string]migrationTotals {
@@ -77,18 +77,51 @@ func (r migrationReport) totals() map[string]migrationTotals {
 		if t.Workflows == nil {
 			t.Workflows = map[string]int{}
 		}
+		if r.Run.Agent == "codex" {
+			var model *string
+			if a.Model != "" {
+				model = &a.Model
+			}
+			t.ActualModels = append(t.ActualModels, model)
+		}
 		t.Attempts++
 		if a.Evidence.Verdict == "verified" {
 			t.Verified++
 		}
 		for k, want := range r.Run.Scenario.Expected {
-			if v, ok := a.Evidence.Observed[k]; ok && reflect.DeepEqual(v, want) {
+			if v, ok := a.Evidence.Observed[k]; ok && equalObservation(v, want) {
 				t.Workflows[k]++
 			}
 		}
 		totals[a.Condition] = t
 	}
 	return totals
+}
+
+func (r migrationReport) comparisonInputs(totals map[string]migrationTotals) (map[string]json.RawMessage, error) {
+	r.Run.Scenario.Guidance = nil // Guidance hashes already capture the contents of the local files.
+	inputs := struct {
+		migrationRun
+		Models map[string][]*string `json:"actual_models,omitempty"`
+	}{migrationRun: r.Run}
+	if r.Run.Agent == "codex" {
+		inputs.Models = make(map[string][]*string)
+		for condition, t := range totals {
+			inputs.Models[condition] = t.ActualModels
+		}
+	}
+	data, err := json.Marshal(inputs)
+	if err != nil {
+		return nil, err
+	}
+	// Keep nested observation numbers intact when comparing the scenario.
+	var fields map[string]json.RawMessage
+	if err = json.Unmarshal(data, &fields); err != nil {
+		return nil, err
+	}
+	delete(fields, "id")
+	delete(fields, "created")
+	return fields, nil
 }
 
 func compareMigrations(store, left, right string) (any, error) {
@@ -100,29 +133,26 @@ func compareMigrations(store, left, right string) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	x, y := a.Run, b.Run
-	x.ID, y.ID = "", ""
-	x.Created = y.Created
-	x.Scenario.Guidance = nil
-	y.Scenario.Guidance = nil
-	fields := func(v migrationRun) map[string]any {
-		data, _ := json.Marshal(v)
-		var obj map[string]any
-		json.Unmarshal(data, &obj)
-		return obj
+	before, after := a.totals(), b.totals()
+	l, err := a.comparisonInputs(before)
+	if err != nil {
+		return nil, err
 	}
-	l, r := fields(x), fields(y)
-	changes := map[string][2]any{}
+	r, err := b.comparisonInputs(after)
+	if err != nil {
+		return nil, err
+	}
+	changes := map[string][2]json.RawMessage{}
 	keys := maps.Clone(l)
 	maps.Copy(keys, r)
 	for k := range keys {
-		if !reflect.DeepEqual(l[k], r[k]) {
-			changes[k] = [2]any{l[k], r[k]}
+		if !bytes.Equal(l[k], r[k]) {
+			changes[k] = [2]json.RawMessage{l[k], r[k]}
 		}
 	}
 	return map[string]any{
 		"version": 1, "left": left, "right": right, "changed_inputs": changes,
-		"before": a.totals(), "after": b.totals(),
+		"before": before, "after": after,
 		"before_status": a.Verdict, "after_status": b.Verdict,
 	}, nil
 }
@@ -150,7 +180,7 @@ func (r migrationReport) workflowRows() []workflowRow {
 		switch {
 		case !row.Present:
 			row.Status = "Unknown"
-		case !reflect.DeepEqual(row.Observed, row.Expected):
+		case !equalObservation(row.Observed, row.Expected):
 			row.Status = "Changed"
 		default:
 			row.Status = "Matched"

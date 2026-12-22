@@ -27,6 +27,7 @@ type migrationConfig struct {
 	verifyCommand                                         func(consumer) bool
 	framework, image, lock, probe, frozenProbe, testProbe string
 	manifests                                             []string
+	conflictingLock                                       string
 	volume                                                string
 	mounts                                                []string
 	probeCommand                                          string

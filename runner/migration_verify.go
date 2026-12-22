@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math/big"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -56,6 +57,7 @@ type measurement struct {
 type migrationLab struct {
 	scenario migrationScenario
 	image    string
+	platform string
 	probe    []byte
 	work     string
 }
@@ -74,15 +76,9 @@ func (d dependencies) close() {
 func (lab migrationLab) container(ctx context.Context, network, dir string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
-	// Nested mounts need an existing directory under the read-only checkout.
-	if path, ok := strings.CutPrefix(lab.scenario.adapter().config().volume, "/work/"); ok {
-		if err := os.MkdirAll(filepath.Join(dir, path), 0700); err != nil {
-			return nil, err
-		}
-	}
 	name := randomName()
 	defer cleanupDocker("rm", "-f", name)
-	options := []string{"run", "--pull=never", "--name", name, "--cap-drop=ALL",
+	options := []string{"run", "--pull=never", "--platform=" + lab.platform, "--name", name, "--cap-drop=ALL",
 		"--security-opt=no-new-privileges", "--pids-limit=512", "--memory=4g", "--cpus=2",
 		"--network=" + network, "-w", "/work", "-v", dir + ":/work:ro", "--entrypoint", "sh",
 	}
@@ -104,6 +100,20 @@ func (lab migrationLab) container(ctx context.Context, network, dir string, args
 	return log.Bytes(), nil
 }
 
+// Only the child mounted at /work is readable across UIDs. The temporary
+// parent and all persisted evidence stay private, including on replay.
+func (c migrationConfig) writeMount(dir string, files tree) error {
+	if err := files.write(dir); err != nil {
+		return err
+	}
+	if path, ok := strings.CutPrefix(c.volume, "/work/"); ok {
+		if err := os.MkdirAll(filepath.Join(dir, path), 0700); err != nil {
+			return err
+		}
+	}
+	return makeContainerReadable(dir)
+}
+
 func (lab migrationLab) prepare(ctx context.Context, t tree) (dependencies, error) {
 	var d dependencies
 	adapter := lab.scenario.adapter()
@@ -112,25 +122,27 @@ func (lab migrationLab) prepare(ctx context.Context, t tree) (dependencies, erro
 		return d, err
 	}
 
-	dir, err := os.MkdirTemp(lab.work, "install-")
+	tmp, err := os.MkdirTemp(lab.work, "install-")
 	if err != nil {
 		return d, err
 	}
-	defer os.RemoveAll(dir)
-	if install := adapter.config().installSuite; install != nil {
+	defer os.RemoveAll(tmp)
+	dir := filepath.Join(tmp, "work")
+	config := adapter.config()
+	if install := config.installSuite; install != nil {
 		if _, err = install(dir); err != nil {
 			return d, err
 		}
 	}
 	files, command := adapter.setup(lab.scenario, t, v)
-	if err = files.write(dir); err != nil {
+	if err = config.writeMount(dir, files); err != nil {
 		return d, err
 	}
 	d.volume = randomName()
 	if err = docker(ctx, "volume", "create", d.volume); err != nil {
 		return d, err
 	}
-	args := []string{"-v", d.volume + ":" + adapter.config().volume, lab.image, "-ec"}
+	args := []string{"-v", d.volume + ":" + config.volume, lab.image, "-ec"}
 	data, err := lab.container(ctx, "bridge", dir, append(args, command...)...)
 	if err != nil {
 		d.close()
@@ -145,18 +157,19 @@ func (lab migrationLab) prepare(ctx context.Context, t tree) (dependencies, erro
 
 func (lab migrationLab) measure(ctx context.Context, t tree, d dependencies, baseline *measurement, review []string) (m measurement) {
 	m = measurement{Version: 1, Installed: d.installed, Verdict: "inconclusive", Review: review}
-	dir, err := os.MkdirTemp(lab.work, "verify-")
+	tmp, err := os.MkdirTemp(lab.work, "verify-")
 	if err != nil {
 		m.Reason = err.Error()
 		return
 	}
-	defer os.RemoveAll(dir)
-	if err = t.write(dir); err != nil {
+	defer os.RemoveAll(tmp)
+	dir := filepath.Join(tmp, "work")
+	adapter := lab.scenario.adapter()
+	config := adapter.config()
+	if err = config.writeMount(dir, t); err != nil {
 		m.Reason = err.Error()
 		return
 	}
-	adapter := lab.scenario.adapter()
-	config := adapter.config()
 	run := func(script string, tests ...string) ([]byte, error) {
 		args := []string{"--read-only", "--tmpfs", "/tmp:rw,nosuid,size=512m", "-e", "HOME=/tmp", "-v"}
 		mount := d.volume + ":" + config.volume
@@ -176,7 +189,12 @@ func (lab migrationLab) measure(ctx context.Context, t tree, d dependencies, bas
 		return
 	}
 	// A fresh container receives the probe only after the original suite has exited.
-	if err = os.WriteFile(filepath.Join(dir, config.testProbe), lab.probe, 0600); err != nil {
+	probe := filepath.Join(dir, config.testProbe)
+	if err = os.WriteFile(probe, lab.probe, 0600); err != nil {
+		m.Reason = err.Error()
+		return
+	}
+	if err = os.Chmod(probe, 0444); err != nil {
 		m.Reason = err.Error()
 		return
 	}
@@ -211,6 +229,40 @@ func (m *measurement) recordTests(framework string, data []byte) error {
 	return nil
 }
 
+// A workflow can emit 1, 1.0 or 1e0 for the same value. Compare different
+// spellings exactly while preserving the original JSON in the evidence.
+func equalObservation(a, b any) bool {
+	switch x := a.(type) {
+	case json.Number:
+		y, ok := b.(json.Number)
+		if !ok {
+			return false
+		}
+		if x == y {
+			return true
+		}
+		left, okLeft := new(big.Rat).SetString(x.String())
+		right, okRight := new(big.Rat).SetString(y.String())
+		return okLeft && okRight && left.Cmp(right) == 0
+	case []any:
+		y, ok := b.([]any)
+		return ok && slices.EqualFunc(x, y, equalObservation)
+	case map[string]any:
+		y, ok := b.(map[string]any)
+		return ok && maps.EqualFunc(x, y, equalObservation)
+	default:
+		return reflect.DeepEqual(a, b)
+	}
+}
+
+func (m measurement) sameBaseline(other measurement) bool {
+	if !maps.EqualFunc(m.Observed, other.Observed, equalObservation) {
+		return false
+	}
+	m.Observed, other.Observed = nil, nil
+	return reflect.DeepEqual(m, other)
+}
+
 func (m *measurement) grade(expected observations, baseline *measurement) {
 	if len(expected) == 0 || !slices.Equal(slices.Sorted(maps.Keys(expected)), slices.Sorted(maps.Keys(m.Observed))) {
 		m.Verdict = "inconclusive"
@@ -218,7 +270,7 @@ func (m *measurement) grade(expected observations, baseline *measurement) {
 		return
 	}
 	for _, k := range slices.Sorted(maps.Keys(expected)) {
-		if !reflect.DeepEqual(expected[k], m.Observed[k]) {
+		if !equalObservation(expected[k], m.Observed[k]) {
 			m.Changed = append(m.Changed, k)
 		}
 	}

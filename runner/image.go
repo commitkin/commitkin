@@ -49,18 +49,30 @@ type imageInspection struct {
 	Config                    jsontext.Value
 }
 
-// Inspect the immutable ID used for execution. A registry lookup is only
-// needed for descriptor IDs, and never resolves a mutable tag.
+// Inspect the immutable ID used for execution. For replay select the recorded
+// platform explicitly, even if the Docker client now defaults to another one.
+func (r runtime) localImage(ctx context.Context, id, platform string) (imageInspection, string) {
+	var img imageInspection
+	if !imageDigest.MatchString(id) {
+		return img, ""
+	}
+	args := []string{"image", "inspect", "--format", "{{json .}}"}
+	if platform != "" {
+		args = append(args, "--platform="+platform)
+	}
+	data, err := r.dockerCommand(ctx, append(args, id)...).Output()
+	if err != nil || json.Unmarshal(data, &img) != nil || img.ID != id || img.Os == "unknown" || img.Architecture == "unknown" {
+		return img, ""
+	}
+	return img, (imagePlatform{img.Os, img.Architecture, img.Variant}).name()
+}
+
+// A registry lookup is only needed for descriptor IDs, and never resolves a mutable tag.
 func (r runtime) inspectImage(ctx context.Context, ref, id string) (platform, config, settings string) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
-	data, err := r.dockerCommand(ctx, "image", "inspect", "--format", "{{json .}}", id).Output()
-	var img imageInspection
-	if err != nil || json.Unmarshal(data, &img) != nil || img.ID != id || !imageDigest.MatchString(id) {
-		return "", "", ""
-	}
-	platform = (imagePlatform{img.Os, img.Architecture, img.Variant}).name()
-	if platform == "" || img.Os == "unknown" || img.Architecture == "unknown" {
+	img, platform := r.localImage(ctx, id, "")
+	if platform == "" {
 		return "", "", ""
 	}
 	settings = r.preparedRuntime(img.Config)

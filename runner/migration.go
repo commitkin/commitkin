@@ -280,6 +280,19 @@ func (o migrateOptions) validate(s migrationScenario) error {
 	return nil
 }
 
+func (r *migrationRun) resolveImage(ctx context.Context) error {
+	id, err := resolveImage(ctx, r.Scenario.Image)
+	if err != nil {
+		return err
+	}
+	_, platform := (runtime{}).localImage(ctx, id, "")
+	if platform == "" {
+		return errors.New("could not establish image platform")
+	}
+	r.Image, r.Platform = id, platform
+	return nil
+}
+
 func (o migrateOptions) execute(ctx context.Context, store string) (*migrationReport, error) {
 	var s migrationScenario
 	if err := loadJSON(o.scenario, &s); err != nil {
@@ -326,10 +339,20 @@ func (o migrateOptions) execute(ctx context.Context, store string) (*migrationRe
 		if err != nil {
 			return nil, err
 		}
+		if _, exists := ref[config.conflictingLock]; exists {
+			return nil, fmt.Errorf("target contains conflicting %s", config.conflictingLock)
+		}
 		for _, p := range config.manifests {
 			target[p] = ref[p]
 		}
 	} else {
+		if config.conflictingLock != "" {
+			if _, err := dir.Lstat(filepath.Join(s.Target, config.conflictingLock)); err == nil {
+				return nil, fmt.Errorf("target contains conflicting %s", config.conflictingLock)
+			} else if !errors.Is(err, os.ErrNotExist) {
+				return nil, err
+			}
+		}
 		for _, p := range config.manifests {
 			data, err := dir.ReadFile(filepath.Join(s.Target, p))
 			if err != nil {
@@ -386,13 +409,8 @@ func (o migrateOptions) execute(ctx context.Context, store string) (*migrationRe
 			input.Guidance[p] = checksum(file.data)
 		}
 	}
-	input.Image, err = resolveImage(ctx, s.Image)
-	if err != nil {
+	if err = input.resolveImage(ctx); err != nil {
 		return nil, err
-	}
-	input.Platform, _, _ = (runtime{}).inspectImage(ctx, s.Image, input.Image)
-	if input.Platform == "" {
-		return nil, errors.New("could not establish image platform")
 	}
 	path := filepath.Join(store, input.ID)
 	if err = os.MkdirAll(store, 0700); err != nil {
@@ -417,7 +435,7 @@ func (o migrateOptions) execute(ctx context.Context, store string) (*migrationRe
 		return nil, err
 	}
 	report := &migrationReport{Run: input, HTML: filepath.Join(path, "report.html"), Verdict: "inconclusive"}
-	lab := migrationLab{s, input.Image, probe, path}
+	lab := migrationLab{s, input.Image, input.Platform, probe, path}
 	if err = report.evaluate(ctx, lab, base, target, reference, files); err != nil {
 		report.Error = err.Error()
 	}
@@ -440,7 +458,7 @@ func (r *migrationReport) evaluate(ctx context.Context, lab migrationLab, base, 
 	for range 2 {
 		m := lab.measure(ctx, base, original, nil, nil)
 		r.Baselines = append(r.Baselines, m)
-		if m.Verdict != "verified" || !reflect.DeepEqual(m, r.Baselines[0]) {
+		if m.Verdict != "verified" || !m.sameBaseline(r.Baselines[0]) {
 			if m.Verdict != "inconclusive" {
 				r.Verdict = "baseline_failed"
 			}
@@ -644,10 +662,13 @@ func replayMigration(ctx context.Context, store, id string) (measurement, error)
 	if _, err = r.Scenario.transition(base, target); err != nil {
 		return result, err
 	}
-	if _, err = resolveImage(ctx, r.Image); err != nil {
-		return result, err
+	if !platformName.MatchString(r.Platform) {
+		return result, errors.New("missing or invalid recorded migration platform")
 	}
-	lab := migrationLab{r.Scenario, r.Image, probe, store}
+	if _, platform := (runtime{}).localImage(ctx, r.Image, r.Platform); platform != r.Platform {
+		return result, errors.New("recorded migration image or platform unavailable")
+	}
+	lab := migrationLab{r.Scenario, r.Image, r.Platform, probe, path}
 	d, err := lab.prepare(ctx, mergeTarget(base, target))
 	if err != nil {
 		return result, err

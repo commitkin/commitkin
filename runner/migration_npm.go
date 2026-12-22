@@ -16,13 +16,14 @@ import (
 
 const manifestFile = "package.json"
 const lockFile = "package-lock.json"
+const shrinkwrapFile = "npm-shrinkwrap.json"
 
 //go:embed assets/migration.mjs
 var migrationInstaller []byte
 
 func (npmMigration) config() migrationConfig {
 	return migrationConfig{
-		framework: "vitest", image: "node:24-bookworm", lock: lockFile,
+		framework: "vitest", image: "node:24-bookworm", lock: lockFile, conflictingLock: shrinkwrapFile,
 		manifests: []string{manifestFile, lockFile},
 		probe:     "workflow.spec.ts", frozenProbe: "probe.ts", testProbe: "commitkin.spec.ts",
 		volume: "/work/node_modules", mounts: []string{"--tmpfs", "/work/node_modules/.vite:rw", "--tmpfs", "/work/node_modules/.vite-temp:rw"},
@@ -38,7 +39,9 @@ func (npmMigration) discover(name string) bool {
 	return strings.HasSuffix(name, ".spec.ts") || strings.HasSuffix(name, ".test.ts")
 }
 
-func (npmMigration) protected(path string) bool { return path == "prisma/schema.prisma" }
+func (npmMigration) protected(path string) bool {
+	return path == "prisma/schema.prisma" || path == shrinkwrapFile
+}
 
 func (npmMigration) pin(t tree, name string) (migrationPin, error) {
 	graph, err := locked(t, name)
@@ -95,6 +98,9 @@ type npmEntry struct {
 }
 
 func locked(t tree, name string) (map[string]npmEntry, error) {
+	if _, ok := t[shrinkwrapFile]; ok {
+		return nil, errors.New("npm-shrinkwrap.json can override the reviewed package-lock.json")
+	}
 	var lock struct {
 		LockfileVersion int
 		Packages        map[string]npmEntry

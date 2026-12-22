@@ -24,7 +24,11 @@ func TestMigrationJobSync(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.Typecheck = true
-	lab := migrationLab{s, s.Image, probe, t.TempDir()}
+	run := migrationRun{Scenario: s}
+	if err := run.resolveImage(ctx); err != nil {
+		t.Fatal(err)
+	}
+	lab := migrationLab{s, run.Image, run.Platform, probe, t.TempDir()}
 	for _, rev := range []string{s.Revision, s.Target} {
 		source, err := readMigrationSource(ctx, root, rev)
 		if err != nil {

@@ -399,6 +399,10 @@ func TestMigrationTypeCheck(t *testing.T) {
 func TestMigrationExecutableSnapshot(t *testing.T) {
 	root := t.TempDir()
 	base := migrationFixture("1.0.0")
+	base[".gitattributes"] = regularFile([]byte("test/hidden.spec.ts export-ignore\nsrc/app.ts export-subst\n"))
+	base["test/hidden.spec.ts"] = regularFile([]byte("original"))
+	base["src/app.ts"] = regularFile([]byte(`const commit = "$Format:%H$"`))
+	base["file with spaces"] = regularFile([]byte{0, '\n', 255})
 	base["test/run"] = sourceFile{[]byte("#!/bin/sh\necho ready\n"), true}
 	if err := base.write(root); err != nil {
 		t.Fatal(err)
@@ -414,7 +418,10 @@ func TestMigrationExecutableSnapshot(t *testing.T) {
 	}
 	snapshot, err := readMigrationSource(t.Context(), root, strings.TrimSpace(string(rev)))
 	if err != nil || snapshot.digest() != base.digest() {
-		t.Fatal("archive lost permissions", err)
+		t.Fatal("snapshot differs from committed files or modes", err)
+	}
+	if tests := (migrationScenario{}).discoveredTests(snapshot); !reflect.DeepEqual(tests, []string{"test/hidden.spec.ts"}) {
+		t.Fatal("export-ignore hid a test", tests)
 	}
 	dir := t.TempDir()
 	if err := snapshot.write(dir); err != nil {

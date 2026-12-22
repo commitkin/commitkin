@@ -146,6 +146,7 @@ func TestMigrationClick(t *testing.T) {
 	if err != nil || !bytes.Contains(report, []byte("1 test passed")) || !bytes.Contains(report, []byte("Python "+a.Evidence.Installed.Python)) || bytes.Contains(report, []byte(" · Node ")) {
 		t.Fatal("incorrect Python report", err)
 	}
+	t.Setenv("DOCKER_DEFAULT_PLATFORM", "linux/s390x")
 	code, out, _ = cliOutput(t, "migrate", "verify", a.ID)
 	var replay measurement
 	if code != 0 || json.Unmarshal([]byte(out), &replay) != nil || !reflect.DeepEqual(replay, a.Evidence) {

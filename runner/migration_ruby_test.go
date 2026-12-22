@@ -182,13 +182,13 @@ func TestRubyMigrationEvidence(t *testing.T) {
 	}
 	// Minitest 5.20 predates register_plugin and requires Ruby below 4.
 	s.Image = "ruby:3.4.8"
-	image, err := resolveImage(ctx, s.Image)
-	if err != nil {
+	run := migrationRun{Scenario: s}
+	if err := run.resolveImage(ctx); err != nil {
 		t.Fatal(err)
 	}
 	probe := []byte(`require "rack"
 File.write("/tmp/observations.json", '{"ok":true}')`)
-	lab := migrationLab{s, image, probe, t.TempDir()}
+	lab := migrationLab{s, run.Image, run.Platform, probe, t.TempDir()}
 	deps, err := lab.prepare(ctx, base)
 	if err != nil {
 		t.Fatal(err)
