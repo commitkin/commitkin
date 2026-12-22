@@ -2,8 +2,8 @@ source "https://rubygems.org", cooldown: 3
 
 # Bundle edge Rails instead: gem "rails", github: "rails/rails", branch: "main"
 gem "rails", "~> 8.1.0"
-# Isolated databases, cookies, and URLs per Git worktree [https://github.com/justinko/rails_worktree]
-gem "rails_worktree", github: "justinko/rails_worktree", branch: "main"
+# Isolated databases, cookies, and URLs per Git worktree [https://rubygems.org/gems/railtree]
+gem "railtree", "~> 0.1.1"
 # The modern asset pipeline for Rails [https://github.com/rails/propshaft]
 gem "propshaft"
 # Use postgresql as the database for Active Record

@@ -61,7 +61,7 @@ module Commitkin
 
     # Shared field partials render their own error state.
     config.action_view.field_error_proc = ->(html, _instance) { html }
-    config.x.authentication_cookie_name = RailsWorktree.suffixed(:commitkin_session)
-    config.x.analytics_cookie_name = RailsWorktree.suffixed(:commitkin_analytics)
+    config.x.authentication_cookie_name = Railtree.suffixed(:commitkin_session)
+    config.x.analytics_cookie_name = Railtree.suffixed(:commitkin_analytics)
   end
 end

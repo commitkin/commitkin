@@ -4,7 +4,7 @@ require "puma/configuration"
 
 class PumaConfigurationTest < ActiveSupport::TestCase
   test "linked development previews start workers only on request" do
-    worktree = RailsWorktree::GitWorktree.new(Rails.root)
+    worktree = Railtree::GitWorktree.new(Rails.root)
     refute_includes plugins("development", worktree:), :solid_queue
     refute_includes plugins("development", worktree:, flag: "0"), :solid_queue
     assert_includes plugins("development", worktree:, flag: "1"), :solid_queue
@@ -23,7 +23,7 @@ class PumaConfigurationTest < ActiveSupport::TestCase
       loaded = []
       config = Puma::Configuration.new(config_files: [ Rails.root.join("config/puma.rb").to_s ])
       Rails.stub(:env, ActiveSupport::EnvironmentInquirer.new(environment)) do
-        RailsWorktree.stub(:current, worktree) do
+        Railtree.stub(:current, worktree) do
           config.stub(:load_plugin, ->(name) { loaded << name }) { config.load }
         end
       end

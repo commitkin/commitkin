@@ -168,6 +168,7 @@ Use `Minitest::Mock` with `stub` when the test needs to inspect arguments.
 
 - Run commands via `mise exec --` so the project toolchain is activated for every invocation.
 - On macOS, install system deps with `brew bundle install` (see [Brewfile](Brewfile)).
+- Keep development and test database names static. Railtree isolates them during boot.
 - Linked worktrees get their own databases, session cookie, and Portless URL; see [Worktrees](README.md#worktrees). Do not point a worktree at another checkout's database.
 - Before removing an older linked checkout, run `mise exec -- bin/worktree --skip-server`
   there with the upgraded gem on its original PostgreSQL cluster. Preserve Git's
@@ -197,7 +198,7 @@ Use `Minitest::Mock` with `stub` when the test needs to inspect arguments.
 
 - One Rails app serves every page from a single Portless host per checkout; there is no
   separate marketing or admin host. Get this checkout's URL with
-  `mise exec -- bin/rails runner 'puts RailsWorktree.app_url'`: `http://commitkin.localhost:1355`
+  `mise exec -- bin/rails runner 'puts Railtree.app_url'`: `http://commitkin.localhost:1355`
   in the main checkout, `http://<identity>.commitkin.localhost:1355` in a linked worktree. Don't
   use `portless get commitkin` in a linked worktree; it guesses a branch-based name that Rails
   doesn't serve.

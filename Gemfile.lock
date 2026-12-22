@@ -1,11 +1,3 @@
-GIT
-  remote: https://github.com/justinko/rails_worktree.git
-  revision: 63bf3fa5aafc207e0dd76b7fc170262b9b1302f8
-  branch: main
-  specs:
-    rails_worktree (0.1.0)
-      railties (>= 8.0)
-
 GEM
   remote: https://rubygems.org/
   specs:
@@ -336,6 +328,8 @@ GEM
       thor (~> 1.0, >= 1.2.2)
       tsort (>= 0.2)
       zeitwerk (~> 2.6)
+    railtree (0.1.1)
+      railties (>= 8.0)
     rainbow (3.1.1)
     rake (13.4.2)
     rbs (4.3.0)
@@ -499,7 +493,7 @@ DEPENDENCIES
   rails (~> 8.1.0)
   rails-query-command
   rails_icons
-  rails_worktree!
+  railtree (~> 0.1.1)
   rubocop-rails-omakase
   ruby-lsp
   ruby-lsp-rails

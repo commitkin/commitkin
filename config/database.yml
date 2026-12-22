@@ -23,14 +23,14 @@ default: &default
 development:
   primary:
     <<: *default
-    database: <%= RailsWorktree.database("development") %>
+    database: commitkin_development
   queue: 
     <<: *default
-    database: <%= RailsWorktree.database("development", "queue") %>
+    database: commitkin_development_queue
     migrations_paths: db/queue_migrate
   cable:
     <<: *default
-    database: <%= RailsWorktree.database("development", "cable") %>
+    database: commitkin_development_cable
     migrations_paths: db/cable_migrate
 
   # The specified database role being used to connect to PostgreSQL.
@@ -65,7 +65,7 @@ development:
 # Do not set this db to the same as development or production.
 test:
   <<: *default
-  database: <%= RailsWorktree.database("test") %>
+  database: commitkin_test
 
 # As with config/credentials.yml, you never want to store sensitive information,
 # like your database password, in your source code. If your source code is
