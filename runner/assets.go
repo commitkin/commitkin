@@ -20,7 +20,7 @@ var ComposerSuite []byte
 //go:embed assets/cargo_suite.py
 var RustSuite []byte
 
-//go:embed assets/gosuite/removal.go assets/gosuite/module.go assets/gosuite/tests.go assets/gosuite/*.sh go.mod go.sum
+//go:embed assets/gosuite/migration.go assets/gosuite/removal.go assets/gosuite/module.go assets/gosuite/tests.go assets/gosuite/*.sh go.mod go.sum
 var goSuite embed.FS
 
 //go:generate cp ../.agents/skills/commitkin-check/SKILL.md assets/commitkin-check.md

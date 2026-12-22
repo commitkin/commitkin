@@ -1,0 +1,20 @@
+GEM
+  remote: https://rubygems.org/
+  specs:
+    minitest (5.27.0)
+    rack (2.2.22)
+
+PLATFORMS
+  aarch64-linux
+  ruby
+
+DEPENDENCIES
+  minitest (= 5.27.0)
+  rack (= 2.2.22)
+
+CHECKSUMS
+  minitest (5.27.0) sha256=2d3b17f8a36fe7801c1adcffdbc38233b938eb0b4966e97a6739055a45fa77d5
+  rack (2.2.22) sha256=c5cf0b7f872559966d974abe3101a57d51caf12504ee76290b98720004f64542
+
+BUNDLED WITH
+  4.0.20

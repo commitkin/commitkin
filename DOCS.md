@@ -172,7 +172,7 @@ Replace `RUN_UUID` with the UUID from the Commitkin run URL. With no selector th
 
 For example, in the [Action Cable replay](https://www.commitkin.com/findings/websocket-driver-actioncable#investigation) the request fixture lacked the WebSocket version and key. The old driver fell back to a legacy handshake. Adding `Sec-WebSocket-Version` and `Sec-WebSocket-Key` to the fixture restored the connection test with all four assertions. That supports downstream action and no upstream change for this fixture. It says nothing about clients that still use the legacy protocol.
 
-Commitkin remains free and open source. Your agent uses your subscription or provider account. Review its data policy before sharing private evidence. Commitkin never sends code to an AI provider or stores model credentials. You supply local compute and the consumer supplies Actions minutes for the official check. No report, issue or patch is published automatically.
+Commitkin remains free and open source. Your agent uses your subscription or provider account. Review its data policy before sharing private evidence. Compatibility checks and investigations send no code to AI providers and store no model credentials. You supply local compute and the consumer supplies Actions minutes for the official check. No report, issue or patch is published automatically.
 
 ### Give your agent the skill
 
@@ -323,12 +323,219 @@ Ruby attempts use `dependency_schema: rubygems-v2`. The hash covers the consumer
 
 The CLI flags a missing or incompatible Ruby schema as `dependency_schema` even if hashes match. Unequal hashes still produce `dependency_fingerprint`. Mixed schemas within a comparison make its dependency evidence inconsistent. Historical runs are never upgraded by inference. Matching evidence covers the recorded inputs and files only, leaving host kernels, CPU features and external services outside this comparison.
 
+<a id="verify-an-npm-migration"></a>
+
+<a id="verify-an-npm-or-python-migration"></a>
+
+## Verify a migration
+
+The local `migrate` preview checks an intentional dependency change in a standalone npm app with Vitest, Python app with pytest, PHP app with PHPUnit, Go module with `go test`, Rust package with Cargo integration tests or Ruby app with Minitest. Use it to answer a specific question such as “After an upgrade, does a cancelled chat still record usage for completed steps?” Start with a committed human change to validate the scenario without an agent. The CLI needs Git, Docker with Linux containers and registry access. Direct use requires no Commitkin account. Build this preview from source.
+
+### Try the JobSync example
+
+From the Commitkin checkout, prepare a temporary copy of [JobSync](https://github.com/Gsync/jobsync) and the [AI SDK 7 guide](https://github.com/vercel/ai/blob/ai%407.0.164/content/docs/08-migration-guides/23-migration-guide-7-0.mdx). The helper fetches two pinned commits and checks the guide digest. It uses Ruby, Git, curl and shasum. Review the source, lockfiles, Prisma schema and [workflow probe](runner/testdata/migration/jobsync/chat.spec.ts) before running repository code.
+
+```sh
+mise exec -- go -C runner build -ldflags="-X main.version=0.0.1" -o ../tmp/commitkin .
+work=$(mise exec -- runner/testdata/migration/jobsync/prepare)
+cli="$PWD/tmp/commitkin"
+export COMMITKIN_MIGRATIONS="$work/results"
+"$cli" migrate run --app "$work/jobsync" --scenario "$work/scenario.json" \
+  --reference 97971ca3b991ba55e908a95f7c14f14301e32727 --human
+```
+
+Expect `review_required` (exit 2) for this historical upgrade. It touches protected tests and configuration. Review the patch even if every selected test passes. The [scenario](runner/testdata/migration/jobsync/scenario.json) upgrades `ai` from 6.0.256 to 7.0.164 with five companion packages. It selects two original Vitest files. A separate probe sends deterministic model streams through the real SDK, chat route and usage tracker. It observes calls to the mocked database write. It covers a completed turn, a two-step tool call and cancellation. It does not check the full application, static types, live providers or a real database.
+
+For a harness check, run the following after preparation. This also enables static type checking. It tests both unmodified revisions and a deliberately altered copy that counts only the last step. The latter must pass the same 50 tests and fail only the multi-step observation. Keep this artificial control separate from real migration results.
+
+```sh
+COMMITKIN_JOBSYNC="$work/jobsync" mise exec -- go -C runner test -run '^TestMigrationJobSync$' -count=1 -timeout 10m
+```
+
+### Try the Python Click example
+
+The [Click example](runner/testdata/migration/click) creates a small local Git repository with two commits. It uses real, hash-pinned wheels for Click 8.1.8 and 8.2.1. Review the example before running it. From the Commitkin checkout, run
+
+```sh
+mise exec -- go -C runner build -ldflags="-X main.version=0.0.1" -o ../tmp/commitkin .
+click_work=$(mise exec -- runner/testdata/migration/click/prepare)
+cli="$PWD/tmp/commitkin"
+COMMITKIN_MIGRATIONS="$click_work/results" "$cli" migrate run --app "$click_work/app" --scenario "$click_work/scenario.json" \
+  --reference "$(git -C "$click_work/app" rev-parse HEAD)" --human
+```
+
+The original test checks that the last line is `Ready`. It still passes after the upgrade alone, but the protected probe sees that `Preparing` disappeared from the transcript. The reference change reads the combined output and restores both lines. Expect `behavior_changed` for the upgrade alone and `verified` for the reference. To exercise this example and replay the frozen attempt in the Go suite, run `COMMITKIN_CLICK=1 mise exec -- go -C runner test -run '^TestMigrationClick$' -count=1`. This downloads wheels and runs Docker. Neither command launches an agent.
+
+### Try the PHP Monolog example
+
+The [Monolog example](runner/testdata/migration/monolog) creates a disposable PHP app and two commits. Composer resolves the original lock with Monolog 2.10.0 and PHPUnit 12.5.50, then updates Monolog to 3.9.0. This preparation needs Python 3, Git, Docker and registry access. The scenario records the local image ID used for resolution. Run these commands from the Commitkin checkout.
+
+```sh
+mise exec -- go -C runner build -ldflags="-X main.version=0.0.1" -o ../tmp/commitkin .
+php_work=$(mise exec -- runner/testdata/migration/monolog/prepare)
+cli="$PWD/tmp/commitkin"
+COMMITKIN_MIGRATIONS="$php_work/results" "$cli" migrate run --app "$php_work/app" \
+  --scenario "$php_work/scenario.json" --reference "$(git -C "$php_work/app" rev-parse HEAD)" --human
+```
+
+The app logs a warning and decides whether to raise an alert. The original PHPUnit test only checks that the warning was logged. After the dependency upgrade, the handler returns a level enum and the comparison to the old integer constant no longer matches. The [probe](runner/testdata/migration/monolog/WorkflowTest.php) records `logged: true` and `alert: false`. Expect `behavior_changed` for the upgrade alone. The reference compares against `Monolog\Level::Warning` and restores the alert. Run `COMMITKIN_MONOLOG=1 mise exec -- go -C runner test -run '^TestMigrationMonolog$' -count=1` to check this example and its frozen replay without launching an agent.
+
+### Try the Go godotenv example
+
+The [Go example](runner/testdata/migration/godotenv) creates a disposable order router with two commits and real godotenv checksums. It needs Python 3, Git, Docker and access to the public Go module proxy. From the Commitkin checkout, run
+
+```sh
+mise exec -- go -C runner build -ldflags="-X main.version=0.0.1" -o ../tmp/commitkin .
+cli="$PWD/tmp/commitkin"
+go_work=$(mise exec -- runner/testdata/migration/godotenv/prepare)
+COMMITKIN_MIGRATIONS="$go_work/results" "$cli" migrate run --app "$go_work/app" \
+  --scenario "$go_work/scenario.json" --reference "$(git -C "$go_work/app" rev-parse HEAD)" --human
+```
+
+The original test sends `ROUTE=express` to the priority queue. It passes on both versions. The [workflow check](runner/testdata/migration/godotenv/workflow_test.go) also tries `ROUTE=express#weekday`. With godotenv v1.4.0 the annotation is discarded. With v1.5.1 it becomes part of the value, so the order goes to the standard queue. Expect `behavior_changed` for the upgrade alone. The reference reads the route prefix and restores priority delivery. Run `COMMITKIN_GODOTENV=1 mise exec -- go -C runner test -run '^TestMigrationGodotenv$' -count=1` to verify the example and its frozen replay without an agent.
+
+### Try the Rust unicode-width example
+
+The [Rust example](runner/testdata/migration/unicode-width) creates a disposable badge printer application. It uses two real Cargo lockfiles for unicode-width 0.1.11 and 0.2.0. Run the following from the Commitkin checkout with Python 3, Git, Docker and access to crates.io.
+
+```sh
+mise exec -- go -C runner build -ldflags="-X main.version=0.0.1" -o ../tmp/commitkin .
+cli="$PWD/tmp/commitkin"
+rust_work=$(mise exec -- runner/testdata/migration/unicode-width/prepare)
+COMMITKIN_MIGRATIONS="$rust_work/results" "$cli" migrate run --app "$rust_work/app" \
+  --scenario "$rust_work/scenario.json" --reference "$(git -C "$rust_work/app" rev-parse HEAD)" --human
+```
+
+The printer has four columns. The original integration test checks plain labels and passes on both releases. The [workflow check](runner/testdata/migration/unicode-width/workflow.rs) also tries `👩‍💻A`. The upgrade counts this label as three columns instead of five, so the app accepts a label that overflows the legacy printer. Expect `behavior_changed` for the upgrade alone. The reference sums individual character widths to preserve the printer’s behavior. Run `COMMITKIN_UNICODE_WIDTH=1 mise exec -- go -C runner test -run '^TestMigrationUnicodeWidth$' -count=1` to check the example and its frozen replay without launching an agent.
+
+### Try the Ruby Rack example
+
+The [Ruby example](runner/testdata/migration/rack) creates a disposable order exporter with Rack 2.2.22 and 3.2.9. Run it from the Commitkin checkout with Python 3, Git, Docker and access to RubyGems.org.
+
+```sh
+mise exec -- go -C runner build -ldflags="-X main.version=0.0.1" -o ../tmp/commitkin .
+cli="$PWD/tmp/commitkin"
+ruby_work=$(mise exec -- runner/testdata/migration/rack/prepare)
+COMMITKIN_MIGRATIONS="$ruby_work/results" "$cli" migrate run --app "$ruby_work/app" \
+  --scenario "$ruby_work/scenario.json" --reference "$(git -C "$ruby_work/app" rev-parse HEAD)" --human
+```
+
+The original test checks HTTP status and passes on both versions. The [workflow](runner/testdata/migration/rack/workflow.rb) also checks the exported order ID. Rack 3 lowercases header keys. When the app converts the headers to a plain hash, looking up `X-Order-ID` returns `nil`. Expect `behavior_changed` for the upgrade alone. The reference normalizes the keys before lookup and preserves `A123`. Run `COMMITKIN_RACK=1 mise exec -- go -C runner test -run '^TestMigrationRack$' -count=1` to verify the reference and replay its frozen evidence.
+
+### Compare agent guidance
+
+Only proceed with the repository owner’s authorization for AI processing. Review the exact source, target files, guide, extra instructions and provider data policy. The following command can send source, prompts, guidance and tool output through your signed-in native Codex CLI. It requires a compatible restricted-read sandbox and the requested model in the scenario. Change the model before starting if needed. The preview was exercised with Codex CLI 0.179.0 on macOS.
+
+```sh
+"$cli" migrate run --app "$work/jobsync" --scenario "$work/scenario.json" \
+  --agent codex --allow-ai --attempts 3 --variation "$work/revised.md" --human
+```
+
+This requests **six** fresh workspaces. Each pair shares the same source, target, prompt, base guidance and verification inputs. The revised condition adds one file. Order alternates original/revised, revised/original, original/revised. Omit `--variation` for one condition. The default is one attempt per condition, up to 20. An interrupted execution retains evidence and stops the series. Each agent turn has 15 minutes. The agent gets an offline editing workspace without Git history, installed dependencies, the private probe or other attempts. The caller handles installation and testing. Repository instructions and guidance are untrusted inputs. Review agent changes before applying them.
+
+### Read and reproduce the result
+
+Use the IDs in the output. These commands never launch Codex.
+
+```sh
+"$cli" migrate report RUN_ID --open
+"$cli" migrate report --html private-copy.html RUN_ID --human
+"$cli" migrate verify ATTEMPT_ID
+"$cli" migrate compare FIRST_RUN_ID SECOND_RUN_ID
+```
+
+Start with **Upgrade only**. If just installing the reviewed dependency changes passes, the selected checks have established no need for a source fix. Inspect each attempt’s original test identities, protected edits, workflow values and diff. A match count includes a workflow that matched even when another check failed. A verified attempt requires all checks. The comparison lists changed inputs and separate denominators. Each Codex condition lists `actual_models` in attempt order, with `null` for an unreported model. A change in those lists appears in `changed_inputs`. Compare like for like, including runtime and actual model if reported. A requested model alone cannot establish the served model. Small samples, provider drift or multiple input changes limit attribution. Review failures before blaming an SDK, agent or guide.
+
+| Result | Meaning | Exit |
+| --- | --- | --- |
+| `verified` | All selected original tests and expected observations matched without flagged edits | 0 |
+| `behavior_changed` | At least one complete observation differs, even if the tests pass | 1 |
+| `migration_failed` | Wrong dependency, type errors or failed original tests with completed verification | 1 |
+| `review_required` | Protected edits, unapproved dependency changes or changed test coverage | 2 |
+| `baseline_failed` | No stable passing original | 2 |
+| `inconclusive` | Missing evidence, setup failure, interruption or execution error | 2 |
+
+JSON is the default. Use `--human` for a summary. A successful comparison or initialization exits 0 regardless of the compared verdicts. The default store is `~/.commitkin/migrations/RUN_ID`, overridable via `COMMITKIN_MIGRATIONS`. Keep that variable set when reopening a run. Version 1 stores `run.json` with pins, instructions and hashes, `evidence.json` with controls and outcomes, and a private `report.html`. Each attempt retains `attempt.json`, the submission, patch and available agent events. Replay checks frozen inputs and the recorded Docker image and platform, reinstalls dependencies, compares installation identity and rechecks the submission against the recorded baseline. Use Docker with support for `docker image inspect --platform`. Keep the image for the recorded platform available locally and retain network access to the registry. A missing image or changed inputs prevent replay. Local hashes help detect drift. Anyone who controls the evidence directory can rewrite it.
+
+### Prepare an npm scenario
+
+```sh
+"$cli" migrate init --app /path/to/app --package ai --to 7.0.164 --scenario /private/scenario.json
+```
+
+For connected consumers, run the same command from the package checkout with `--consumer owner/repo` and your read-only Commitkin token. The CLI matches the selected consumer to the local origin and chooses npm with Vitest, Python with pytest, PHP with PHPUnit, Go with `go test`, Rust with Cargo or Ruby with Minitest from the verified settings. Ruby discovery accepts `bundle exec rake test`. Review the selected Minitest files separately because migration verification runs them directly. Discovery only establishes eligibility. Testing and sharing with a provider require separate authorization.
+
+1. Use a standalone root npm app with a direct dependency, a v2 or v3 public-registry lockfile and Vitest (tested with Vitest 4). The CLI reads committed regular files directly from Git up to 128 MiB, including files marked `export-ignore` and the original contents of files marked `export-subst`. Keep secrets out of the commit. Symlinks, local packages, workspaces, private registries, `.npmrc`, agent configuration directories and environment files except `.env.example` are unsupported.
+2. Review the generated JSON. Set `target` to a full commit in the app or a directory beside the scenario containing exactly the reviewed `package.json` and `package-lock.json`. List approved direct companion names in `companions`. Review transitive changes too. Only this exact pair can enter verification. A root `npm-shrinkwrap.json` conflicts with the reviewed lock and is unsupported. Pin the Node image by digest when comparing runs. The package needs a resolvable root entry.
+3. Select specific existing files in `vitest`. Optionally add `"typecheck": true` for a project with a root tsconfig and a local TypeScript compiler. This runs `tsc --noEmit --incremental false --pretty false` separately before the probe. Compiler errors fail verification. Keep `probe` and the scenario outside the app revision. Write a Vitest spec that runs as `commitkin.spec.ts` at the app root and writes a JSON object to `/tmp/observations.json`. Record what the app actually did. Set `expected` to independently reviewed values keyed by workflow. Missing observations are inconclusive. Keep expected answers out of `guidance`. Supply guide excerpts, examples, skills or codemod source as files relative to the scenario. The CLI copies them by basename and does not automatically execute migration tooling.
+4. Use `--reference` with a full commit containing your complete change, or authorize Codex as above. Setup runs `npm ci --ignore-scripts` in Docker with network access. JobSync also opts into Prisma generation. The runner checks installed version, integrity, entry point and package files. Two original runs must agree. Separate network-disabled containers with read-only source and dependencies then test the upgrade alone and each submission. Protected test and configuration edits are withheld and flagged. The probe runs after the original tests exit. It shares a process with application code, so review suspicious changes, mocks, bypasses and deliberate attempts to forge outputs.
+
+### Prepare a Python scenario
+
+```sh
+"$cli" migrate init --ecosystem python --app /path/to/app --package click --to 8.2.1 --scenario /private/scenario.json
+```
+
+1. Use a committed standalone app that imports from its root. Pin the application dependencies, pytest and all transitive dependencies in a root `requirements.txt`. Supply one unconditional `name==version` per distribution with one or more `--hash=sha256:…` entries. Use wheels available for the image. The preview excludes extras, environment markers, URLs, editable installs, source builds and lockfiles such as `uv.lock`.
+2. Set `target` to a commit or a directory beside the scenario containing the approved `requirements.txt`. List any other additions, removals, version changes or hash changes explicitly in `companions`. The CLI compares normalized distribution names. It installs only the two reviewed dependency sets, records the target wheel digest and fingerprints installed files for replay.
+3. Review the discovered `pytest` paths. The CLI runs selected test files with pytest in importlib mode. It then runs your separate `workflow.py` as `commitkin_probe.py` in a fresh offline container. Write one or more pytest tests that exercise the app and write the observed JSON object to `/tmp/observations.json`. Set `expected` in the scenario. A failed or skipped probe leaves the result inconclusive. See the [example probe](runner/testdata/migration/click/workflow.py).
+4. Run a committed reference or explicitly authorize Codex as above. The example uses a reference only. To try Codex, set `model` to an available model. Keep the scenario, probe and private results outside the committed source. Only share guidance with the owner's approval. The same test protections, report and replay commands apply across ecosystems.
+
+### Prepare a PHP scenario
+
+```sh
+"$cli" migrate init --ecosystem php --app /path/to/app --package monolog/monolog --to 3.9.0 --scenario /private/scenario.json
+```
+
+1. Use a standalone Composer app with a direct target dependency and PHPUnit in the root `composer.lock`. Keep `vendor/` and `auth.json` out of the checkout. This preview supports versioned libraries with GitHub ZIP distributions pinned to the same revision as their Git sources. Use default vendor paths and an unoptimized autoloader. Private repositories, path packages, aliases, target substitutes and Composer installers are outside this preview.
+2. Set `target` to a full commit SHA or a directory beside the scenario containing the approved `composer.json` and `composer.lock`. Use an exact release number without a leading `v` for `to`. Include any other packages that must change in `companions`. Review the lockfile diff, including transitive dependencies. Composer validates the lock, installs with scripts and plugins disabled and checks platform requirements. It builds the autoloader offline against each source tree, including root and development classmaps. PHPUnit runs with read-only dependencies. Commitkin records the target reference and fingerprints installed packages.
+3. Check the discovered `phpunit` paths. Select individual test files. Put the separate `WorkflowTest.php` beside your scenario. Write a PHPUnit test class named `CommitkinProbeTest` that records workflow values in `/tmp/observations.json`. Supply a matching object in `expected`. Both the suite and the probe must load the installed target and return fresh JUnit evidence for the selected files. A failed or skipped probe is inconclusive.
+4. Run a committed reference, or explicitly authorize Codex as above. Verification retains original tests and configuration and flags changes to test identities, assertion counts or skips. The probe runs in a separate offline container. Keep the scenario, probe, private results and expected answers out of agent inputs.
+
+### Set up your own Go migration
+
+```sh
+"$cli" migrate init --ecosystem go --app /path/to/app --package github.com/joho/godotenv --to v1.5.1 --scenario /private/scenario.json
+```
+
+1. Use one Go module at the root of the application. Commit a direct dependency and a complete `go.sum` with module and manifest checksums. Run `go mod download all` in a trusted checkout to fill missing entries before committing. The preview uses the public Go proxy and the image’s own toolchain. Workspaces, nested modules, vendoring, replacements and exclusions are unsupported.
+2. Set `target` to a full commit SHA or a directory beside the scenario with the reviewed `go.mod` and `go.sum`. Change only the target requirement in `go.mod`, keeping its module path. Specify the exact version with its leading `v`. Review checksum changes, including indirect dependencies. Setup checks the selected version, verifies the module cache and compares the installed target files with the approved sum.
+3. Review `go_test`, a list of distinct package directories such as `[".", "./orders"]`. Each selection runs the complete package with the default build tags. At least one passing test must come from a package that depends on the target. Commitkin compares passing test identities and skipped leaf counts. Edits to test files and `testdata` require review.
+4. Place `workflow_test.go` beside the scenario. Write one root-package test named `TestCommitkinWorkflow` without subtests. Have it write a JSON object to `/tmp/observations.json` and set `expected` to the intended values. The test runs separately in an offline container with the same read-only modules. Verify a committed reference before trying an authorized agent run.
+
+### Set up your own Rust migration
+
+```sh
+"$cli" migrate init --ecosystem rust --app /path/to/app --package unicode-width --to 0.2.0 --scenario /private/scenario.json
+```
+
+1. Choose a standalone root Cargo package with automatic integration test discovery. Commit `Cargo.toml` and a version 3 or 4 `Cargo.lock`. The target must appear in `[dependencies]` and resolve to one checksummed crates.io release. The preview excludes workspaces, nested packages, repository Cargo configuration, toolchain overrides, aliases, patches, path dependencies and Git dependencies.
+2. Set `target` to a full commit SHA or a directory beside the scenario containing the approved manifest and lockfile. Use the exact release number without a leading `v`. Keep other locked crates and dependency options unchanged. Online setup downloads the locked crates without the app source and verifies the vendored files. Compilation and testing run offline with read-only dependencies.
+3. Review `cargo`, a list of integration test files such as `["tests/labels.rs"]`. Each selected file must supply a passing named test. The suite must include a passing test binary linked to the target. The preview uses default features and excludes in-source unit tests, documentation tests and custom test targets. Edits under `tests/` require review.
+4. Place `workflow.rs` beside the scenario. Write a separate integration test that exercises the upgraded dependency through the app and writes a JSON object to `/tmp/observations.json`. Set `expected` to the intended values. The probe runs in a fresh container and must pass without ignored tests. Verify a reference commit before trying an authorized agent run.
+
+### Set up your own Ruby migration
+
+```sh
+"$cli" migrate init --ecosystem rubygems --app /path/to/app --package rack --to 3.2.9 --scenario /private/scenario.json
+```
+
+1. Use a standalone app with a root `Gemfile` containing only `source "https://rubygems.org"` and literal exact pins such as `gem "rack", "2.2.22"` and `gem "minitest", "5.27.0"`. Include the target and Minitest directly. Choose an `image` compatible with your pinned gems. The default uses Ruby 4.0.10. For Minitest 5.20.0 we tested `ruby:3.4.8` with `mutex_m` pinned to 0.3.0. Commit a `Gemfile.lock` with the `ruby` platform, one numeric release per gem and SHA-256 checksums (`bundle lock --add-checksums`). The preview excludes dynamic Gemfiles, groups, platform-specific variants, vendored gems and local Bundler settings.
+2. Set `target` to a full commit SHA or a directory beside the scenario containing the reviewed Gemfile and lockfile. Change only the target gem. Bundler installs the frozen bundle online with only the dependency inputs and runner scripts present. Commitkin records the installed bundle fingerprint and the target archive checksum.
+3. Review the `minitest` list of `test/**/*_test.rb` files. The runner puts `lib` and `test` on the load path and loads these files directly. Each file must contribute results. A change in named passes, skips or total assertions requires review. Rake setup tasks, Rails test commands and RSpec are outside this preview.
+4. Put `workflow.rb` beside the scenario. Exercise the app and write the observed JSON object to `/tmp/observations.json`. Set `expected` to the values you want to preserve. The suite and workflow run in separate offline containers with read-only source and dependencies. Both must load code from the installed target gem.
+
+### Run in CI
+
+For your own CI, run the reference command on a trusted disposable worker with reviewed inputs and a private results directory. Capture JSON even on nonzero exits and propagate the exit status. Keep provider credentials out of untrusted pull request jobs. Run authorized agent experiments separately. No report is posted to a PR or Findings. Remove the run directory, temporary checkout and any exported copies when finished. Revoke provider access through your provider. Local deletion cannot retract material already sent.
+
 ## Verification
 
 Run the Go and Rails suites, browser tests, the npm, Python, PHP, Go and Rust Docker tests, and all six acceptance replays. The replay exercises the packaged local command and the hosted command using frozen GitHub inputs, runs the consumer tests in Docker, and checks the reported evidence with Rails.
 
 ```sh
 mise exec -- go -C runner test -race ./...
+mise exec -- node --test runner/migration_installer.test.mjs
 mise exec -- bin/rails test
 mise exec -- bin/rails test:system
 COMMITKIN_IMAGE_DOCKER=1 mise exec -- go -C runner test -run TestBuildKitIdentityInDocker -count=1

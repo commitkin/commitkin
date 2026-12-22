@@ -41,9 +41,19 @@ class CLIControllerTest < ActionDispatch::IntegrationTest
     %w[check investigate].each do |task|
       assert_select ".cli-skills code", text: I18n.t("application.agent_prompt.#{task}.text")
     end
-    %w[cli-download cli_token consumers cli-usage investigate].each do |anchor|
+    %w[cli-download cli_token consumers cli-usage investigate migrate].each do |anchor|
       assert_select "a[href=?]", "##{anchor}"
       assert_select "##{anchor}", 1
+    end
+    assert_select "section[aria-labelledby=migrate]" do
+      assert_select "code", "commitkin migrate init --package ai --to 7.0.164"
+      assert_select "code", "commitkin migrate init --ecosystem python --package click --to 8.2.1"
+      assert_select "code", "commitkin migrate init --ecosystem php --package monolog/monolog --to 3.9.0"
+      assert_select "code", "commitkin migrate init --ecosystem go --package github.com/joho/godotenv --to v1.5.1"
+      assert_select "code", "commitkin migrate init --ecosystem rust --package unicode-width --to 0.2.0"
+      assert_select "code", "commitkin migrate init --ecosystem rubygems --package rack --to 3.2.9"
+      assert_select "p", text: I18n.t("cli.show.migration.permission")
+      assert_select "a[href=?]", "#{Rails.configuration.x.docs_url}#verify-a-migration"
     end
     assert_select "section[aria-labelledby=consumers]" do
       assert_select "code", "commitkin consumers"

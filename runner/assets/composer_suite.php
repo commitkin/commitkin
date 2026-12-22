@@ -168,6 +168,16 @@ function phpunitArgs(): array {
 function testApp(string $name, bool $counts): int {
     $args = phpunitArgs();
     $path = installArtifact($name);
+    $results = runPhpunit($path, $args, $counts);
+    $report = ['passed' => count($results['passed']), 'failures' => $results['failures']];
+    if ($counts) {
+        $report['phpunit'] = ['assertions' => $results['assertions'], 'skipped' => $results['skipped']];
+    }
+    echo 'COMMITKIN_RESULTS ', json_encode($report, JSON_THROW_ON_ERROR), "\n";
+    return $results['failures'] ? 1 : 0;
+}
+
+function runPhpunit(string $path, array $args, bool $counts, ?array $selected = null): array {
     // Each attempt starts in a new container. Keep the report outside the consumer checkout.
     $dir = '/tmp/phpunit-' . bin2hex(random_bytes(12));
     check(mkdir($dir, 0700), 'Could not create the PHPUnit report directory');
@@ -184,19 +194,23 @@ register_shutdown_function(static function () {
     }
 });
 HOOK) !== false, 'Could not write the PHPUnit load observer');
-    echo "COMMITKIN_TEST_START\n";
+    if ($selected === null) {
+        echo "COMMITKIN_TEST_START\n";
+    }
     $status = command(['php', '-d', "auto_prepend_file=$dir/observe.php", 'vendor/bin/phpunit', '--log-junit', "$dir/results.xml", ...$args], false);
     check(is_file("$dir/loaded") && is_file("$dir/results.xml"), 'PHPUnit must load the target package and produce a fresh JUnit report');
     $doc = new DOMDocument;
     check($doc->load("$dir/results.xml", LIBXML_NONET) && !$doc->doctype && in_array($doc->documentElement->tagName, ['testsuites', 'testsuite'], true), 'Invalid JUnit report');
-    $passed = $skipped = $assertions = 0;
-    $failures = [];
+    $skipped = $assertions = 0;
+    $passed = $failures = $files = [];
     foreach ($doc->getElementsByTagName('testcase') as $case) {
         $class = $case->getAttribute('class') ?: $case->getAttribute('classname');
         $test = $case->getAttribute('name');
         $file = realpath($case->getAttribute('file'));
         check($class !== '' && $test !== '' && $file && is_file($file) && str_starts_with($file, getcwd() . '/') &&
             !str_starts_with($file, getcwd() . '/vendor/'), 'Missing downstream test identity');
+        $relative = substr($file, strlen(getcwd()) + 1);
+        $files[$relative] = true;
         if ($counts) {
             $number = $case->getAttribute('assertions');
             check(preg_match('/^[0-9]+$/D', $number) === 1, 'Missing PHPUnit assertion count');
@@ -207,18 +221,23 @@ HOOK) !== false, 'Could not write the PHPUnit load observer');
             check(!preg_match('/RiskyTest|IncompleteTest|SkippedTest|PHPUnit.*Warning/i', $problem->getAttribute('type')), 'Inconclusive PHPUnit testcase');
             $failures[] = "$class::$test " . trim($problem->textContent);
         } elseif (!$case->getElementsByTagName('skipped')->length && !$case->getElementsByTagName('warning')->length) {
-            $passed++;
+            $passed[] = "$relative / $class::$test";
         } else {
             $skipped++;
         }
     }
-    check(($status === 0 && $passed > 0 && !$failures) || (in_array($status, [1, 2], true) && $failures), 'No conclusive PHPUnit result');
-    $report = compact('passed', 'failures');
-    if ($counts) {
-        $report['phpunit'] = compact('assertions', 'skipped');
+    check(($status === 0 && $passed && !$failures) || (in_array($status, [1, 2], true) && $failures), 'No conclusive PHPUnit result');
+    if ($selected !== null) {
+        $actual = array_keys($files);
+        sort($actual);
+        sort($selected);
+        check($actual === $selected, 'Missing or unexpected PHPUnit files');
     }
-    echo 'COMMITKIN_RESULTS ', json_encode($report, JSON_THROW_ON_ERROR), "\n";
-    return $failures ? 1 : 0;
+    return compact('passed', 'failures', 'assertions', 'skipped');
+}
+
+if (realpath($_SERVER['SCRIPT_FILENAME']) !== __FILE__) {
+    return;
 }
 
 try {

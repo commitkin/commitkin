@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+
+here=$(cd "$(dirname "$0")" && pwd)
+work=$(mktemp -d "${TMPDIR:-/tmp}/commitkin-jobsync.XXXXXXXX")
+trap 'rm -rf "$work"' EXIT
+cp "$here"/{scenario.json,chat.spec.ts,revised.md} "$work"
+cd "$work"
+base=$(ruby -rjson -e 'puts JSON.parse(File.read("scenario.json")).fetch("revision")')
+target=$(ruby -rjson -e 'puts JSON.parse(File.read("scenario.json")).fetch("target")')
+git init -q jobsync
+git -C jobsync remote add origin https://github.com/Gsync/jobsync.git
+git -C jobsync fetch -q --depth=1 origin "$base" "$target"
+git -C jobsync checkout -q --detach "$base"
+curl -fsSL 'https://raw.githubusercontent.com/vercel/ai/ai%407.0.164/content/docs/08-migration-guides/23-migration-guide-7-0.mdx' -o guide.md
+echo '0f4a46bd6a4f9af0993c63fb4e15fdeffb9e61b5315baad2c377be0851628870  guide.md' | shasum -a 256 --check >&2
+trap - EXIT
+pwd

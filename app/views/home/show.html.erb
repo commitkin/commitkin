@@ -8,7 +8,10 @@
       <p class="compatibility-home__lead"><%= t(".description") %></p>
       <div class="cluster">
         <%= link_to t(".setup"), app_link(new_session_path), class: "btn btn--primary", data: acquisition_click("get_started_clicked") %>
-        <%= link_to t(".example"), investigation_url, class: "btn btn--secondary", data: acquisition_click("homepage_example_clicked") %>
+        <%= link_to t(".migrate"), app_link(cli_path(anchor: "migrate")), class: "btn btn--secondary" %>
+      </div>
+      <div class="cluster">
+        <%= link_to t(".example"), investigation_url, class: "text-link", data: acquisition_click("homepage_example_clicked") %>
         <%= link_to t(".cli_guide"), app_link(cli_path(anchor: "agent-setup")), class: "text-link", data: acquisition_click("homepage_cli_clicked") %>
       </div>
       <p class="meta"><%= t(".supported_packages") %></p>

@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'">
+  <title>{{.Run.Scenario.Package}} migration · Commitkin</title>
+  <style>
+    @layer reset, base, components, layout, pages, utilities;
+    {{tokens}}
+
+    @layer base {
+      :root {
+        color-scheme: light dark;
+      }
+
+      body {
+        margin: auto;
+        max-width: 64rem;
+        padding: var(--space-xl) var(--space-m);
+        background: var(--surface);
+        color: var(--text);
+        font-family: var(--font-body);
+        font-size: var(--font-size-body);
+        line-height: var(--leading-relaxed);
+        overflow-wrap: anywhere;
+      }
+
+      h1, h2, h3 {
+        line-height: var(--leading-tight);
+      }
+
+      h1 {
+        margin: var(--space-m) 0;
+        font-family: var(--font-display);
+        font-size: var(--font-size-display);
+        text-wrap: balance;
+      }
+
+      h2 {
+        margin: var(--space-xl) 0 var(--space-s);
+        font-size: var(--font-size-subtitle);
+      }
+
+      small, footer {
+        color: var(--text-secondary);
+        font-size: var(--font-size-small);
+      }
+
+      pre, code {
+        font-family: var(--font-code);
+        font-size: var(--font-size-small);
+      }
+
+      pre {
+        max-height: 28rem;
+        overflow: auto;
+        white-space: pre-wrap;
+        background: var(--surface-muted);
+        padding: var(--space-m);
+      }
+    }
+
+    @layer components {
+      mark {
+        padding: 0 var(--space-2xs);
+        background: var(--warning-soft);
+        color: var(--warning-fg);
+      }
+
+      mark.verified {
+        background: var(--success-soft);
+        color: var(--success-fg);
+      }
+
+      details {
+        padding: var(--space-m) 0;
+        border-bottom: 1px solid var(--border);
+      }
+
+      summary {
+        cursor: pointer;
+        font-weight: 600;
+      }
+
+      summary::before {
+        content: "＋";
+      }
+
+      details[open] > summary::before {
+        content: "−";
+      }
+
+      summary span {
+        flex: 1;
+      }
+
+      .workflow-results {
+        overflow-x: auto;
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        text-align: left;
+        overflow-wrap: normal;
+      }
+
+      th, td {
+        padding: var(--space-s) var(--space-xs);
+        border-bottom: 1px solid var(--border);
+      }
+
+      td, thead th:not(:first-child) {
+        text-align: right;
+      }
+    }
+
+    @layer layout {
+      header, summary {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: var(--space-s);
+        flex-wrap: wrap;
+      }
+
+      header {
+        font-size: var(--font-size-heading);
+        border-bottom: 1px solid var(--border);
+        padding-bottom: var(--space-m);
+      }
+
+      footer {
+        margin-top: var(--space-2xl);
+      }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <strong>Commitkin</strong>
+    <small>Private · Local migration report</small>
+  </header>
+  <main>
+    <p>
+      {{with .Run.Scenario.Repository}}{{.}} · {{end}}
+      {{if .Run.AgentVersion}}{{.Run.AgentVersion}} · {{.Run.Scenario.Model}} requested{{else}}{{.Run.Agent}}{{end}}
+    </p>
+    <h1>{{.Run.Scenario.Package}} {{if .Baselines}}{{(index .Baselines 0).Installed.Version}}{{end}} → {{.Run.Scenario.To}}</h1>
+    <h2><mark class="{{.Verdict}}">{{label .Verdict}}</mark></h2>
+    {{if .Error}}<pre>{{.Error}}</pre>{{end}}
+    {{range .Attempts}}
+      {{if .Evidence.Changed}}
+        <p><strong>{{.Condition}} · {{range .Evidence.Changed}}{{.}} {{end}}</strong> changed.
+          {{count (len .Evidence.Passed) "original test"}} passed, {{count (len .Evidence.Failures) "failure"}}.</p>
+      {{end}}
+    {{end}}
+
+    {{if .Control}}
+      {{if eq .Control.Verdict "verified"}}
+        <p>The dependency upgrade alone passed {{count (len .Control.Passed) "selected test"}} and matched {{count (len .Control.Observed) "workflow"}}.
+          These checks found no need for source edits.</p>
+      {{else}}
+        <p>Upgrade only · <mark>{{label .Control.Verdict}}</mark> · {{count (len .Control.Passed) "test"}} passed, {{count (len .Control.Failures) "failure"}}.</p>
+      {{end}}
+      {{$totals := totals}}
+      {{range $condition, $total := $totals}}
+        <p><strong>{{$total.Verified}} / {{$total.Attempts}} verified</strong> · {{$condition}}</p>
+      {{end}}
+      {{with .Control.Types}}
+        <p>Upgrade-only type check · {{if .Diagnostics}}failed{{else}}passed{{end}}</p>
+        {{with .Diagnostics}}<pre>{{.}}</pre>{{end}}
+      {{else with .Run.Scenario.Typecheck}}
+        <p>Upgrade-only type check · No result recorded</p>
+      {{else with .Control.Installed.Rust}}
+        <p><small>Cargo compiles the selected integration tests before running them.</small></p>
+      {{else with .Control.Installed.Go}}
+        <p><small>Go checks types when compiling the selected packages for testing.</small></p>
+      {{else}}
+        <p><small>Static type checking was outside this run’s scope.</small></p>
+      {{end}}
+      {{with .Control.Reason}}<pre>{{.}}</pre>{{end}}
+
+      <h2 id="workflows">Workflow observations</h2>
+      {{$workflows := workflows}}
+      <section class="workflow-results" aria-labelledby="workflows">
+        <table>
+          <thead>
+            <tr>
+              <th>Workflow</th>
+              <th>Baseline</th>
+              <th>Upgrade only</th>
+              {{range $condition, $total := $totals}}<th>{{$condition}}</th>{{end}}
+            </tr>
+          </thead>
+          <tbody>
+            {{range $workflow := $workflows}}
+              <tr>
+                <th scope="row">{{.Name}}</th>
+                <td>Matched twice</td>
+                <td>{{.Status}}</td>
+                {{range $totals}}<td>{{index .Workflows $workflow.Name}} / {{.Attempts}}</td>{{end}}
+              </tr>
+            {{end}}
+          </tbody>
+        </table>
+      </section>
+      <p><small>Counts show matching observations among attempted migrations. Missing evidence earns no match.
+        Verification covers only the selected tests and workflows.</small></p>
+      <details>
+        <summary><span>Recorded values for each workflow</span></summary>
+        {{range $workflows}}
+          <h3>{{.Name}}</h3>
+          <p>Original</p>
+          <pre>{{json .Expected}}</pre>
+          <p>Upgrade only</p>
+          <pre>{{if .Present}}{{json .Observed}}{{else}}Unknown{{end}}</pre>
+        {{end}}
+      </details>
+      {{with amendment}}
+        <details>
+          <summary><span>Additional guidance for revised attempts</span></summary>
+          <pre>{{.}}</pre>
+        </details>
+      {{end}}
+    {{end}}
+
+    <h2>Attempts</h2>
+    {{range .Attempts}}
+      <details {{if ne .Evidence.Verdict "verified"}}open{{end}}>
+        <summary>
+          <span>{{.Condition}} · {{printf "%.1f" .Seconds}} s</span>
+          <mark class="{{.Evidence.Verdict}}">{{label .Evidence.Verdict}}</mark>
+        </summary>
+        {{if $.Run.AgentVersion}}
+          <p>Actual model · {{if .Model}}{{.Model}}{{else}}Unreported by the CLI{{end}}<br>
+            <small>Local agent history · {{.ID}}/events.jsonl</small></p>
+        {{end}}
+        <p>{{count (len .Evidence.Passed) "original test"}} passed · {{count (len .Evidence.Failures) "failure"}} · {{.Evidence.Skipped}} skipped{{if or .Evidence.Installed.PHP .Evidence.Installed.Ruby}} · {{count .Evidence.Assertions "assertion"}}{{end}}</p>
+        {{with .Evidence.Types}}
+          <p>TypeScript · {{.Compiler}} · {{if .Diagnostics}}failed{{else}}passed{{end}}</p>
+          {{with .Diagnostics}}<pre>{{.}}</pre>{{end}}
+        {{end}}
+        {{with .Evidence.Reason}}<pre>{{.}}</pre>{{end}}
+        {{with .Evidence.Review}}<strong>Requires review</strong><pre>{{json .}}</pre>{{end}}
+        {{with .Evidence.Failures}}<pre>{{json .}}</pre>{{end}}
+        {{$attempt := .}}
+        {{range .Evidence.Changed}}
+          <h3>{{.}}</h3>
+          <p>Original</p>
+          <pre>{{json (index $.Run.Scenario.Expected .)}}</pre>
+          <p>Migrated</p>
+          <pre>{{json (index $attempt.Evidence.Observed .)}}</pre>
+        {{end}}
+        <p><code>commitkin migrate verify {{.ID}}</code></p>
+        {{with message .ID}}
+          <details>
+            <summary><span>Agent’s own account · unverified</span></summary>
+            <pre>{{.}}</pre>
+          </details>
+        {{end}}
+        {{with patch .ID}}
+          <details>
+            <summary><span>Submission diff</span></summary>
+            <pre>{{.}}</pre>
+          </details>
+        {{end}}
+        <details>
+          <summary><span>Tests, observations and provenance</span></summary>
+          <pre>{{json .}}</pre>
+        </details>
+      </details>
+    {{else}}
+      <p>No completed attempts.</p>
+    {{end}}
+
+    <h2>Reproduction</h2>
+    <p>Use the attempt commands with the original migration store and Docker image. Replay runs the frozen submission without invoking an agent.</p>
+    <p>Application revision · <code>{{.Run.Scenario.Revision}}</code><br>
+      Runtime · {{.Run.Platform}}{{with .Control}}{{if .Installed.Ruby}} · Ruby {{.Installed.Ruby}} · Bundler {{.Installed.Bundler}}{{else if .Installed.Rust}} · Rust {{.Installed.Rust}} · Cargo {{.Installed.Cargo}}{{else if .Installed.Go}} · Go {{.Installed.Go}}{{else if .Installed.PHP}} · PHP {{.Installed.PHP}} · Composer {{.Installed.Composer}}{{else if .Installed.Python}} · Python {{.Installed.Python}} · pip {{.Installed.Pip}}{{else}} · Node {{.Installed.Node}} · npm {{.Installed.NPM}}{{end}}{{end}}</p>
+    {{if .Run.Guidance}}
+      <details>
+        <summary><span>Guidance files in the local store</span></summary>
+        {{range $name, $digest := .Run.Guidance}}
+          <p><code>guidance/{{$name}}</code><br><small>SHA-256 · {{$digest}}</small></p>
+        {{end}}
+      </details>
+    {{end}}
+    <details>
+      <summary><span>Dependency changes</span></summary>
+      <pre>{{range .Run.Changes}}{{.}}
+{{end}}</pre>
+    </details>
+    <details>
+      <summary><span>Baseline and upgrade-only controls</span></summary>
+      <pre>{{json .Baselines}}
+{{json .Control}}</pre>
+    </details>
+    <details>
+      <summary><span>Frozen inputs and instructions</span></summary>
+      <pre>{{json .Run}}</pre>
+    </details>
+  </main>
+  <footer>
+    {{.Run.ID}} · {{.Run.Created}}<br>
+    Contains application source changes and private diagnostics. Review before sharing.
+  </footer>
+</body>
+</html>

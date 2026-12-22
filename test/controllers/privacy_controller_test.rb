@@ -10,6 +10,9 @@ class PrivacyControllerTest < ActionDispatch::IntegrationTest
       assert_select "h1", "Privacy"
       assert_select "article p", text: /AppSignal/
       assert_select "article p", text: I18n.t("privacy.show.results.body")
+      assert_select "article h2", text: I18n.t("privacy.show.migrations.heading")
+      assert_select "article p", text: I18n.t("privacy.show.migrations.body")
+      assert_select "article p", text: I18n.t("privacy.show.migrations.details")
       assert_select "#analytics p", text: I18n.t("analytics.policy")
       assert_select "#analytics p", text: I18n.t("analytics.choices")
       assert_select "article a[href=?]", host == "www.commitkin.com" ? "https://app.commitkin.com/account" : "/account"

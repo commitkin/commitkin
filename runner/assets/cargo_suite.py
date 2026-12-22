@@ -256,7 +256,7 @@ def build_evidence(output):
     raise SetupError("Missing Cargo build result")
 
 
-def evaluate(code, output):
+def evaluate(code, output, *, migration_target=None):
     built, script_outputs = build_evidence(output)
     records = [json.loads(p.read_text()) for p in RECORDS.iterdir()]
     compiles = {}
@@ -272,7 +272,7 @@ def evaluate(code, output):
         if e["key"] in compiles:
             raise SetupError("Ambiguous compiler evidence")
         compiles[e["key"]] = e
-    eligible = {key for key, e in compiles.items() if e["manifest"] == str(TARGET)}
+    eligible = {key for key, e in compiles.items() if e["manifest"] == str(migration_target or TARGET)}
     def extern_key(path):
         file = Path(path)
         return str(file.parent / file.stem.removeprefix("lib"))
@@ -283,6 +283,7 @@ def evaluate(code, output):
         eligible.update(linked)
     root = str(Path.cwd())
     failures, passes = [], 0
+    passed_ids, skipped = [], 0
     for key, e in compiles.items():
         if e["status"]:
             if built or key not in eligible or not e["errors"] or e["name"] == "build_script_build":
@@ -301,7 +302,7 @@ def evaluate(code, output):
         summary = re.findall(r"^test result: (ok|FAILED)\. (\d+) passed; (\d+) failed; (\d+) ignored;", output, re.M)
         if len(summary) != 1:
             raise SetupError("Missing standard Rust test summary")
-        outcome, passed, failed, _ = summary[0]
+        outcome, passed, failed, ignored = summary[0]
         passed, failed = int(passed), int(failed)
         if (outcome == "FAILED") != bool(failed) or e["status"] != (101 if failed else 0):
             raise SetupError("Inconsistent Rust test result")
@@ -309,6 +310,9 @@ def evaluate(code, output):
         names = re.findall(r"^test (\S+)(?: - should panic)? \.\.\. (ok|FAILED)$", output, re.M)
         if passed != sum(s == "ok" for _, s in names) or failed != sum(s == "FAILED" for _, s in names):
             raise SetupError("Incomplete named test evidence")
+        if migration_target:
+            passed_ids.extend(f"{unit['name']}::{name}" for name, status in names if status == "ok")
+            skipped += int(ignored)
         if not failed:
             if key in eligible:
                 passes += passed
@@ -326,7 +330,30 @@ def evaluate(code, output):
         raise SetupError("Cargo did not produce a conclusive result")
     if not failures and not passes:
         raise SetupError("No named unit or integration test ran in a downstream target linked to the packaged crate")
+    if migration_target:
+        return dict(passed=sorted(passed_ids), failures=failures, skipped=skipped)
     return dict(passed=passes, failures=failures)
+
+
+def run_tests(host, patch, tests, harness, *, migration_target=None):
+    RECORDS.mkdir()
+    suite = Path(__file__).resolve()
+    for operation, variable in [("rustc", "RUSTC_WRAPPER"), ("binary", "CARGO_TARGET_" + host.upper().replace("-", "_") + "_RUNNER")]:
+        wrapper = Path(tempfile.gettempdir()) / ("commitkin-" + operation)
+        wrapper.write_text(f'#!/bin/sh\nexec python3 "{suite}" {operation} "$@"\n')
+        wrapper.chmod(0o755)
+        os.environ[variable] = str(wrapper)
+    # Setup hooks may have built uninstrumented artifacts.
+    os.environ["CARGO_TARGET_DIR"] = tempfile.mkdtemp(prefix="commitkin-rust-tests-")
+    result = subprocess.run(["cargo", "test", "--frozen", "--message-format=json-render-diagnostics", *patch, *tests,
+                             "--", *harness, "--format", "pretty", "--color", "never"],
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if result.returncode not in (0, 101):
+        raise SetupError(f"Cargo exited with status {result.returncode}")
+    if result.returncode:
+        for line in result.stderr.decode(errors="replace").splitlines()[-30:]:
+            print("cargo |", line, file=sys.stderr)
+    return evaluate(result.returncode, result.stdout, migration_target=migration_target)
 
 
 def main():
@@ -349,26 +376,9 @@ def main():
         return 0
     tests, features, harness = selection(json.loads(os.environ["COMMITKIN_COMMAND"]))
     patch, host, record = prepare_test(names[0], features)
-    RECORDS.mkdir()
-    suite = Path(__file__).resolve()
-    for operation, variable in [("rustc", "RUSTC_WRAPPER"), ("binary", "CARGO_TARGET_" + host.upper().replace("-", "_") + "_RUNNER")]:
-        wrapper = Path("/tmp") / ("commitkin-" + operation)
-        wrapper.write_text(f'#!/bin/sh\nexec python3 "{suite}" {operation} "$@"\n')
-        wrapper.chmod(0o755)
-        os.environ[variable] = str(wrapper)
-    # Setup hooks may have built uninstrumented artifacts.
-    os.environ["CARGO_TARGET_DIR"] = tempfile.mkdtemp(prefix="commitkin-rust-tests-")
     print("COMMITKIN_PACKAGE", json.dumps(record), flush=True)
     print("COMMITKIN_TEST_START", flush=True)
-    result = subprocess.run(["cargo", "test", "--frozen", "--message-format=json-render-diagnostics", *patch, *tests,
-                             "--", *harness, "--format", "pretty", "--color", "never"],
-                            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    if result.returncode not in (0, 101):
-        raise SetupError(f"Cargo exited with status {result.returncode}")
-    if result.returncode:
-        for line in result.stderr.decode(errors="replace").splitlines()[-30:]:
-            print("cargo |", line, file=sys.stderr)
-    report = evaluate(result.returncode, result.stdout)
+    report = run_tests(host, patch, tests, harness)
     print("COMMITKIN_RESULTS", json.dumps(report), flush=True)
     return 1 if report["failures"] else 0
 

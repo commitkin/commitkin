@@ -17,8 +17,12 @@ en:
         details: Your browser reports errors and page performance to AppSignal. It stores random identifiers in local and session storage so related events can be grouped across pages and visits.
       results:
         heading: Test results and visibility
-        body: Commitkin records connected repositories, lockfile paths, package versions, enrollment approvals and test commands. Check history includes commit IDs, workflow run IDs, verdicts and evidence such as failing test names or diagnostic messages. The investigation CLI can retrieve authorized evidence, including test counts and image identities. Your own agent may share data with its provider according to your settings. Commitkin does not send code to AI providers. Full workflow logs are hosted by GitHub under the consuming repository’s access settings.
+        body: Commitkin records connected repositories, lockfile paths, package versions, enrollment approvals and test commands. Check history includes commit IDs, workflow run IDs, verdicts and evidence such as failing test names or diagnostic messages. The investigation CLI can retrieve authorized evidence, including test counts and image identities. Compatibility checks and investigations send no code to AI providers. Full workflow logs are hosted by GitHub under the consuming repository’s access settings.
         details: When an independently owned private app opts in, the package maintainer sees the enrolling owner. The PR check reports private apps as counts by result. Only people with access to the private app can see its repository name, command and failure details. A count of one can reveal that app’s result.
+      migrations:
+        heading: Local migration testing
+        body: The CLI stores migration reports, source snapshots, patches and agent events on your machine until you remove them.
+        details: With explicit authorization, the CLI launches your Codex installation, which can send application code, instructions and tool output to its provider under your account’s data policy. Review these inputs and obtain the repository owner’s permission first. Removing local files does not delete provider records.
       retention:
         heading: How long records are kept
         body: GitHub sends event payloads when installations, repositories, pull requests and workflows change. Commitkin keeps the fields needed to handle each event, clears them after processing, and prunes delivery records after 14 days. Failed deliveries also expire.

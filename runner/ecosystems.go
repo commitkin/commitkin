@@ -52,16 +52,26 @@ func (e ecosystem) installSuite(work string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	err = filepath.WalkDir(path, func(name string, entry fs.DirEntry, err error) error {
+	return path, makeContainerReadable(path)
+}
+
+func makeContainerReadable(dir string) error {
+	return filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
 		if entry.IsDir() {
-			return os.Chmod(name, 0755)
+			return os.Chmod(path, 0755)
 		}
-		return os.Chmod(name, 0444)
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		if info.Mode()&0111 != 0 {
+			return os.Chmod(path, 0555)
+		}
+		return os.Chmod(path, 0444)
 	})
-	return path, err
 }
 
 func writeSuite(name string, data []byte) func(work string) (string, error) {
