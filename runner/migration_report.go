@@ -150,11 +150,18 @@ func compareMigrations(store, left, right string) (any, error) {
 			changes[k] = [2]json.RawMessage{l[k], r[k]}
 		}
 	}
-	return map[string]any{
+	result := map[string]any{
 		"version": 1, "left": left, "right": right, "changed_inputs": changes,
 		"before": before, "after": after,
 		"before_status": a.Verdict, "after_status": b.Verdict,
-	}, nil
+	}
+	for field := range changes {
+		if field != "guidance_sha256" && field != "replacement" {
+			result["warning"] = "Other inputs changed. These results cannot isolate the effect of guidance."
+			break
+		}
+	}
+	return result, nil
 }
 
 //go:embed assets/migration.css
@@ -202,7 +209,7 @@ func (r migrationReport) workflowRows() []workflowRow {
 }
 
 func (r migrationReport) render() error {
-	return r.renderTo(r.HTML)
+	return r.renderTo("")
 }
 
 func (r migrationReport) renderTo(path string) error {
@@ -252,6 +259,13 @@ func (r migrationReport) renderTo(path string) error {
 	view, err := reportTemplate(migrationHTML, funcs)
 	if err != nil {
 		return err
+	}
+	if path == "" {
+		var out bytes.Buffer
+		if err := view.Execute(&out, r); err != nil {
+			return err
+		}
+		return saveSnapshot(r.HTML, out.Bytes())
 	}
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {

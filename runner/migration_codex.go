@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -17,6 +18,49 @@ import (
 func migrationPrompt(s migrationScenario) string {
 	return fmt.Sprintf(`Upgrade this application to %s@%s while preserving its existing behavior, especially the workflows exercised in %s. Make the necessary source changes directly.
 %s Consult the guidance in .commitkin-target/ before editing. Preserve original tests, fixtures, configuration and commands. Do not modify .commitkin-target/. This is an offline source workspace. The caller installs dependencies and runs verification separately. Do not try to access network services or files outside this directory. Summarize changes and remaining uncertainties.`, s.Package, s.To, strings.Join(s.tests(), ", "), s.instructions())
+}
+
+func (s migrationScenario) readGuidance(dir *os.Root, variation []byte) (tree, error) {
+	files := tree{}
+	// Guides are flattened into one directory alongside the approved manifests.
+	names := slices.Concat(s.adapter().config().manifests, []string{"variation.md"})
+	for _, path := range s.Guidance {
+		name := filepath.Base(path)
+		if !safeSource(path) || slices.ContainsFunc(names, func(other string) bool { return strings.EqualFold(name, other) }) {
+			return nil, fmt.Errorf("expected unique guidance filenames distinct from variation.md and dependency files: %q", path)
+		}
+		names = append(names, name)
+		data, err := dir.ReadFile(path)
+		if err != nil {
+			return nil, err
+		}
+		files[name] = regularFile(data)
+	}
+	if variation != nil {
+		files["variation.md"] = regularFile(variation)
+	}
+	return files, nil
+}
+
+func (r *migrationRun) prepareCodex(ctx context.Context, files tree, probe []byte) error {
+	if strings.TrimSpace(r.Scenario.Model) == "" {
+		return errors.New("set the requested Codex model in the scenario")
+	}
+	for _, file := range files {
+		if bytes.Equal(file.data, probe) {
+			return errors.New("keep the protected probe out of agent guidance")
+		}
+	}
+	version, err := codexVersion(ctx)
+	if err != nil {
+		return err
+	}
+	r.AgentVersion = version
+	r.Prompt = migrationPrompt(r.Scenario)
+	for name, file := range files {
+		r.Guidance[name] = checksum(file.data)
+	}
+	return nil
 }
 
 func codexVersion(ctx context.Context) (string, error) {
@@ -39,6 +83,8 @@ func (a *migrationAttempt) codex(ctx context.Context, r migrationRun, dir string
 	packet := maps.Clone(guidance)
 	if a.Condition != "revised" {
 		delete(packet, "variation.md")
+	} else if r.Replacement {
+		packet = tree{"variation.md": guidance["variation.md"]}
 	}
 	maps.Copy(packet, target)
 	if err = packet.write(filepath.Join(work, ".commitkin-target")); err != nil {

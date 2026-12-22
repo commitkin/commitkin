@@ -97,7 +97,7 @@
       </details>
       {{with amendment}}
         <details>
-          <summary><span>Additional guidance for revised attempts</span></summary>
+          <summary><span>{{if $.Run.Replacement}}Replacement guide{{else}}Additional guidance{{end}} for revised attempts</span></summary>
           <pre>{{.}}</pre>
         </details>
       {{end}}
@@ -112,7 +112,7 @@
             <mark class="{{.Evidence.Verdict}}">{{label .Evidence.Verdict}}</mark>
           </summary>
           {{if $.Run.AgentVersion}}
-            <p>Actual model · {{if .Model}}{{.Model}}{{else}}Unreported by the CLI{{end}}<br>
+            <p id="{{.ID}}" class="migration-attempt__model">Actual model · {{if .Model}}{{.Model}}{{else}}Unreported by the CLI{{end}}<br>
               <small>Local agent history · {{.ID}}/events.jsonl</small></p>
           {{end}}
           <p>{{count (len .Evidence.Passed) "original test"}} passed · {{count (len .Evidence.Failures) "failure"}} · {{.Evidence.Skipped}} skipped{{if or .Evidence.Installed.PHP .Evidence.Installed.Ruby}} · {{count .Evidence.Assertions "assertion"}}{{end}}</p>
@@ -131,7 +131,7 @@
             <p>Migrated</p>
             <pre>{{json (index $attempt.Evidence.Observed .)}}</pre>
           {{end}}
-          <p><code>commitkin migrate verify {{.ID}}</code></p>
+          {{if not .Error}}<p><code>commitkin migrate verify {{.ID}}</code></p>{{end}}
           {{with message .ID}}
             <details>
               <summary><span>Agent’s own account · unverified</span></summary>

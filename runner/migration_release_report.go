@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
+	"maps"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -15,8 +17,20 @@ var releaseHTML string
 
 func (r *releaseReport) summarize() {
 	r.Counts = map[string]int{}
+	r.Totals = map[string]repairCounts{}
 	for _, row := range r.Results {
 		r.Counts[row.Status]++
+		if row.Repairs == nil {
+			continue
+		}
+		for condition, counts := range row.Repairs.Conditions {
+			total := r.Totals[condition]
+			total.Requested += counts.Requested
+			total.Attempted += counts.Attempted
+			total.Verified += counts.Verified
+			total.Incomplete += counts.Incomplete
+			r.Totals[condition] = total
+		}
 	}
 	switch {
 	case r.Counts["behavior_changed"] > 0:
@@ -48,6 +62,9 @@ func (r *releaseReport) save() error {
 
 func (r releaseReport) summary() {
 	fmt.Printf("%s → %s · %s · %s\n", r.Config.Package, r.Config.To, r.Verdict, r.ID)
+	if r.Plan != nil {
+		fmt.Println("Codex guidance ·", r.Plan.Mode, r.Plan.GuideSHA)
+	}
 	for _, row := range r.Results {
 		fmt.Print(row.Name)
 		if row.From != "" {
@@ -63,6 +80,27 @@ func (r releaseReport) summary() {
 		for _, name := range row.Changed {
 			fmt.Println("  Changed workflow", name)
 		}
+		if x := row.Repairs; x != nil {
+			fmt.Println("  Requested model", x.Model)
+			for _, name := range slices.Sorted(maps.Keys(x.Guidance)) {
+				fmt.Println(" ", name, x.Guidance[name])
+			}
+			for _, condition := range slices.Sorted(maps.Keys(x.Conditions)) {
+				fmt.Println(" ", condition, x.Conditions[condition])
+			}
+			for _, a := range x.Attempts {
+				fmt.Println(" ", a.ID, a.Condition, a.Verdict, "· served model", a.ServedModel())
+			}
+			for _, warning := range x.Warnings {
+				fmt.Println(" ", warning)
+			}
+			if x.Error != "" {
+				fmt.Println(" ", x.Error)
+			}
+		}
+	}
+	for _, condition := range slices.Sorted(maps.Keys(r.Totals)) {
+		fmt.Println("All repairs ·", condition, r.Totals[condition])
 	}
 	fmt.Printf("%d/%d applications verified\n%s\n", r.Counts["verified"], len(r.Results), r.HTML)
 }
@@ -129,5 +167,8 @@ func compareReleases(store, left, right string) (any, error) {
 			}
 		}
 	}
-	return map[string]any{"version": 1, "left": left, "right": right, "before": a.Config, "after": b.Config, "applications": rows}, nil
+	return map[string]any{
+		"version": 1, "left": left, "right": right, "before": a.Config, "after": b.Config, "applications": rows,
+		"before_plan": a.Plan, "after_plan": b.Plan, "before_repairs": a.Totals, "after_repairs": b.Totals,
+	}, nil
 }

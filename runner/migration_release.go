@@ -14,13 +14,17 @@ import (
 
 const releaseUsage = `Usage:
   commitkin migrate release init --package NAME --to VERSION [--ecosystem npm] [--app NAME=DIR] [--scenario NAME=FILE] [--discover] [--config FILE]
-  commitkin migrate release run [--config FILE]
+  commitkin migrate release run [--config FILE] [--agent codex --allow-ai [--attempts N] [--variation FILE | --replacement FILE]]
   commitkin migrate release report RELEASE_ID [--open]
   commitkin migrate release compare FIRST_ID SECOND_ID
 
 Repeat --app and --scenario or edit release.json to select apps. Omit a scenario
 for npm or Ruby constraint inspection only. Only --discover contacts Commitkin.
-Releases run locally without an agent. Use --human for a terminal summary.`
+By default no agent runs. --agent codex --allow-ai authorizes sending reviewed
+applications and guidance to Codex only for confirmed upgrade failures.
+Use 1-20 attempts per condition (default 1). --variation adds guidance and
+--replacement replaces it. Exit codes describe the upgrade alone.
+Use --human for a terminal summary.`
 
 type releaseConfig struct {
 	Version   int          `json:"version"`
@@ -38,17 +42,20 @@ type releaseApp struct {
 }
 
 type releaseReport struct {
-	Version int             `json:"version"`
-	ID      string          `json:"id"`
-	Created time.Time       `json:"created"`
-	Config  releaseConfig   `json:"config"`
-	Results []releaseResult `json:"results"`
-	Counts  map[string]int  `json:"counts"`
-	Verdict string          `json:"verdict"`
-	HTML    string          `json:"html"`
+	Plan    *repairPlan             `json:"repair_plan,omitempty"`
+	Totals  map[string]repairCounts `json:"repair_totals,omitempty"`
+	Version int                     `json:"version"`
+	ID      string                  `json:"id"`
+	Created time.Time               `json:"created"`
+	Config  releaseConfig           `json:"config"`
+	Results []releaseResult         `json:"results"`
+	Counts  map[string]int          `json:"counts"`
+	Verdict string                  `json:"verdict"`
+	HTML    string                  `json:"html"`
 }
 
 type releaseResult struct {
+	Repairs  *repairResults   `json:"repairs,omitempty"`
 	Name     string           `json:"name"`
 	Revision string           `json:"revision,omitempty"`
 	From     string           `json:"from,omitempty"`
@@ -67,13 +74,17 @@ func migrateRelease(ctx context.Context, client *http.Client, args []string) int
 		return 0
 	}
 	config := releaseConfig{Version: 1, Apps: []releaseApp{}}
-	var path string
+	var path, replacement string
 	var discover bool
 	var o migrateOptions
 	f := flag.NewFlagSet("migrate release "+args[0], flag.ContinueOnError)
 	f.Usage = func() { fmt.Fprintln(os.Stderr, releaseUsage) }
 	if args[0] == "init" || args[0] == "run" {
 		f.StringVar(&path, "config", "release.json", "release configuration")
+	}
+	if args[0] == "run" {
+		o.agentFlags(f)
+		f.StringVar(&replacement, "replacement", "", "complete guide for revised attempts")
 	}
 	if args[0] == "init" {
 		f.StringVar(&config.Ecosystem, "ecosystem", "npm", "package ecosystem")
@@ -109,7 +120,11 @@ func migrateRelease(ctx context.Context, client *http.Client, args []string) int
 		if err = loadJSON(path, &input); err != nil {
 			return migrationOutput(nil, "", o.human, err)
 		}
-		report, err := input.run(ctx, store, filepath.Dir(path))
+		plan, err := o.repairPlan(f, replacement)
+		if err != nil {
+			return migrationOutput(nil, "", o.human, err)
+		}
+		report, err := input.run(ctx, store, filepath.Dir(path), plan)
 		return migrationOutput(&report, report.Verdict, o.human, err)
 	case args[0] == "report" && f.NArg() == 1:
 		report, err := loadRelease(store, f.Arg(0))
@@ -193,7 +208,7 @@ func (c releaseConfig) validate() error {
 	return (migrationScenario{Ecosystem: c.Ecosystem, Package: c.Package, To: c.To}).checkTarget()
 }
 
-func (c releaseConfig) run(ctx context.Context, store, dir string) (releaseReport, error) {
+func (c releaseConfig) run(ctx context.Context, store, dir string, plan *repairPlan) (releaseReport, error) {
 	var r releaseReport
 	if err := c.validate(); err != nil {
 		return r, err
@@ -201,14 +216,25 @@ func (c releaseConfig) run(ctx context.Context, store, dir string) (releaseRepor
 	if len(c.Apps) == 0 {
 		return r, errors.New("add applications to the release configuration before running")
 	}
-	r = releaseReport{Version: 1, ID: strings.TrimPrefix(randomName(), "commitkin-"), Created: time.Now().UTC(), Config: c}
+	r = releaseReport{Version: 1, ID: strings.TrimPrefix(randomName(), "commitkin-"), Created: time.Now().UTC(), Config: c, Plan: plan}
+	inputs := make([]releaseInput, len(c.Apps))
+	for i, app := range c.Apps {
+		r.Results = append(r.Results, releaseResult{Name: app.Name, Status: "not_run"})
+		if app.Scenario != "" && (app.App != "" || plan != nil) {
+			inputs[i].path = configPath(dir, app.Scenario)
+			inputs[i].err = loadJSON(inputs[i].path, &inputs[i].scenario)
+		}
+	}
+	if plan != nil {
+		if err := plan.freeze(c.Apps, inputs); err != nil {
+			return r, err
+		}
+		plan.preview(c.Apps, inputs)
+	}
 	path := filepath.Join(store, "releases", r.ID)
 	r.HTML = filepath.Join(path, "report.html")
 	if err := os.MkdirAll(path, 0700); err != nil {
 		return r, err
-	}
-	for _, app := range c.Apps {
-		r.Results = append(r.Results, releaseResult{Name: app.Name, Status: "not_run"})
 	}
 	if err := r.save(); err != nil {
 		return r, err
@@ -219,7 +245,11 @@ func (c releaseConfig) run(ctx context.Context, store, dir string) (releaseRepor
 			break
 		}
 		fmt.Fprintln(os.Stderr, "Checking", app.Name)
-		r.Results[i] = c.evaluateApp(ctx, store, dir, app)
+		var session *releaseSession
+		if plan != nil {
+			session = &releaseSession{release: &r, index: i, input: &inputs[i]}
+		}
+		r.Results[i] = r.evaluateApp(ctx, store, dir, app, inputs[i], session)
 		if err := r.save(); err != nil {
 			return r, err
 		}
@@ -234,7 +264,17 @@ func configPath(dir, path string) string {
 	return filepath.Join(dir, path)
 }
 
-func (c releaseConfig) evaluateApp(ctx context.Context, store, dir string, app releaseApp) releaseResult {
+type releaseInput struct {
+	path        string
+	scenario    migrationScenario
+	err         error
+	probe       []byte
+	guidance    tree
+	guidanceErr error
+}
+
+func (r *releaseReport) evaluateApp(ctx context.Context, store, dir string, app releaseApp, input releaseInput, session *releaseSession) releaseResult {
+	c := r.Config
 	row := releaseResult{Name: app.Name}
 	fail := func(status, reason string) releaseResult {
 		row.Status, row.Reason = status, reason
@@ -250,11 +290,11 @@ func (c releaseConfig) evaluateApp(ctx context.Context, store, dir string, app r
 	if app.Scenario == "" {
 		return c.inspectLock(ctx, root, row)
 	}
-	o := migrateOptions{app: root, scenario: configPath(dir, app.Scenario), upgradeOnly: true, count: 1}
-	var s migrationScenario
-	if err := loadJSON(o.scenario, &s); err != nil {
-		return fail("unsupported_configuration", err.Error())
+	if input.err != nil {
+		return fail("unsupported_configuration", input.err.Error())
 	}
+	o := migrateOptions{app: root, scenario: input.path, upgradeOnly: true, count: 1}
+	s := input.scenario
 	if s.Ecosystem == "" {
 		s.Ecosystem = "npm"
 	}
@@ -265,18 +305,18 @@ func (c releaseConfig) evaluateApp(ctx context.Context, store, dir string, app r
 	if s.Target == "" && revisionPattern.MatchString(s.Revision) {
 		return c.inspectLock(ctx, root, row)
 	}
-	report, err := o.executeScenario(ctx, store, s)
+	report, err := o.executeScenario(ctx, store, s, session)
 	if err != nil {
 		if errors.Is(err, errImageUnavailable) || ctx.Err() != nil {
 			return fail("setup_failed", err.Error())
 		}
 		return fail("unsupported_configuration", err.Error())
 	}
-	return report.releaseResult(row)
+	return report.releaseResult(app.Name, r.Plan)
 }
 
-func (r *migrationReport) releaseResult(row releaseResult) releaseResult {
-	row.RunID = r.Run.ID
+func (r *migrationReport) releaseResult(name string, plan *repairPlan) releaseResult {
+	row := releaseResult{Name: name, RunID: r.Run.ID, Revision: r.Run.Scenario.Revision}
 	row.Status, row.Reason = r.Verdict, r.Error
 	if len(r.Baselines) > 0 {
 		row.From = r.Baselines[0].Installed.Version
@@ -284,8 +324,9 @@ func (r *migrationReport) releaseResult(row releaseResult) releaseResult {
 	if m := r.Control; m != nil {
 		row.Changed = m.Changed
 		row.Passed, row.Failures = len(m.Passed), len(m.Failures)
-		if row.Reason == "" {
-			row.Reason = m.Reason
+		row.Status, row.Reason = m.Verdict, m.Reason
+		if plan != nil && needsRepair(*m) {
+			row.Repairs = r.repairResults(plan)
 		}
 	} else if r.Verdict == "inconclusive" && r.Error != "" {
 		if len(r.Baselines) > 0 && r.Baselines[len(r.Baselines)-1].Verdict == "inconclusive" {

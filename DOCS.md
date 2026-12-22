@@ -443,7 +443,7 @@ For several apps, use one configuration per ecosystem, package and exact target 
 
 Review the generated `release.json` and remove any apps you want to exclude. The CLI writes absolute paths. Handwritten relative paths resolve from the configuration directory. For a connected package, add `--discover` during initialization in its checkout. It uses your read-only token to list visible repositories, including those with setup gaps. Fill in `app` and `scenario` for each selected repository. The local origin must match. Discovery never clones repositories or counts as test coverage.
 
-A scenario uses its pinned source revision and reviewed dependency files. Each app runs sequentially without an agent. Click the app name in the private report to see its original tests, workflow values and dependency changes. If one app fails, the others still run. The CLI saves the configuration, per-app status and report after each app under `releases/RELEASE_ID` in the migration store. Reopening or comparing reports runs no code from the app. Compare matches app names and shows changed inputs for pairs with migration evidence. Keep the store together so links to the individual reports continue to work.
+A scenario uses its pinned source revision and reviewed dependency files. Applications run sequentially. By default, the release checks only the dependency upgrade. Click the app name in the private report to see its original tests, workflow values and dependency changes. If one app fails, the others still run. The CLI saves the configuration, per-app status and report after each app under `releases/RELEASE_ID` in the migration store. Reopening or comparing reports runs no code from the app. Compare matches app names and shows changed inputs for pairs with migration evidence. Keep the store together so links to the individual reports continue to work.
 
 **Inspect dependency constraints without a target lockfile**
 
@@ -467,6 +467,29 @@ This hypothetical version need not exist. Docker may download the standard runne
 | `not_run` | The evaluation has not reached this app. |
 
 The normal migration verdicts apply to measured apps. A run or report exits 0 only when every app verifies, 1 if any measured upgrade fails or changes behavior, and 2 otherwise. Inspect the per-app counts for gaps even on exit 1. Initialization and comparison exit 0 on success.
+
+### Compare migration guides across a release
+
+Start with the upgrade-only report. To test whether guidance helps repair broken applications, review every selected checkout, pinned scenario, target, requested `model` and guidance file. Remove any application that lacks permission for AI processing. The release flags below authorize sending source, guidance and tool output through your signed-in Codex CLI for **all eligible scenarios in this configuration**. Discovery and permission to run tests do not grant this authorization.
+
+```sh
+"$cli" migrate release run --config "$work/release.json" \
+  --agent codex --allow-ai --attempts 3 --variation "$work/improved-guide.md"
+```
+
+Before running, the CLI lists applications, requested models and the maximum number of attempts on standard error. This is an estimate of work, not a confirmation prompt. Each application gets two baseline checks and one upgrade-only evaluation. Only a confirmed test, type or workflow regression without review flags triggers Codex. Passing upgrades, dependency constraints, setup failures and inconclusive controls consume no attempts. A missing scenario model or unavailable Codex leaves eligible repairs incomplete. Other applications continue.
+
+- Omit both guide flags to evaluate the scenario’s original guidance alone.
+- `--variation FILE` adds one file to the revised condition.
+- `--replacement FILE` supplies the entire revised guide. The original condition still receives all scenario guidance. The shared prompt and dependency files stay fixed.
+
+Use one guide flag at most. The CLI reads the shared guide once, relative to the invoking directory. Before checking any application, it snapshots each scenario’s original guidance and protected probe. A guide that matches any selected probe stops the release before Codex runs. Within each scenario, use unique guide filenames even across directories and differences in capitalization. Commitkin reserves `variation.md` and the target dependency filenames.
+
+The example requests three attempts per condition, up to six per eligible app. Each pair uses fresh workspaces, alternates which guide goes first and shares the same source, target, installed dependencies and verification rules. The [single-application sandbox and timeout](#compare-agent-guidance) also apply here.
+
+The release verdict, exit code and application counts always describe the upgrade alone. A successful repair leaves the original regression visible. Open `migrate release report RELEASE_ID --open` for each app’s attempts, models, guidance hashes, patches and verification commands. In JSON, `repair_totals` groups attempts by condition and `results[].repairs` records each eligible application. Verified counts use all requested attempts as the denominator. Incomplete includes unstarted and inconclusive attempts. A submitted repair that needs review cannot count as verified.
+
+Each completed attempt updates the private reports. An agent error stops that app’s series. Cancelling the release stops further apps. Use `migrate release compare FIRST_ID SECOND_ID` to inspect changes to inputs and outcomes. Missing or changed served models, incomplete pairs and changes beyond guidance limit what you can conclude about the guide. Reopening, comparing and replaying evidence never invokes Codex.
 
 ### Compare agent guidance
 

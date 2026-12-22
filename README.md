@@ -42,6 +42,8 @@ Can a human or Codex upgrade an existing app without changing what it does? The 
 
 Use `commitkin migrate run --upgrade-only` with a prepared scenario to test the dependency change alone. [Check a release across applications](DOCS.md#check-a-release-across-applications) to see which workflows changed and which apps still need setup. For npm and Ruby, you can inspect version constraints even before preparing a target lockfile.
 
+With authorization for every selected app, [compare migration guides across a release](DOCS.md#compare-migration-guides-across-a-release). Commitkin runs Codex only for confirmed upgrade failures and verifies each repair against the original tests and protected workflows. The release verdict still describes the upgrade alone.
+
 ## Local development
 
 Install mise, PostgreSQL 18 and Git. On macOS, `brew bundle install` installs the system dependencies. Start PostgreSQL with a local user that can create databases. Install Firefox for the browser tests and Docker for running downstream checks.
@@ -109,7 +111,7 @@ mise exec -- bin/brakeman --quiet --no-pager
 
 After editing `.agents/skills/commitkin-check/SKILL.md`, run `mise exec -- go -C runner generate assets.go` and include the refreshed Markdown in `runner/assets/`. The Go tests compare the installed skill with its source.
 
-For the local release report, run `COMMITKIN_RELEASE=1 mise exec -- go -C runner test -run '^TestReleaseDocker$' -count=1`. It needs Docker and registry access and checks npm version ranges, a mixed Rack release and a simulated Nokogiri version change.
+For the local release report, run `COMMITKIN_RELEASE=1 mise exec -- go -C runner test -run '^TestRelease(Repair)?Docker$' -count=1`. It needs Docker and registry access and checks npm version ranges, a mixed Rack release and a simulated Nokogiri version change. A deterministic Codex stand-in exercises paired repairs without sending code to an AI provider.
 
 Run the [historical acceptance test](DOCS.md#verification) to exercise package builds and real downstream tests in Docker. UI pull requests use the repository’s [PR media workflow](docs/pr-media.md).
 

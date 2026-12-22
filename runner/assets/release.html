@@ -17,10 +17,33 @@
     <p>{{.Config.Ecosystem}} · Upgrade assessment</p>
     <h1>{{.Config.Package}} → {{.Config.To}}</h1>
     <h2>{{index .Counts "verified"}} of {{count (len .Results) "application"}} verified</h2>
-    <p>{{range $status, $n := .Counts}}<mark class="{{$status}}">{{$n}} {{label $status}}</mark> {{end}}</p>
+    <p class="release-summary">{{range $status, $n := .Counts}}<mark class="{{$status}}">{{$n}} {{label $status}}</mark> {{end}}</p>
+    {{with .Plan}}
+      <h2>Codex repairs</h2>
+      {{if $.Totals}}
+        {{range $condition, $counts := $.Totals}}
+          <p><strong>{{if eq $condition "original"}}Original guide{{else}}Revised guide{{end}}</strong> · {{$counts.Verified}}/{{$counts.Requested}} verified<br>
+            <small>{{$counts.Attempted}} attempted · {{$counts.Incomplete}} incomplete</small>
+          </p>
+        {{end}}
+      {{else}}
+        <p>No repair attempts requested for the applications checked so far.</p>
+      {{end}}
+      <p>The release verdict covers the upgrade alone. Repair counts include all requested attempts.</p>
+    {{end}}
     <section aria-label="Application results">
       <table class="release-results">
-        <thead><tr><th>Application</th><th>Result</th><th>Evidence</th></tr></thead>
+        <thead>
+          <tr>
+            <th>Application</th>
+            <th>Upgrade alone</th>
+            {{with .Plan}}
+              <th>Original guide</th>
+              {{if .GuideSHA}}<th>Revised guide</th>{{end}}
+            {{end}}
+            <th>Evidence</th>
+          </tr>
+        </thead>
         <tbody>
           {{range .Results}}
             <tr>
@@ -29,21 +52,71 @@
                 {{with .From}}<small>From {{.}}</small>{{end}}
               </th>
               <td class="release-results__status">{{label .Status}}</td>
+              {{if $.Plan}}
+                <td class="release-results__condition">
+                  <strong>Original guide</strong>
+                  {{if .Repairs}}{{template "counts" (index .Repairs.Conditions "original")}}{{else}}{{.RepairLabel}}{{end}}
+                </td>
+                {{if $.Plan.GuideSHA}}
+                  <td class="release-results__condition">
+                    <strong>Revised guide</strong>
+                    {{if .Repairs}}{{template "counts" (index .Repairs.Conditions "revised")}}{{else}}{{.RepairLabel}}{{end}}
+                  </td>
+                {{end}}
+              {{end}}
               <td>
                 {{if .Changed}}<strong>{{join .Changed ", "}} changed</strong>{{end}}
                 {{if or .Passed .Failures}}<small>{{count .Passed "test"}} passed · {{.Failures}} failed</small>{{end}}
                 {{range .Blockers}}<p>{{.Parent}} requires <code>{{$.Config.Package}} {{.Requirement}}</code> ({{.Kind}})</p>{{end}}
                 {{with .Reason}}<pre>{{.}}</pre>{{end}}
-                {{with .Revision}}<small><code>{{.}}</code></small>{{end}}
-                {{with .RunID}}<small><code>commitkin migrate report {{.}} --open</code></small>{{end}}
+                {{$run := .RunID}}
+                {{with .Repairs}}
+                  {{range .Warnings}}<p><mark>{{.}}</mark></p>{{end}}
+                  {{with .Error}}<pre>{{.}}</pre>{{end}}
+                  <details>
+                    <summary><span>Attempts and guidance</span></summary>
+                    <p>Requested model · {{or .Model "missing"}}</p>
+                    <ol>
+                      {{range .Attempts}}
+                        <li>
+                          <a href="../../{{$run}}/report.html#{{.ID}}">{{.Condition}} · {{label .Verdict}}</a>
+                          <small>Served model · {{.ServedModel}}</small>
+                        </li>
+                      {{end}}
+                    </ol>
+                    {{range $file, $digest := .Guidance}}
+                      <small>{{$file}}<br><code>{{$digest}}</code></small>
+                    {{end}}
+                  </details>
+                {{end}}
+                {{if .Revision}}
+                  <details>
+                    <summary><span>Reproduction</span></summary>
+                    <small><code>{{.Revision}}</code></small>
+                    {{with .RunID}}<small><code>commitkin migrate report {{.}} --open</code></small>{{end}}
+                  </details>
+                {{end}}
               </td>
             </tr>
           {{end}}
         </tbody>
       </table>
     </section>
+    {{with .Plan}}
+      {{if .GuideSHA}}
+        <details>
+          <summary><span>Revised guide · {{.Mode}}</span></summary>
+          <p>SHA-256 · <code>{{.GuideSHA}}</code></p>
+        </details>
+      {{end}}
+    {{end}}
     <p>Verification covers the selected tests and workflows. Constraint checks describe the current dependency graph only. They do not run tests or rule out other dependency versions.</p>
   </main>
   <footer>{{.ID}} · {{.Created}}<br>Private application evidence. Review before sharing.</footer>
 </body>
 </html>
+
+{{define "counts"}}
+  <span>{{.Verified}}/{{.Requested}} verified</span>
+  {{if .Incomplete}}<small>{{.Attempted}} attempted · {{.Incomplete}} incomplete</small>{{end}}
+{{end}}

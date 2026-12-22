@@ -49,6 +49,7 @@ type migrationRun struct {
 	Changes      []string          `json:"dependency_changes"`
 	Agent        string            `json:"agent"`
 	AgentVersion string            `json:"agent_version,omitempty"`
+	Replacement  bool              `json:"replacement,omitempty"`
 	Count        int               `json:"requested_attempts"`
 	Reference    string            `json:"reference,omitempty"`
 }
@@ -88,6 +89,13 @@ func migrationStore() (string, error) {
 	}
 	home, err := os.UserHomeDir()
 	return filepath.Join(home, ".commitkin", "migrations"), err
+}
+
+func (o *migrateOptions) agentFlags(f *flag.FlagSet) {
+	f.StringVar(&o.agent, "agent", "", "native agent (codex)")
+	f.BoolVar(&o.allow, "allow-ai", false, "authorize sending reviewed source and guidance to Codex")
+	f.IntVar(&o.count, "attempts", 1, "fresh attempts per condition (1-20)")
+	f.StringVar(&o.variation, "variation", "", "additional guidance for paired attempts")
 }
 
 // Reports accept --open and --human after the ID as well as before it.
@@ -138,11 +146,8 @@ func migrate(ctx context.Context, client *http.Client, args []string) int {
 			f.StringVar(&o.consumer, "consumer", "", "select a connected application from a producer checkout")
 		} else {
 			f.BoolVar(&o.upgradeOnly, "upgrade-only", false, "measure the dependency change without an agent or patch")
-			f.StringVar(&o.agent, "agent", "", "native agent (codex)")
-			f.BoolVar(&o.allow, "allow-ai", false, "authorize sending this app and guidance to Codex")
 			f.StringVar(&o.reference, "reference", "", "verify a local commit instead of invoking Codex")
-			f.IntVar(&o.count, "attempts", 1, "fresh attempts per condition (1-20)")
-			f.StringVar(&o.variation, "variation", "", "additional guidance for paired attempts")
+			o.agentFlags(f)
 		}
 	case "report":
 		f.StringVar(&o.html, "html", "", "render a new private HTML copy")
@@ -317,10 +322,10 @@ func (o migrateOptions) execute(ctx context.Context, store string) (*migrationRe
 	if err := loadJSON(o.scenario, &s); err != nil {
 		return nil, err
 	}
-	return o.executeScenario(ctx, store, s)
+	return o.executeScenario(ctx, store, s, nil)
 }
 
-func (o migrateOptions) executeScenario(ctx context.Context, store string, s migrationScenario) (*migrationReport, error) {
+func (o migrateOptions) executeScenario(ctx context.Context, store string, s migrationScenario, repairs *releaseSession) (*migrationReport, error) {
 	if err := o.validate(s); err != nil {
 		return nil, err
 	}
@@ -347,9 +352,14 @@ func (o migrateOptions) executeScenario(ctx context.Context, store string, s mig
 		return nil, err
 	}
 	defer dir.Close()
-	probe, err := dir.ReadFile(s.Probe)
-	if err != nil {
-		return nil, err
+	var probe []byte
+	if repairs != nil {
+		probe = repairs.input.probe
+	} else {
+		probe, err = dir.ReadFile(s.Probe)
+		if err != nil {
+			return nil, err
+		}
 	}
 	for path, file := range base {
 		if bytes.Equal(file.data, probe) {
@@ -405,34 +415,19 @@ func (o migrateOptions) executeScenario(ctx context.Context, store string, s mig
 			return nil, err
 		}
 	} else {
-		input.AgentVersion, err = codexVersion(ctx)
+		var variation []byte
+		if o.variation != "" {
+			variation, err = os.ReadFile(o.variation)
+			if err != nil {
+				return nil, err
+			}
+		}
+		files, err = s.readGuidance(dir, variation)
 		if err != nil {
 			return nil, err
 		}
-		input.Prompt = migrationPrompt(s)
-		for _, path := range s.Guidance {
-			name := filepath.Base(path)
-			if !safeSource(path) || name == "variation.md" || slices.Contains(config.manifests, name) || files[name].data != nil {
-				return nil, errors.New("expected unique guidance filenames")
-			}
-			data, err := dir.ReadFile(path)
-			if err != nil {
-				return nil, err
-			}
-			files[name] = regularFile(data)
-		}
-		if o.variation != "" {
-			data, err := os.ReadFile(o.variation)
-			if err != nil {
-				return nil, err
-			}
-			files["variation.md"] = regularFile(data)
-		}
-		for p, file := range files {
-			if bytes.Equal(file.data, probe) {
-				return nil, errors.New("keep the protected probe out of agent guidance")
-			}
-			input.Guidance[p] = checksum(file.data)
+		if err := input.prepareCodex(ctx, files, probe); err != nil {
+			return nil, err
 		}
 	}
 	if err = input.resolveImage(ctx); err != nil {
@@ -461,8 +456,11 @@ func (o migrateOptions) executeScenario(ctx context.Context, store string, s mig
 		return nil, err
 	}
 	report := &migrationReport{Run: input, HTML: filepath.Join(path, "report.html"), Verdict: "inconclusive"}
-	lab := migrationLab{s, input.Image, input.Platform, probe, path}
-	if err = report.evaluate(ctx, lab, base, target, reference, files); err != nil {
+	trial := migrationTrial{
+		migrationReport: report, lab: migrationLab{s, input.Image, input.Platform, probe, path},
+		base: base, target: target, reference: reference, guidance: files, repairs: repairs,
+	}
+	if err = trial.evaluate(ctx); err != nil {
 		report.Error = err.Error()
 	}
 	if err = saveJSON(filepath.Join(path, "evidence.json"), report); err != nil {
@@ -474,15 +472,22 @@ func (o migrateOptions) executeScenario(ctx context.Context, store string, s mig
 	return report, nil
 }
 
-func (r *migrationReport) evaluate(ctx context.Context, lab migrationLab, base, target, reference, guidance tree) error {
+type migrationTrial struct {
+	*migrationReport
+	lab                               migrationLab
+	base, target, reference, guidance tree
+	repairs                           *releaseSession
+}
+
+func (r *migrationTrial) evaluate(ctx context.Context) error {
 	fmt.Fprintln(os.Stderr, "Checking original application twice…")
-	original, err := lab.prepare(ctx, base)
+	original, err := r.lab.prepare(ctx, r.base)
 	if err != nil {
 		return err
 	}
 	defer original.close()
 	for range 2 {
-		m := lab.measure(ctx, base, original, nil, nil)
+		m := r.lab.measure(ctx, r.base, original, nil, nil)
 		r.Baselines = append(r.Baselines, m)
 		if m.Verdict != "verified" || !m.sameBaseline(r.Baselines[0]) {
 			if m.Verdict != "inconclusive" {
@@ -492,43 +497,86 @@ func (r *migrationReport) evaluate(ctx context.Context, lab migrationLab, base, 
 		}
 	}
 	fmt.Fprintln(os.Stderr, "Checking approved dependency upgrade without source edits…")
-	d, err := lab.prepare(ctx, mergeTarget(base, target))
+	upgraded := mergeTarget(r.base, r.target)
+	d, err := r.lab.prepare(ctx, upgraded)
 	if err != nil {
 		return err
 	}
 	defer d.close()
-	control := lab.measure(ctx, mergeTarget(base, target), d, &r.Baselines[0], nil)
+	control := r.lab.measure(ctx, upgraded, d, &r.Baselines[0], nil)
 	r.Control = &control
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
 	if r.Run.Agent == "upgrade_only" {
-		r.Verdict = control.Verdict
-		return nil
+		if r.repairs == nil || !needsRepair(control) {
+			r.Verdict = control.Verdict
+			return nil
+		}
+		plan := r.repairs.release.Plan
+		if err := r.repairs.input.guidanceErr; err != nil {
+			return err
+		}
+		r.guidance = r.repairs.input.guidance
+		if err := r.Run.prepareCodex(ctx, r.guidance, r.lab.probe); err != nil {
+			return err
+		}
+		r.Run.Agent = "codex"
+		r.Run.Count = plan.Attempts
+		r.Run.Replacement = plan.Mode == "replacement"
+		if err := r.guidance.write(filepath.Join(r.lab.work, "guidance")); err != nil {
+			return err
+		}
+		if err := saveJSON(filepath.Join(r.lab.work, "run.json"), r.Run); err != nil {
+			return err
+		}
+		if err := r.checkpoint(); err != nil {
+			return err
+		}
 	}
+	return r.runAttempts(ctx, d)
+}
+
+func (r *migrationTrial) checkpoint() error {
+	if err := saveJSON(filepath.Join(r.lab.work, "evidence.json"), r.migrationReport); err != nil {
+		return err
+	}
+	if r.repairs != nil {
+		if err := r.render(); err != nil {
+			return err
+		}
+		return r.repairs.save(r.migrationReport)
+	}
+	return nil
+}
+
+func (r *migrationTrial) runAttempts(ctx context.Context, d dependencies) error {
 	for i := 0; i < r.Run.Count; i++ {
 		conditions := []string{"original"}
-		if reference != nil {
+		if r.reference != nil {
 			conditions = []string{"reference"}
 		}
-		if guidance["variation.md"].data != nil {
+		if r.guidance["variation.md"].data != nil {
 			conditions = append(conditions, "revised")
 			if i%2 == 1 {
 				slices.Reverse(conditions)
 			}
 		}
 		for _, condition := range conditions {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
 			a := migrationAttempt{Version: 1, ID: fmt.Sprintf("%s-%02d", r.Run.ID, len(r.Attempts)+1), Condition: condition}
 			fmt.Fprintln(os.Stderr, "Verifying", a.ID, condition)
-			if err = a.run(ctx, r.Run, lab, base, target, reference, guidance, d, &r.Baselines[0]); err != nil {
+			if err := a.run(ctx, r, d); err != nil {
 				a.Error = err.Error()
 				a.Evidence = measurement{Version: 1, Verdict: "inconclusive", Reason: a.Error}
 			}
 			r.Attempts = append(r.Attempts, a)
-			if err = saveJSON(filepath.Join(lab.work, a.ID, "attempt.json"), a); err != nil {
+			if err := saveJSON(filepath.Join(r.lab.work, a.ID, "attempt.json"), a); err != nil {
 				return err
 			}
-			if err = saveJSON(filepath.Join(lab.work, "evidence.json"), r); err != nil {
+			if err := r.checkpoint(); err != nil {
 				return err
 			}
 			if ctx.Err() != nil {
@@ -561,17 +609,17 @@ func mergeTarget(base, target tree) tree {
 	return t
 }
 
-func (a *migrationAttempt) run(ctx context.Context, r migrationRun, lab migrationLab, base, target, reference, guidance tree, d dependencies, baseline *measurement) error {
-	dir := filepath.Join(lab.work, a.ID)
+func (a *migrationAttempt) run(ctx context.Context, trial *migrationTrial, d dependencies) error {
+	dir := filepath.Join(trial.lab.work, a.ID)
 	if err := os.Mkdir(dir, 0700); err != nil {
 		return err
 	}
 	started := time.Now()
 	defer func() { a.Seconds = time.Since(started).Seconds() }()
-	submission := reference
+	submission := trial.reference
 	var agentErr error
-	if reference == nil {
-		submission, agentErr = a.codex(ctx, r, dir, base, target, guidance)
+	if trial.reference == nil {
+		submission, agentErr = a.codex(ctx, trial.Run, dir, trial.base, trial.target, trial.guidance)
 		if submission == nil {
 			return agentErr
 		}
@@ -580,7 +628,7 @@ func (a *migrationAttempt) run(ctx context.Context, r migrationRun, lab migratio
 	if err := submission.write(filepath.Join(dir, "submission")); err != nil {
 		return err
 	}
-	diff, err := migrationDiff(context.WithoutCancel(ctx), lab.work, base, submission)
+	diff, err := migrationDiff(context.WithoutCancel(ctx), trial.lab.work, trial.base, submission)
 	if err != nil {
 		return err
 	}
@@ -591,7 +639,7 @@ func (a *migrationAttempt) run(ctx context.Context, r migrationRun, lab migratio
 	if agentErr != nil {
 		return agentErr
 	}
-	a.Evidence = lab.verify(ctx, base, target, submission, d, baseline)
+	a.Evidence = trial.lab.verify(ctx, trial.base, trial.target, submission, d, &trial.Baselines[0])
 	return nil
 }
 

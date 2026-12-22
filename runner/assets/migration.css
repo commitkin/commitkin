@@ -135,6 +135,28 @@
 }
 
 @layer pages {
+  .migration-attempt__model {
+    scroll-margin-top: var(--space-3xl);
+  }
+
+  .release-summary mark {
+    display: inline-block;
+    margin-bottom: var(--space-2xs);
+  }
+
+  .release-results details {
+    padding: var(--space-xs) 0;
+    font-size: var(--font-size-small);
+  }
+
+  .release-results ol {
+    padding-left: var(--space-l);
+  }
+
+  .release-results li {
+    margin-bottom: var(--space-s);
+  }
+
   .release-results a {
     color: inherit;
     text-underline-offset: 0.18em;
@@ -160,12 +182,12 @@
   }
 
   @media (min-width: 42rem) {
-    .release-results__app {
-      width: 22%;
+    .release-results__app, .release-results__status, .release-results__condition {
+      width: 18%;
     }
 
-    .release-results__status {
-      width: 24%;
+    .release-results__condition strong {
+      display: none;
     }
   }
 
@@ -186,6 +208,10 @@
     .release-results :is(th, td) {
       border: none;
       padding: var(--space-2xs) 0;
+    }
+
+    .release-results__condition strong {
+      display: block;
     }
 
     .release-results__app {
