@@ -65,5 +65,16 @@ class MigrationReporter < Minitest::AbstractReporter
   end
 end
 
-Minitest.register_plugin(MigrationReporter)
 MigrationReporter::TESTS.each { |file| require file }
+if Minitest.respond_to?(:register_plugin)
+  Minitest.register_plugin(MigrationReporter)
+else
+  # Older Minitest skips plugin discovery once any extension is registered.
+  Minitest.load_plugins unless ENV["MT_NO_PLUGINS"]
+  module Minitest
+    def self.plugin_commitkin_init(options)
+      reporter << MigrationReporter.new
+    end
+  end
+  Minitest.extensions << "commitkin"
+end

@@ -168,11 +168,20 @@ func TestRubyMigrationEvidence(t *testing.T) {
 		t.Skip("set COMMITKIN_RACK=1 for Docker and RubyGems.org access")
 	}
 	ctx := localOutput(t.Context(), true)
-	base := rubyFixture(t, "2.2.22")
+	base := tree{"test/order_test.rb": {}}
+	for _, path := range []string{"Gemfile", "Gemfile.lock"} {
+		data, err := os.ReadFile("testdata/minitest-5.20/" + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		base[path] = regularFile(data)
+	}
 	s := migrationScenario{Ecosystem: "rubygems", Package: "rack", Expected: observations{"ok": true}}
 	if err := s.configure(base); err != nil {
 		t.Fatal(err)
 	}
+	// Minitest 5.20 predates register_plugin and requires Ruby below 4.
+	s.Image = "ruby:3.4.8"
 	image, err := resolveImage(ctx, s.Image)
 	if err != nil {
 		t.Fatal(err)
