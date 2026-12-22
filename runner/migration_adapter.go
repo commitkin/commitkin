@@ -22,6 +22,7 @@ type migrationAdapter interface {
 }
 
 type migrationConfig struct {
+	prepareSource                                         string
 	verifyCommand                                         func(consumer) bool
 	framework, image, lock, probe, frozenProbe, testProbe string
 	manifests                                             []string

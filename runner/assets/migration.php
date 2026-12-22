@@ -7,7 +7,7 @@ function installLocked(string $name): array {
     putenv('COMPOSER_ALLOW_SUPERUSER=1');
     putenv('COMPOSER_MAX_PARALLEL_HTTP=6');
     composer('validate', '--no-check-publish', '--check-lock');
-    composer('install', '--prefer-dist', '--no-progress');
+    composer('install', '--prefer-dist', '--no-progress', '--no-autoloader');
     composer('check-platform-reqs');
 
     $installed = [];
