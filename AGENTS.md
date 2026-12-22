@@ -224,6 +224,6 @@ Use `Minitest::Mock` with `stub` when the test needs to inspect arguments.
 ## Pull Request Media
 
 When preparing or updating a PR with rendered UI changes, use the
-[pr-media skill](.agents/skills/pr-media/SKILL.md). Include screenshots of changed screens or
+shared `pr-media` skill with the [local guide](docs/pr-media.md). Include screenshots of changed screens or
 states and clips of changed interactions in the PR description. Capture only local synthetic
 demo data. For a PR without rendered changes, state that media is not applicable and why.

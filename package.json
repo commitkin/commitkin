@@ -9,6 +9,6 @@
     "test": "npm run pr-media -- --help"
   },
   "devDependencies": {
-    "pr-media": "github:justinko/pr-media#v0.1.0"
+    "pr-media": "github:justinko/pr-media#v0.2.0"
   }
 }

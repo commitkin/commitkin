@@ -81,7 +81,7 @@ breakage. Never present those changes as historical incidents.
 
 - Follow `AGENTS.md` for local preview. Confirm HTTP 200 on `/findings` and
   each new `/findings/<id>`. Inspect desktop and mobile grouping, anchor links,
-  related cases and long diagnostic lines. Use the [PR media skill](../pr-media/SKILL.md)
+  related cases and long diagnostic lines. Use the shared `pr-media` skill with the [local guide](../../../docs/pr-media.md)
   when preparing or updating a PR.
 - Follow the [case link checklist](evidence.md#link-the-live-case) for each
   demo PR, including any pending release handoff.
