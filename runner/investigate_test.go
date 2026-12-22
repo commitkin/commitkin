@@ -2,6 +2,7 @@ package main
 
 import (
 	"archive/tar"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -21,6 +22,11 @@ func investigationOutput(t *testing.T, args ...string) (int, string, string) {
 }
 
 func cliOutput(t *testing.T, args ...string) (int, string, string) {
+	t.Helper()
+	return cliOutputContext(t, t.Context(), args...)
+}
+
+func cliOutputContext(t *testing.T, ctx context.Context, args ...string) (int, string, string) {
 	t.Helper()
 	dir := t.TempDir()
 	capture := func(name string) *os.File {
@@ -45,7 +51,7 @@ func cliOutput(t *testing.T, args ...string) (int, string, string) {
 	out, diagnostics := os.Stdout, os.Stderr
 	defer func() { os.Stdout, os.Stderr = out, diagnostics }()
 	os.Stdout, os.Stderr = capture("stdout"), capture("stderr")
-	code := run(t.Context(), args, httpClient())
+	code := run(ctx, args, httpClient())
 	return code, read(os.Stdout), read(os.Stderr)
 }
 

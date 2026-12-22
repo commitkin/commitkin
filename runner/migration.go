@@ -20,11 +20,13 @@ import (
 
 const migrateUsage = `Usage:
   commitkin migrate init [--ecosystem npm|python|php|go|rust|rubygems] --package NAME --to VERSION [--app DIR] [--scenario FILE] [--consumer OWNER/REPO]
+  commitkin migrate run [--scenario FILE] [--app DIR] --upgrade-only
   commitkin migrate run [--scenario FILE] [--app DIR] --reference SHA
   commitkin migrate run [--scenario FILE] [--app DIR] --agent codex --allow-ai [--attempts N] [--variation FILE]
   commitkin migrate report [--html FILE] RUN_ID [--open]
   commitkin migrate verify ATTEMPT_ID
   commitkin migrate compare RUN_ID RUN_ID
+  commitkin migrate release --help
 
 Local, committed standalone npm (Vitest), Python (pytest), PHP (PHPUnit), Go (go test), Rust (Cargo) or Ruby (Minitest) apps. Review the scenario and pinned
 source before running. Setup downloads dependencies. Only --agent codex with
@@ -77,7 +79,7 @@ type migrationReport struct {
 type migrateOptions struct {
 	ecosystem, scenario, app, agent, reference, variation, pkg, to, consumer, html string
 	count                                                                          int
-	allow, human, open                                                             bool
+	upgradeOnly, allow, human, open                                                bool
 }
 
 func migrationStore() (string, error) {
@@ -88,10 +90,38 @@ func migrationStore() (string, error) {
 	return filepath.Join(home, ".commitkin", "migrations"), err
 }
 
+// Reports accept --open and --human after the ID as well as before it.
+func (o *migrateOptions) arguments(args []string) []string {
+	var rest []string
+	for _, arg := range args[1:] {
+		switch {
+		case arg == "--human":
+			o.human = true
+		case args[0] == "report" && arg == "--open":
+			o.open = true
+		default:
+			rest = append(rest, arg)
+		}
+	}
+	return rest
+}
+
+func matchesCheckout(ctx context.Context, dir, repository string) bool {
+	origin, err := git(ctx, dir, nil, "remote", "get-url", "origin")
+	if err != nil {
+		return false
+	}
+	name, _, err := remoteName(strings.TrimSpace(string(origin)))
+	return err == nil && strings.EqualFold(name, repository)
+}
+
 func migrate(ctx context.Context, client *http.Client, args []string) int {
 	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
 		fmt.Println(migrateUsage)
 		return 0
+	}
+	if args[0] == "release" {
+		return migrateRelease(localOutput(ctx, true), client, args[1:])
 	}
 	var o migrateOptions
 	f := flag.NewFlagSet("migrate "+args[0], flag.ContinueOnError)
@@ -107,6 +137,7 @@ func migrate(ctx context.Context, client *http.Client, args []string) int {
 			f.StringVar(&o.to, "to", "", "exact target version")
 			f.StringVar(&o.consumer, "consumer", "", "select a connected application from a producer checkout")
 		} else {
+			f.BoolVar(&o.upgradeOnly, "upgrade-only", false, "measure the dependency change without an agent or patch")
 			f.StringVar(&o.agent, "agent", "", "native agent (codex)")
 			f.BoolVar(&o.allow, "allow-ai", false, "authorize sending this app and guidance to Codex")
 			f.StringVar(&o.reference, "reference", "", "verify a local commit instead of invoking Codex")
@@ -121,18 +152,7 @@ func migrate(ctx context.Context, client *http.Client, args []string) int {
 		fmt.Fprintln(os.Stderr, migrateUsage)
 		return 2
 	}
-	// Permit the documented trailing report flags.
-	rest := args[1:]
-	var ids []string
-	for _, arg := range rest {
-		if arg == "--human" {
-			o.human = true
-		} else if args[0] == "report" && arg == "--open" {
-			o.open = true
-		} else {
-			ids = append(ids, arg)
-		}
-	}
+	ids := o.arguments(args)
 	if err := f.Parse(ids); errors.Is(err, flag.ErrHelp) {
 		return 0
 	} else if err != nil {
@@ -178,15 +198,19 @@ func migrate(ctx context.Context, client *http.Client, args []string) int {
 			err = errors.New(migrateUsage)
 		}
 	}
+	return migrationOutput(result, verdict, o.human, err)
+}
+
+func migrationOutput(result any, verdict string, human bool, err error) int {
 	if err != nil {
 		verdict = "inconclusive"
 		result = map[string]any{"version": 1, "error": err.Error()}
 	}
-	if r, ok := result.(*migrationReport); o.human && ok {
+	if r, ok := result.(interface{ summary() }); human && ok {
 		r.summary()
 	} else {
 		encoder := json.NewEncoder(os.Stdout)
-		if o.human {
+		if human {
 			encoder.SetIndent("", "  ")
 		}
 		if encoder.Encode(result) != nil {
@@ -226,9 +250,7 @@ func (o migrateOptions) init(ctx context.Context, client *http.Client) (migratio
 			!adapter.config().accepts(scope.Consumers[0].consumer) || o.pkg != "" && o.pkg != d.Package {
 			return s, errors.New("select one standalone npm/Vitest, Python/pytest, PHP/PHPUnit, Go/go test, Rust/Cargo or Ruby/Minitest consumer with a supported lockfile")
 		}
-		remote, err := git(ctx, o.app, nil, "remote", "get-url", "origin")
-		name, _, nameErr := remoteName(strings.TrimSpace(string(remote)))
-		if err != nil || nameErr != nil || !strings.EqualFold(name, o.consumer) {
+		if !matchesCheckout(ctx, o.app, o.consumer) {
 			return s, errors.New("--app must point to the selected consumer checkout")
 		}
 		s.Repository = o.consumer
@@ -252,14 +274,7 @@ func (o migrateOptions) init(ctx context.Context, client *http.Client) (migratio
 	if err = s.configure(source); err != nil {
 		return s, err
 	}
-	file, err := os.OpenFile(o.scenario, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-	if err != nil {
-		return s, err
-	}
-	defer file.Close()
-	enc := json.NewEncoder(file)
-	enc.SetIndent("", "  ")
-	return s, enc.Encode(s)
+	return s, createJSON(o.scenario, s)
 }
 
 func (o migrateOptions) validate(s migrationScenario) error {
@@ -270,12 +285,16 @@ func (o migrateOptions) validate(s migrationScenario) error {
 		s.Probe == "" || len(s.Expected) == 0 || len(s.tests()) == 0 || s.Target == "" || s.Image == "" {
 		return errors.New("complete the v1 scenario including target, tests, protected probe and expected observations")
 	}
-	if o.reference != "" {
+	if o.upgradeOnly {
+		if o.reference != "" || o.agent != "" || o.allow || o.count != 1 || o.variation != "" {
+			return errors.New("use --upgrade-only without reference or agent options")
+		}
+	} else if o.reference != "" {
 		if o.agent != "" || o.allow || o.count != 1 || o.variation != "" || !revisionPattern.MatchString(o.reference) {
 			return errors.New("use --reference SHA alone for a reference check")
 		}
 	} else if o.agent != "codex" || !o.allow || s.Model == "" || o.count < 1 || o.count > 20 {
-		return errors.New("review repository authorization, then specify --agent codex --allow-ai with 1-20 attempts, or use --reference SHA")
+		return errors.New("review repository authorization, then specify --agent codex --allow-ai with 1-20 attempts, or use --reference SHA or --upgrade-only")
 	}
 	return nil
 }
@@ -298,6 +317,10 @@ func (o migrateOptions) execute(ctx context.Context, store string) (*migrationRe
 	if err := loadJSON(o.scenario, &s); err != nil {
 		return nil, err
 	}
+	return o.executeScenario(ctx, store, s)
+}
+
+func (o migrateOptions) executeScenario(ctx context.Context, store string, s migrationScenario) (*migrationReport, error) {
 	if err := o.validate(s); err != nil {
 		return nil, err
 	}
@@ -372,7 +395,10 @@ func (o migrateOptions) execute(ctx context.Context, store string) (*migrationRe
 	}
 	var reference tree
 	files := tree{}
-	if o.reference != "" {
+	if o.upgradeOnly {
+		input.Agent = "upgrade_only"
+		input.Count = 0
+	} else if o.reference != "" {
 		input.Agent = "reference"
 		reference, err = readMigrationSource(ctx, o.app, o.reference)
 		if err != nil {
@@ -475,6 +501,10 @@ func (r *migrationReport) evaluate(ctx context.Context, lab migrationLab, base, 
 	r.Control = &control
 	if ctx.Err() != nil {
 		return ctx.Err()
+	}
+	if r.Run.Agent == "upgrade_only" {
+		r.Verdict = control.Verdict
+		return nil
 	}
 	for i := 0; i < r.Run.Count; i++ {
 		conditions := []string{"original"}

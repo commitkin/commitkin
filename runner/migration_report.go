@@ -157,6 +157,17 @@ func compareMigrations(store, left, right string) (any, error) {
 	}, nil
 }
 
+//go:embed assets/migration.css
+var migrationStyles string
+
+func reportTemplate(body string, funcs template.FuncMap) (*template.Template, error) {
+	funcs["count"] = countLabel
+	funcs["tokens"] = func() template.CSS { return template.CSS(migrationTokens) }
+	funcs["styles"] = func() template.CSS { return template.CSS(migrationStyles) }
+	funcs["label"] = func(v string) string { return strings.ReplaceAll(v, "_", " ") }
+	return template.New("report").Funcs(funcs).Parse(body)
+}
+
 //go:embed assets/migration.html
 var migrationHTML string
 
@@ -228,20 +239,17 @@ func (r migrationReport) renderTo(path string) error {
 		amendment = string(data)
 	}
 	funcs := template.FuncMap{
-		"count":     countLabel,
-		"tokens":    func() template.CSS { return template.CSS(migrationTokens) },
 		"message":   func(id string) string { return messages[id] },
 		"amendment": func() string { return amendment },
 		"json": func(v any) (string, error) {
 			data, err := json.MarshalIndent(v, "", "  ")
 			return string(data), err
 		},
-		"label":     func(v string) string { return strings.ReplaceAll(v, "_", " ") },
 		"totals":    r.totals,
 		"workflows": r.workflowRows,
 		"patch":     func(id string) string { return patches[id] },
 	}
-	view, err := template.New("report").Funcs(funcs).Parse(migrationHTML)
+	view, err := reportTemplate(migrationHTML, funcs)
 	if err != nil {
 		return err
 	}

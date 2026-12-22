@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'">
+  <title>{{.Config.Package}} {{.Config.To}} release · Commitkin</title>
+  <style>
+    @layer reset, base, components, layout, pages, utilities;
+    {{tokens}}
+    {{styles}}
+  </style>
+</head>
+<body>
+  <header><strong>Commitkin</strong><small>Private · Local release report</small></header>
+  <main>
+    <p>{{.Config.Ecosystem}} · Upgrade assessment</p>
+    <h1>{{.Config.Package}} → {{.Config.To}}</h1>
+    <h2>{{index .Counts "verified"}} of {{count (len .Results) "application"}} verified</h2>
+    <p>{{range $status, $n := .Counts}}<mark class="{{$status}}">{{$n}} {{label $status}}</mark> {{end}}</p>
+    <section aria-label="Application results">
+      <table class="release-results">
+        <thead><tr><th>Application</th><th>Result</th><th>Evidence</th></tr></thead>
+        <tbody>
+          {{range .Results}}
+            <tr>
+              <th scope="row" class="release-results__app">
+                {{if .RunID}}<a href="../../{{.RunID}}/report.html">{{.Name}}</a>{{else}}{{.Name}}{{end}}
+                {{with .From}}<small>From {{.}}</small>{{end}}
+              </th>
+              <td class="release-results__status">{{label .Status}}</td>
+              <td>
+                {{if .Changed}}<strong>{{join .Changed ", "}} changed</strong>{{end}}
+                {{if or .Passed .Failures}}<small>{{count .Passed "test"}} passed · {{.Failures}} failed</small>{{end}}
+                {{range .Blockers}}<p>{{.Parent}} requires <code>{{$.Config.Package}} {{.Requirement}}</code> ({{.Kind}})</p>{{end}}
+                {{with .Reason}}<pre>{{.}}</pre>{{end}}
+                {{with .Revision}}<small><code>{{.}}</code></small>{{end}}
+                {{with .RunID}}<small><code>commitkin migrate report {{.}} --open</code></small>{{end}}
+              </td>
+            </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </section>
+    <p>Verification covers the selected tests and workflows. Constraint checks describe the current dependency graph only. They do not run tests or rule out other dependency versions.</p>
+  </main>
+  <footer>{{.ID}} · {{.Created}}<br>Private application evidence. Review before sharing.</footer>
+</body>
+</html>

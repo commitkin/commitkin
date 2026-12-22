@@ -40,6 +40,8 @@ You can optionally [verify a package or app patch](DOCS.md#reproduce-and-verify-
 
 Can a human or Codex upgrade an existing app without changing what it does? The [local migration preview](DOCS.md#verify-a-migration) runs selected npm (Vitest), Python (pytest), PHP (PHPUnit), Go (`go test`), Rust (Cargo integration) or Ruby (Minitest) tests and an independent workflow check against the original app, the dependency upgrade alone and each submitted change. Inspect the differences in a private HTML report. Try the JobSync, Click, Monolog, godotenv, unicode-width and Rack examples from source without a Commitkin account. Only an explicitly authorized Codex run shares inputs with an AI provider.
 
+Use `commitkin migrate run --upgrade-only` with a prepared scenario to test the dependency change alone. [Check a release across applications](DOCS.md#check-a-release-across-applications) to see which workflows changed and which apps still need setup. For npm and Ruby, you can inspect version constraints even before preparing a target lockfile.
+
 ## Local development
 
 Install mise, PostgreSQL 18 and Git. On macOS, `brew bundle install` installs the system dependencies. Start PostgreSQL with a local user that can create databases. Install Firefox for the browser tests and Docker for running downstream checks.
@@ -99,6 +101,8 @@ mise exec -- bin/brakeman --quiet --no-pager
 ```
 
 After editing `.agents/skills/commitkin-check/SKILL.md`, run `mise exec -- go -C runner generate assets.go` and include the refreshed Markdown in `runner/assets/`. The Go tests compare the installed skill with its source.
+
+For the local release report, run `COMMITKIN_RELEASE=1 mise exec -- go -C runner test -run '^TestReleaseDocker$' -count=1`. It needs Docker and registry access and checks npm version ranges, a mixed Rack release and a simulated Nokogiri version change.
 
 Run the [historical acceptance test](DOCS.md#verification) to exercise package builds and real downstream tests in Docker. UI pull requests use the repository’s [PR media workflow](docs/pr-media.md).
 

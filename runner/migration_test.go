@@ -114,6 +114,10 @@ func TestMigrationInitAndConsent(t *testing.T) {
 	for _, args := range [][]string{
 		{"init", "--package", "library", "--to", "2.0.0"},
 		{"run", "--agent", "codex"},
+		{"run", "--upgrade-only", "--agent", "codex", "--allow-ai"},
+		{"run", "--upgrade-only", "--reference", s.Revision},
+		{"run", "--upgrade-only", "--variation", "extra.md"},
+		{"run", "--upgrade-only", "--attempts", "2"},
 		{"run", "--allow-ai"},
 		{"run", "--agent", "codex", "--allow-ai", "--attempts", "0"},
 		{"run", "--reference", s.Revision, "--allow-ai"},

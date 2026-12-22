@@ -329,7 +329,7 @@ The CLI flags a missing or incompatible Ruby schema as `dependency_schema` even 
 
 ## Verify a migration
 
-The local `migrate` preview checks an intentional dependency change in a standalone npm app with Vitest, Python app with pytest, PHP app with PHPUnit, Go module with `go test`, Rust package with Cargo integration tests or Ruby app with Minitest. Use it to answer a specific question such as “After an upgrade, does a cancelled chat still record usage for completed steps?” Start with a committed human change to validate the scenario without an agent. The CLI needs Git, Docker with Linux containers and registry access. Direct use requires no Commitkin account. Build this preview from source.
+The local `migrate` preview checks an intentional dependency change in a standalone npm app with Vitest, Python app with pytest, PHP app with PHPUnit, Go module with `go test`, Rust package with Cargo integration tests or Ruby app with Minitest. Use it to answer a specific question such as “After an upgrade, does a cancelled chat still record usage for completed steps?” Use [upgrade-only verification](#check-a-release-across-applications) to measure the dependency change itself, or start with a committed human change to validate a repair without an agent. The CLI needs Git, Docker with Linux containers and registry access. Direct use requires no Commitkin account. Build this preview from source.
 
 ### Try the JobSync example
 
@@ -421,6 +421,52 @@ COMMITKIN_MIGRATIONS="$ruby_work/results" "$cli" migrate run --app "$ruby_work/a
 ```
 
 The original test checks HTTP status and passes on both versions. The [workflow](runner/testdata/migration/rack/workflow.rb) also checks the exported order ID. Rack 3 lowercases header keys. When the app converts the headers to a plain hash, looking up `X-Order-ID` returns `nil`. Expect `behavior_changed` for the upgrade alone. The reference normalizes the keys before lookup and preserves `A123`. Run `COMMITKIN_RACK=1 mise exec -- go -C runner test -run '^TestMigrationRack$' -count=1` to verify the reference and replay its frozen evidence.
+
+### Check a release across applications
+
+For one prepared scenario, run only the two baseline checks and the dependency upgrade. No reference commit or AI account is needed. The exit code and report show the result of the upgrade itself once the baseline is stable.
+
+```sh
+"$cli" migrate run --app "$work/jobsync" --scenario "$work/scenario.json" --upgrade-only
+```
+
+For several apps, use one configuration per ecosystem, package and exact target version. Give each app a stable name. This example runs the reviewed JobSync scenario and inspects a second local checkout's current constraints. Substitute your own checkout for `/path/to/shop`. Omit that flag to try JobSync alone.
+
+```sh
+"$cli" migrate release init --package ai --to 7.0.164 \
+  --app jobsync="$work/jobsync" --scenario jobsync="$work/scenario.json" \
+  --app shop=/path/to/shop --config "$work/release.json"
+"$cli" migrate release run --config "$work/release.json" --human
+"$cli" migrate release report RELEASE_ID --open
+"$cli" migrate release compare FIRST_ID SECOND_ID
+```
+
+Review the generated `release.json` and remove any apps you want to exclude. The CLI writes absolute paths. Handwritten relative paths resolve from the configuration directory. For a connected package, add `--discover` during initialization in its checkout. It uses your read-only token to list visible repositories, including those with setup gaps. Fill in `app` and `scenario` for each selected repository. The local origin must match. Discovery never clones repositories or counts as test coverage.
+
+A scenario uses its pinned source revision and reviewed dependency files. Each app runs sequentially without an agent. Click the app name in the private report to see its original tests, workflow values and dependency changes. If one app fails, the others still run. The CLI saves the configuration, per-app status and report after each app under `releases/RELEASE_ID` in the migration store. Reopening or comparing reports runs no code from the app. Compare matches app names and shows changed inputs for pairs with migration evidence. Keep the store together so links to the individual reports continue to work.
+
+**Inspect dependency constraints without a target lockfile**
+
+Leave `scenario` empty for a local npm or Ruby checkout to inspect committed root dependency files at `HEAD`. To inspect another revision, supply a scenario with that full commit SHA in `revision` and an empty `target`. For example, from the Commitkin checkout, simulate a date-based Nokogiri release with the following commands.
+
+```sh
+"$cli" migrate release init --ecosystem rubygems --package nokogiri --to 2026.12.31 \
+  --app commitkin=. --config "$work/nokogiri.json"
+"$cli" migrate release run --config "$work/nokogiri.json" --human
+```
+
+This hypothetical version need not exist. Docker may download the standard runner image. The inspector runs offline with only the dependency files and inspector script. npm checks the root manifest and direct, transitive and peer ranges in a standalone v2 or v3 lock with a single root target. Ruby checks direct and transitive requirements in `Gemfile.lock` without evaluating the Gemfile. These are constraints on the current graph. An updated manifest, other package versions or a different resolution may allow the upgrade. The inspector never changes dependencies, installs the target or runs tests.
+
+| Result | Interpretation |
+| --- | --- |
+| `dependency_conflict` | A direct or peer requirement excludes the target. |
+| `additional_upgrades_required` | Locked transitive dependencies exclude the target in this graph. |
+| `not_configured` | Missing checkout or no reviewed scenario to run. |
+| `unsupported_configuration` | The inputs are unsupported or do not match the release. |
+| `setup_failed` | Setup could not complete. Inspect the diagnostic before changing the app. |
+| `not_run` | The evaluation has not reached this app. |
+
+The normal migration verdicts apply to measured apps. A run or report exits 0 only when every app verifies, 1 if any measured upgrade fails or changes behavior, and 2 otherwise. Inspect the per-app counts for gaps even on exit 1. Initialization and comparison exit 0 on success.
 
 ### Compare agent guidance
 

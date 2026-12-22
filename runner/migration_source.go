@@ -64,18 +64,33 @@ type tree map[string]sourceFile
 
 func checksum(data []byte) string { return fmt.Sprintf("%x", sha256.Sum256(data)) }
 
+func createJSON(path string, value any) error {
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	encoder := json.NewEncoder(file)
+	encoder.SetIndent("", "  ")
+	return encoder.Encode(value)
+}
+
 func saveJSON(path string, v any) error {
 	data, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
 		return err
 	}
-	// Readers can open a run while the next attempt is being recorded.
+	return saveSnapshot(path, append(data, '\n'))
+}
+
+// Readers can open a run while the next attempt is being recorded.
+func saveSnapshot(path string, data []byte) error {
 	temp, err := os.CreateTemp(filepath.Dir(path), ".record-")
 	if err != nil {
 		return err
 	}
 	defer os.Remove(temp.Name())
-	if _, err = temp.Write(append(data, '\n')); err != nil {
+	if _, err = temp.Write(data); err != nil {
 		temp.Close()
 		return err
 	}
