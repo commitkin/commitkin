@@ -1,12 +1,8 @@
-# Worktree isolation settings used by bin/worktree, bin/dev, and the rails_worktree Railtie.
 name: commitkin
-# Additional development databases for setup and cleanup.
-databases: [queue, cable]
+portless: true
+# Both bin/dev and bin/worktree launch this command through Portless.
+server_command: [bin/rails, server]
 prune: true
-# Gitignored files to symlink from the main checkout into new worktrees.
-link_files:
-  - config/master.key
-require_master_key: false
-seed: false
+databases: [queue, cable]
 notes:
   - "Linked worktrees start Rails only. Run bin/jobs in another terminal if you need background jobs."

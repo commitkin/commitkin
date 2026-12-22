@@ -69,9 +69,16 @@ Install the Commitkin GitHub App on the repositories you want to check. It reads
 
 ## Worktrees
 
+[Railtree](https://github.com/justinko/railtree) isolates local Rails state by checkout path.
+
 Run `mise exec -- bin/worktree` in a linked checkout to set it up and start Rails. Each checkout gets its own session cookies, Portless URL, development databases (primary, queue and cable) and test database. Keep them on one local PostgreSQL cluster. Setup and cleanup need access to the `postgres` database and permission to read `pg_control_system()`.
 
 **Background jobs** run automatically with `bin/dev` in the main checkout. Linked worktrees start the web server alone so idle previews don't keep polling PostgreSQL. Jobs stay queued until you run `mise exec -- bin/jobs` in another terminal in the same checkout. Stop it when finished. To start the web server and workers together, use `SOLID_QUEUE_IN_PUMA=1 mise exec -- bin/dev` instead. Restart existing previews after updating to pick up this change.
+
+Keep the database names in `config/database.yml` static. Railtree adds the checkout identity
+during development and test boot. Use `mise exec -- bin/worktree --server` to start without setup
+or `mise exec -- bin/dev` to pass Rails server options. Both start Portless once.
+The first agent hook after upgrading may repeat setup because Railtree uses a new setup marker.
 
 **Existing worktrees** need one setup run with the upgraded gem and `prune: true` before removal. Run `mise exec -- bin/worktree --skip-server` in each linked checkout against its original cluster. This records the cluster and roles without starting the server. Running `bin/setup` directly or repeating a completed agent hook skips registration.
 

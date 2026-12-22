@@ -1,5 +1,9 @@
 #!/usr/bin/env ruby
 ENV["BUNDLE_GEMFILE"] ||= File.expand_path("../Gemfile", __dir__)
 require "bundler/setup"
-require "rails_worktree/server"
-RailsWorktree::Server.run(File.expand_path("..", __dir__), ARGV)
+require "railtree/server"
+
+Dir.chdir(File.expand_path("..", __dir__)) do
+  config = Railtree::Config.load(Dir.pwd)
+  Railtree::Server.start(config, Railtree::GitWorktree.new(Dir.pwd), config.server_command + ARGV)
+end

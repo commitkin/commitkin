@@ -37,7 +37,7 @@ plugin :appsignal if ENV["RAILS_ENV"] == "production" && ENV["APPSIGNAL_PUSH_API
 
 # Each idle Solid Queue supervisor and its workers hold PostgreSQL connections.
 if Rails.env.development?
-  plugin :solid_queue if !RailsWorktree.current || ENV["SOLID_QUEUE_IN_PUMA"] == "1"
+  plugin :solid_queue if !Railtree.current || ENV["SOLID_QUEUE_IN_PUMA"] == "1"
 else
   plugin :solid_queue if ENV["SOLID_QUEUE_IN_PUMA"]
 end
