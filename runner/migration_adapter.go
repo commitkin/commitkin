@@ -24,6 +24,7 @@ type migrationAdapter interface {
 type migrationConfig struct {
 	installSuite                                          func(string) (string, error)
 	testPackage                                           func(string) string
+	prepareSource                                         string
 	verifyCommand                                         func(consumer) bool
 	framework, image, lock, probe, frozenProbe, testProbe string
 	manifests                                             []string

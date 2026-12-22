@@ -24,7 +24,8 @@ func (phpMigration) config() migrationConfig {
 	return migrationConfig{
 		framework: "phpunit", verifyCommand: phpunitConsumer, image: composerImage, lock: composerLock,
 		manifests: []string{composerManifest, composerLock}, volume: "/work/vendor",
-		probe: "WorkflowTest.php", frozenProbe: "probe.php", testProbe: "CommitkinProbeTest.php",
+		prepareSource: "composer --no-plugins --no-scripts --no-interaction dump-autoload --dev",
+		probe:         "WorkflowTest.php", frozenProbe: "probe.php", testProbe: "CommitkinProbeTest.php",
 		probeCommand: "php vendor/.commitkin/migration.php probe CommitkinProbeTest.php >&2\ncat /tmp/observations.json",
 	}
 }

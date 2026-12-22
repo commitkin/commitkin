@@ -145,7 +145,7 @@ func TestMigrationMonolog(t *testing.T) {
 	}
 	a := r.Attempts[0]
 	if r.Control.Verdict != "behavior_changed" || !slices.Equal(r.Control.Changed, []string{"alert"}) ||
-		!slices.Equal(r.Control.Passed, []string{"MonitorTest.php / MonitorTest::testWarningIsLogged"}) || r.Control.Assertions != 1 ||
+		!slices.Equal(r.Control.Passed, []string{"tests/MonitorTest.php / MonitorTest::testWarningIsLogged"}) || r.Control.Assertions != 1 ||
 		a.Evidence.Verdict != "verified" || a.Evidence.Installed.Version != s.To || a.Evidence.Installed.Composer == "" || a.Evidence.Installed.PHP == "" {
 		t.Fatal(out)
 	}

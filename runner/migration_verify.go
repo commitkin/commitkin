@@ -154,7 +154,15 @@ func (lab migrationLab) measure(ctx context.Context, t tree, d dependencies, bas
 	adapter := lab.scenario.adapter()
 	config := adapter.config()
 	run := func(script string, tests ...string) ([]byte, error) {
-		args := []string{"--read-only", "--tmpfs", "/tmp:rw,nosuid,size=512m", "-v", d.volume + ":" + config.volume + ":ro", "-e", "HOME=/tmp"}
+		args := []string{"--read-only", "--tmpfs", "/tmp:rw,nosuid,size=512m", "-e", "HOME=/tmp", "-v"}
+		mount := d.volume + ":" + config.volume
+		// Only the offline setup command can update generated dependency metadata.
+		if config.prepareSource != "" {
+			if _, err := lab.container(ctx, "none", dir, append(args, mount, lab.image, "-ec", config.prepareSource)...); err != nil {
+				return nil, err
+			}
+		}
+		args = append(args, mount+":ro")
 		args = append(args, config.mounts...)
 		args = append(args, lab.image, "-ec", script, "verify")
 		return lab.container(ctx, "none", dir, append(args, tests...)...)
