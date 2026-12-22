@@ -5,6 +5,7 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
     "agentfox-workspace-api" => 156820056180,
     "anthropic-pydantic-ai" => 157166970020,
     "banbot" => 156419636678,
+    "click-typer" => 158131388099,
     "datadog-api-client-go" => 156457423600,
     "flow-vault" => 156450200418,
     "go-fabric" => 156819759625,
@@ -35,11 +36,11 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select ".site-nav a[aria-current=page][href=?]", findings_path, text: "Findings", count: 2
     assert_select "main h1", "Downstream findings"
-    assert_select "main .eyebrow", "76 historical replays"
+    assert_select "main .eyebrow", "77 historical replays"
     assert_select "aside[aria-labelledby=migrations] a[href=?]", "https://app.commitkin.com/cli#migrate"
     groups = {
       "JavaScript" => %w[pierre-highlights dayjs jsdom lezer-lr react-hook-form typescript-eslint],
-      "Python" => %w[anthropic-pydantic-ai click-kedro cython docutils kubernetes-airflow opentelemetry-api-fastapi packaging packaging-markers pandas-index pydantic-expression pytest pytest-xdist-nodeid pytest-fixture-registry starlette transformers],
+      "Python" => %w[anthropic-pydantic-ai click-kedro click-typer cython docutils kubernetes-airflow opentelemetry-api-fastapi packaging packaging-markers pandas-index pydantic-expression pytest pytest-xdist-nodeid pytest-fixture-registry starlette transformers],
       "PHP" => %w[commonmark composer doctrine-orm guzzle-psr7 laravel-framework monolog php-parser phpdotenv phpstan-infinite phpunit symfony twig],
       "Go" => %w[banbot chalkos chi client-golang confighttp datadog-api-client-go flow-vault agentfox-workspace-api go-fabric go-fs go-gh go-unifi google-cloudtasks inference-gateway-sdk interpolate nsgo parse pflag pgx quic-go],
       "Rust" => %w[rust-bindgen chrono flate2 rust-libc rust-object aws-smithy-types rust-url-deno],
@@ -88,6 +89,8 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
         end
         assert_select "a[href=?]", "https://app.commitkin.com/session/new", text: "Check your own package"
         related = case id
+        when "click-kedro" then %w[click-typer anthropic-pydantic-ai]
+        when "click-typer" then %w[click-kedro anthropic-pydantic-ai]
         when "packaging" then %w[packaging-markers anthropic-pydantic-ai]
         when "packaging-markers" then %w[packaging anthropic-pydantic-ai]
         when "pytest" then %w[pytest-xdist-nodeid pytest-fixture-registry]

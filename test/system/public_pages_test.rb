@@ -614,15 +614,19 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_no_horizontal_overflow
   end
 
-  test "a mobile visitor can read both Kedro symptoms and open a related Python finding" do
+  test "a mobile visitor can follow the Click findings from Kedro to Typer" do
     open_bookmarked_finding "click-kedro"
     assert_selector "pre", text: "NoneType: None"
     assert_text "hint to look for pyproject.toml"
     assert_text "both tests passed on 8.5.0 and failed on 8.5.1"
     assert_no_horizontal_overflow
-    click_link href: finding_path("cython")
-    assert_current_path finding_path("cython")
+    click_link href: finding_path("click-typer")
+    assert_current_path finding_path("click-typer")
+    assert_selector ".finding__output", text: 'assert result.output.count("Usage") == 1'
+    assert_text "regression test added later in Typer #1278"
+    assert_text "kept Click’s exit status of 2"
     assert_link href: finding_path("click-kedro")
+    assert_no_horizontal_overflow
   end
 
   test "a mobile visitor can open the Pydantic AI replay from the Docutils bookmark" do
@@ -635,7 +639,7 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_selector ".finding__output", text: "TypeError: 'typing.Union' object is not callable"
     assert_selector ".finding__comparison", text: "Using dictionaries for both messages passed locally"
     assert_link href: finding_path("click-kedro")
-    assert_link href: finding_path("cython")
+    assert_link href: finding_path("click-typer")
     assert_no_horizontal_overflow
   end
 
@@ -671,7 +675,7 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_no_horizontal_overflow
     click_link href: finding_path("anthropic-pydantic-ai")
     assert_current_path finding_path("anthropic-pydantic-ai")
-    assert_link href: finding_path("cython")
+    assert_link href: finding_path("click-typer")
   end
 
   test "mobile visitors can read JHipster’s lint warnings and follow the related Day.js finding" do

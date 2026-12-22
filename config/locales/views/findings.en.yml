@@ -258,6 +258,35 @@ en:
           output: https://github.com/commitkin/demo-kedro-click/blob/26ab0cdceb8e72d0799356c22806ed8a43418982/demo/evidence/commitkin.log
           control: https://github.com/commitkin/demo-kedro-click/blob/26ab0cdceb8e72d0799356c22806ed8a43418982/demo/evidence/candidate-with-fix.log
           report: https://github.com/kedro-org/kedro/pull/5847
+      - id: click-typer
+        language: Python
+        package: Click
+        downstream: Typer
+        headline: Typer repeats the usage line when Click shows help
+        impact: Running Typer’s tutorial command without arguments printed the command list, repeated the usage line and showed an empty error panel. The --help option still worked.
+        change: Click changed the exit status for implicit help from 0 to 2 by raising an exception. Creating the exception requested the help text, which Typer’s Rich formatter printed immediately. Typer’s error handler then treated the exception as a regular usage error and printed a second usage line.
+        observations:
+          base: The test found one usage line and no error panel
+          candidate: The test counted two usage lines
+          control: The test passed locally with Typer’s renderer fix
+        excerpt: |-
+          >       assert result.output.count("Usage") == 1
+          E       AssertionError: assert 2 == 1
+        revisions: 5e9f64d4a0a7 → 814897f0c143
+        environment: Linux x86-64, Python 3.13.11, pytest 8.4.2, Rich 14.1.0, reconstructed dependencies pinned by hash
+        test: Typer 55f190efbe85 with test_no_additional_output from aa718c71d11f
+        scope: >-
+          The original tutorial test checked that the commands appeared. It missed the duplicate line.
+          We ran the regression test added later in Typer #1278 against the pre-fix code.
+          Both Click builds from source (4271fe28 and d8763b93) declared version 8.2.0.dev0.
+          The test checks the text only. We checked the exit status separately.
+        fix: Typer skipped the second rendering for implicit help and kept Click’s exit status of 2. Applying only the change to typer/rich_utils.py made the test pass locally with a byte-identical copy of the candidate wheel.
+        links:
+          demo: https://github.com/commitkin/demo-click-typer/pull/1
+          check: https://github.com/commitkin/demo-click-typer/pull/1/checks?check_run_id=158131388099
+          output: https://github.com/commitkin/demo-typer-click/blob/8d179601dd67aed751243dacc1230857a9580913/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-typer-click/blob/8d179601dd67aed751243dacc1230857a9580913/demo/evidence/candidate-with-fix.log
+          report: https://github.com/fastapi/typer/pull/1278
       - id: cython
         language: Python
         package: Cython
