@@ -16,6 +16,8 @@ import (
 )
 
 type installation struct {
+	Ruby      string `json:"ruby,omitempty"`
+	Bundler   string `json:"bundler,omitempty"`
 	Rust      string `json:"rust,omitempty"`
 	Cargo     string `json:"cargo,omitempty"`
 	Go        string `json:"go,omitempty"`
@@ -225,7 +227,11 @@ func (m *measurement) grade(expected observations, baseline *measurement) {
 			m.Review = append(m.Review, "original test identities or skip counts changed")
 		}
 		if m.Assertions != baseline.Assertions {
-			m.Review = append(m.Review, "original PHPUnit assertion count changed")
+			framework := "PHPUnit"
+			if baseline.Installed.Ruby != "" {
+				framework = "Minitest"
+			}
+			m.Review = append(m.Review, "original "+framework+" assertion count changed")
 		}
 	}
 	switch {

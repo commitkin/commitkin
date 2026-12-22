@@ -51,6 +51,7 @@ class CLIControllerTest < ActionDispatch::IntegrationTest
       assert_select "code", "commitkin migrate init --ecosystem php --package monolog/monolog --to 3.9.0"
       assert_select "code", "commitkin migrate init --ecosystem go --package github.com/joho/godotenv --to v1.5.1"
       assert_select "code", "commitkin migrate init --ecosystem rust --package unicode-width --to 0.2.0"
+      assert_select "code", "commitkin migrate init --ecosystem rubygems --package rack --to 3.2.9"
       assert_select "p", text: I18n.t("cli.show.migration.permission")
       assert_select "a[href=?]", "#{Rails.configuration.x.docs_url}#verify-a-migration"
     end

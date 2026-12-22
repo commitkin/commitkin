@@ -1,0 +1,47 @@
+#!/usr/bin/env python3
+"""Create a disposable order exporter with two locked Rack releases."""
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+
+here = Path(__file__).resolve().parent
+work = Path(tempfile.mkdtemp(prefix="commitkin-rack-"))
+app = work / "app"
+(app / "lib").mkdir(parents=True)
+(app / "test").mkdir()
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args], cwd=app, text=True).strip()
+
+
+def commit(version, message):
+    (app / "Gemfile").write_text(f"""source "https://rubygems.org"
+
+gem "rack", "{version}"
+gem "minitest", "5.27.0"
+""")
+    shutil.copyfile(here / f"{version}.lock", app / "Gemfile.lock")
+    git("add", ".")
+    git("-c", "user.name=Demo", "-c", "user.email=demo@example.org", "commit", "-qm", message)
+    return git("rev-parse", "HEAD")
+
+
+git("init", "-q")
+source = app / "lib/order.rb"
+shutil.copyfile(here / "order.rb", source)
+shutil.copyfile(here / "order_test.rb", app / "test/order_test.rb")
+base = commit("2.2.22", "Export the order ID from a Rack response")
+source.write_text(source.read_text().replace('headers.to_h["X-Order-ID"]', 'headers.to_h.transform_keys(&:downcase)["x-order-id"]'))
+target = commit("3.2.9", "Read the order ID regardless of header case")
+shutil.copyfile(here / "workflow.rb", work / "workflow.rb")
+scenario = {
+    "version": 1, "ecosystem": "rubygems", "package": "rack", "to": "3.2.9",
+    "revision": base, "target": target, "image": "ruby:4.0.10-bookworm",
+    "minitest": ["test/order_test.rb"], "probe": "workflow.rb",
+    "expected": {"status": 200, "order_id": "A123"},
+}
+(work / "scenario.json").write_text(json.dumps(scenario, indent=2) + "\n")
+print(work)

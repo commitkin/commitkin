@@ -54,6 +54,7 @@ type pythonMigration struct{}
 type phpMigration struct{}
 type goMigration struct{}
 type rustMigration struct{}
+type rubyMigration struct{}
 
 func (s migrationScenario) adapter() migrationAdapter {
 	switch s.Ecosystem {
@@ -67,13 +68,15 @@ func (s migrationScenario) adapter() migrationAdapter {
 		return goMigration{}
 	case "rust":
 		return rustMigration{}
+	case "rubygems":
+		return rubyMigration{}
 	default:
 		return nil
 	}
 }
 
 func (s *migrationScenario) testFields() map[string]*[]string {
-	return map[string]*[]string{"vitest": &s.Vitest, "pytest": &s.Pytest, "phpunit": &s.PHPUnit, "go_test": &s.GoTest, "cargo": &s.Cargo}
+	return map[string]*[]string{"vitest": &s.Vitest, "pytest": &s.Pytest, "phpunit": &s.PHPUnit, "go_test": &s.GoTest, "cargo": &s.Cargo, "minitest": &s.Minitest}
 }
 
 func (s migrationScenario) tests() []string {
@@ -122,7 +125,7 @@ func (s migrationScenario) discoveredTests(source tree) []string {
 func (s migrationScenario) checkTarget() error {
 	adapter := s.adapter()
 	if adapter == nil {
-		return errors.New("supported migration ecosystems are npm, python, php, go and rust")
+		return errors.New("supported migration ecosystems are npm, python, php, go, rust and rubygems")
 	}
 	framework := adapter.config().framework
 	for name, paths := range s.testFields() {

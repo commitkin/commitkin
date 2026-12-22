@@ -55,6 +55,7 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_keyboard_copy I18n.t("cli.show.migration.php.copy")
     assert_keyboard_copy I18n.t("cli.show.migration.go.copy")
     assert_keyboard_copy I18n.t("cli.show.migration.rust.copy")
+    assert_keyboard_copy I18n.t("cli.show.migration.ruby.copy")
     assert_no_horizontal_overflow
 
     visit findings_path

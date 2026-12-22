@@ -329,7 +329,7 @@ The CLI flags a missing or incompatible Ruby schema as `dependency_schema` even 
 
 ## Verify a migration
 
-The local `migrate` preview checks an intentional dependency change in a standalone npm app with Vitest, Python app with pytest, PHP app with PHPUnit, Go module with `go test` or Rust package with Cargo integration tests. Use it to answer a specific question such as “After an upgrade, does a cancelled chat still record usage for completed steps?” Start with a committed human change to validate the scenario without an agent. The CLI needs Git, Docker with Linux containers and registry access. Direct use requires no Commitkin account. Build this preview from source.
+The local `migrate` preview checks an intentional dependency change in a standalone npm app with Vitest, Python app with pytest, PHP app with PHPUnit, Go module with `go test`, Rust package with Cargo integration tests or Ruby app with Minitest. Use it to answer a specific question such as “After an upgrade, does a cancelled chat still record usage for completed steps?” Start with a committed human change to validate the scenario without an agent. The CLI needs Git, Docker with Linux containers and registry access. Direct use requires no Commitkin account. Build this preview from source.
 
 ### Try the JobSync example
 
@@ -408,6 +408,20 @@ COMMITKIN_MIGRATIONS="$rust_work/results" "$cli" migrate run --app "$rust_work/a
 
 The printer has four columns. The original integration test checks plain labels and passes on both releases. The [workflow check](script/migration/unicode-width/workflow.rs) also tries `👩‍💻A`. The upgrade counts this label as three columns instead of five, so the app accepts a label that overflows the legacy printer. Expect `behavior_changed` for the upgrade alone. The reference sums individual character widths to preserve the printer’s behavior. Run `COMMITKIN_UNICODE_WIDTH=1 mise exec -- go -C runner test -run '^TestMigrationUnicodeWidth$' -count=1` to check the example and its frozen replay without launching an agent.
 
+### Try the Ruby Rack example
+
+The [Ruby example](script/migration/rack) creates a disposable order exporter with Rack 2.2.22 and 3.2.9. Run it from the Commitkin checkout with Python 3, Git, Docker and access to RubyGems.org.
+
+```sh
+mise exec -- go -C runner build -ldflags="-X main.version=0.0.1" -o ../tmp/commitkin .
+cli="$PWD/tmp/commitkin"
+ruby_work=$(mise exec -- script/migration/rack/prepare)
+COMMITKIN_MIGRATIONS="$ruby_work/results" "$cli" migrate run --app "$ruby_work/app" \
+  --scenario "$ruby_work/scenario.json" --reference "$(git -C "$ruby_work/app" rev-parse HEAD)" --human
+```
+
+The original test checks HTTP status and passes on both versions. The [workflow](script/migration/rack/workflow.rb) also checks the exported order ID. Rack 3 lowercases header keys. When the app converts the headers to a plain hash, looking up `X-Order-ID` returns `nil`. Expect `behavior_changed` for the upgrade alone. The reference normalizes the keys before lookup and preserves `A123`. Run `COMMITKIN_RACK=1 mise exec -- go -C runner test -run '^TestMigrationRack$' -count=1` to verify the reference and replay its frozen evidence.
+
 ### Compare agent guidance
 
 Only proceed with the repository owner’s authorization for AI processing. Review the exact source, target files, guide, extra instructions and provider data policy. The following command can send source, prompts, guidance and tool output through your signed-in native Codex CLI. It requires a compatible restricted-read sandbox and the requested model in the scenario. Change the model before starting if needed. The preview was exercised with Codex CLI 0.179.0 on macOS.
@@ -449,7 +463,7 @@ JSON is the default. Use `--human` for a summary. A successful comparison or ini
 "$cli" migrate init --app /path/to/app --package ai --to 7.0.164 --scenario /private/scenario.json
 ```
 
-For connected consumers, run the same command from the package checkout with `--consumer owner/repo` and your read-only Commitkin token. The CLI matches the selected consumer to the local origin and chooses npm with Vitest, Python with pytest, PHP with PHPUnit, Go with `go test` or Rust with Cargo from the verified settings. Discovery only establishes eligibility. Testing and sharing with a provider require separate authorization.
+For connected consumers, run the same command from the package checkout with `--consumer owner/repo` and your read-only Commitkin token. The CLI matches the selected consumer to the local origin and chooses npm with Vitest, Python with pytest, PHP with PHPUnit, Go with `go test`, Rust with Cargo or Ruby with Minitest from the verified settings. Ruby discovery accepts `bundle exec rake test`. Review the selected Minitest files separately because migration verification runs them directly. Discovery only establishes eligibility. Testing and sharing with a provider require separate authorization.
 
 1. Use a standalone root npm app with a direct dependency, a v2 or v3 public-registry lockfile and Vitest (tested with Vitest 4). The CLI snapshots committed regular files up to 128 MiB. Keep secrets out of the commit. Symlinks, local packages, workspaces, private registries, `.npmrc`, agent configuration directories and environment files except `.env.example` are unsupported.
 2. Review the generated JSON. Set `target` to a full commit in the app or a directory beside the scenario containing exactly the reviewed `package.json` and `package-lock.json`. List approved direct companion names in `companions`. Review transitive changes too. Only this exact pair can enter verification. Pin the Node image by digest when comparing runs. The package needs a resolvable root entry.
@@ -499,6 +513,17 @@ For connected consumers, run the same command from the package checkout with `--
 2. Set `target` to a full commit SHA or a directory beside the scenario containing the approved manifest and lockfile. Use the exact release number without a leading `v`. Keep other locked crates and dependency options unchanged. Online setup downloads the locked crates without the app source and verifies the vendored files. Compilation and testing run offline with read-only dependencies.
 3. Review `cargo`, a list of integration test files such as `["tests/labels.rs"]`. Each selected file must supply a passing named test. The suite must include a passing test binary linked to the target. The preview uses default features and excludes in-source unit tests, documentation tests and custom test targets. Edits under `tests/` require review.
 4. Place `workflow.rs` beside the scenario. Write a separate integration test that exercises the upgraded dependency through the app and writes a JSON object to `/tmp/observations.json`. Set `expected` to the intended values. The probe runs in a fresh container and must pass without ignored tests. Verify a reference commit before trying an authorized agent run.
+
+### Set up your own Ruby migration
+
+```sh
+"$cli" migrate init --ecosystem rubygems --app /path/to/app --package rack --to 3.2.9 --scenario /private/scenario.json
+```
+
+1. Use a standalone app with a root `Gemfile` containing only `source "https://rubygems.org"` and literal exact pins such as `gem "rack", "2.2.22"` and `gem "minitest", "5.27.0"`. Include the target and Minitest directly. Commit a `Gemfile.lock` with the `ruby` platform, one numeric release per gem and SHA-256 checksums (`bundle lock --add-checksums`). The preview excludes dynamic Gemfiles, groups, platform-specific variants, vendored gems and local Bundler settings.
+2. Set `target` to a full commit SHA or a directory beside the scenario containing the reviewed Gemfile and lockfile. Change only the target gem. Bundler installs the frozen bundle online with only the dependency inputs and runner scripts present. Commitkin records the installed bundle fingerprint and the target archive checksum.
+3. Review the `minitest` list of `test/**/*_test.rb` files. The runner puts `lib` and `test` on the load path and loads these files directly. Each file must contribute results. A change in named passes, skips or total assertions requires review. Rake setup tasks, Rails test commands and RSpec are outside this preview.
+4. Put `workflow.rb` beside the scenario. Exercise the app and write the observed JSON object to `/tmp/observations.json`. Set `expected` to the values you want to preserve. The suite and workflow run in separate offline containers with read-only source and dependencies. Both must load code from the installed target gem.
 
 ### Run in CI
 
