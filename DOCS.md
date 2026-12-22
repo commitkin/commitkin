@@ -333,18 +333,18 @@ The local `migrate` preview checks an intentional dependency change in a standal
 
 ### Try the JobSync example
 
-From the Commitkin checkout, prepare a temporary copy of [JobSync](https://github.com/Gsync/jobsync) and the [AI SDK 7 guide](https://github.com/vercel/ai/blob/ai%407.0.164/content/docs/08-migration-guides/23-migration-guide-7-0.mdx). The helper fetches two pinned commits and checks the guide digest. It uses Ruby, Git, curl and shasum. Review the source, lockfiles, Prisma schema and [workflow probe](script/migration/jobsync/chat.spec.ts) before running repository code.
+From the Commitkin checkout, prepare a temporary copy of [JobSync](https://github.com/Gsync/jobsync) and the [AI SDK 7 guide](https://github.com/vercel/ai/blob/ai%407.0.164/content/docs/08-migration-guides/23-migration-guide-7-0.mdx). The helper fetches two pinned commits and checks the guide digest. It uses Ruby, Git, curl and shasum. Review the source, lockfiles, Prisma schema and [workflow probe](runner/testdata/migration/jobsync/chat.spec.ts) before running repository code.
 
 ```sh
 mise exec -- go -C runner build -ldflags="-X main.version=0.0.1" -o ../tmp/commitkin .
-work=$(mise exec -- script/migration/jobsync/prepare)
+work=$(mise exec -- runner/testdata/migration/jobsync/prepare)
 cli="$PWD/tmp/commitkin"
 export COMMITKIN_MIGRATIONS="$work/results"
 "$cli" migrate run --app "$work/jobsync" --scenario "$work/scenario.json" \
   --reference 97971ca3b991ba55e908a95f7c14f14301e32727 --human
 ```
 
-Expect `review_required` (exit 2) for this historical upgrade. It touches protected tests and configuration. Review the patch even if every selected test passes. The [scenario](script/migration/jobsync/scenario.json) upgrades `ai` from 6.0.256 to 7.0.164 with five companion packages. It selects two original Vitest files. A separate probe sends deterministic model streams through the real SDK, chat route and usage tracker. It observes calls to the mocked database write. It covers a completed turn, a two-step tool call and cancellation. It does not check the full application, static types, live providers or a real database.
+Expect `review_required` (exit 2) for this historical upgrade. It touches protected tests and configuration. Review the patch even if every selected test passes. The [scenario](runner/testdata/migration/jobsync/scenario.json) upgrades `ai` from 6.0.256 to 7.0.164 with five companion packages. It selects two original Vitest files. A separate probe sends deterministic model streams through the real SDK, chat route and usage tracker. It observes calls to the mocked database write. It covers a completed turn, a two-step tool call and cancellation. It does not check the full application, static types, live providers or a real database.
 
 For a harness check, run the following after preparation. This also enables static type checking. It tests both unmodified revisions and a deliberately altered copy that counts only the last step. The latter must pass the same 50 tests and fail only the multi-step observation. Keep this artificial control separate from real migration results.
 
@@ -354,11 +354,11 @@ COMMITKIN_JOBSYNC="$work/jobsync" mise exec -- go -C runner test -run '^TestMigr
 
 ### Try the Python Click example
 
-The [Click example](script/migration/click) creates a small local Git repository with two commits. It uses real, hash-pinned wheels for Click 8.1.8 and 8.2.1. Review the example before running it. From the Commitkin checkout, run
+The [Click example](runner/testdata/migration/click) creates a small local Git repository with two commits. It uses real, hash-pinned wheels for Click 8.1.8 and 8.2.1. Review the example before running it. From the Commitkin checkout, run
 
 ```sh
 mise exec -- go -C runner build -ldflags="-X main.version=0.0.1" -o ../tmp/commitkin .
-click_work=$(mise exec -- script/migration/click/prepare)
+click_work=$(mise exec -- runner/testdata/migration/click/prepare)
 cli="$PWD/tmp/commitkin"
 COMMITKIN_MIGRATIONS="$click_work/results" "$cli" migrate run --app "$click_work/app" --scenario "$click_work/scenario.json" \
   --reference "$(git -C "$click_work/app" rev-parse HEAD)" --human
@@ -368,59 +368,59 @@ The original test checks that the last line is `Ready`. It still passes after th
 
 ### Try the PHP Monolog example
 
-The [Monolog example](script/migration/monolog) creates a disposable PHP app and two commits. Composer resolves the original lock with Monolog 2.10.0 and PHPUnit 12.5.50, then updates Monolog to 3.9.0. This preparation needs Python 3, Git, Docker and registry access. The scenario records the local image ID used for resolution. Run these commands from the Commitkin checkout.
+The [Monolog example](runner/testdata/migration/monolog) creates a disposable PHP app and two commits. Composer resolves the original lock with Monolog 2.10.0 and PHPUnit 12.5.50, then updates Monolog to 3.9.0. This preparation needs Python 3, Git, Docker and registry access. The scenario records the local image ID used for resolution. Run these commands from the Commitkin checkout.
 
 ```sh
 mise exec -- go -C runner build -ldflags="-X main.version=0.0.1" -o ../tmp/commitkin .
-php_work=$(mise exec -- script/migration/monolog/prepare)
+php_work=$(mise exec -- runner/testdata/migration/monolog/prepare)
 cli="$PWD/tmp/commitkin"
 COMMITKIN_MIGRATIONS="$php_work/results" "$cli" migrate run --app "$php_work/app" \
   --scenario "$php_work/scenario.json" --reference "$(git -C "$php_work/app" rev-parse HEAD)" --human
 ```
 
-The app logs a warning and decides whether to raise an alert. The original PHPUnit test only checks that the warning was logged. After the dependency upgrade, the handler returns a level enum and the comparison to the old integer constant no longer matches. The [probe](script/migration/monolog/WorkflowTest.php) records `logged: true` and `alert: false`. Expect `behavior_changed` for the upgrade alone. The reference compares against `Monolog\Level::Warning` and restores the alert. Run `COMMITKIN_MONOLOG=1 mise exec -- go -C runner test -run '^TestMigrationMonolog$' -count=1` to check this example and its frozen replay without launching an agent.
+The app logs a warning and decides whether to raise an alert. The original PHPUnit test only checks that the warning was logged. After the dependency upgrade, the handler returns a level enum and the comparison to the old integer constant no longer matches. The [probe](runner/testdata/migration/monolog/WorkflowTest.php) records `logged: true` and `alert: false`. Expect `behavior_changed` for the upgrade alone. The reference compares against `Monolog\Level::Warning` and restores the alert. Run `COMMITKIN_MONOLOG=1 mise exec -- go -C runner test -run '^TestMigrationMonolog$' -count=1` to check this example and its frozen replay without launching an agent.
 
 ### Try the Go godotenv example
 
-The [Go example](script/migration/godotenv) creates a disposable order router with two commits and real godotenv checksums. It needs Python 3, Git, Docker and access to the public Go module proxy. From the Commitkin checkout, run
+The [Go example](runner/testdata/migration/godotenv) creates a disposable order router with two commits and real godotenv checksums. It needs Python 3, Git, Docker and access to the public Go module proxy. From the Commitkin checkout, run
 
 ```sh
 mise exec -- go -C runner build -ldflags="-X main.version=0.0.1" -o ../tmp/commitkin .
 cli="$PWD/tmp/commitkin"
-go_work=$(mise exec -- script/migration/godotenv/prepare)
+go_work=$(mise exec -- runner/testdata/migration/godotenv/prepare)
 COMMITKIN_MIGRATIONS="$go_work/results" "$cli" migrate run --app "$go_work/app" \
   --scenario "$go_work/scenario.json" --reference "$(git -C "$go_work/app" rev-parse HEAD)" --human
 ```
 
-The original test sends `ROUTE=express` to the priority queue. It passes on both versions. The [workflow check](script/migration/godotenv/workflow_test.go) also tries `ROUTE=express#weekday`. With godotenv v1.4.0 the annotation is discarded. With v1.5.1 it becomes part of the value, so the order goes to the standard queue. Expect `behavior_changed` for the upgrade alone. The reference reads the route prefix and restores priority delivery. Run `COMMITKIN_GODOTENV=1 mise exec -- go -C runner test -run '^TestMigrationGodotenv$' -count=1` to verify the example and its frozen replay without an agent.
+The original test sends `ROUTE=express` to the priority queue. It passes on both versions. The [workflow check](runner/testdata/migration/godotenv/workflow_test.go) also tries `ROUTE=express#weekday`. With godotenv v1.4.0 the annotation is discarded. With v1.5.1 it becomes part of the value, so the order goes to the standard queue. Expect `behavior_changed` for the upgrade alone. The reference reads the route prefix and restores priority delivery. Run `COMMITKIN_GODOTENV=1 mise exec -- go -C runner test -run '^TestMigrationGodotenv$' -count=1` to verify the example and its frozen replay without an agent.
 
 ### Try the Rust unicode-width example
 
-The [Rust example](script/migration/unicode-width) creates a disposable badge printer application. It uses two real Cargo lockfiles for unicode-width 0.1.11 and 0.2.0. Run the following from the Commitkin checkout with Python 3, Git, Docker and access to crates.io.
+The [Rust example](runner/testdata/migration/unicode-width) creates a disposable badge printer application. It uses two real Cargo lockfiles for unicode-width 0.1.11 and 0.2.0. Run the following from the Commitkin checkout with Python 3, Git, Docker and access to crates.io.
 
 ```sh
 mise exec -- go -C runner build -ldflags="-X main.version=0.0.1" -o ../tmp/commitkin .
 cli="$PWD/tmp/commitkin"
-rust_work=$(mise exec -- script/migration/unicode-width/prepare)
+rust_work=$(mise exec -- runner/testdata/migration/unicode-width/prepare)
 COMMITKIN_MIGRATIONS="$rust_work/results" "$cli" migrate run --app "$rust_work/app" \
   --scenario "$rust_work/scenario.json" --reference "$(git -C "$rust_work/app" rev-parse HEAD)" --human
 ```
 
-The printer has four columns. The original integration test checks plain labels and passes on both releases. The [workflow check](script/migration/unicode-width/workflow.rs) also tries `👩‍💻A`. The upgrade counts this label as three columns instead of five, so the app accepts a label that overflows the legacy printer. Expect `behavior_changed` for the upgrade alone. The reference sums individual character widths to preserve the printer’s behavior. Run `COMMITKIN_UNICODE_WIDTH=1 mise exec -- go -C runner test -run '^TestMigrationUnicodeWidth$' -count=1` to check the example and its frozen replay without launching an agent.
+The printer has four columns. The original integration test checks plain labels and passes on both releases. The [workflow check](runner/testdata/migration/unicode-width/workflow.rs) also tries `👩‍💻A`. The upgrade counts this label as three columns instead of five, so the app accepts a label that overflows the legacy printer. Expect `behavior_changed` for the upgrade alone. The reference sums individual character widths to preserve the printer’s behavior. Run `COMMITKIN_UNICODE_WIDTH=1 mise exec -- go -C runner test -run '^TestMigrationUnicodeWidth$' -count=1` to check the example and its frozen replay without launching an agent.
 
 ### Try the Ruby Rack example
 
-The [Ruby example](script/migration/rack) creates a disposable order exporter with Rack 2.2.22 and 3.2.9. Run it from the Commitkin checkout with Python 3, Git, Docker and access to RubyGems.org.
+The [Ruby example](runner/testdata/migration/rack) creates a disposable order exporter with Rack 2.2.22 and 3.2.9. Run it from the Commitkin checkout with Python 3, Git, Docker and access to RubyGems.org.
 
 ```sh
 mise exec -- go -C runner build -ldflags="-X main.version=0.0.1" -o ../tmp/commitkin .
 cli="$PWD/tmp/commitkin"
-ruby_work=$(mise exec -- script/migration/rack/prepare)
+ruby_work=$(mise exec -- runner/testdata/migration/rack/prepare)
 COMMITKIN_MIGRATIONS="$ruby_work/results" "$cli" migrate run --app "$ruby_work/app" \
   --scenario "$ruby_work/scenario.json" --reference "$(git -C "$ruby_work/app" rev-parse HEAD)" --human
 ```
 
-The original test checks HTTP status and passes on both versions. The [workflow](script/migration/rack/workflow.rb) also checks the exported order ID. Rack 3 lowercases header keys. When the app converts the headers to a plain hash, looking up `X-Order-ID` returns `nil`. Expect `behavior_changed` for the upgrade alone. The reference normalizes the keys before lookup and preserves `A123`. Run `COMMITKIN_RACK=1 mise exec -- go -C runner test -run '^TestMigrationRack$' -count=1` to verify the reference and replay its frozen evidence.
+The original test checks HTTP status and passes on both versions. The [workflow](runner/testdata/migration/rack/workflow.rb) also checks the exported order ID. Rack 3 lowercases header keys. When the app converts the headers to a plain hash, looking up `X-Order-ID` returns `nil`. Expect `behavior_changed` for the upgrade alone. The reference normalizes the keys before lookup and preserves `A123`. Run `COMMITKIN_RACK=1 mise exec -- go -C runner test -run '^TestMigrationRack$' -count=1` to verify the reference and replay its frozen evidence.
 
 ### Compare agent guidance
 
@@ -478,7 +478,7 @@ For connected consumers, run the same command from the package checkout with `--
 
 1. Use a committed standalone app that imports from its root. Pin the application dependencies, pytest and all transitive dependencies in a root `requirements.txt`. Supply one unconditional `name==version` per distribution with one or more `--hash=sha256:…` entries. Use wheels available for the image. The preview excludes extras, environment markers, URLs, editable installs, source builds and lockfiles such as `uv.lock`.
 2. Set `target` to a commit or a directory beside the scenario containing the approved `requirements.txt`. List any other additions, removals, version changes or hash changes explicitly in `companions`. The CLI compares normalized distribution names. It installs only the two reviewed dependency sets, records the target wheel digest and fingerprints installed files for replay.
-3. Review the discovered `pytest` paths. The CLI runs selected test files with pytest in importlib mode. It then runs your separate `workflow.py` as `commitkin_probe.py` in a fresh offline container. Write one or more pytest tests that exercise the app and write the observed JSON object to `/tmp/observations.json`. Set `expected` in the scenario. A failed or skipped probe leaves the result inconclusive. See the [example probe](script/migration/click/workflow.py).
+3. Review the discovered `pytest` paths. The CLI runs selected test files with pytest in importlib mode. It then runs your separate `workflow.py` as `commitkin_probe.py` in a fresh offline container. Write one or more pytest tests that exercise the app and write the observed JSON object to `/tmp/observations.json`. Set `expected` in the scenario. A failed or skipped probe leaves the result inconclusive. See the [example probe](runner/testdata/migration/click/workflow.py).
 4. Run a committed reference or explicitly authorize Codex as above. The example uses a reference only. To try Codex, set `model` to an available model. Keep the scenario, probe and private results outside the committed source. Only share guidance with the owner's approval. The same test protections, report and replay commands apply across ecosystems.
 
 ### Prepare a PHP scenario
@@ -535,6 +535,7 @@ Run the Go and Rails suites, browser tests, the npm, Python, PHP, Go and Rust Do
 
 ```sh
 mise exec -- go -C runner test -race ./...
+mise exec -- node --test runner/migration_installer.test.mjs
 mise exec -- bin/rails test
 mise exec -- bin/rails test:system
 COMMITKIN_IMAGE_DOCKER=1 mise exec -- go -C runner test -run TestBuildKitIdentityInDocker -count=1

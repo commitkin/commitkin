@@ -11,7 +11,7 @@ for (const condition of ["import", "require"]) {
     t.after(() => rmSync(cwd, { recursive: true, force: true }));
     const dir = join(cwd, "node_modules/example");
     mkdirSync(dir, { recursive: true });
-    copyFileSync(new URL("../../../runner/assets/migration.mjs", import.meta.url), join(cwd, "install.mjs"));
+    copyFileSync(new URL("./assets/migration.mjs", import.meta.url), join(cwd, "install.mjs"));
     const pkg = { name: "example", version: "1.0.0", exports: { [condition]: "./index.js" } };
     writeFileSync(join(dir, "package.json"), JSON.stringify(pkg));
     const lock = JSON.stringify({ packages: { "node_modules/example": { version: pkg.version, integrity: "test", resolved: "test" } } });

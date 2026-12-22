@@ -20,7 +20,7 @@ const goDemoModule = "github.com/joho/godotenv"
 
 func goFixture(t *testing.T, v string) tree {
 	t.Helper()
-	sums, err := os.ReadFile("../script/migration/godotenv/go.sum")
+	sums, err := os.ReadFile("testdata/migration/godotenv/go.sum")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +109,7 @@ func TestMigrationGodotenv(t *testing.T) {
 		t.Skip("set COMMITKIN_GODOTENV=1 for Docker and Go module downloads")
 	}
 	t.Setenv("COMMITKIN_MIGRATIONS", t.TempDir())
-	setup := exec.CommandContext(t.Context(), "../script/migration/godotenv/prepare")
+	setup := exec.CommandContext(t.Context(), "testdata/migration/godotenv/prepare")
 	setup.Env = append(os.Environ(), "TMPDIR="+t.TempDir())
 	output, err := setup.Output()
 	if err != nil {

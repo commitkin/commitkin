@@ -18,7 +18,7 @@ import (
 
 func rubyFixture(t *testing.T, version string) tree {
 	t.Helper()
-	lock, err := os.ReadFile("../script/migration/rack/" + version + ".lock")
+	lock, err := os.ReadFile("testdata/migration/rack/" + version + ".lock")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,7 +129,7 @@ func TestMigrationRack(t *testing.T) {
 		t.Skip("set COMMITKIN_RACK=1 for Docker and RubyGems.org access")
 	}
 	t.Setenv("COMMITKIN_MIGRATIONS", t.TempDir())
-	setup := exec.CommandContext(t.Context(), "../script/migration/rack/prepare")
+	setup := exec.CommandContext(t.Context(), "testdata/migration/rack/prepare")
 	setup.Env = append(os.Environ(), "TMPDIR="+t.TempDir())
 	output, err := setup.Output()
 	if err != nil {

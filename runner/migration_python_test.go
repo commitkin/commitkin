@@ -14,7 +14,7 @@ import (
 
 func pythonFixture(t *testing.T) tree {
 	t.Helper()
-	lock, err := os.ReadFile("../script/migration/click/requirements.txt")
+	lock, err := os.ReadFile("testdata/migration/click/requirements.txt")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,7 +119,7 @@ func TestMigrationClick(t *testing.T) {
 		t.Skip("set COMMITKIN_CLICK=1 for Docker and PyPI access")
 	}
 	t.Setenv("COMMITKIN_MIGRATIONS", t.TempDir())
-	setup := exec.CommandContext(t.Context(), "../script/migration/click/prepare")
+	setup := exec.CommandContext(t.Context(), "testdata/migration/click/prepare")
 	setup.Env = append(os.Environ(), "TMPDIR="+t.TempDir())
 	output, err := setup.Output()
 	if err != nil {

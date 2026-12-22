@@ -16,10 +16,10 @@ func TestMigrationJobSync(t *testing.T) {
 	}
 	ctx := localOutput(context.Background(), true)
 	var s migrationScenario
-	if err := loadJSON("../script/migration/jobsync/scenario.json", &s); err != nil {
+	if err := loadJSON("testdata/migration/jobsync/scenario.json", &s); err != nil {
 		t.Fatal(err)
 	}
-	probe, err := os.ReadFile("../script/migration/jobsync/chat.spec.ts")
+	probe, err := os.ReadFile("testdata/migration/jobsync/chat.spec.ts")
 	if err != nil {
 		t.Fatal(err)
 	}

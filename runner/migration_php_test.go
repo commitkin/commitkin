@@ -126,7 +126,7 @@ func TestMigrationMonolog(t *testing.T) {
 		t.Skip("set COMMITKIN_MONOLOG=1 for Docker and Composer registry access")
 	}
 	t.Setenv("COMMITKIN_MIGRATIONS", t.TempDir())
-	setup := exec.CommandContext(t.Context(), "../script/migration/monolog/prepare")
+	setup := exec.CommandContext(t.Context(), "testdata/migration/monolog/prepare")
 	setup.Env = append(os.Environ(), "TMPDIR="+t.TempDir())
 	output, err := setup.Output()
 	if err != nil {

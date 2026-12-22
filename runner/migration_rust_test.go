@@ -18,7 +18,7 @@ import (
 
 func rustFixture(t *testing.T, version string) tree {
 	t.Helper()
-	lock, err := os.ReadFile("../script/migration/unicode-width/" + version + ".lock")
+	lock, err := os.ReadFile("testdata/migration/unicode-width/" + version + ".lock")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +132,7 @@ func TestMigrationUnicodeWidth(t *testing.T) {
 		t.Skip("set COMMITKIN_UNICODE_WIDTH=1 for Docker and crates.io access")
 	}
 	t.Setenv("COMMITKIN_MIGRATIONS", t.TempDir())
-	setup := exec.CommandContext(t.Context(), "../script/migration/unicode-width/prepare")
+	setup := exec.CommandContext(t.Context(), "testdata/migration/unicode-width/prepare")
 	setup.Env = append(os.Environ(), "TMPDIR="+t.TempDir())
 	output, err := setup.Output()
 	if err != nil {
