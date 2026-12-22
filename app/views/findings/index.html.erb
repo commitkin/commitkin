@@ -41,4 +41,10 @@
       </section>
     <% end %>
   </div>
+
+  <aside class="card stack" aria-labelledby="migrations">
+    <h2 id="migrations"><%= t(".migration.title") %></h2>
+    <p><%= t(".migration.body") %></p>
+    <%= link_to t(".migration.guide"), app_link(cli_path(anchor: "migrate")), class: "text-link" %>
+  </aside>
 </div>

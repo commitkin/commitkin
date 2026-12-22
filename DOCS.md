@@ -172,7 +172,7 @@ Replace `RUN_UUID` with the UUID from the Commitkin run URL. With no selector th
 
 For example, in the [Action Cable replay](https://www.commitkin.com/findings/websocket-driver-actioncable#investigation) the request fixture lacked the WebSocket version and key. The old driver fell back to a legacy handshake. Adding `Sec-WebSocket-Version` and `Sec-WebSocket-Key` to the fixture restored the connection test with all four assertions. That supports downstream action and no upstream change for this fixture. It says nothing about clients that still use the legacy protocol.
 
-Commitkin remains free and open source. Your agent uses your subscription or provider account. Review its data policy before sharing private evidence. Commitkin never sends code to an AI provider or stores model credentials. You supply local compute and the consumer supplies Actions minutes for the official check. No report, issue or patch is published automatically.
+Commitkin remains free and open source. Your agent uses your subscription or provider account. Review its data policy before sharing private evidence. Compatibility checks and investigations send no code to AI providers and store no model credentials. You supply local compute and the consumer supplies Actions minutes for the official check. No report, issue or patch is published automatically.
 
 ### Give your agent the skill
 
@@ -322,6 +322,81 @@ After a successful reproduction, read `local.prepared_comparison` alongside `loc
 Ruby attempts use `dependency_schema: rubygems-v2`. The hash covers the consumer lockfile, unrelated package names, versions, sources, Git revisions where available, and installed files and symlinks for registry and Git gems. Path dependencies represent application code and their trees are excluded. For completed native extensions, only the contents of regular `gem_make.out` and `mkmf.log` files directly in the extension output directory are omitted. Their presence, compiled files, and same-named files elsewhere still count. The target package is checked separately by artifact and installed SHA-256.
 
 The CLI flags a missing or incompatible Ruby schema as `dependency_schema` even if hashes match. Unequal hashes still produce `dependency_fingerprint`. Mixed schemas within a comparison make its dependency evidence inconsistent. Historical runs are never upgraded by inference. Matching evidence covers the recorded inputs and files only, leaving host kernels, CPU features and external services outside this comparison.
+
+## Verify an npm migration
+
+The local `migrate` preview checks an intentional dependency change in one standalone app. Use it to answer a specific question such as “After an upgrade, does a cancelled chat still record usage for completed steps?” Start with a committed human change to validate the scenario without an agent. The CLI needs Git, Docker with Linux containers and registry access. Direct use requires no Commitkin account. Build this preview from source.
+
+### Try the JobSync example
+
+From the Commitkin checkout, prepare a temporary copy of [JobSync](https://github.com/Gsync/jobsync) and the [AI SDK 7 guide](https://github.com/vercel/ai/blob/ai%407.0.164/content/docs/08-migration-guides/23-migration-guide-7-0.mdx). The helper fetches two pinned commits and checks the guide digest. It uses Ruby, Git, curl and shasum. Review the source, lockfiles, Prisma schema and [workflow probe](script/migration/jobsync/chat.spec.ts) before running repository code.
+
+```sh
+mise exec -- go -C runner build -ldflags="-X main.version=0.0.1" -o ../tmp/commitkin .
+work=$(mise exec -- script/migration/jobsync/prepare)
+cli="$PWD/tmp/commitkin"
+export COMMITKIN_MIGRATIONS="$work/results"
+"$cli" migrate run --app "$work/jobsync" --scenario "$work/scenario.json" \
+  --reference 97971ca3b991ba55e908a95f7c14f14301e32727 --human
+```
+
+Expect `review_required` (exit 2) for this historical upgrade. It touches protected tests and configuration. Review the patch even if every selected test passes. The [scenario](script/migration/jobsync/scenario.json) upgrades `ai` from 6.0.256 to 7.0.164 with five companion packages. It selects two original Vitest files. A separate probe sends deterministic model streams through the real SDK, chat route and usage tracker. It observes calls to the mocked database write. It covers a completed turn, a two-step tool call and cancellation. It does not check the full application, static types, live providers or a real database.
+
+For a harness check, run the following after preparation. This also enables static type checking. It tests both unmodified revisions and a deliberately altered copy that counts only the last step. The latter must pass the same 50 tests and fail only the multi-step observation. Keep this artificial control separate from real migration results.
+
+```sh
+COMMITKIN_JOBSYNC="$work/jobsync" mise exec -- go -C runner test -run '^TestMigrationJobSync$' -count=1 -timeout 10m
+```
+
+### Compare agent guidance
+
+Only proceed with the repository owner’s authorization for AI processing. Review the exact source, target files, guide, extra instructions and provider data policy. The following command can send source, prompts, guidance and tool output through your signed-in native Codex CLI. It requires a compatible restricted-read sandbox and the requested model in the scenario. Change the model before starting if needed. The preview was exercised with Codex CLI 0.179.0 on macOS.
+
+```sh
+"$cli" migrate run --app "$work/jobsync" --scenario "$work/scenario.json" \
+  --agent codex --allow-ai --attempts 3 --variation "$work/revised.md" --human
+```
+
+This requests **six** fresh workspaces. Each pair shares the same source, target, prompt, base guidance and verification inputs. The revised condition adds one file. Order alternates original/revised, revised/original, original/revised. Omit `--variation` for one condition. The default is one attempt per condition, up to 20. An interrupted execution retains evidence and stops the series. Each agent turn has 15 minutes. The agent gets an offline editing workspace without Git history, installed dependencies, the private probe or other attempts. The caller handles installation and testing. Repository instructions and guidance are untrusted inputs. Review agent changes before applying them.
+
+### Read and reproduce the result
+
+Use the IDs in the output. These commands never launch Codex.
+
+```sh
+"$cli" migrate report RUN_ID --open
+"$cli" migrate report --html private-copy.html RUN_ID --human
+"$cli" migrate verify ATTEMPT_ID
+"$cli" migrate compare FIRST_RUN_ID SECOND_RUN_ID
+```
+
+Start with **Upgrade only**. If just installing the reviewed dependency changes passes, the selected checks have established no need for a source fix. Inspect each attempt’s original test identities, protected edits, workflow values and diff. A match count includes a workflow that matched even when another check failed. A verified attempt requires all checks. The comparison lists changed inputs and separate denominators. Compare like for like, including runtime and actual model if reported. A requested model alone cannot establish the served model. Small samples, provider drift or multiple input changes limit attribution. Review failures before blaming an SDK, agent or guide.
+
+| Result | Meaning | Exit |
+| --- | --- | --- |
+| `verified` | All selected original tests and expected observations matched without flagged edits | 0 |
+| `behavior_changed` | At least one complete observation differs, even if the tests pass | 1 |
+| `migration_failed` | Wrong dependency, type errors or failed original tests with completed verification | 1 |
+| `review_required` | Protected edits, unapproved dependency changes or changed test coverage | 2 |
+| `baseline_failed` | No stable passing original | 2 |
+| `inconclusive` | Missing evidence, setup failure, interruption or execution error | 2 |
+
+JSON is the default. Use `--human` for a summary. A successful comparison or initialization exits 0 regardless of the compared verdicts. The default store is `~/.commitkin/migrations/RUN_ID`, overridable via `COMMITKIN_MIGRATIONS`. Keep that variable set when reopening a run. Version 1 stores `run.json` with pins, instructions and hashes, `evidence.json` with controls and outcomes, and a private `report.html`. Each attempt retains `attempt.json`, the submission, patch and available agent events. Replay checks frozen inputs, reinstalls dependencies, compares installation identity and rechecks the submission against the recorded baseline. Keep the local Docker image and network access to the registry. A missing image or changed inputs prevent replay. Local hashes help detect drift. Anyone who controls the evidence directory can rewrite it.
+
+### Prepare your own scenario
+
+```sh
+"$cli" migrate init --app /path/to/app --package ai --to 7.0.164 --scenario /private/scenario.json
+```
+
+For connected consumers, run the same command from the package checkout with `--consumer owner/repo` and your read-only Commitkin token. It checks the selected Vitest consumer against the local origin. Discovery only establishes eligibility. Testing and sharing with a provider require separate authorization.
+
+1. Use a standalone root npm app with a direct dependency, a v2 or v3 public-registry lockfile and Vitest (tested with Vitest 4). The CLI snapshots committed regular files up to 128 MiB. Keep secrets out of the commit. Symlinks, local packages, workspaces, private registries, `.npmrc`, agent configuration directories and environment files except `.env.example` are unsupported.
+2. Review the generated JSON. Set `target` to a full commit in the app or a directory beside the scenario containing exactly the reviewed `package.json` and `package-lock.json`. List approved direct companion names in `companions`. Review transitive changes too. Only this exact pair can enter verification. Pin the Node image by digest when comparing runs. The package needs a resolvable root entry.
+3. Select specific existing files in `vitest`. Optionally add `"typecheck": true` for a project with a root tsconfig and a local TypeScript compiler. This runs `tsc --noEmit --incremental false --pretty false` separately before the probe. Compiler errors fail verification. Keep `probe` and the scenario outside the app revision. Write a Vitest spec that runs as `commitkin.spec.ts` at the app root and writes a JSON object to `/tmp/observations.json`. Record what the app actually did. Set `expected` to independently reviewed values keyed by workflow. Missing observations are inconclusive. Keep expected answers out of `guidance`. Supply guide excerpts, examples, skills or codemod source as files relative to the scenario. The CLI copies them by basename and does not automatically execute migration tooling.
+4. Use `--reference` with a full commit containing your complete change, or authorize Codex as above. Setup runs `npm ci --ignore-scripts` in Docker with network access. JobSync also opts into Prisma generation. The runner checks installed version, integrity, entry point and package files. Two original runs must agree. Separate network-disabled containers with read-only source and dependencies then test the upgrade alone and each submission. Protected test and configuration edits are withheld and flagged. The probe runs after the original tests exit. It shares a process with application code, so review suspicious changes, mocks, bypasses and deliberate attempts to forge outputs.
+
+For your own CI, run the reference command on a trusted disposable worker with reviewed inputs and a private results directory. Capture JSON even on nonzero exits and propagate the exit status. Keep provider credentials out of untrusted pull request jobs. Run authorized agent experiments separately. No report is posted to a PR or Findings. Remove the run directory, temporary checkout and any exported copies when finished. Revoke provider access through your provider. Local deletion cannot retract material already sent.
 
 ## Verification
 

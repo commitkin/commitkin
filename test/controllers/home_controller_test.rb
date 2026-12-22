@@ -10,7 +10,8 @@ class HomeControllerTest < ActionDispatch::IntegrationTest
     assert_select "main a[href=?]", new_session_path, text: I18n.t("home.show.connect")
     assert_select "main a[href=?]", cli_path, text: I18n.t("home.show.download")
     assert_select ".compatibility-home__overview" do
-      assert_select "h1", "Will your change break downstream apps?"
+      assert_select "h1", "Know what breaks. Know whether agents can fix it."
+      assert_select "a[href=?]", cli_path(anchor: "migrate"), text: I18n.t("home.show.migrate")
       assert_select ".compatibility-home__lead", /Commitkin finds connected apps that depend on your package/
       assert_select "a.btn--primary[href=?]", new_session_path, text: I18n.t("home.show.setup")
       assert_select "a[href=?]", cli_path(anchor: "agent-setup"), text: I18n.t("home.show.cli_guide")

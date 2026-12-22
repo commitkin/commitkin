@@ -8,6 +8,14 @@ en:
     show:
       title: Commitkin CLI
       description: Find connected apps that depend on your package and see which tests fail with your change. Use the CLI directly or with a coding agent.
+      migration:
+        heading: Test a migration
+        intro: Local preview for standalone npm apps using Vitest. Start in the app checkout with the package and exact target version. If your CLI lacks migrate, build it from source. No Commitkin account is needed.
+        command: commitkin migrate init --package ai --to 7.0.164
+        copy: Copy migration setup command
+        setup: Supply the reviewed dependency changes and a separate check for the behavior you want to preserve. Compare a human upgrade or repeated Codex attempts against the original. Open the private HTML report to inspect the tests, observations and patch.
+        permission: Setup downloads dependencies. Only run Codex with the app owner’s approval to share source and guidance with the provider. Permission to run compatibility checks does not cover AI processing.
+        guide: Set up a scenario and run the JobSync example
       discovery:
         heading: Discover downstream tests
         description: From your package checkout, use your read-only token to see verified commands and setup gaps for apps you can access. Discovery works on a clean checkout without Docker. It runs no tests.
@@ -20,7 +28,7 @@ en:
       signed_out_token: Sign in to create a read-only token. The CLI uses it to read which apps, commands and investigation evidence your account can see.
       download:
         heading: Download
-        requirements: Use Git 2.38 or later for checkout discovery and source access. Only local checks and replays need Docker with Linux containers.
+        requirements: Use Git 2.38 or later for checkout discovery and source access. Local checks, replays and migration verification need Docker with Linux containers.
         unavailable: The CLI has not been built yet
         unavailable_body: Run bin/build-runner and bin/install-runner on this installation.
       investigate:
@@ -39,11 +47,11 @@ en:
         result: Read local.outcome and local.ci_differences. A local pass covers the selected tests and leaves the hosted check unchanged.
         guide: Replay requirements and results
         reuse: Reuse a retained Docker image
-        agent: Your coding agent can inspect the same evidence. You provide local compute and any AI subscription. Commitkin sends no code to AI providers and publishes no diagnosis or patch.
+        agent: Your coding agent can inspect the same evidence. You provide local compute and any AI subscription. Investigations send no code to AI providers and publish no diagnosis or patch.
       usage:
         heading: Check uncommitted changes
         description: From your package checkout, one check finds connected apps and runs their tests against the remote default branch and a temporary merge of your edits. The CLI uses your Git credentials and runs tests in disposable Docker containers. Review workflows first. Dependency setup can use the network.
-        token: Set COMMITKIN_TOKEN to your read-only token for all three commands. Keep it out of chat and source control.
+        token: Set COMMITKIN_TOKEN for consumers, check and investigate. Local migration runs do not use it. Keep it out of chat and source control.
         check: Copy local check command
         consumer: Copy single-app check command
         human: Copy readable check command

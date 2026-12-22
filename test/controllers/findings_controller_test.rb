@@ -33,6 +33,7 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
     assert_select ".site-nav a[aria-current=page][href=?]", findings_path, text: "Findings", count: 2
     assert_select "main h1", "Downstream findings"
     assert_select "main .eyebrow", "73 historical replays"
+    assert_select "aside[aria-labelledby=migrations] a[href=?]", "https://app.commitkin.com/cli#migrate"
     groups = {
       "JavaScript" => %w[pierre-highlights dayjs jsdom lezer-lr react-hook-form typescript-eslint],
       "Python" => %w[click-kedro cython docutils opentelemetry-api-fastapi packaging packaging-markers pandas-index pydantic-expression pytest pytest-xdist-nodeid pytest-fixture-registry starlette transformers],

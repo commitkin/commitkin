@@ -34,7 +34,11 @@ The GitHub check shows the results. For more detail, copy its `commitkin investi
 
 In the [Rails Action Cable investigation](https://www.commitkin.com/findings/websocket-driver-actioncable#investigation), a change in websocket-driver exposed two missing headers in a mock request. Updating the Rails fixture restored the selected test locally. The driver needed no change for that case. [Explore the historical findings](https://www.commitkin.com/findings).
 
-You can optionally [verify a package or app patch](DOCS.md#reproduce-and-verify-a-patch) in disposable Docker containers without editing your checkout. You provide the compute and any AI subscription. Commitkin sends no code to AI providers. Local results leave the GitHub check unchanged.
+You can optionally [verify a package or app patch](DOCS.md#reproduce-and-verify-a-patch) in disposable Docker containers without editing your checkout. You provide the compute and any AI subscription. Compatibility checks and investigations send no code to AI providers. Local results leave the GitHub check unchanged.
+
+## Verify an npm migration
+
+Can a human or Codex upgrade an existing app without changing what it does? The [local migration preview](DOCS.md#verify-an-npm-migration) runs selected Vitest tests and an independent workflow check against the original app, the dependency upgrade alone and each submitted change. Inspect the differences in a private HTML report. Try the pinned JobSync example from source without a Commitkin account. Only an explicitly authorized Codex run shares inputs with an AI provider.
 
 ## Local development
 

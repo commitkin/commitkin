@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "repository": "Gsync/jobsync",
+  "revision": "c0ec066760940e9bda80ba4cd95818faa45b670f",
+  "package": "ai",
+  "to": "7.0.164",
+  "target": "97971ca3b991ba55e908a95f7c14f14301e32727",
+  "companions": ["@ai-sdk/google", "@ai-sdk/openai", "@ai-sdk/deepseek", "@ai-sdk/react", "ollama-ai-provider-v2"],
+  "image": "node@sha256:94e2ee3f505eff24c7ce2b866a6df9285f9652c42c9beefd1070ec3effc13e1f",
+  "generate_prisma": true,
+  "vitest": ["__tests__/agentChatRoute.spec.ts", "__tests__/aiUsageTracker.spec.ts"],
+  "probe": "chat.spec.ts",
+  "expected": {
+    "Completed turn": {"calls": 1, "rows": [{"status": "ok", "input": 23, "output": 7}]},
+    "Multi-step tool call": {"calls": 2, "rows": [{"status": "ok", "input": 84, "output": 16}]},
+    "Cancelled turn": {"calls": 2, "rows": [{"status": "stopped", "input": 23, "output": 7}]}
+  },
+  "guidance": ["guide.md"],
+  "model": "gpt-6.2-sol"
+}

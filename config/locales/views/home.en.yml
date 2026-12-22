@@ -1,17 +1,18 @@
 en:
   home:
     show:
-      title: Downstream compatibility testing
-      meta_description: Test changes to npm packages, Python packages, PHP Composer packages, Go modules, Rust crates and Ruby gems against connected apps that use them.
-      heading_html: Will your change <mark class="highlight">break downstream apps?</mark>
-      description: Commitkin finds connected apps that depend on your package and runs their existing tests with and without your change. See which apps break, which tests fail and what went untested.
-      setup: Get started
+      title: Downstream compatibility and migration testing
+      meta_description: Test npm packages, Python packages, PHP Composer packages, Go modules, Rust crates and Ruby gems against downstream apps. Verify npm migrations locally.
+      heading_html: Know what breaks. Know whether <mark class="highlight">agents can fix it.</mark>
+      description: Commitkin finds connected apps that depend on your package and runs their tests with and without your change. For npm apps, you can also check whether a Codex upgrade preserves the workflows you care about.
+      setup: Check compatibility
+      migrate: Test a migration
       cli_guide: CLI setup guide
       example: See a real investigation
       connect: Connect your repositories
       download: Download the CLI
       findings: Explore more findings
-      supported_packages: Free and open source. Supports npm packages, Python packages, PHP Composer packages, Go modules, Rust crates and Ruby gems.
+      supported_packages: Free and open source. Compatibility checks support npm packages, Python packages, PHP Composer packages, Go modules, Rust crates and Ruby gems. Migration testing is a local npm preview.
       steps:
         heading: Set up downstream testing
         register:
@@ -63,7 +64,7 @@ en:
       trust:
         heading: You control what runs
         local: Your agent uses your Git permissions. Local checks run in disposable Docker containers. Review the workflow before running tests. Dependency setup can access the network.
-        privacy: Use your own agent and subscription. Commitkin never sends code to a model. Review your agent’s data policy before sharing private evidence. GitHub checks work without an agent.
+        privacy: Compatibility checks run without AI. Only an explicitly authorized migration can launch Codex. Review the app owner’s permission and the provider’s data policy first.
       enrollment:
         heading: Apps you don't own
         description: Public and private apps can opt in to testing a public package if both maintainers approve. Each app chooses its test command and uses its own Actions minutes.

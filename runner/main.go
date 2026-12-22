@@ -222,11 +222,12 @@ const usage = `Usage:
   commitkin consumers       List downstream apps and setup gaps without running tests
   commitkin check           Discover apps and test local changes in Docker
   commitkin investigate     Read evidence from a hosted check
+  commitkin migrate         Verify an npm application upgrade locally
   ` + skillsUsage + `
   commitkin ci
   commitkin version
 
-Add --help to consumers, check, investigate or skills for options.`
+Add --help to consumers, check, investigate, migrate or skills for options.`
 
 // version is set at build time from runner/VERSION.
 var version = "dev"
@@ -262,6 +263,8 @@ func run(ctx context.Context, args []string, client *http.Client) int {
 		return 0
 	case "investigate":
 		return investigate(ctx, client, args[1:])
+	case "migrate":
+		return migrate(ctx, client, args[1:])
 	case "consumers", "check":
 		listConsumers := args[0] == "consumers"
 		fs := flag.NewFlagSet(args[0], flag.ContinueOnError)

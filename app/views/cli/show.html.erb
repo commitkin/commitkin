@@ -9,6 +9,7 @@
     <%= link_to t(".discovery.heading"), "#consumers", class: "text-link" %>
     <%= link_to t(".usage.heading"), "#cli-usage", class: "text-link" %>
     <%= link_to t(".investigate.heading"), "#investigate", class: "text-link" %>
+    <%= link_to t(".migration.heading"), "#migrate", class: "text-link" %>
   </div>
 
   <%= render "cli/setup" %>
@@ -98,5 +99,14 @@
       <%= link_to t(".investigate.guide"), docs_url("reproduce-and-verify-a-patch"), class: "text-link" %>
       <%= link_to t(".investigate.reuse"), docs_url("reusing-an-immutable-image"), class: "text-link" %>
     </div>
+  </section>
+
+  <section class="card stack" aria-labelledby="migrate">
+    <h2 id="migrate"><%= t(".migration.heading") %></h2>
+    <p><%= t(".migration.intro") %></p>
+    <%= render "code_block", code: t(".migration.command"), copy_label: t(".migration.copy") %>
+    <p><%= t(".migration.setup") %></p>
+    <p><%= t(".migration.permission") %></p>
+    <%= link_to t(".migration.guide"), docs_url("verify-an-npm-migration"), class: "text-link" %>
   </section>
 </div>

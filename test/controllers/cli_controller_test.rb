@@ -41,9 +41,14 @@ class CLIControllerTest < ActionDispatch::IntegrationTest
     %w[check investigate].each do |task|
       assert_select ".cli-skills code", text: I18n.t("application.agent_prompt.#{task}.text")
     end
-    %w[cli-download cli_token consumers cli-usage investigate].each do |anchor|
+    %w[cli-download cli_token consumers cli-usage investigate migrate].each do |anchor|
       assert_select "a[href=?]", "##{anchor}"
       assert_select "##{anchor}", 1
+    end
+    assert_select "section[aria-labelledby=migrate]" do
+      assert_select "code", "commitkin migrate init --package ai --to 7.0.164"
+      assert_select "p", text: I18n.t("cli.show.migration.permission")
+      assert_select "a[href=?]", "#{Rails.configuration.x.docs_url}#verify-an-npm-migration"
     end
     assert_select "section[aria-labelledby=consumers]" do
       assert_select "code", "commitkin consumers"

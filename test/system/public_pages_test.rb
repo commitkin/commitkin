@@ -8,7 +8,7 @@ class PublicPagesTest < ApplicationSystemTestCase
     digest = "a" * 64
     RunnerRelease.stub(:digests, { "linux-amd64" => digest }) do
       visit root_path
-      assert_selector "h1", text: "Will your change break downstream apps?"
+      assert_selector "h1", text: "Know what breaks. Know whether agents can fix it."
       assert_no_horizontal_overflow
 
       click_link I18n.t("home.show.setup")
@@ -42,6 +42,21 @@ class PublicPagesTest < ApplicationSystemTestCase
       assert_equal 1, AnalyticsCounter.where(metric: "cli_viewed").sum(:total)
       assert_equal 1, AnalyticsCounter.where(metric: "cli_sign_in_clicked").sum(:total)
     end
+  end
+
+  test "the local migration preview explains consent before running an agent" do
+    visit root_path
+    click_link I18n.t("home.show.migrate")
+    assert_current_path %r{/cli#migrate\z}, url: true
+    assert_selector "#migrate", text: I18n.t("cli.show.migration.heading")
+    assert_text I18n.t("cli.show.migration.permission")
+    assert_keyboard_copy I18n.t("cli.show.migration.copy")
+    assert_no_horizontal_overflow
+
+    visit findings_path
+    click_link I18n.t("findings.index.migration.guide")
+    assert_current_path %r{/cli#migrate\z}, url: true
+    assert_selector "#migrate", text: I18n.t("cli.show.migration.heading")
   end
 
   test "the homepage links directly to skill installation and the historical investigation" do
