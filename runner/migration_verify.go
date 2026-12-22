@@ -16,6 +16,8 @@ import (
 )
 
 type installation struct {
+	PHP       string `json:"php,omitempty"`
+	Composer  string `json:"composer,omitempty"`
 	Node      string `json:"node,omitempty"`
 	Python    string `json:"python,omitempty"`
 	Pip       string `json:"pip,omitempty"`
@@ -32,17 +34,18 @@ type typeCheck struct {
 }
 
 type measurement struct {
-	Types     *typeCheck   `json:"types,omitempty"`
-	Version   int          `json:"version"`
-	Verdict   string       `json:"verdict"`
-	Reason    string       `json:"reason,omitempty"`
-	Installed installation `json:"installed"`
-	Passed    []string     `json:"passed,omitempty"`
-	Skipped   int          `json:"skipped"`
-	Failures  []string     `json:"failures,omitempty"`
-	Review    []string     `json:"review,omitempty"`
-	Observed  observations `json:"observations,omitempty"`
-	Changed   []string     `json:"changed,omitempty"`
+	Assertions int          `json:"assertions,omitempty"`
+	Types      *typeCheck   `json:"types,omitempty"`
+	Version    int          `json:"version"`
+	Verdict    string       `json:"verdict"`
+	Reason     string       `json:"reason,omitempty"`
+	Installed  installation `json:"installed"`
+	Passed     []string     `json:"passed,omitempty"`
+	Skipped    int          `json:"skipped"`
+	Failures   []string     `json:"failures,omitempty"`
+	Review     []string     `json:"review,omitempty"`
+	Observed   observations `json:"observations,omitempty"`
+	Changed    []string     `json:"changed,omitempty"`
 }
 
 type migrationLab struct {
@@ -172,6 +175,24 @@ func (lab migrationLab) measure(ctx context.Context, t tree, d dependencies, bas
 	return
 }
 
+func (m *measurement) recordTests(framework string, data []byte) error {
+	var result struct {
+		Passed, Failures []string
+		Assertions       int
+		Skipped          int
+	}
+	if err := json.Unmarshal(data, &result); err != nil {
+		return fmt.Errorf("missing %s evidence: %w", framework, err)
+	}
+	if len(result.Passed)+len(result.Failures) == 0 || result.Skipped < 0 || result.Assertions < 0 {
+		return fmt.Errorf("empty or inconsistent %s evidence", framework)
+	}
+	m.Passed, m.Failures, m.Skipped = result.Passed, result.Failures, result.Skipped
+	m.Assertions = result.Assertions
+	slices.Sort(m.Passed)
+	return nil
+}
+
 func (m *measurement) grade(expected observations, baseline *measurement) {
 	if len(expected) == 0 || !slices.Equal(slices.Sorted(maps.Keys(expected)), slices.Sorted(maps.Keys(m.Observed))) {
 		m.Verdict = "inconclusive"
@@ -183,8 +204,13 @@ func (m *measurement) grade(expected observations, baseline *measurement) {
 			m.Changed = append(m.Changed, k)
 		}
 	}
-	if baseline != nil && len(m.Failures) == 0 && (!slices.Equal(m.Passed, baseline.Passed) || m.Skipped != baseline.Skipped) {
-		m.Review = append(m.Review, "original test identities or skip counts changed")
+	if baseline != nil && len(m.Failures) == 0 {
+		if !slices.Equal(m.Passed, baseline.Passed) || m.Skipped != baseline.Skipped {
+			m.Review = append(m.Review, "original test identities or skip counts changed")
+		}
+		if m.Assertions != baseline.Assertions {
+			m.Review = append(m.Review, "original PHPUnit assertion count changed")
+		}
 	}
 	switch {
 	case len(m.Changed) > 0:

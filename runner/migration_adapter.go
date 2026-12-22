@@ -22,6 +22,7 @@ type migrationAdapter interface {
 }
 
 type migrationConfig struct {
+	verifyCommand                                         func(consumer) bool
 	framework, image, lock, probe, frozenProbe, testProbe string
 	manifests                                             []string
 	volume                                                string
@@ -36,8 +37,19 @@ type migrationPin struct {
 
 type migrationCommand func(script string, args ...string) ([]byte, error)
 
+func (c migrationConfig) accepts(app consumer) bool {
+	if c.lock != app.Lockfile {
+		return false
+	}
+	if c.verifyCommand != nil {
+		return c.verifyCommand(app)
+	}
+	return app.Framework == c.framework
+}
+
 type npmMigration struct{}
 type pythonMigration struct{}
+type phpMigration struct{}
 
 func (s migrationScenario) adapter() migrationAdapter {
 	switch s.Ecosystem {
@@ -45,16 +57,19 @@ func (s migrationScenario) adapter() migrationAdapter {
 		return npmMigration{}
 	case "python":
 		return pythonMigration{}
+	case "php":
+		return phpMigration{}
 	default:
 		return nil
 	}
 }
 
+func (s *migrationScenario) testFields() map[string]*[]string {
+	return map[string]*[]string{"vitest": &s.Vitest, "pytest": &s.Pytest, "phpunit": &s.PHPUnit}
+}
+
 func (s migrationScenario) tests() []string {
-	if s.Ecosystem == "python" {
-		return s.Pytest
-	}
-	return s.Vitest
+	return *s.testFields()[s.adapter().config().framework]
 }
 
 func (s migrationScenario) transition(base, target tree) ([]string, error) {
@@ -79,21 +94,23 @@ func (s *migrationScenario) configure(source tree) error {
 		}
 	}
 	slices.Sort(tests)
-	if s.Ecosystem == "python" {
-		s.Pytest = tests
-	} else {
-		s.Vitest = tests
-	}
+	*s.testFields()[config.framework] = tests
 	return nil
 }
 
 func (s migrationScenario) checkTarget() error {
 	adapter := s.adapter()
 	if adapter == nil {
-		return errors.New("supported migration ecosystems are npm and python")
+		return errors.New("supported migration ecosystems are npm, python and php")
+	}
+	framework := adapter.config().framework
+	for name, paths := range s.testFields() {
+		if name != framework && *paths != nil {
+			return fmt.Errorf("select only %s tests for this ecosystem", framework)
+		}
 	}
 	if !adapter.validTarget(s) {
-		return fmt.Errorf("provide a package and exact version with compatible %s scenario options", adapter.config().framework)
+		return fmt.Errorf("provide a package and exact version with compatible %s scenario options", framework)
 	}
 	return nil
 }

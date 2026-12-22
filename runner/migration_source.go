@@ -33,6 +33,7 @@ type migrationScenario struct {
 	Ecosystem  string       `json:"ecosystem,omitempty"`
 	Vitest     []string     `json:"vitest,omitzero"`
 	Pytest     []string     `json:"pytest,omitzero"`
+	PHPUnit    []string     `json:"phpunit,omitzero"`
 	Probe      string       `json:"probe"`
 	Expected   observations `json:"expected"`
 	Guidance   []string     `json:"guidance,omitempty"`
@@ -87,7 +88,7 @@ func safeSource(path string) bool {
 	}
 	for _, part := range strings.Split(strings.ToLower(path), "/") {
 		switch part {
-		case ".git", "node_modules", ".codex", ".agents", ".commitkin-target", "commitkin.spec.ts", "commitkin_probe.py", ".npmrc", ".venv", "__pycache__", ".pypirc":
+		case ".git", "node_modules", ".codex", ".agents", ".commitkin-target", "commitkin.spec.ts", "commitkin_probe.py", "commitkinprobetest.php", "auth.json", ".npmrc", ".venv", "__pycache__", ".pypirc":
 			return false
 		}
 		if strings.HasPrefix(part, ".env") && part != ".env.example" {
@@ -233,6 +234,7 @@ var protectedSource = regexp.MustCompile(`(?i)(^|/)(__[^/]+__|tests?|specs?|fixt
 func (s migrationScenario) inspect(base, target, submission tree) (tree, []string, error) {
 	adapter := s.adapter()
 	manifests := adapter.config().manifests
+	tests := s.tests()
 	for _, p := range manifests {
 		if !bytes.Equal(target[p], submission[p]) {
 			pin, err := adapter.pin(submission, s.Package)
@@ -252,7 +254,7 @@ func (s migrationScenario) inspect(base, target, submission tree) (tree, []strin
 		if had == has && bytes.Equal(before, after) {
 			continue
 		}
-		if !slices.Contains(manifests, p) && (slices.Contains(s.tests(), p) || protectedSource.MatchString(p) || adapter.protected(p)) {
+		if !slices.Contains(manifests, p) && (slices.Contains(tests, p) || protectedSource.MatchString(p) || adapter.protected(p)) {
 			review = append(review, p)
 			continue
 		}

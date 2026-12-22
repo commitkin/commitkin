@@ -31,7 +31,7 @@ func (npmMigration) config() migrationConfig {
 }
 
 func (npmMigration) validTarget(s migrationScenario) bool {
-	return npmPackageName.MatchString(s.Package) && exactNpmVersion.MatchString(s.To) && s.Pytest == nil
+	return npmPackageName.MatchString(s.Package) && exactNpmVersion.MatchString(s.To)
 }
 
 func (npmMigration) discover(name string) bool {

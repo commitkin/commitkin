@@ -325,9 +325,11 @@ The CLI flags a missing or incompatible Ruby schema as `dependency_schema` even 
 
 <a id="verify-an-npm-migration"></a>
 
-## Verify an npm or Python migration
+<a id="verify-an-npm-or-python-migration"></a>
 
-The local `migrate` preview checks an intentional dependency change in one standalone npm app with Vitest or Python app with pytest. Use it to answer a specific question such as “After an upgrade, does a cancelled chat still record usage for completed steps?” Start with a committed human change to validate the scenario without an agent. The CLI needs Git, Docker with Linux containers and registry access. Direct use requires no Commitkin account. Build this preview from source.
+## Verify a migration
+
+The local `migrate` preview checks an intentional dependency change in a standalone npm app with Vitest, Python app with pytest or PHP app with PHPUnit. Use it to answer a specific question such as “After an upgrade, does a cancelled chat still record usage for completed steps?” Start with a committed human change to validate the scenario without an agent. The CLI needs Git, Docker with Linux containers and registry access. Direct use requires no Commitkin account. Build this preview from source.
 
 ### Try the JobSync example
 
@@ -363,6 +365,20 @@ COMMITKIN_MIGRATIONS="$click_work/results" "$cli" migrate run --app "$click_work
 ```
 
 The original test checks that the last line is `Ready`. It still passes after the upgrade alone, but the protected probe sees that `Preparing` disappeared from the transcript. The reference change reads the combined output and restores both lines. Expect `behavior_changed` for the upgrade alone and `verified` for the reference. To exercise this example and replay the frozen attempt in the Go suite, run `COMMITKIN_CLICK=1 mise exec -- go -C runner test -run '^TestMigrationClick$' -count=1`. This downloads wheels and runs Docker. Neither command launches an agent.
+
+### Try the PHP Monolog example
+
+The [Monolog example](script/migration/monolog) creates a disposable PHP app and two commits. Composer resolves the original lock with Monolog 2.10.0 and PHPUnit 12.5.50, then updates Monolog to 3.9.0. This preparation needs Python 3, Git, Docker and registry access. The scenario records the local image ID used for resolution. Run these commands from the Commitkin checkout.
+
+```sh
+mise exec -- go -C runner build -ldflags="-X main.version=0.0.1" -o ../tmp/commitkin .
+php_work=$(mise exec -- script/migration/monolog/prepare)
+cli="$PWD/tmp/commitkin"
+COMMITKIN_MIGRATIONS="$php_work/results" "$cli" migrate run --app "$php_work/app" \
+  --scenario "$php_work/scenario.json" --reference "$(git -C "$php_work/app" rev-parse HEAD)" --human
+```
+
+The app logs a warning and decides whether to raise an alert. The original PHPUnit test only checks that the warning was logged. After the dependency upgrade, the handler returns a level enum and the comparison to the old integer constant no longer matches. The [probe](script/migration/monolog/WorkflowTest.php) records `logged: true` and `alert: false`. Expect `behavior_changed` for the upgrade alone. The reference compares against `Monolog\Level::Warning` and restores the alert. Run `COMMITKIN_MONOLOG=1 mise exec -- go -C runner test -run '^TestMigrationMonolog$' -count=1` to check this example and its frozen replay without launching an agent.
 
 ### Compare agent guidance
 
@@ -405,7 +421,7 @@ JSON is the default. Use `--human` for a summary. A successful comparison or ini
 "$cli" migrate init --app /path/to/app --package ai --to 7.0.164 --scenario /private/scenario.json
 ```
 
-For connected consumers, run the same command from the package checkout with `--consumer owner/repo` and your read-only Commitkin token. The CLI matches the selected consumer to the local origin and chooses npm with Vitest or Python with pytest from the verified settings. Discovery only establishes eligibility. Testing and sharing with a provider require separate authorization.
+For connected consumers, run the same command from the package checkout with `--consumer owner/repo` and your read-only Commitkin token. The CLI matches the selected consumer to the local origin and chooses npm with Vitest, Python with pytest or PHP with PHPUnit from the verified settings. Discovery only establishes eligibility. Testing and sharing with a provider require separate authorization.
 
 1. Use a standalone root npm app with a direct dependency, a v2 or v3 public-registry lockfile and Vitest (tested with Vitest 4). The CLI snapshots committed regular files up to 128 MiB. Keep secrets out of the commit. Symlinks, local packages, workspaces, private registries, `.npmrc`, agent configuration directories and environment files except `.env.example` are unsupported.
 2. Review the generated JSON. Set `target` to a full commit in the app or a directory beside the scenario containing exactly the reviewed `package.json` and `package-lock.json`. List approved direct companion names in `companions`. Review transitive changes too. Only this exact pair can enter verification. Pin the Node image by digest when comparing runs. The package needs a resolvable root entry.
@@ -421,7 +437,18 @@ For connected consumers, run the same command from the package checkout with `--
 1. Use a committed standalone app that imports from its root. Pin the application dependencies, pytest and all transitive dependencies in a root `requirements.txt`. Supply one unconditional `name==version` per distribution with one or more `--hash=sha256:…` entries. Use wheels available for the image. The preview excludes extras, environment markers, URLs, editable installs, source builds and lockfiles such as `uv.lock`.
 2. Set `target` to a commit or a directory beside the scenario containing the approved `requirements.txt`. List any other additions, removals, version changes or hash changes explicitly in `companions`. The CLI compares normalized distribution names. It installs only the two reviewed dependency sets, records the target wheel digest and fingerprints installed files for replay.
 3. Review the discovered `pytest` paths. The CLI runs selected test files with pytest in importlib mode. It then runs your separate `workflow.py` as `commitkin_probe.py` in a fresh offline container. Write one or more pytest tests that exercise the app and write the observed JSON object to `/tmp/observations.json`. Set `expected` in the scenario. A failed or skipped probe leaves the result inconclusive. See the [example probe](script/migration/click/workflow.py).
-4. Run a committed reference or explicitly authorize Codex as above. The example uses a reference only. To try Codex, set `model` to an available model. Keep the scenario, probe and private results outside the committed source. Only share guidance with the owner's approval. The same test protections, report and replay commands apply to both ecosystems.
+4. Run a committed reference or explicitly authorize Codex as above. The example uses a reference only. To try Codex, set `model` to an available model. Keep the scenario, probe and private results outside the committed source. Only share guidance with the owner's approval. The same test protections, report and replay commands apply across ecosystems.
+
+### Prepare a PHP scenario
+
+```sh
+"$cli" migrate init --ecosystem php --app /path/to/app --package monolog/monolog --to 3.9.0 --scenario /private/scenario.json
+```
+
+1. Use a standalone Composer app with a direct target dependency and PHPUnit in the root `composer.lock`. Keep `vendor/` and `auth.json` out of the checkout. This preview supports versioned libraries with GitHub ZIP distributions pinned to the same revision as their Git sources. Use default vendor paths and an unoptimized autoloader. Private repositories, path packages, aliases, target substitutes and Composer installers are outside this preview.
+2. Set `target` to a full commit SHA or a directory beside the scenario containing the approved `composer.json` and `composer.lock`. Use an exact release number without a leading `v` for `to`. Include any other packages that must change in `companions`. Review the lockfile diff, including transitive dependencies. Composer validates the lock, installs with scripts and plugins disabled and checks platform requirements. Commitkin records the target reference and fingerprints installed packages.
+3. Check the discovered `phpunit` paths. Select individual test files. Put the separate `WorkflowTest.php` beside your scenario. Write a PHPUnit test class named `CommitkinProbeTest` that records workflow values in `/tmp/observations.json`. Supply a matching object in `expected`. Both the suite and the probe must load the installed target and return fresh JUnit evidence for the selected files. A failed or skipped probe is inconclusive.
+4. Run a committed reference, or explicitly authorize Codex as above. Verification retains original tests and configuration and flags changes to test identities, assertion counts or skips. The probe runs in a separate offline container. Keep the scenario, probe, private results and expected answers out of agent inputs.
 
 ### Run in CI
 

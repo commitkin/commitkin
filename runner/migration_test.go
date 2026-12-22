@@ -70,6 +70,7 @@ func TestMigrationWorkflowIntegrity(t *testing.T) {
 		{"inconclusive", measurement{Passed: base.Passed}},
 		{"review_required", measurement{Passed: []string{"a", "c"}, Observed: expected}},
 		{"review_required", measurement{Passed: base.Passed, Skipped: 1, Observed: expected}},
+		{"review_required", measurement{Passed: base.Passed, Assertions: 1, Observed: expected}},
 		{"review_required", measurement{Passed: base.Passed, Review: []string{"fixture"}, Observed: expected}},
 		{"migration_failed", measurement{Failures: []string{"unit"}, Observed: expected}},
 	} {

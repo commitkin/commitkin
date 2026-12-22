@@ -1,0 +1,57 @@
+#!/usr/bin/env python3
+"""Create a disposable PHP app and a reference migration with real Composer locks."""
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+
+here = Path(__file__).resolve().parent
+work = Path(tempfile.mkdtemp(prefix="commitkin-monolog-"))
+app = work / "app"
+app.mkdir()
+image = "composer:2.11.4@sha256:d301f89c4b4af25be5c735b80cac42e3caaa06c638006b10fa81ab39c4d92646"
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args], cwd=app, text=True).strip()
+
+
+def commit(version, message):
+    manifest = {
+        "name": "demo/monitor",
+        "require": {"monolog/monolog": version},
+        "require-dev": {"phpunit/phpunit": "12.5.50"},
+    }
+    (app / "composer.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    packages = ["monolog/monolog"] if (app / "composer.lock").exists() else []
+    subprocess.run([
+        "docker", "run", "--rm", "-v", f"{app}:/work", "-w", "/work",
+        "--entrypoint", "composer", image, "--no-plugins", "--no-scripts",
+        "--no-interaction", "update", "--no-install", "--no-progress", "--no-audit", *packages,
+    ], check=True, stdout=subprocess.DEVNULL)
+    git("add", ".")
+    git("-c", "user.name=Demo", "-c", "user.email=demo@example.org", "commit", "-qm", message)
+    return git("rev-parse", "HEAD")
+
+
+git("init", "-q")
+for name in ("Monitor.php", "MonitorTest.php"):
+    shutil.copyfile(here / name, app / name)
+base = commit("2.10.0", "Log warnings and flag them for delivery")
+source = app / "Monitor.php"
+source.write_text(source.read_text().replace("=== Logger::WARNING", "=== Monolog\\Level::Warning"))
+target = commit("3.9.0", "Compare the configured level with the Monolog 3 enum")
+shutil.copyfile(here / "WorkflowTest.php", work / "WorkflowTest.php")
+# Use the exact local platform image that resolved the two lockfiles.
+image_id = subprocess.check_output([
+    "docker", "image", "inspect", "--format", "{{.Id}}", image,
+], text=True).strip()
+scenario = {
+    "version": 1, "ecosystem": "php", "package": "monolog/monolog", "to": "3.9.0",
+    "revision": base, "target": target, "image": image_id,
+    "phpunit": ["MonitorTest.php"], "probe": "WorkflowTest.php",
+    "expected": {"logged": True, "alert": True},
+}
+(work / "scenario.json").write_text(json.dumps(scenario, indent=2) + "\n")
+print(work)

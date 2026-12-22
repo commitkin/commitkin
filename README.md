@@ -36,9 +36,9 @@ In the [Rails Action Cable investigation](https://www.commitkin.com/findings/web
 
 You can optionally [verify a package or app patch](DOCS.md#reproduce-and-verify-a-patch) in disposable Docker containers without editing your checkout. You provide the compute and any AI subscription. Compatibility checks and investigations send no code to AI providers. Local results leave the GitHub check unchanged.
 
-## Verify an npm or Python migration
+## Verify a migration
 
-Can a human or Codex upgrade an existing app without changing what it does? The [local migration preview](DOCS.md#verify-an-npm-or-python-migration) runs selected npm (Vitest) or Python (pytest) tests and an independent workflow check against the original app, the dependency upgrade alone and each submitted change. Inspect the differences in a private HTML report. Try the pinned JobSync and Click examples from source without a Commitkin account. Only an explicitly authorized Codex run shares inputs with an AI provider.
+Can a human or Codex upgrade an existing app without changing what it does? The [local migration preview](DOCS.md#verify-a-migration) runs selected npm (Vitest), Python (pytest) or PHP (PHPUnit) tests and an independent workflow check against the original app, the dependency upgrade alone and each submitted change. Inspect the differences in a private HTML report. Try the JobSync, Click and Monolog examples from source without a Commitkin account. Only an explicitly authorized Codex run shares inputs with an AI provider.
 
 ## Local development
 

@@ -19,14 +19,14 @@ import (
 )
 
 const migrateUsage = `Usage:
-  commitkin migrate init [--ecosystem npm|python] --package NAME --to VERSION [--app DIR] [--scenario FILE] [--consumer OWNER/REPO]
+  commitkin migrate init [--ecosystem npm|python|php] --package NAME --to VERSION [--app DIR] [--scenario FILE] [--consumer OWNER/REPO]
   commitkin migrate run [--scenario FILE] [--app DIR] --reference SHA
   commitkin migrate run [--scenario FILE] [--app DIR] --agent codex --allow-ai [--attempts N] [--variation FILE]
   commitkin migrate report [--html FILE] RUN_ID [--open]
   commitkin migrate verify ATTEMPT_ID
   commitkin migrate compare RUN_ID RUN_ID
 
-Local, committed standalone npm (Vitest) or Python (pytest) apps. Review the scenario and pinned
+Local, committed standalone npm (Vitest), Python (pytest) or PHP (PHPUnit) apps. Review the scenario and pinned
 source before running. Setup downloads dependencies. Only --agent codex with
 --allow-ai sends work to your configured provider. Add --human for text output.
 Exit 0 verified, 1 migration failure or changed behavior, 2 incomplete or review.`
@@ -102,7 +102,7 @@ func migrate(ctx context.Context, client *http.Client, args []string) int {
 		f.StringVar(&o.scenario, "scenario", "migration.json", "scenario file")
 		f.StringVar(&o.app, "app", ".", "application checkout")
 		if args[0] == "init" {
-			f.StringVar(&o.ecosystem, "ecosystem", "", "npm (default) or python")
+			f.StringVar(&o.ecosystem, "ecosystem", "", "npm (default), python or php")
 			f.StringVar(&o.pkg, "package", "", "package name")
 			f.StringVar(&o.to, "to", "", "exact target version")
 			f.StringVar(&o.consumer, "consumer", "", "select a connected application from a producer checkout")
@@ -222,9 +222,9 @@ func (o migrateOptions) init(ctx context.Context, client *http.Client) (migratio
 		}
 		s.Ecosystem = scope.Ecosystem
 		adapter := s.adapter()
-		if adapter == nil || len(scope.Consumers) != 1 || scope.Consumers[0].Lockfile != adapter.config().lock ||
-			scope.Consumers[0].Framework != adapter.config().framework || o.pkg != "" && o.pkg != d.Package {
-			return s, errors.New("select one standalone npm/Vitest or Python/pytest consumer with a supported lockfile")
+		if adapter == nil || len(scope.Consumers) != 1 ||
+			!adapter.config().accepts(scope.Consumers[0].consumer) || o.pkg != "" && o.pkg != d.Package {
+			return s, errors.New("select one standalone npm/Vitest, Python/pytest or PHP/PHPUnit consumer with a supported lockfile")
 		}
 		remote, err := git(ctx, o.app, nil, "remote", "get-url", "origin")
 		name, _, nameErr := remoteName(strings.TrimSpace(string(remote)))

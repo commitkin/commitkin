@@ -104,12 +104,12 @@
   <section class="card stack" aria-labelledby="migrate">
     <h2 id="migrate"><%= t(".migration.heading") %></h2>
     <p><%= t(".migration.intro") %></p>
-    <% %w[npm python].each do |ecosystem| %>
+    <% %w[npm python php].each do |ecosystem| %>
       <h3><%= t(".migration.#{ecosystem}.heading") %></h3>
       <%= render "code_block", code: t(".migration.#{ecosystem}.command"), copy_label: t(".migration.#{ecosystem}.copy") %>
     <% end %>
     <p><%= t(".migration.setup") %></p>
     <p><%= t(".migration.permission") %></p>
-    <%= link_to t(".migration.guide"), docs_url("verify-an-npm-or-python-migration"), class: "text-link" %>
+    <%= link_to t(".migration.guide"), docs_url("verify-a-migration"), class: "text-link" %>
   </section>
 </div>

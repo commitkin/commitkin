@@ -2,7 +2,6 @@ package main
 
 import (
 	_ "embed"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -40,7 +39,7 @@ func distributionKey(name string) string {
 }
 
 func (pythonMigration) validTarget(s migrationScenario) bool {
-	if s.Prisma || s.Typecheck || s.Vitest != nil || !pythonPackage.MatchString(s.Package) || !pythonVersion.MatchString(s.To) {
+	if s.Prisma || s.Typecheck || !pythonPackage.MatchString(s.Package) || !pythonVersion.MatchString(s.To) {
 		return false
 	}
 	for _, name := range s.Companions {
@@ -151,17 +150,5 @@ func (pythonMigration) suite(s migrationScenario, run migrationCommand, m *measu
 	if err != nil {
 		return err
 	}
-	var result struct {
-		Passed, Failures []string
-		Skipped          int
-	}
-	if err := json.Unmarshal(data, &result); err != nil {
-		return fmt.Errorf("missing pytest evidence: %w", err)
-	}
-	if len(result.Passed)+len(result.Failures) == 0 || result.Skipped < 0 {
-		return errors.New("empty or inconsistent pytest evidence")
-	}
-	m.Passed, m.Failures, m.Skipped = result.Passed, result.Failures, result.Skipped
-	slices.Sort(m.Passed)
-	return nil
+	return m.recordTests("pytest", data)
 }
