@@ -8,11 +8,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -91,7 +93,10 @@ func (s ciSession) api(ctx context.Context, action string, body, target any) err
 	var identity struct{ Value string }
 	err = json.NewDecoder(resp.Body).Decode(&identity)
 	resp.Body.Close()
-	if err != nil || identity.Value == "" {
+	if err != nil {
+		return fmt.Errorf("reading Actions identity: %w", err)
+	}
+	if identity.Value == "" {
 		return errors.New("missing Actions identity")
 	}
 	resp, err = request(ctx, s.client, "POST", s.origin+"/runner/"+url.PathEscape(s.id)+"/"+action, identity.Value, body)
@@ -103,6 +108,34 @@ func (s ciSession) api(ctx context.Context, action string, body, target any) err
 		return json.NewDecoder(resp.Body).Decode(target)
 	}
 	return nil
+}
+
+func (s ciSession) heartbeat(ctx context.Context) error {
+	delays := [...]time.Duration{time.Second, 3 * time.Second}
+	for attempt := 0; ; attempt++ {
+		call, cancel := context.WithTimeout(ctx, 20*time.Second)
+		err := s.api(call, "heartbeat", struct{}{}, nil)
+		cancel()
+		if err == nil || attempt == len(delays) || !retryableHeartbeat(err) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(delays[attempt]):
+		}
+	}
+}
+
+func retryableHeartbeat(err error) bool {
+	var status httpStatusError
+	if errors.As(err, &status) {
+		return status.code == http.StatusRequestTimeout || status.code == http.StatusTooManyRequests ||
+			(status.code >= 500 && status.code < 600)
+	}
+	var network net.Error
+	return errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, syscall.ECONNRESET) ||
+		(errors.As(err, &network) && network.Timeout())
 }
 
 func downloadArchive(ctx context.Context, client *http.Client, addr, path string) error {
@@ -173,7 +206,7 @@ func runCI(ctx context.Context, s ciSession, interval time.Duration) error {
 			case <-monitor.Done():
 				return
 			case <-ticker.C:
-				if err := s.api(monitor, "heartbeat", struct{}{}, nil); err != nil {
+				if err := s.heartbeat(monitor); err != nil {
 					if monitor.Err() == nil {
 						cancel(err)
 					}

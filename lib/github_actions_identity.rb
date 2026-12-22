@@ -20,7 +20,15 @@ class GitHubActionsIdentity
   end
 
   def self.fetch_keys
-    response = Net::HTTP.start(JWKS.host, JWKS.port, use_ssl: true, open_timeout: 5, read_timeout: 5) { it.get(JWKS.path) }
+    retried = false
+    begin
+      response = Net::HTTP.start(JWKS.host, JWKS.port, use_ssl: true, open_timeout: 5, read_timeout: 5) { it.get(JWKS.path) }
+    rescue Net::OpenTimeout
+      raise if retried
+      retried = true
+      retry
+    end
+
     response.value
     JSON.parse(response.body)
   end

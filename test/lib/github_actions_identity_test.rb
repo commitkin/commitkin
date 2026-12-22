@@ -21,6 +21,26 @@ class GitHubActionsIdentityTest < ActiveSupport::TestCase
     assert_raises(JWT::DecodeError) { verify(token.call(@claims.merge("exp" => 2.minutes.ago.to_i))) }
   end
 
+  test "a connection timeout retries once and caches the recovered keys" do
+    key = OpenSSL::PKey::RSA.generate(2048)
+    jwk = JWT::JWK.new(key)
+    token = JWT.encode(@claims, key, "RS256", kid: jwk.kid)
+    jwks = stub_request(:get, JWKS_URL).to_raise(Net::OpenTimeout).then.to_return_json(body: { keys: [ jwk.export ] })
+
+    2.times { assert_equal "42", verify(token)["run_id"] }
+    assert_requested jwks, times: 2
+  end
+
+  test "a second connection timeout propagates without caching a failure" do
+    key = OpenSSL::PKey::RSA.generate(2048)
+    token = JWT.encode(@claims, key, "RS256", kid: "test")
+    jwks = stub_request(:get, JWKS_URL).to_raise(Net::OpenTimeout)
+
+    assert_raises(Net::OpenTimeout) { verify(token) }
+    assert_requested jwks, times: 2
+    refute @cache.exist?(GitHubActionsIdentity::KEYS_CACHE_KEY)
+  end
+
   test "a token signed with a rotated key refetches the key set once" do
     old_key, new_key = 2.times.map { OpenSSL::PKey::RSA.generate(2048) }
     old_jwk, new_jwk = JWT::JWK.new(old_key), JWT::JWK.new(new_key)
