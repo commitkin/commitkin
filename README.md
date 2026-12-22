@@ -96,7 +96,7 @@ mise exec -- bin/brakeman --quiet --no-pager
 
 After editing `.agents/skills/commitkin-check/SKILL.md`, run `mise exec -- go -C runner generate assets.go` and include the refreshed Markdown in `runner/assets/`. The Go tests compare the installed skill with its source.
 
-Run the [historical acceptance test](DOCS.md#verification) to exercise package builds and real downstream tests in Docker. UI pull requests use the repository’s [PR media workflow](.agents/skills/pr-media/SKILL.md).
+Run the [historical acceptance test](DOCS.md#verification) to exercise package builds and real downstream tests in Docker. UI pull requests use the repository’s [PR media workflow](docs/pr-media.md).
 
 ## Product analytics
 
