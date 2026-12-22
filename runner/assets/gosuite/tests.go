@@ -211,7 +211,8 @@ var compilerWrapper []byte
 func (s selection) compilerFailure(root string, p pkg, lines []string) (string, error) {
 	// vet also emits build-fail events. Require the compiler itself to reproduce a
 	// source diagnostic in this downstream package with the same build flags.
-	dir, err := os.MkdirTemp("", "commitkin-compiler-")
+	// The wrapper needs the same executable storage as Go test binaries.
+	dir, err := os.MkdirTemp(os.Getenv("GOTMPDIR"), "commitkin-compiler-")
 	if err != nil {
 		return "", err
 	}

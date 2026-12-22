@@ -104,7 +104,8 @@ func TestGoMigrationInputs(t *testing.T) {
 	}
 }
 
-func TestMigrationGodotenv(t *testing.T) {
+func prepareGodotenv(t *testing.T) (string, migrationScenario) {
+	t.Helper()
 	if os.Getenv("COMMITKIN_GODOTENV") != "1" {
 		t.Skip("set COMMITKIN_GODOTENV=1 for Docker and Go module downloads")
 	}
@@ -121,7 +122,12 @@ func TestMigrationGodotenv(t *testing.T) {
 	if err = loadJSON(scenario, &s); err != nil {
 		t.Fatal(err)
 	}
-	code, out, _ := cliOutput(t, "migrate", "run", "--app", filepath.Join(work, "app"), "--scenario", scenario, "--reference", s.Target)
+	return work, s
+}
+
+func TestMigrationGodotenv(t *testing.T) {
+	work, s := prepareGodotenv(t)
+	code, out, _ := cliOutput(t, "migrate", "run", "--app", filepath.Join(work, "app"), "--scenario", filepath.Join(work, "scenario.json"), "--reference", s.Target)
 	var r migrationReport
 	if code != 0 || json.Unmarshal([]byte(out), &r) != nil || len(r.Baselines) != 2 || r.Control == nil || len(r.Attempts) != 1 {
 		t.Fatal(code, out)
@@ -138,5 +144,60 @@ func TestMigrationGodotenv(t *testing.T) {
 	var replay measurement
 	if code != 0 || json.Unmarshal([]byte(out), &replay) != nil || !reflect.DeepEqual(replay, a.Evidence) {
 		t.Fatal(code, out)
+	}
+}
+
+func TestMigrationGodotenvCompilerFailure(t *testing.T) {
+	work, s := prepareGodotenv(t)
+	app := filepath.Join(work, "app")
+	runGit := func(args ...string) string {
+		t.Helper()
+		out, err := git(t.Context(), app, nil, args...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.TrimSpace(string(out))
+	}
+
+	// v1.5.1 adds a required argument to Exec. Keep this call outside the
+	// root package so the reference still restores the workflow.
+	runGit("checkout", "-q", "--detach", s.Revision)
+	files := tree{"dispatch/dispatch_test.go": regularFile([]byte(`package dispatch
+
+import (
+	"testing"
+
+	"github.com/joho/godotenv"
+)
+
+func TestDispatch(t *testing.T) {
+	if err := godotenv.Exec(nil, "true", nil); err != nil {
+		t.Fatal(err)
+	}
+}
+`))}
+	if err := files.write(app); err != nil {
+		t.Fatal(err)
+	}
+	runGit("add", "dispatch")
+	runGit("commit", "-qm", "Exercise dispatch")
+	s.Revision = runGit("rev-parse", "HEAD")
+	runGit("checkout", s.Target, "--", ".")
+	runGit("commit", "-qm", "Upgrade and restore routing")
+	s.Target = runGit("rev-parse", "HEAD")
+	s.GoTest = append(s.GoTest, "./dispatch")
+	scenario := filepath.Join(work, "scenario.json")
+	if err := saveJSON(scenario, s); err != nil {
+		t.Fatal(err)
+	}
+	code, out, _ := cliOutput(t, "migrate", "run", "--app", app, "--scenario", scenario, "--reference", s.Target)
+	var r migrationReport
+	if code != 1 || json.Unmarshal([]byte(out), &r) != nil || r.Verdict != "migration_failed" || len(r.Attempts) != 1 {
+		t.Fatal(code, out)
+	}
+	m := r.Attempts[0].Evidence
+	if m.Verdict != "migration_failed" || len(m.Failures) != 1 || !strings.Contains(m.Failures[0], "not enough arguments in call to godotenv.Exec") ||
+		!slices.Equal(m.Passed, []string{"example.org/router TestExpress"}) || m.Observed["annotated"] != "priority" {
+		t.Fatal(out)
 	}
 }
