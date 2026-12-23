@@ -21,8 +21,11 @@ en:
       connect_html: "%{connect}, register your package and verify an app’s test command."
       install: Install the CLI for macOS or Linux.
       token: read-only token
-      token_html: Set COMMITKIN_TOKEN to your %{token}.
-      token_hint: Use COMMITKIN_TOKEN for consumers, check and investigate. Keep it out of chat and source control.
+      login_html: Run <code>commitkin login</code> or set <code>COMMITKIN_TOKEN</code> on older versions.
+      sign_in: Sign in from your terminal
+      hint_html: Enter the code from your terminal in the browser. Check your account with <code>commitkin login status</code> or revoke this login with <code>commitkin logout</code>.
+      ssh_html: Over SSH, use <code>commitkin login --no-browser</code>. Without a system keyring, add <code>--store-file</code> to save the credential in a private plaintext file.
+      token_html: If <code>commitkin --help</code> omits <code>login</code> or you use automation, set <code>COMMITKIN_TOKEN</code> to a %{token}. It takes precedence over saved logins.
       check: Check your edits
       agent: Set up a coding agent
       signed_out_token: Sign in to create a read-only token. The CLI can only read apps, commands and investigation evidence you have access to.
@@ -44,7 +47,7 @@ en:
     checks:
       discovery:
         heading: Find apps that can test your package
-        description: From your package checkout, use your read-only token to see verified commands and setup gaps for apps you can access. Discovery works on a clean checkout without Docker. It runs no tests.
+        description: From your package checkout, sign in with the CLI to see verified commands and setup gaps for apps you can access. Discovery works on a clean checkout without Docker. It runs no tests.
         copy: Copy discovery command
         examples: The default output is JSON. Use --human for a summary or replace owner/app to see one app’s visible targets and gaps.
         human: Copy readable discovery command
@@ -119,7 +122,7 @@ en:
         copy: Copy Ruby migration setup command
       release:
         heading: Check a release across apps
-        body: Choose one package and target version. Configure each local app with its checkout and a reviewed migration scenario. The report lists failed upgrades, changed workflows and apps that still need setup. Discovering connected apps requires a read-only token and runs no tests.
+        body: Choose one package and target version. Configure each local app with its checkout and a reviewed migration scenario. The report lists failed upgrades, changed workflows and apps that still need setup. Discovering connected apps requires a CLI login and runs no tests.
         constraints: For npm and Ruby, you can also inspect version constraints before preparing a target lockfile. This checks the current dependency graph without installing the upgrade or running tests.
         guide: Prepare a release check
       guides:
@@ -132,8 +135,15 @@ en:
       download: Download
       digest: SHA-256
       install: Checksum and install commands
+    devices:
+      heading: Authorized devices
+      empty: No devices are signed in.
+      waiting: Approved, waiting for the CLI to connect
+      authorized: Authorized %{date} UTC
+      revoke: Revoke access
+      confirm: Revoke CLI access for %{name}?
     token:
-      heading: Read-only token
+      heading: Automation tokens
       none: Create a token to let the CLI read the consumers, commands and investigation evidence visible to your account.
       active: Your active token can read the consumers, commands and investigation evidence visible to your account. Replacing it disables the current token immediately.
       created: Copy this token now. It will not be shown again. Set it as COMMITKIN_TOKEN in your shell or your agent's secret store.
@@ -146,3 +156,25 @@ en:
   cli_tokens:
     destroy:
       revoked: CLI token revoked.
+  cli_logins:
+    expired: Sign in with GitHub again to restore CLI access.
+    invalid: This code is invalid, expired or already used. Check the code or run commitkin login again.
+    new:
+      title: Sign in to the CLI
+      instructions_html: Enter the code shown by <code>commitkin login</code> in your terminal.
+      code: Device code
+      hint: Codes expire after 10 minutes. Never enter a code someone sent you.
+      continue: Review device
+    review:
+      title: Authorize this device?
+      request_html: "<strong>%{name}</strong> wants to read the apps, test commands and investigation evidence available to <strong>@%{login}</strong>."
+      warning: Only authorize a login you started. The device name is supplied by the CLI. Access continues until you sign out of the CLI or revoke it.
+      approve: Authorize
+      deny: Deny
+    create:
+      approved: Device approved
+      denied: Request denied
+      finish: Return to your terminal. You can close this tab.
+      devices: Manage authorized devices
+    destroy:
+      revoked: Device access revoked.

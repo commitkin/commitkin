@@ -7,7 +7,10 @@ class CLIControllerTest < ActionDispatch::IntegrationTest
     RunnerRelease.stub(:digests, @digests) { get cli_path }
 
     assert_response :success
-    assert_select "main p", text: /COMMITKIN_TOKEN/
+    assert_select "code", "commitkin login"
+    assert_select "main p", text: /commitkin --help.*COMMITKIN_TOKEN/ do
+      assert_select 'a[href="#cli_token"]'
+    end
     assert_select "section[aria-labelledby=cli-usage] code", text: "commitkin check"
     assert_select "section[aria-labelledby=cli-usage] p", text: /JSON by default.*--human/
     assert_select "section[aria-labelledby=cli-usage] code", text: "commitkin check --human"

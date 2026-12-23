@@ -263,7 +263,7 @@ class PublicPagesTest < ApplicationSystemTestCase
       patch.send_keys(:space)
       assert_no_selector ".patch"
       instructions.send_keys(:enter)
-      assert_text "COMMITKIN_TOKEN"
+      assert_text "commitkin login"
       assert_no_horizontal_overflow
       assert_keyboard_copy I18n.t("shared.copy_investigation")
       assert_keyboard_copy I18n.t("shared.copy_prompt")
@@ -564,7 +564,7 @@ class PublicPagesTest < ApplicationSystemTestCase
       assert_no_horizontal_overflow
       patch.send_keys(:space)
       instructions.send_keys(:enter)
-      assert_text "COMMITKIN_TOKEN"
+      assert_text "commitkin login"
       assert_no_horizontal_overflow
 
       check = find("a[href*='/checks?check_run_id=']")[:href]

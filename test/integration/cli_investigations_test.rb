@@ -81,6 +81,16 @@ class CLIInvestigationsTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "device logins can investigate independently of automation token rotation" do
+    @token = @user.cli_sessions.issue!(device_name: "Laptop")
+    @user.rotate_cli_token!
+    investigate
+    assert_response :success
+    delete "/api/cli/session", headers: { "Authorization" => "Bearer #{@token}" }
+    investigate
+    assert_response :unauthorized
+  end
+
   test "discovery and investigation use the same revocable token" do
     get "/api/cli/consumers", params: { producer: @producer.full_name }, headers: { "Authorization" => "Bearer #{@token}" }
     assert_response :success

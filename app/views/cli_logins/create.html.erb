@@ -1,0 +1,7 @@
+<% title = t(@approved ? ".approved" : ".denied") %>
+<% content_for :title, title %>
+<div class="sign-in stack stack--loose" id="cli-login">
+  <h1><%= title %></h1>
+  <p><%= t(".finish") %></p>
+  <%= link_to t(".devices"), cli_path(anchor: "cli-devices"), class: "text-link" %>
+</div>

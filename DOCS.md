@@ -108,7 +108,7 @@ The check for apps in your installation reports counts and omits repository name
 
 ## Discover downstream tests before editing
 
-For discovery alone, run `commitkin consumers` from the package checkout with the same [read-only token](#check-a-working-tree-locally) as `check`. A clean checkout works. If `commitkin --help` doesn't list `consumers`, use a build from this revision (`mise exec -- go -C runner build -o ../tmp/commitkin .` in the Commitkin repository) and substitute its path below.
+For discovery alone, run `commitkin consumers` from the package checkout with the same [CLI login](#sign-in-to-the-cli) as `check`. A clean checkout works. If `commitkin --help` doesn't list `consumers`, use a build from this revision (`mise exec -- go -C runner build -o ../tmp/commitkin .` in the Commitkin repository) and substitute its path below.
 
 ```sh
 commitkin consumers
@@ -134,11 +134,23 @@ Eligibility follows `check`, including verified public enrollments. Setup gaps a
 
 The `unknowns` list always includes code path coverage, runtime readiness and breakage. Discovery reflects recorded setup. It cannot establish whether a suite exercises your change, whether today's workflow, credentials and images will work locally, or whether tests will pass. Older servers omit setup state. In that case `gaps` and `summary.unavailable_targets` are `null` and `setup_gaps` is unknown. Exit 1 is reserved for a regression in `check`.
 
+## Sign in to the CLI
+
+Run `commitkin login` from any directory. Enter the short code from your terminal in the browser, sign in with GitHub if prompted, and review the account and device before approving. Only enter a code you requested yourself. Codes expire after ten minutes.
+
+- `commitkin login status` verifies your account and shows the server and credential source. If GitHub authorization has expired, run `commitkin login` again and sign back in with GitHub.
+- `commitkin login --no-browser` prints the URL and code so you can approve an SSH session from another device.
+- The CLI saves credentials in macOS Keychain or Linux Secret Service. On a host without a keyring, explicitly use `commitkin login --no-browser --store-file` to store the credential in a plaintext file readable only by your user. The file lives under `commitkin` in the user configuration directory. Keep it private. If the previous keyring is inaccessible, this creates a separate login. Revoke the old device on the CLI page if you no longer need it.
+- `commitkin logout` revokes this device and clears its saved credential. Then you can sign in to another account. You can also revoke individual devices on the [CLI page](https://app.commitkin.com/cli#cli-devices). Signing out in the browser leaves CLI logins active.
+- For automation or an older CLI, create a [read-only token](https://app.commitkin.com/cli#cli_token) and set `COMMITKIN_TOKEN` in your secret store. It overrides saved logins. Unset it before using `commitkin login` or `commitkin logout`. Replacing or revoking this token has no effect on authorized devices.
+
+The CLI uses `https://app.commitkin.com` by default. Set `COMMITKIN_URL` before signing in to a different server. Each server has its own saved login. Only supply an environment token to its intended server. Git continues to use your own Git credentials.
+
 ## Check a working tree locally
 
 On macOS and Linux, `curl -fsSL https://app.commitkin.com/install.sh | sh` installs the latest public CLI in `~/.local/bin` after verifying its SHA-256 checksum. Run it again to upgrade. Confirm the installation with `commitkin version`. For local checks and replays, use Git 2.38 or later, credentials that can fetch both repositories and Docker with Linux containers. The package toolchain runs inside Docker.
 
-Choose **Create token** on the [Commitkin CLI page](https://app.commitkin.com/cli). Set `COMMITKIN_TOKEN` in your shell or agent's secret store. Replacing or revoking it takes effect on the next CLI request.
+[Sign in](#sign-in-to-the-cli) with `commitkin login` before your first check. If `commitkin --help` doesn’t list `login`, create a [read-only token](https://app.commitkin.com/cli#cli_token) and set `COMMITKIN_TOKEN` in your shell or secret store.
 
 ```sh
 commitkin check
@@ -158,7 +170,7 @@ Exit status 0 means all selected checks passed, 1 means at least one regression,
 
 Open **Details** on the failing check. If you need more evidence, copy the run-specific command. By default, `investigate` reads recorded results without executing repository code.
 
-[Install the latest CLI](#check-a-working-tree-locally) and set `COMMITKIN_TOKEN` to your [read-only token](https://app.commitkin.com/cli). The same token works for `consumers`, `check` and `investigate`. Choose one lookup. Reading evidence by PR URL or run ID requires no checkout or Docker.
+[Install the latest CLI](#check-a-working-tree-locally) and [sign in](#sign-in-to-the-cli). The same login works for `consumers`, `check` and `investigate`. Choose one lookup. Reading evidence by PR URL or run ID requires no checkout or Docker.
 
 ```sh
 commitkin investigate
@@ -184,7 +196,7 @@ The [commitkin-check skill](.agents/skills/commitkin-check/SKILL.md) covers disc
 | [Claude Code](https://code.claude.com/docs/en/skills) | `commitkin skills install claude` | `~/.claude/skills/` |
 | [Cursor](https://cursor.com/docs/skills) | `commitkin skills install cursor` | `~/.cursor/skills/` |
 
-Installation works offline. For manual setup, copy the [commitkin-check directory](.agents/skills/commitkin-check) into your personal skills directory. Set `COMMITKIN_TOKEN` privately in your agent’s environment and start a new session in your package checkout.
+Installation works offline. For manual setup, copy the [commitkin-check directory](.agents/skills/commitkin-check) into your personal skills directory. Run `commitkin login` as the user running your agent or set `COMMITKIN_TOKEN` privately in the agent’s environment and start a new session in your package checkout.
 
 On upgrade, rerun the install command. Review and back up local edits before using `--force` to replace a differing `commitkin-check/SKILL.md`. The installer refuses symlinks and leaves any old standalone investigation skill untouched. You can remove that directory manually.
 
@@ -441,7 +453,7 @@ For several apps, use one configuration per ecosystem, package and exact target 
 "$cli" migrate release compare FIRST_ID SECOND_ID
 ```
 
-Review the generated `release.json` and remove any apps you want to exclude. The CLI writes absolute paths. Handwritten relative paths resolve from the configuration directory. For a connected package, add `--discover` during initialization in its checkout. It uses your read-only token to list visible repositories, including those with setup gaps. Fill in `app` and `scenario` for each selected repository. The local origin must match. Discovery never clones repositories or counts as test coverage.
+Review the generated `release.json` and remove any apps you want to exclude. The CLI writes absolute paths. Handwritten relative paths resolve from the configuration directory. For a connected package, add `--discover` during initialization in its checkout. It uses your read-only CLI login to list visible repositories, including those with setup gaps. Fill in `app` and `scenario` for each selected repository. The local origin must match. Discovery never clones repositories or counts as test coverage.
 
 A scenario uses its pinned source revision and reviewed dependency files. Applications run sequentially. By default, the release checks only the dependency upgrade. Click the app name in the private report to see its original tests, workflow values and dependency changes. If one app fails, the others still run. The CLI saves the configuration, per-app status and report after each app under `releases/RELEASE_ID` in the migration store. Reopening or comparing reports runs no code from the app. Compare matches app names and shows changed inputs for pairs with migration evidence. Keep the store together so links to the individual reports continue to work.
 
@@ -532,7 +544,7 @@ JSON is the default. Use `--human` for a summary. A successful comparison or ini
 "$cli" migrate init --app /path/to/app --package ai --to 7.0.164 --scenario /private/scenario.json
 ```
 
-For connected consumers, run the same command from the package checkout with `--consumer owner/repo` and your read-only Commitkin token. The CLI matches the selected consumer to the local origin and chooses npm with Vitest, Python with pytest, PHP with PHPUnit, Go with `go test`, Rust with Cargo or Ruby with Minitest from the verified settings. Ruby discovery accepts `bundle exec rake test`. Review the selected Minitest files separately because migration verification runs them directly. Discovery only establishes eligibility. Testing and sharing with a provider require separate authorization.
+For connected consumers, run the same command from the package checkout with `--consumer owner/repo` after [signing in to the CLI](#sign-in-to-the-cli). The CLI matches the selected consumer to the local origin and chooses npm with Vitest, Python with pytest, PHP with PHPUnit, Go with `go test`, Rust with Cargo or Ruby with Minitest from the verified settings. Ruby discovery accepts `bundle exec rake test`. Review the selected Minitest files separately because migration verification runs them directly. Discovery only establishes eligibility. Testing and sharing with a provider require separate authorization.
 
 1. Use a standalone root npm app with a direct dependency, a v2 or v3 public-registry lockfile and Vitest (tested with Vitest 4). The CLI reads committed regular files directly from Git up to 128 MiB, including files marked `export-ignore` and the original contents of files marked `export-subst`. Keep secrets out of the commit. Symlinks, local packages, workspaces, private registries, `.npmrc`, agent configuration directories and environment files except `.env.example` are unsupported.
 2. Review the generated JSON. Set `target` to a full commit in the app or a directory beside the scenario containing exactly the reviewed `package.json` and `package-lock.json`. List approved direct companion names in `companions`. Review transitive changes too. Only this exact pair can enter verification. A root `npm-shrinkwrap.json` conflicts with the reviewed lock and is unsupported. Pin the Node image by digest when comparing runs. The package needs a resolvable root entry.

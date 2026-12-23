@@ -5,6 +5,8 @@ description: Find downstream apps, test local package changes, inspect a failed 
 
 Reuse existing evidence when sufficient. For offline requests, use only the supplied packet.
 
+For connected commands, use the saved Commitkin login or COMMITKIN_TOKEN from the environment. If authentication is missing, ask the user to run `commitkin login` and approve their device. If `commitkin --help` lacks `login`, ask the user to configure COMMITKIN_TOKEN privately. Never request tokens or device codes in chat.
+
 In the package checkout, choose one. Both accept `--consumer owner/repo` for all eligible lockfiles in one app.
 
 - `commitkin consumers` lists visible apps, lockfiles, verified commands and setup gaps. Stop there for discovery. Don’t edit, run tests or infer coverage or local readiness.

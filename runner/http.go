@@ -13,17 +13,23 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
 )
 
 func serviceURL(raw string) (string, error) {
+	return parseServiceURL(raw, false)
+}
+
+func parseServiceURL(raw string, preview bool) (string, error) {
 	u, err := url.Parse(raw)
-	if err != nil || u.User != nil || u.Host == "" || u.RawQuery != "" || u.Fragment != "" {
+	if err != nil || u.User != nil || u.Hostname() == "" || u.RawQuery != "" || u.ForceQuery || strings.Contains(raw, "#") {
 		return "", errors.New("invalid service URL")
 	}
-	if u.Scheme != "https" && !(u.Scheme == "http" && (u.Hostname() == "127.0.0.1" || u.Hostname() == "localhost" || u.Hostname() == "::1")) {
+	loopback := u.Hostname() == "127.0.0.1" || u.Hostname() == "localhost" || u.Hostname() == "::1"
+	if u.Scheme != "https" && !(u.Scheme == "http" && loopback) && !(preview && localPreview(u)) {
 		return "", errors.New("service URL requires HTTPS")
 	}
 	return strings.TrimRight(raw, "/"), nil
@@ -42,7 +48,7 @@ func (e httpStatusError) Error() string {
 	return fmt.Sprintf("%s returned HTTP %d", e.host, e.code)
 }
 
-func request(ctx context.Context, client *http.Client, method, addr, token string, body any) (*http.Response, error) {
+func request(ctx context.Context, client *http.Client, method, addr, token string, body any, accepted ...int) (*http.Response, error) {
 	var reader io.Reader
 	if body != nil {
 		b, err := json.Marshal(body)
@@ -55,6 +61,11 @@ func request(ctx context.Context, client *http.Client, method, addr, token strin
 	if err != nil {
 		return nil, errors.New("invalid request URL")
 	}
+	// Portless routes by Host. Pin the connection to loopback regardless of DNS.
+	if localPreview(req.URL) {
+		req.Host = req.URL.Host
+		req.URL.Host = net.JoinHostPort("127.0.0.1", req.URL.Port())
+	}
 	req.Header.Set("User-Agent", "commitkin/"+version)
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
@@ -66,9 +77,9 @@ func request(ctx context.Context, client *http.Client, method, addr, token strin
 	if err != nil {
 		return nil, fmt.Errorf("%s request to %s failed: %w", method, req.URL.Host, err)
 	}
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+	if (resp.StatusCode < 200 || resp.StatusCode >= 300) && !slices.Contains(accepted, resp.StatusCode) {
 		resp.Body.Close()
-		return nil, httpStatusError{req.URL.Host, resp.StatusCode}
+		return nil, httpStatusError{req.Host, resp.StatusCode}
 	}
 	return resp, nil
 }

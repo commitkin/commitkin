@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_09_020000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_23_000000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -32,6 +32,31 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_020000) do
     t.bigint "total", null: false
     t.boolean "exported", default: false, null: false
     t.index ["day", "metric", "referrer_category"], name: "idx_on_day_metric_referrer_category_347c023986", unique: true
+  end
+
+  create_table "cli_device_authorizations", id: :uuid, default: -> { "uuidv7()" }, force: :cascade do |t|
+    t.uuid "user_id"
+    t.string "device_name", null: false
+    t.string "device_code_digest", null: false
+    t.string "user_code_digest", null: false
+    t.datetime "expires_at", null: false
+    t.datetime "denied_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["device_code_digest"], name: "index_cli_device_authorizations_on_device_code_digest", unique: true
+    t.index ["expires_at"], name: "index_cli_device_authorizations_on_expires_at"
+    t.index ["user_code_digest"], name: "index_cli_device_authorizations_on_user_code_digest", unique: true
+    t.index ["user_id"], name: "index_cli_device_authorizations_on_user_id"
+  end
+
+  create_table "cli_sessions", id: :uuid, default: -> { "uuidv7()" }, force: :cascade do |t|
+    t.uuid "user_id", null: false
+    t.string "device_name", null: false
+    t.string "token_digest", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["token_digest"], name: "index_cli_sessions_on_token_digest", unique: true
+    t.index ["user_id"], name: "index_cli_sessions_on_user_id"
   end
 
   create_table "comparisons", id: :uuid, default: -> { "uuidv7()" }, force: :cascade do |t|
@@ -243,6 +268,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_020000) do
     t.index ["processed_at", "created_at"], name: "index_webhook_deliveries_on_processed_at_and_created_at"
   end
 
+  add_foreign_key "cli_device_authorizations", "users", on_delete: :cascade
+  add_foreign_key "cli_sessions", "users", on_delete: :cascade
   add_foreign_key "comparisons", "libraries"
   add_foreign_key "comparisons", "users", column: "fork_approved_by_id", on_delete: :nullify
   add_foreign_key "consumers", "enrollments", column: ["enrollment_id", "lockfile"], primary_key: ["id", "lockfile"]

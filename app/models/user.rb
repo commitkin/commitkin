@@ -6,9 +6,31 @@ class User < ApplicationRecord
   encrypts :github_refresh_token
 
   def self.for_cli_token(token)
-    return unless /\Acommitkin_[0-9a-f]{64}\z/.match?(token)
+    if /\Acommitkin_[0-9a-f]{64}\z/.match?(token)
+      find_by(cli_token_digest: Digest::SHA256.hexdigest(token))
+    else
+      CLISession.for_token(token)&.user
+    end
+  end
 
-    find_by(cli_token_digest: Digest::SHA256.hexdigest(token))
+  def cli_access_available?
+    return true if Rails.env.development? && github_id == DEMO_GITHUB_ID
+
+    github_token_usable? && (!github_token_expires_at || github_token_expires_at.future?)
+  end
+
+  def cli_devices
+    # Redemption replaces an approval with a session under the same ID. Read
+    # approvals first so a poll between these queries cannot hide a device.
+    approvals = cli_device_authorizations.where(expires_at: Time.current..).to_a
+    (cli_sessions.to_a + approvals).uniq(&:id).sort_by(&:updated_at).reverse
+  end
+
+  def revoke_cli_device!(id)
+    with_lock do
+      device = cli_sessions.find_by(id:) || cli_device_authorizations.find(id)
+      device.destroy!
+    end
   end
 
   def rotate_cli_token!
@@ -18,6 +40,8 @@ class User < ApplicationRecord
   end
 
   has_many :sessions, dependent: :destroy
+  has_many :cli_sessions, dependent: :delete_all
+  has_many :cli_device_authorizations, dependent: :delete_all
 
   validates :github_id, presence: true, uniqueness: true
   validates :login, presence: true
@@ -86,9 +110,11 @@ class User < ApplicationRecord
   # Revoking the GitHub App authorization signs the user out everywhere but keeps their
   # account, because the installations and repositories they configured belong to their owners.
   def revoke_github_authorization!
-    transaction do
+    with_lock do
       forget_github_tokens!
       update!(cli_token_digest: nil)
+      cli_device_authorizations.delete_all
+      cli_sessions.delete_all
       sessions.destroy_all
     end
   end

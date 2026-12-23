@@ -3,8 +3,11 @@ require "test_helper"
 class GitHub::Webhooks::GitHubAppAuthorizationHandlerTest < ActiveSupport::TestCase
   setup do
     @user = users(:one)
-    create(:session, user: @user)
+    session = create(:session, user: @user)
     @user.rotate_cli_token!
+    @device_token = @user.cli_sessions.issue!(device_name: "Laptop")
+    @codes = CLIDeviceAuthorization.start!(device_name: "Desktop")
+    assert CLIDeviceAuthorization.lookup(@codes[:user_code]).decide(session, approve: true)
     @payload = { action: "revoked", sender: { id: @user.github_id } }
   end
 
@@ -17,6 +20,8 @@ class GitHub::Webhooks::GitHubAppAuthorizationHandlerTest < ActiveSupport::TestC
     assert_nil @user.github_access_token
     assert_nil @user.cli_token_digest
     assert_empty @user.sessions
+    assert_nil User.for_cli_token(@device_token)
+    assert_equal "expired_token", CLIDeviceAuthorization.redeem(@codes[:device_code])[:error]
   end
 
   test "revocation keeps the user's personal installation and repositories" do

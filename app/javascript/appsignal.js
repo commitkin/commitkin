@@ -11,7 +11,7 @@ if (config) {
     breadcrumbs: { console: false },
     privacy: {
       redactPaths: ["/erasures/:id"],
-      dom: { blockElement: ["#cli_token"] }
+      dom: { blockElement: ["#cli_token", "#cli-login", "#cli-devices"] }
     },
     beforeBreadcrumb: breadcrumb => breadcrumb.data?.initiator === "document" ? null : breadcrumb
   })

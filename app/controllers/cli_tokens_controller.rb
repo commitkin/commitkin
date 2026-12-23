@@ -7,6 +7,7 @@ class CLITokensController < ApplicationController
       format.turbo_stream { render turbo_stream: turbo_stream.replace("cli_token", partial: "cli/token", locals: { user: Current.user, token: }) }
       format.html do
         @digests = RunnerRelease.digests
+        @devices = Current.user.cli_devices
         @token = token
         render "cli/show", status: :created
       end

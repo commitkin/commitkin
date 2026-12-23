@@ -4,7 +4,10 @@ class ErasureTest < ActiveSupport::TestCase
   test "personal erasure removes identity, invitations, private evidence and sessions while preserving team decisions" do
     user = users(:one)
     token = user.rotate_cli_token!
+    device_token = user.cli_sessions.issue!(device_name: "Laptop")
+    codes = CLIDeviceAuthorization.start!(device_name: "Desktop")
     session = user.sessions.create!(user_agent: "private", ip_address: "127.0.0.1")
+    assert CLIDeviceAuthorization.lookup(codes[:user_code]).decide(session, approve: true)
     personal = personal_installation(user)
     app = create(:repository, github_installation: personal, private: true)
     library = create(:library, repository: repositories(:one))
@@ -20,6 +23,8 @@ class ErasureTest < ActiveSupport::TestCase
     assert_predicate request, :persisted?
     assert_not User.exists?(user.id)
     assert_nil User.for_cli_token(token)
+    assert_nil User.for_cli_token(device_token)
+    assert_equal "expired_token", CLIDeviceAuthorization.redeem(codes[:device_code])[:error]
     assert_not Session.exists?(session.id)
     assert_not GitHubAccount.exists?(personal.account_id)
     assert_not Enrollment.exists?(invitation.id)

@@ -1,11 +1,11 @@
-<%# locals: (digests:, token:) -%>
+<%# locals: (digests:, token:, devices:) -%>
 <div class="stack stack--loose" data-cli-guide-target="topic">
   <section class="stack" aria-labelledby="start">
     <h2 id="start"><%= t(".heading") %></h2>
     <ol class="cli-steps" data-turbo="false">
       <li><%= t(".connect_html", connect: link_to(t(".connect"), docs_url("connect-a-library"), class: "text-link")) %></li>
       <li><%= link_to t(".install"), "#cli-download", class: "text-link" %></li>
-      <li><%= t(".token_html", token: link_to(t(".token"), "#cli_token", class: "text-link")) %></li>
+      <li><%= t(".login_html") %></li>
     </ol>
   </section>
 
@@ -26,11 +26,18 @@
     <% end %>
   </section>
 
-  <p><%= t(".token_hint") %></p>
   <% unless Rails.configuration.x.compatibility_origin == "https://#{PublicHosts::APP}" %>
     <%= render "code_block", code: "export COMMITKIN_URL=#{Rails.configuration.x.compatibility_origin}" %>
   <% end %>
+  <section class="stack">
+    <h2><%= t(".sign_in") %></h2>
+    <%= render "code_block", code: "commitkin login" %>
+    <p><%= t(".hint_html") %></p>
+    <p><%= t(".ssh_html") %></p>
+    <p><%= t(".token_html", token: link_to(t(".token"), "#cli_token", class: "text-link", data: { turbo: false })) %></p>
+  </section>
   <% if authenticated? %>
+    <%= render "cli/devices", devices: %>
     <%= render "cli/token", user: Current.user, token: %>
   <% else %>
     <section class="card stack" id="cli_token">

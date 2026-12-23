@@ -1,4 +1,9 @@
 @layer pages {
+	#cli-devices strong,
+	#cli-login strong {
+		overflow-wrap: anywhere;
+	}
+
 	/* A smooth anchor scroll can outlast the change in height when the other topics hide. */
 	html:has(.cli-guide) {
 		scroll-behavior: auto;
@@ -6,6 +11,7 @@
 
 	.cli-guide,
 	.cli-guide h2,
+	.cli-guide #cli-devices,
 	.cli-guide #cli_token {
 		scroll-margin-block-start: var(--space-3xl);
 	}
