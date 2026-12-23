@@ -647,20 +647,30 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "new Undici, Vitest and hickory-server findings preserve full YAML text including hashes" do
+  test "Undici discloses the modeled HTTP/2 test and separate revert control" do
     get finding_path("undici")
-    assert_select ".finding__impact", /agentconnect’s GitHub review client/
-    assert_select ".summary-list dd", %r{modeled on undici’s test/fixtures/global-fetch-redirect\.js}
-    assert_select ".finding__output", /content-encoding=null/
-    assert_select ".finding__output", /302 !== 200/
+    assert_select ".finding__impact", /agentconnect’s GitHub review client.*redirects/
+    assert_select ".finding__comparison dd", /Both passed locally with Undici’s PR 5860 revert/
+    assert_select ".finding__output", /content-encoding=null.*302 !== 200/m
+    assert_select ".summary-list dd", %r{modeled offline HTTP/2 test.*test/fixtures/global-fetch-redirect\.js.*rather than verbatim agentconnect source}
+    assert_select "article p", /PR 5860 reverted PR 5811.*8\.11\.1.*1d4ea0a883bf/
+  end
 
+  test "Vitest distinguishes the four survived mutants from the fifth test-count assertion and local control" do
     get finding_path("vitest-stryker")
-    assert_select ".finding__impact", /Stryker #6210\./
-    assert_select ".summary-list dd", /semver\.satisfies\('5\.0\.0-beta\.7', '>=4\.1\.0'\)/
+    assert_select ".finding__impact", /four killed mutants into survivors.*fifth check’s test-count assertion.*Stryker #6210\./
+    assert_select ".finding__comparison dd", /All 5 ran 0 tests \(4 survived instead of killed, 1 failed nrOfTests\)/
+    assert_select ".summary-list dd", /semver\.satisfies\('5\.0\.0-beta\.7', '>=4\.1\.0'\).*FixtureAccessError/
+    assert_select "article p", %r{dist/task-utils\.js.*packed before the tinybench and tinyexec range alignment.*four runtime source files}
+  end
 
+  test "Iroh distinguishes the hickory-server compile error from its standalone extraction and local fix" do
     get finding_path("hickory-server-iroh")
     assert_select "article p", /#\[cfg\(feature = "metrics"\)\] from ZoneHandler::metrics_label\(\)/
     assert_select ".finding__output", /error\[E0046\]: not all trait items implemented, missing: `metrics_label`/
+    assert_select ".summary-list dd", "fae7555f897c → 6cf229b98e27"
+    assert_select ".summary-list dd", /proposed merge d8c0f8fcfabd.*published 1\.5\.0 crates\.io dependencies.*integration_mainline/
+    assert_select "article p", /4-line fn metrics_label.*PR 4714.*10 passing tests/
   end
 
   test "unknown findings are not public pages" do

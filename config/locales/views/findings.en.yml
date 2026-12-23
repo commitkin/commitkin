@@ -213,28 +213,27 @@ en:
         package: undici
         downstream: agentconnect
         headline: Undici’s HTTP/2 change drops response headers in Node.js’s built-in fetch
-        impact: Importing undici caused agentconnect’s GitHub review client to read raw gzip bytes as JSON and stopped Node’s built-in fetch from following redirects.
-        change: Undici’s Dispatcher1Wrapper had forced allowH2 to false for legacy v1 dispatcher consumers. PR 5811 restricted that override to upgrade requests so Node’s built-in fetch could negotiate HTTP/2. On Node 24 (bundled undici 7.30.4), passing HTTP/2 responses back through the legacy bridge dropped content-encoding and location headers, leaving compressed bodies undecoded and 302 redirects unfollowed.
+        impact: Importing undici caused agentconnect’s GitHub review client to read raw gzip bytes as JSON and stopped Node.js’s built-in fetch from following redirects.
+        change: Undici’s Dispatcher1Wrapper had forced allowH2 to false for legacy v1 dispatcher consumers. PR 5811 restricted that override to upgrade requests so Node’s built-in fetch could negotiate HTTP/2. On Node 24 (bundled undici 7.30.4), passing HTTP/2 responses through the legacy bridge dropped content-encoding and location headers, leaving compressed bodies undecoded and 302 redirects unfollowed.
         observations:
           base: Both the gzip JSON and redirect tests passed
-          candidate: Both tests failed with undecoded gzip bytes and status 302
-          control: Both tests passed again with the revert from Undici PR 5860
+          candidate: Both failed with undecoded gzip bytes and status 302
+          control: Both passed locally with Undici’s PR 5860 revert
         excerpt: |-
           /work/test/global-fetch-h2-bridge.test.mjs importing undici preserves gzip decoding for Node global fetch over HTTP/2 SyntaxError Unexpected token '\x1f', "\x1f\ufffd\x08\x00\x00\x00\x00\x00\x00\x03"... is not valid JSON (content-encoding=null)
           /work/test/global-fetch-h2-bridge.test.mjs importing undici preserves redirects for Node global fetch over HTTP/2 AssertionError Expected values to be strictly equal:
 
           302 !== 200
         revisions: dcd51d733767 → 892bfbb4de9e
-        environment: Node.js 24.24.0 (bundled undici 7.30.4), npm 11.21.3 on x86-64 Linux (node:24.24.0-bookworm@sha256:94e2ee3f505eff24c7ce2b866a6df9285f9652c42c9beefd1070ec3effc13e1f)
+        environment: Node.js 24.24.0 (bundled undici 7.30.4), npm 11.21.3 on x86-64 Linux
         test: node --test test/global-fetch-h2-bridge.test.mjs in commitkin/demo-agentconnect-undici (71f1529abce9)
         scope: >-
-          agentconnect PR 2514 notes it had no pre-existing HTTP/2 regression test because its unit tests use mocks and HTTP/1.1.
-          This demo test reproduces the reported bridge failure offline rather than coming verbatim from agentconnect, modeled on undici’s test/fixtures/global-fetch-redirect.js (added in revert PR 5860) and agentconnect’s GithubReviewClient response handling.
-          It escapes raw control bytes and replacement characters when rethrowing the JSON.parse SyntaxError so CI reporters preserve the diagnostic without NUL bytes.
-          We used a reconstructed standalone npm v3 lockfile with a single undici 8.10.2 copy in place of agentconnect’s pnpm workspace, and removed scripts.prepare (husky and a Windows .npmrc helper) from package.json in demo-undici so offline npm pack succeeded without dev dependencies.
-          Both base (bda81132bace) and candidate (073c88f9f0a6) packed as undici 8.10.2.
-          The regression shipped in v8.11.0 on Node versions routing globalThis.fetch through Dispatcher1Wrapper (Node 26 bundles undici v8 and is unaffected).
-        fix: Undici PR 5860 reverted PR 5811 and shipped in v8.11.1. Running the same offline test against the packed revert commit (1d4ea0a883bf, version 8.11.0) on the same pinned Node 24.24.0 image passed both checks. agentconnect PR 2514 bumped undici from ^8.11.0 to ^8.11.2.
+          Commitkin ran once per side with no retries. agentconnect PR 2514 had no pre-existing HTTP/2 regression test because its unit tests use mocks and HTTP/1.1, so this demo runs a modeled offline HTTP/2 test based on undici’s test/fixtures/global-fetch-redirect.js and agentconnect’s GithubReviewClient response handling rather than verbatim agentconnect source.
+          The test escapes raw control bytes and replacement characters in the JSON.parse error so CI reporters preserve the diagnostic without NUL bytes.
+          We used a standalone npm lockfile with one undici 8.10.2 copy in place of agentconnect’s pnpm workspace and removed scripts.prepare from demo-undici for offline packing.
+          Both builds (bda81132bace and 073c88f9f0a6) packed as 8.10.2; the change shipped in 8.11.0 and affects Node versions routing globalThis.fetch through Dispatcher1Wrapper (Node 26 bundles undici v8 and is unaffected).
+        fix: >-
+          Undici PR 5860 reverted PR 5811 and shipped in 8.11.1. In a separate Docker control on the same pinned Node 24.24.0 image, packing the revert commit (1d4ea0a883bf, version 8.11.0) passed both checks. agentconnect PR 2514 bumped undici from ^8.11.0 to ^8.11.2.
         links:
           demo: https://github.com/commitkin/demo-undici/pull/22
           check: https://github.com/commitkin/demo-undici/pull/22/checks?check_run_id=158815181621
@@ -247,12 +246,12 @@ en:
         downstream: "@stryker-mutator/vitest-runner"
         headline: Vitest’s new test name separator makes Stryker’s runner skip every filtered mutant test
         impact: >-
-          All five mutant-run checks reported zero tests executed and marked killed mutants as survived, matching the score collapse reported in Stryker #6210.
-        change: Vitest PR 10686 changed testNamePattern (-t) to match the suite chain and test name joined with ' > ' instead of a single space. Stryker’s vitest-runner still built test IDs and filter regexes with a space separator, so every filtered mutant run skipped all tests and recorded the mutant as survived with nrOfTests set to 0.
+          All five mutant-run checks reported zero tests executed, turning four killed mutants into survivors and failing the fifth check’s test-count assertion, matching the score collapse reported in Stryker #6210.
+        change: Vitest PR 10686 changed testNamePattern (-t) to match the suite chain and test name joined with ' > ' instead of a single space. Stryker’s vitest-runner still built test IDs and filter regexes with a space separator, so every filtered mutant run skipped all tests and reported survived with nrOfTests set to 0.
         observations:
-          base: All 5 mutantRun checks passed and executed the filtered tests
-          candidate: All 5 failed with nrOfTests 0 and survived instead of killed
-          control: All 5 passed after applying Stryker’s PR 6214 fix
+          base: All 5 mutant-run checks passed (4 killed, 1 survived with 1 test run)
+          candidate: All 5 ran 0 tests (4 survived instead of killed, 1 failed nrOfTests)
+          control: All 5 passed locally after applying Stryker’s PR 6214 fix
         excerpt: |-
           mutantRun: {"status":"survived","nrOfTests":0}
           AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
@@ -266,8 +265,14 @@ en:
         revisions: 350a7bdd7715 → 0a8b4e149474
         environment: Node.js 24.24.0, npm 11.21.3, Vite 8.3.2 on x86-64 Linux
         test: node --test --test-isolation=none demo/replay.test.mjs ran five simple-project mutantRun cases from packages/vitest-runner/test/integration/vitest-test-runner.it.spec.ts at stryker-js c931a9323781.
-        scope: We built standalone vitest snapshots from d568f8ce3739 and a0b20bc8688f (both declared 5.0.0-beta.7) with tinybench and tinyexec ranges aligned to published 5.0.0-beta.7 (^6.0.1 and ^1.0.2). We replaced the pnpm workspace with a standalone npm v3 lockfile containing one registry copy of vitest 5.0.0-beta.7 and a local tarball of private @stryker-mutator/test-helpers 10.0.0. A node:test wrapper reads test IDs from dryRun() as Stryker core does at runtime and runs each case in a child process. Because 5.0.0-beta.7 is a prerelease, semver.satisfies('5.0.0-beta.7', '>=4.1.0') in c931a932 evaluated to false and emitted FixtureAccessError on afterAll in dryRun stderr on both sides.
-        fix: Stryker PR 6214 (10e2cca959ea) selects ' > ' for Vitest 5 and later, passes the separator to both mutantCoverage recording and test result conversion, and switches version checks to semver.gte. Applying only its four runtime source files to the candidate build restored all 5 passing checks and cleared the FixtureAccessError in the separate Docker control.
+        scope: >-
+          Commitkin ran once per side with no retries against standalone vitest snapshots from d568f8ce3739 and a0b20bc8688f (both declaring 5.0.0-beta.7, with tinybench and tinyexec ranges aligned to published 5.0.0-beta.7).
+          We replaced the pnpm workspace with a standalone npm lockfile containing one registry copy of vitest 5.0.0-beta.7 and a local tarball of private @stryker-mutator/test-helpers 10.0.0.
+          A node:test wrapper reads test IDs from dryRun() as Stryker core does and runs each case in a child process.
+          Because 5.0.0-beta.7 is a prerelease, semver.satisfies('5.0.0-beta.7', '>=4.1.0') in c931a932 evaluated to false and emitted FixtureAccessError on afterAll in dryRun stderr on both sides.
+        fix: >-
+          Stryker PR 6214 (10e2cca959ea) selects ' > ' for Vitest 5 and later, passes the separator to mutantCoverage recording and test result conversion, and switches version checks to semver.gte.
+          In a separate local Docker control (cached node:24.24.0-bookworm image with identical Node, npm, arch and compiled dist/task-utils.js and dist/chunks/run.Bu9X8MTO.js hashes, packed before the tinybench and tinyexec range alignment), applying only those four runtime source files restored all 5 passing checks and cleared the FixtureAccessError.
         links:
           demo: https://github.com/commitkin/demo-vitest/pull/1
           check: https://github.com/commitkin/demo-vitest/pull/1/checks?check_run_id=158815930247
@@ -1644,13 +1649,13 @@ en:
         package: hickory-server
         downstream: Iroh
         headline: Removing a feature guard in hickory-server stops iroh-dns-server from compiling
-        impact: iroh-dns-server could no longer compile its custom ZoneHandler implementation when built without the metrics feature. All ten offline library tests were blocked at compilation.
+        impact: iroh-dns-server could no longer compile its custom ZoneHandler implementation when built without the metrics feature. Compilation failed before any of its ten offline library tests could run.
         change: >-
-          Hickory DNS PR 4053 backported the removal of #[cfg(feature = "metrics")] from ZoneHandler::metrics_label() to the 0.26 branch. Without the feature guard, metrics_label() became a required trait method in patch release 0.26.4. iroh-dns-server enabled only https-ring and did not implement that method.
+          Hickory DNS PR 4053 backported the removal of #[cfg(feature = "metrics")] from ZoneHandler::metrics_label() to the 0.26 branch. Without that guard, metrics_label() became a required trait method in patch release 0.26.4. iroh-dns-server enabled only https-ring and did not implement it.
         observations:
           base: All 10 offline library tests passed (1 ignored)
-          candidate: E0046 missing metrics_label in NodeZoneHandler
-          control: All 10 offline library tests passed with the 4-line fix
+          candidate: Compilation failed with E0046 missing metrics_label
+          control: All 10 offline library tests passed locally with the 4-line fix
         excerpt: |-
           error[E0046]: not all trait items implemented, missing: `metrics_label`
             --> src/dns/node_zone_handler.rs:95:1
@@ -1659,20 +1664,16 @@ en:
              | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ missing `metrics_label` in implementation
              |
              = help: implement the missing item: `fn metrics_label(&self) -> &'static str { todo!() }`
-        revisions: fae7555f897c → 6cf229b98e27 (proposed merge d8c0f8fcfabd)
-        environment: Rust 1.100.1 on x86-64 Linux (rust:1.100.1-bookworm), offline test execution
+        revisions: fae7555f897c → 6cf229b98e27
+        environment: Rust 1.100.1 on x86-64 Linux
         test: cargo test --lib on standalone iroh-dns-server from n0-computer/iroh 4c12b0f7bc85
         scope: >-
-          Commitkin ran once per side with zero retries against standalone hickory-server builds from
-          hickory-dns 232ca6545e6d and 12e39a12c12c (both declaring 0.26.3; the change shipped in 0.26.4).
-          iroh-dns-server was extracted from the n0-computer/iroh workspace with published 1.5.0 crates.io
-          versions in place of workspace path deps iroh-base, iroh-dns and dev-dep iroh. All unrelated
-          dependencies matched across both attempts. One upstream test (integration_mainline) is marked ignored.
+          Commitkin ran once per side with no retries against standalone hickory-server builds from hickory-dns 232ca6545e6d and 12e39a12c12c (both declaring 0.26.3; the change shipped in 0.26.4, proposed merge d8c0f8fcfabd).
+          iroh-dns-server was extracted from the n0-computer/iroh workspace with published 1.5.0 crates.io dependencies in place of workspace path dependencies iroh-base, iroh-dns and dev-dependency iroh.
+          Unrelated dependency fingerprints matched across both attempts. One upstream test (integration_mainline) is marked ignored as flaky.
         fix: >-
-          In a separate offline control keeping the candidate hickory-server crate unchanged, adding only
-          the 4-line fn metrics_label(&self) -> &'static str { "" } implementation from n0-computer/iroh PR 4714
-          restored all 10 passing tests. Upstream issue 4223 remains open; the Hickory DNS maintainer declined
-          to yank 0.26.4 unless more downstream projects report impact.
+          In a separate offline Docker control keeping the candidate hickory-server source unchanged, adding only the 4-line fn metrics_label(&self) -> &'static str { "" } implementation from n0-computer/iroh PR 4714 restored all 10 passing tests.
+          Upstream issue 4223 remains open because the Hickory DNS maintainer declined to yank 0.26.4 unless more downstream projects report impact.
         links:
           demo: https://github.com/commitkin/demo-hickory-server/pull/1
           check: https://github.com/commitkin/demo-hickory-server/pull/1/checks?check_run_id=158817977503

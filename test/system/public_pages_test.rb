@@ -887,27 +887,33 @@ class PublicPagesTest < ApplicationSystemTestCase
 
   test "mobile visitors can read the Undici HTTP/2 bridge failure and follow related JavaScript findings" do
     open_bookmarked_finding "undici"
-    assert_selector "pre", text: "content-encoding=null"
-    assert_selector "pre", text: "302 !== 200"
+    assert_selector ".finding__output", text: "content-encoding=null"
+    assert_selector ".finding__output", text: "302 !== 200"
+    assert_selector ".finding__comparison", text: "Both passed locally with Undici’s PR 5860 revert"
     assert_link href: finding_path("pierre-highlights")
-    assert_link href: finding_path("dayjs")
     assert_no_horizontal_overflow
+    click_link href: finding_path("dayjs")
+    assert_current_path finding_path("dayjs")
   end
 
   test "mobile visitors can read the Vitest separator mismatch and follow related JavaScript findings" do
     open_bookmarked_finding "vitest-stryker"
-    assert_selector "pre", text: 'mutantRun: {"status":"survived","nrOfTests":0}'
-    assert_link href: finding_path("pierre-highlights")
+    assert_selector ".finding__output", text: 'mutantRun: {"status":"survived","nrOfTests":0}'
+    assert_selector ".finding__comparison", text: "All 5 ran 0 tests (4 survived instead of killed, 1 failed nrOfTests)"
     assert_link href: finding_path("dayjs")
     assert_no_horizontal_overflow
+    click_link href: finding_path("pierre-highlights")
+    assert_current_path finding_path("pierre-highlights")
   end
 
   test "mobile visitors can read the hickory-server compile error and follow related Rust findings" do
     open_bookmarked_finding "hickory-server-iroh"
-    assert_selector "pre", text: "error[E0046]: not all trait items implemented, missing: `metrics_label`"
-    assert_link href: finding_path("rust-bindgen")
+    assert_selector ".finding__output", text: "error[E0046]: not all trait items implemented, missing: `metrics_label`"
+    assert_selector ".finding__comparison", text: "All 10 offline library tests passed locally with the 4-line fix"
     assert_link href: finding_path("chrono")
     assert_no_horizontal_overflow
+    click_link href: finding_path("rust-bindgen")
+    assert_current_path finding_path("rust-bindgen")
   end
 
   test "mobile visitors can compare Deno’s encoded and original npm imports" do
