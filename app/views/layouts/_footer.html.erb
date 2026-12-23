@@ -12,9 +12,7 @@
         <%= link_to t("navigation.docs"), docs_url %>
       </div>
       <div>
-        <%= link_to t("navigation.migrations"), app_link(cli_path(anchor: "migrate")) %>
-        <%= link_to t(".source"), Rails.configuration.x.source_url %>
-        <%= link_to t(".issues"), "#{Rails.configuration.x.source_url}/issues" %>
+        <%= link_to t(".github"), Rails.configuration.x.source_url %>
         <%= link_to t("shared.privacy"), marketing_link(privacy_path) %>
       </div>
     </nav>

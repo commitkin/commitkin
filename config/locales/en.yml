@@ -14,8 +14,7 @@ en:
     skip: Skip to content
     footer:
       label: Footer
-      source: Source code
-      issues: GitHub issues
+      github: GitHub
   navigation:
     label: Main
     packages: Packages
@@ -23,7 +22,6 @@ en:
     enrollments: Enrollments
     findings: Findings
     why: Why Commitkin?
-    migrations: Migrations
     cli: Agents & CLI
     docs: Docs
     menu: Menu

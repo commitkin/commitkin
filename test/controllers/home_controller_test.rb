@@ -125,7 +125,7 @@ class HomeControllerTest < ActionDispatch::IntegrationTest
       assert_select "#{section} a[href=?]", "https://app.commitkin.com/session/new"
       assert_select "#{section} a[href=?]", "https://app.commitkin.com/cli"
     end
-    assert_select ".site-nav a[href=?]", "https://app.commitkin.com/cli#migrate", count: 0
+    assert_select "nav a[href=?]", "https://app.commitkin.com/cli#migrate", count: 0
     assert_select "main a[href=?]", "https://app.commitkin.com/cli#cli-download", text: I18n.t("home.show.download")
     assert_select "main a[href=?]", "https://app.commitkin.com/cli#migrate"
     assert_select "main header p", text: /Free and open source/
@@ -135,12 +135,11 @@ class HomeControllerTest < ActionDispatch::IntegrationTest
     assert_select "section[aria-labelledby=local] a[href=?]", "https://app.commitkin.com/cli#investigate", text: I18n.t("home.show.local.guide")
     assert_select "main a[href=?]", "/privacy"
     assert_select "footer a[href='/'][aria-label=?]", I18n.t("layouts.home")
-    assert_select "footer a[href=?]", "https://app.commitkin.com/cli#migrate"
     assert_select "footer a[href=?]", "/privacy"
-    assert_select "footer a[href=?]", "#{Rails.configuration.x.source_url}/issues"
+    assert_select "footer a[href=?]", "#{Rails.configuration.x.source_url}/issues", count: 0
     assert_select "footer a[href=?]", Rails.configuration.x.docs_url
     assert_select "footer a[href=?]", "https://app.commitkin.com/cli"
-    assert_select "footer a[href=?]", Rails.configuration.x.source_url
+    assert_select "footer a[href=?]", Rails.configuration.x.source_url, text: "GitHub", count: 1
     assert_select "a[href='/session/new'], a[href='/cli']", count: 0
     get "/icon.svg"
     assert_response :success

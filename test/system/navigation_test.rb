@@ -81,9 +81,20 @@ class NavigationTest < ApplicationSystemTestCase
       assert page.evaluate_script("document.documentElement.scrollWidth <= window.innerWidth")
     end
     assert_header_order [ *PUBLIC_LINKS, "Sign in" ]
-    assert_equal [ *PUBLIC_LINKS, "Migrations", "Source code", "GitHub issues", "Privacy" ], all("footer nav a").map(&:text)
     find_link("more examples").send_keys(:enter)
     assert_current_path findings_path
+  end
+
+  test "the footer repeats the public menu in order and adds GitHub and Privacy" do
+    visit root_path
+    footer = all(".site-footer nav a")
+    assert_equal [ *PUBLIC_LINKS, "GitHub", "Privacy" ], footer.map(&:text)
+    destinations = footer.first(PUBLIC_LINKS.size).map { it[:href] }
+
+    find("button[aria-controls=site-menu]").click
+    assert_equal destinations, all("#site-menu nav a").map { it[:href] }
+    page.current_window.resize_to(1280, 800)
+    assert_equal destinations, all(".site-header__desktop nav a").map { it[:href] }
   end
 
   test "readers can follow the essay to a local migration or repository setup" do
