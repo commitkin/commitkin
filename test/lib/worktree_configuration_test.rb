@@ -1,9 +1,10 @@
 require "test_helper"
 
 class WorktreeConfigurationTest < ActiveSupport::TestCase
-  test "cleanup covers all development database roles" do
+  test "new worktrees clone only the development primary and track every role for cleanup" do
     roles = ActiveRecord::Base.configurations.configs_for(env_name: "development", include_hidden: true).map(&:name)
 
+    assert_equal [ "primary" ], Railtree.config.clone_databases
     assert_predicate Railtree.config, :prune?
     assert_equal (roles - [ "primary" ]).sort, Railtree.config.databases.sort
   end

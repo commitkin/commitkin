@@ -77,9 +77,14 @@ Run `mise exec -- bin/worktree` in a linked checkout to set it up and start Rail
 
 **Background jobs** run automatically with `bin/dev` in the main checkout. Linked worktrees start the web server alone so idle previews don't keep polling PostgreSQL. Jobs stay queued until you run `mise exec -- bin/jobs` in another terminal in the same checkout. Stop it when finished. To start the web server and workers together, use `SOLID_QUEUE_IN_PUMA=1 mise exec -- bin/dev` instead. Restart existing previews after updating to pick up this change.
 
-Database cloning is disabled. Before cloning the primary database, upgrade every checkout
-that runs cleanup to Railtree 0.2.0 or newer.
-Older versions can stop pruning when they encounter a cloned worktree registration.
+The first linked setup copies `commitkin_development` from the main checkout before
+running migrations. Queue, cable and test databases start separately, so queued jobs do not get copied.
+If the source is missing, Rails prepares a fresh database. Setup keeps existing
+worktree data on later runs. Use `--reset` only for a clean rebuild without copying.
+
+When the main database is in use, Railtree needs compatible `pg_dump` and `pg_restore`
+on your PATH. Use Railtree 0.2.0 or newer for cleanup across this clone. Older versions
+reject cloned worktree registrations and can block pruning.
 
 Keep the database names in `config/database.yml` static. Railtree adds the checkout identity
 during development and test boot. Use `mise exec -- bin/worktree --server` to start without setup

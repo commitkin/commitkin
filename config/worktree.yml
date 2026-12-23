@@ -2,6 +2,7 @@ name: commitkin
 portless: true
 # Both bin/dev and bin/worktree launch this command through Portless.
 server_command: [bin/rails, server]
+clone_databases: [primary]
 prune: true
 databases: [queue, cable]
 notes:

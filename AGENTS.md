@@ -169,6 +169,8 @@ Use `Minitest::Mock` with `stub` when the test needs to inspect arguments.
 - Run commands via `mise exec --` so the project toolchain is activated for every invocation.
 - On macOS, install system deps with `brew bundle install` (see [Brewfile](Brewfile)).
 - Keep development and test database names static. Railtree isolates them during boot.
+- New worktrees copy the main development primary once. Use Railtree 0.2.0 or newer for cleanup.
+  Rerun setup to migrate existing data. `--reset` rebuilds without copying.
 - Linked worktrees get their own databases, session cookie, and Portless URL; see [Worktrees](README.md#worktrees). Do not point a worktree at another checkout's database.
 - Before removing an older linked checkout, run `mise exec -- bin/worktree --skip-server`
   there with the upgraded gem on its original PostgreSQL cluster. Preserve Git's
