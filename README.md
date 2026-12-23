@@ -1,8 +1,14 @@
 # Commitkin
 
-Commitkin reads lockfiles in connected repositories to find apps that depend on your package. On pull requests or locally, it runs their existing tests with and without your change to show which apps break. See the failing test, exact revisions and gaps in coverage. Commitkin is free and open source.
+**Your tests pass. What about theirs?**
 
-It supports npm packages, Python distributions, PHP Composer packages, Go modules, Rust crates and Ruby gems.
+Commitkin runs the existing tests of connected apps with and without your package change. See which tests or builds start failing before you merge a pull request, or check your edits locally before you push.
+
+- **Check compatibility.** Commitkin reads lockfiles to find apps that use your package. See the failing test, exact revisions and gaps in coverage. [Explore historical regressions](https://www.commitkin.com/findings).
+- **Test a release.** [Try a dependency upgrade across local apps](DOCS.md#check-a-release-across-applications). In the [Rack example](DOCS.md#try-the-ruby-rack-example), the test still passes but the exported order ID goes missing.
+- **Verify a fix.** Check a human or Codex repair against the original tests and an independent workflow check. [Compare migration guides](DOCS.md#compare-migration-guides-across-a-release) on the same confirmed failures with each app owner’s permission.
+
+Commitkin is free and open source. It supports npm packages, Python distributions, PHP Composer packages, Go modules, Rust crates and Ruby gems. You can build the local migration preview from source and try it without a Commitkin account.
 
 ## Get started
 

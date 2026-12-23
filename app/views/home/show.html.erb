@@ -4,62 +4,22 @@
 <div class="compatibility-home">
   <div class="container compatibility-home__overview">
     <header class="stack stack--loose">
+      <p class="eyebrow"><%= t(".availability") %></p>
       <h1><%= t(".heading_html") %></h1>
       <p class="compatibility-home__lead"><%= t(".description") %></p>
       <div class="cluster">
         <%= link_to t(".setup"), app_link(new_session_path), class: "btn btn--primary", data: acquisition_click("get_started_clicked") %>
-        <%= link_to t(".migrate"), app_link(cli_path(anchor: "migrate")), class: "btn btn--secondary" %>
+        <%= link_to t(".example"), investigation_url, class: "btn btn--secondary", data: acquisition_click("homepage_example_clicked") %>
       </div>
-      <div class="cluster">
-        <%= link_to t(".example"), investigation_url, class: "text-link", data: acquisition_click("homepage_example_clicked") %>
-        <%= link_to t(".cli_guide"), app_link(cli_path(anchor: "agent-setup")), class: "text-link", data: acquisition_click("homepage_cli_clicked") %>
-      </div>
-      <p class="meta"><%= t(".supported_packages") %></p>
+      <%= link_to t(".migrate"), app_link(cli_path(anchor: "migrate")), class: "text-link" %>
     </header>
 
-    <%= render "conversation" %>
-  </div>
-
-  <section class="compatibility-home__band" aria-labelledby="local">
-    <div class="container stack stack--loose">
-      <h2 id="local"><%= t(".local.heading") %></h2>
-      <p><%= t(".local.description") %></p>
-      <div class="agent-workflow">
-        <% { discover: "commitkin consumers", check: "commitkin check", investigate: "commitkin investigate",
-             reproduce: "commitkin investigate --run RUN_UUID --execution EXECUTION_UUID --reproduce" }.each do |task, command| %>
-          <article class="agent-workflow__task">
-            <h3><%= t(".local.#{task}.title") %></h3>
-            <%= render "agent_prompt", task: %>
-            <%= render "code_block", code: command, copy_label: t(".local.#{task}.copy") %>
-          </article>
-        <% end %>
-      </div>
-      <p class="meta">
-        <%= t(".local.output_html", flag: tag.code("--human")) %>
-        <%= link_to t(".local.guide"), app_link(cli_path(anchor: "investigate")), class: "text-link", data: acquisition_click("homepage_cli_clicked") %>
-      </p>
-    </div>
-  </section>
-
-  <section class="container compatibility-home__investigation" aria-labelledby="investigate">
-    <div class="stack">
-      <p class="eyebrow"><%= t(".investigation.example") %></p>
-      <h2 id="investigate"><%= t(".investigation.title") %></h2>
-      <p><%= t(".investigation.cause") %></p>
-      <p><%= t(".investigation.fix") %></p>
-      <p><%= t(".investigation.result") %></p>
-      <div class="cluster">
-        <%= link_to t(".investigation.evidence"), investigation_url, class: "text-link", data: acquisition_click("homepage_example_clicked") %>
-        <%= link_to t(".findings"), marketing_link(findings_path), class: "text-link", data: acquisition_click("homepage_findings_clicked") %>
-      </div>
-    </div>
     <%= render "replay" %>
-  </section>
+  </div>
 
   <section class="container compatibility-home__section stack stack--loose" aria-labelledby="outcomes">
     <h2 id="outcomes"><%= t(".outcomes.heading") %></h2>
     <p><%= t(".outcomes.description") %></p>
-    <%= render "check_legend", list_class: "compatibility-home__outcomes" %>
     <ul class="compatibility-home__examples" role="list">
       <% { php: "guzzle-psr7", rust: "chrono", rubygems: "puma" }.each do |ecosystem, finding| %>
         <% label = t("package_ecosystems.#{ecosystem}") %>
@@ -76,19 +36,15 @@
   <section class="container compatibility-home__section stack stack--loose" aria-labelledby="how-it-works">
     <h2 id="how-it-works"><%= t(".steps.heading") %></h2>
     <ol class="compatibility-home__steps">
-      <% %w[register verify install ask].each do |step| %>
+      <% %w[register verify compare review].each do |step| %>
         <li class="stack">
           <h3><%= t(".steps.#{step}.title") %></h3>
           <p><%= t(".steps.#{step}.body") %></p>
         </li>
       <% end %>
     </ol>
-    <div class="cluster">
-      <%= link_to t(".connect"), app_link(new_session_path), class: "btn btn--primary", data: acquisition_click("connect_clicked") %>
-      <%= link_to t(".download"), app_link(cli_path), class: "text-link", data: acquisition_click("homepage_cli_clicked") %>
-      <%= agent_skill_link %>
-    </div>
     <h3><%= t(".outcomes.setup") %></h3>
+    <p><%= t(".supported_packages") %></p>
     <ul class="cluster compatibility-home__guides" role="list">
       <% { "npm" => "configure-an-npm-consumer", "python" => "configure-a-python-consumer", "php" => "configure-a-php-consumer",
            "go" => "configure-a-go-consumer", "rust" => "configure-a-rust-consumer", "rubygems" => "configure-a-ruby-consumer" }.each do |ecosystem, anchor| %>
@@ -97,7 +53,57 @@
     </ul>
   </section>
 
-  <section class="container compatibility-home__trust" aria-labelledby="trust">
+  <section class="container compatibility-home__split" aria-labelledby="investigate">
+    <div class="stack">
+      <p class="eyebrow"><%= t(".investigation.example") %></p>
+      <h2 id="investigate"><%= t(".investigation.title") %></h2>
+      <p><%= t(".investigation.cause") %></p>
+      <p><%= t(".investigation.fix") %></p>
+      <div class="cluster">
+        <%= link_to t(".investigation.evidence"), investigation_url, class: "text-link", data: acquisition_click("homepage_example_clicked") %>
+        <%= link_to t(".findings"), marketing_link(findings_path), class: "text-link", data: acquisition_click("homepage_findings_clicked") %>
+      </div>
+    </div>
+    <div class="stack">
+      <h3><%= t(".investigation.result") %></h3>
+      <%= render "check_legend", list_class: "compatibility-home__outcomes" %>
+    </div>
+  </section>
+
+  <%= render "release" %>
+
+  <section class="container stack stack--loose" aria-labelledby="local">
+    <div class="compatibility-home__split">
+      <div class="stack">
+        <h2 id="local"><%= t(".local.heading") %></h2>
+        <p><%= t(".local.description") %></p>
+        <div class="cluster">
+          <%= link_to t(".cli_guide"), app_link(cli_path(anchor: "agent-setup")), class: "text-link", data: acquisition_click("homepage_cli_clicked") %>
+          <%= agent_skill_link %>
+        </div>
+      </div>
+      <%= render "conversation" %>
+    </div>
+    <details class="disclosure">
+      <summary><%= t(".local.commands") %></summary>
+      <div class="agent-workflow">
+        <% { discover: "commitkin consumers", check: "commitkin check", investigate: "commitkin investigate",
+             reproduce: "commitkin investigate --run RUN_UUID --execution EXECUTION_UUID --reproduce" }.each do |task, command| %>
+          <article class="agent-workflow__task">
+            <h3><%= t(".local.#{task}.title") %></h3>
+            <%= render "agent_prompt", task: %>
+            <%= render "code_block", code: command, copy_label: t(".local.#{task}.copy") %>
+          </article>
+        <% end %>
+      </div>
+      <p class="meta">
+        <%= t(".local.output_html", flag: tag.code("--human")) %>
+        <%= link_to t(".local.guide"), app_link(cli_path(anchor: "investigate")), class: "text-link", data: acquisition_click("homepage_cli_clicked") %>
+      </p>
+    </details>
+  </section>
+
+  <section class="container compatibility-home__section compatibility-home__trust" aria-labelledby="trust">
     <div class="stack">
       <h2 id="trust"><%= t(".trust.heading") %></h2>
       <p><%= t(".trust.local") %></p>
@@ -111,6 +117,16 @@
       <h2 id="enrollment"><%= t(".enrollment.heading") %></h2>
       <p><%= t(".enrollment.description") %></p>
       <p><%= t(".enrollment.privacy") %></p>
+    </div>
+  </section>
+
+  <section class="container compatibility-home__section stack" aria-labelledby="start">
+    <h2 id="start"><%= t(".start.heading") %></h2>
+    <p><%= t(".start.body") %></p>
+    <div class="cluster">
+      <%= link_to t(".connect"), app_link(new_session_path), class: "btn btn--primary", data: acquisition_click("connect_clicked") %>
+      <%= link_to t(".start.example"), app_link(cli_path(anchor: "migrate")), class: "btn btn--secondary" %>
+      <%= link_to t(".download"), app_link(cli_path(anchor: "cli-download")), class: "text-link", data: acquisition_click("homepage_cli_clicked") %>
     </div>
   </section>
 </div>

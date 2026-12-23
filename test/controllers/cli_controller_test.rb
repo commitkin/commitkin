@@ -27,21 +27,24 @@ class CLIControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "meta[name=description][content=?]", I18n.t("cli.show.description")
     assert_select "#agent-setup h1", I18n.t("cli.show.title")
-    assert_select ".cli-setup #install-skills", I18n.t("shared.install_agent_skill")
-    assert_select ".cli-setup a[href=?]", "#{Rails.configuration.x.docs_url}#give-your-agent-the-skill"
-    assert_select ".cli-setup .code-block", 3 do |blocks|
+    assert_select ".cli-topics a" do |links|
+      assert_equal %w[#start #install-skills #consumers #investigate #migrate], links.map { it["href"] }
+    end
+    assert_select "#install-skills", I18n.t("shared.install_agent_skill")
+    assert_select "section[aria-labelledby=install-skills] a[href=?]", "#{Rails.configuration.x.docs_url}#give-your-agent-the-skill"
+    assert_select ".cli-agents .code-block", 3 do |blocks|
       %w[codex claude cursor].zip(blocks).each do |agent, block|
-        label = I18n.t("cli.setup.copy", agent: I18n.t("cli.setup.#{agent}"))
+        label = I18n.t("cli.agents.copy", agent: I18n.t("cli.agents.#{agent}"))
         assert_select block, "[data-clipboard-target=source]", "commitkin skills install #{agent}"
         assert_select block, "button[aria-label=?]", label
       end
     end
-    assert_select ".cli-setup a[href=?]", "#{Rails.configuration.x.source_url}/tree/master/.agents/skills/commitkin-check", text: I18n.t("cli.setup.name")
+    assert_select "section[aria-labelledby=install-skills] a[href=?]", "#{Rails.configuration.x.source_url}/tree/master/.agents/skills/commitkin-check", text: I18n.t("cli.agents.name")
     assert_select "a[href*='/.agents/skills/']", count: 1
     %w[check investigate].each do |task|
       assert_select ".cli-skills code", text: I18n.t("application.agent_prompt.#{task}.text")
     end
-    %w[cli-download cli_token consumers cli-usage investigate migrate].each do |anchor|
+    %w[cli-download cli_token consumers cli-usage investigate migrate release guides].each do |anchor|
       assert_select "a[href=?]", "##{anchor}"
       assert_select "##{anchor}", 1
     end
@@ -52,8 +55,17 @@ class CLIControllerTest < ActionDispatch::IntegrationTest
       assert_select "code", "commitkin migrate init --ecosystem go --package github.com/joho/godotenv --to v1.5.1"
       assert_select "code", "commitkin migrate init --ecosystem rust --package unicode-width --to 0.2.0"
       assert_select "code", "commitkin migrate init --ecosystem rubygems --package rack --to 3.2.9"
-      assert_select "p", text: I18n.t("cli.show.migration.permission")
+      assert_select "p", text: /no Commitkin account/
       assert_select "a[href=?]", "#{Rails.configuration.x.docs_url}#verify-a-migration"
+    end
+    assert_select "section[aria-labelledby=release]" do
+      assert_select "p", text: /npm and Ruby.*without installing the upgrade or running tests/
+      assert_select "a[href=?]", "#{Rails.configuration.x.docs_url}#check-a-release-across-applications"
+    end
+    assert_select "section[aria-labelledby=guides]" do
+      assert_select "p", text: I18n.t("cli.migrations.guides.permission")
+      assert_select "p", text: /original upgrade verdict unchanged/
+      assert_select "a[href=?]", "#{Rails.configuration.x.docs_url}#compare-migration-guides-across-a-release"
     end
     assert_select "section[aria-labelledby=consumers]" do
       assert_select "code", "commitkin consumers"
@@ -128,6 +140,6 @@ class CLIControllerTest < ActionDispatch::IntegrationTest
   test "the page explains how to proceed when the CLI has not been built" do
     RunnerRelease.stub(:digests, {}) { get cli_path }
 
-    assert_select ".empty-state", text: /#{I18n.t("cli.show.download.unavailable")}/
+    assert_select ".empty-state", text: /#{I18n.t("cli.setup.download.unavailable")}/
   end
 end

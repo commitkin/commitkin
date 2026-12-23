@@ -1,0 +1,37 @@
+<%# locals: () -%>
+<div class="stack stack--loose" data-cli-guide-target="topic">
+  <section class="stack" aria-labelledby="migrate">
+    <h2 id="migrate"><%= t(".heading") %></h2>
+    <p><%= t(".intro") %></p>
+    <%= link_to t(".guide"), docs_url("verify-a-migration"), class: "text-link" %>
+    <div class="cluster" data-turbo="false">
+      <%= link_to t(".release.heading"), "#release", class: "text-link" %>
+      <%= link_to t(".guides.heading"), "#guides", class: "text-link" %>
+    </div>
+    <p><%= t(".setup") %></p>
+    <div class="cli-ecosystems">
+      <% %w[npm python php go rust ruby].each do |ecosystem| %>
+        <details class="disclosure stack">
+          <summary><%= t(".#{ecosystem}.heading") %></summary>
+          <p><%= t(".#{ecosystem}.requirements") %></p>
+          <%= render "code_block", code: t(".#{ecosystem}.command"), copy_label: t(".#{ecosystem}.copy") %>
+        </details>
+      <% end %>
+    </div>
+  </section>
+
+  <section class="stack" aria-labelledby="release">
+    <h2 id="release"><%= t(".release.heading") %></h2>
+    <p><%= t(".release.body") %></p>
+    <p><%= t(".release.constraints") %></p>
+    <%= link_to t(".release.guide"), docs_url("check-a-release-across-applications"), class: "text-link" %>
+  </section>
+
+  <section class="stack" aria-labelledby="guides">
+    <h2 id="guides"><%= t(".guides.heading") %></h2>
+    <p><%= t(".guides.permission") %></p>
+    <p><%= t(".guides.body") %></p>
+    <p><%= t(".guides.results") %></p>
+    <%= link_to t(".guides.guide"), docs_url("compare-migration-guides-across-a-release"), class: "text-link" %>
+  </section>
+</div>

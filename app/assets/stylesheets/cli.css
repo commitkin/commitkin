@@ -1,36 +1,83 @@
 @layer pages {
+	/* A smooth anchor scroll can outlast the change in height when the other topics hide. */
+	html:has(.cli-guide) {
+		scroll-behavior: auto;
+	}
+
 	.cli-guide,
 	.cli-guide h2,
-	.cli-guide > .card {
+	.cli-guide #cli_token {
 		scroll-margin-block-start: var(--space-3xl);
 	}
 
-	.cli-setup,
+	.cli-topics {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: var(--space-2xs) var(--space-xs);
+		padding-block: var(--space-xs);
+		border-block: 1px solid var(--border);
+
+		& a {
+			padding: var(--space-xs) var(--space-s);
+			border-radius: var(--radius);
+			font-size: var(--font-size-small);
+			font-weight: 600;
+			color: var(--text-secondary);
+		}
+
+		& a:hover {
+			background-color: var(--surface-muted);
+			color: var(--text-strong);
+		}
+
+		& a[aria-current] {
+			background-color: var(--accent);
+			color: var(--on-accent);
+		}
+	}
+
+	.cli-guide :is(#start, #install-skills, #consumers, #investigate, #migrate) {
+		scroll-margin-block-start: min(20rem, 50vh);
+	}
+
+	.cli-agents,
 	.cli-skills,
 	.cli-platforms {
 		display: grid;
 		gap: var(--space-m);
+		align-items: start;
 
 		@media (width >= 48rem) {
 			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
 	}
 
+	.cli-agents {
+		@media (width >= 56rem) {
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+		}
+	}
+
 	.cli-platforms__header {
 		justify-content: space-between;
+	}
 
+	.cli-platforms,
+	.cli-agents {
 		& h3 {
 			font-size: var(--font-size-body);
 		}
 	}
 
-	.cli-setup {
-		align-items: start;
-		gap: var(--space-xl);
+	.cli-platforms .disclosure {
+		font-size: var(--font-size-small);
+		color: var(--text-secondary);
+	}
 
-		& ol {
-			padding-inline-start: var(--space-l);
-		}
+	.cli-steps {
+		list-style: decimal;
+		padding-inline-start: var(--space-l);
 
 		& li + li {
 			margin-block-start: var(--space-s);
@@ -40,14 +87,14 @@
 			font-weight: 600;
 			color: var(--brand-text);
 		}
-
-		& h3 {
-			font-size: var(--font-size-body);
-		}
 	}
 
-	.cli-skills {
-		padding-block: var(--space-l);
-		border-block: 1px solid var(--border);
+	.cli-ecosystems {
+		border-block-start: 1px solid var(--border);
+
+		& details {
+			padding-block: var(--space-s);
+			border-block-end: 1px solid var(--border);
+		}
 	}
 }

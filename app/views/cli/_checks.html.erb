@@ -1,0 +1,34 @@
+<%# locals: () -%>
+<div class="stack stack--loose" data-cli-guide-target="topic">
+  <section class="stack" aria-labelledby="consumers">
+    <h2 id="consumers"><%= t(".discovery.heading") %></h2>
+    <p><%= t(".discovery.description") %></p>
+    <%= render "code_block", code: "commitkin consumers", copy_label: t(".discovery.copy") %>
+    <p><%= t(".discovery.examples") %></p>
+    <%= render "code_block", code: "commitkin consumers --human", copy_label: t(".discovery.human") %>
+    <%= render "code_block", code: "commitkin consumers --consumer owner/app", copy_label: t(".discovery.consumer") %>
+    <p><%= t(".discovery.limits") %></p>
+    <div class="cluster">
+      <%= link_to t(".usage.heading"), "#cli-usage", class: "text-link", data: { turbo: false } %>
+      <%= link_to t(".discovery.guide"), docs_url("discover-downstream-tests-before-editing"), class: "text-link" %>
+    </div>
+  </section>
+
+  <section class="stack" aria-labelledby="cli-usage">
+    <h2 id="cli-usage"><%= t(".usage.heading") %></h2>
+    <p><%= t(".usage.description") %></p>
+    <%= render "code_block", code: "commitkin check", copy_label: t(".usage.check") %>
+    <p><%= t(".usage.examples") %></p>
+    <%= render "code_block", code: "commitkin check --consumer owner/app", copy_label: t(".usage.consumer") %>
+    <%= render "code_block", code: "commitkin check --human", copy_label: t(".usage.human") %>
+    <dl class="summary-list">
+      <% %w[0 1 2].each do |code| %>
+        <div>
+          <dt><code><%= t(".usage.exit_label", code:) %></code></dt>
+          <dd><%= t(".usage.exit.#{code}") %></dd>
+        </div>
+      <% end %>
+    </dl>
+    <p><%= link_to t(".usage.docs"), docs_url("check-a-working-tree-locally"), class: "text-link" %></p>
+  </section>
+</div>

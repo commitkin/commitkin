@@ -8,7 +8,7 @@ class PublicPagesTest < ApplicationSystemTestCase
     digest = "a" * 64
     RunnerRelease.stub(:digests, { "linux-amd64" => digest }) do
       visit root_path
-      assert_selector "h1", text: "Know what breaks. Know whether agents can fix it."
+      assert_selector "h1", text: "Your tests pass. What about theirs?"
       assert_no_horizontal_overflow
 
       click_link I18n.t("home.show.setup")
@@ -20,15 +20,21 @@ class PublicPagesTest < ApplicationSystemTestCase
       click_link I18n.t("home.show.cli_guide")
       assert_current_path %r{/cli#agent-setup\z}, url: true
       assert_selector "#agent-setup h1", text: I18n.t("cli.show.title")
-      click_link I18n.t("cli.setup.command")
+      assert_selector ".cli-topics a[aria-current=location]", text: I18n.t("cli.show.topics.setup")
+      assert_no_selector "#install-skills"
+      click_link I18n.t("cli.show.topics.agents")
       assert_selector "#install-skills:target"
       %w[codex claude cursor].each do |agent|
-        assert_keyboard_copy I18n.t("cli.setup.copy", agent: I18n.t("cli.setup.#{agent}"))
+        assert_keyboard_copy I18n.t("cli.agents.copy", agent: I18n.t("cli.agents.#{agent}"))
       end
       assert_keyboard_copy I18n.t("application.agent_prompt.check.copy")
       assert_keyboard_copy I18n.t("application.agent_prompt.investigate.copy")
       assert_not AnalyticsCounter.exists?(metric: "connect_clicked")
+      assert_no_selector "#cli-download"
+      click_link I18n.t("cli.show.topics.setup"), exact: true
       assert_link I18n.t("cli.platform.download"), href: runner_binary_path(digest:, platform: "linux-amd64")
+      find(".cli-platforms summary").click
+      assert_selector "code.sha", text: digest
       assert_text "COMMITKIN_TOKEN"
       assert_no_horizontal_overflow
 
@@ -48,20 +54,33 @@ class PublicPagesTest < ApplicationSystemTestCase
     visit root_path
     click_link I18n.t("home.show.migrate")
     assert_current_path %r{/cli#migrate\z}, url: true
-    assert_selector "#migrate", text: I18n.t("cli.show.migration.heading")
-    assert_text I18n.t("cli.show.migration.permission")
-    assert_keyboard_copy I18n.t("cli.show.migration.npm.copy")
-    assert_keyboard_copy I18n.t("cli.show.migration.python.copy")
-    assert_keyboard_copy I18n.t("cli.show.migration.php.copy")
-    assert_keyboard_copy I18n.t("cli.show.migration.go.copy")
-    assert_keyboard_copy I18n.t("cli.show.migration.rust.copy")
-    assert_keyboard_copy I18n.t("cli.show.migration.ruby.copy")
+    assert_selector "#migrate", text: I18n.t("cli.migrations.heading")
+    assert_no_selector "#cli_token"
+    assert_selector ".cli-topics a[aria-current=location]", text: I18n.t("cli.show.topics.migrations")
+    assert_text I18n.t("cli.migrations.guides.permission")
+    %w[npm python php go rust ruby].each do |ecosystem|
+      summary = find(".cli-ecosystems summary", text: I18n.t("cli.migrations.#{ecosystem}.heading"))
+      summary.send_keys(:enter)
+      assert_keyboard_copy I18n.t("cli.migrations.#{ecosystem}.copy")
+      summary.click
+    end
     assert_no_horizontal_overflow
 
     visit findings_path
     click_link I18n.t("findings.index.migration.guide")
     assert_current_path %r{/cli#migrate\z}, url: true
-    assert_selector "#migrate", text: I18n.t("cli.show.migration.heading")
+    assert_selector "#migrate", text: I18n.t("cli.migrations.heading")
+  end
+
+  test "visitors can reach release checks and guide comparisons without signing in" do
+    visit root_path
+    click_link I18n.t("home.release.guide")
+    assert_current_path %r{/cli#release\z}, url: true
+    assert_text I18n.t("cli.migrations.release.constraints")
+    click_link I18n.t("cli.migrations.guides.heading")
+    assert_selector "#guides:target"
+    assert_text I18n.t("cli.migrations.guides.results")
+    assert_no_horizontal_overflow
   end
 
   test "the homepage links directly to skill installation and the historical investigation" do
@@ -80,6 +99,9 @@ class PublicPagesTest < ApplicationSystemTestCase
   test "a mobile visitor can copy prompts and commands and open the worked example" do
     visit root_path
     within("section[aria-labelledby=local]") do
+      assert_no_selector ".agent-workflow"
+      find("summary").send_keys(:enter)
+      assert_selector ".agent-workflow"
       assert_no_horizontal_overflow
       %w[discover check investigate reproduce].each do |task|
         assert_keyboard_copy I18n.t("application.agent_prompt.#{task}.copy")
@@ -95,7 +117,8 @@ class PublicPagesTest < ApplicationSystemTestCase
 
   test "wrapped CLI commands stay clear of their copy buttons" do
     page.current_window.resize_to(500, 844)
-    visit cli_path
+    visit cli_path(anchor: "investigate")
+    find("section[aria-labelledby=investigate] summary").click
     assert_selector "section[aria-labelledby=investigate] .code-block"
     overlaps = page.evaluate_script(<<~JS)
       document.fonts.ready.then(() => Array.from(document.querySelectorAll(".code-block")).filter(block => {
@@ -112,21 +135,23 @@ class PublicPagesTest < ApplicationSystemTestCase
 
   test "a mobile visitor can jump to the CLI examples and copy a patch command" do
     visit cli_path
-    click_link I18n.t("cli.show.discovery.heading")
+    click_link I18n.t("cli.show.topics.checks")
     assert_selector "#consumers:target"
-    assert_keyboard_copy I18n.t("cli.show.discovery.copy")
-    assert_keyboard_copy I18n.t("cli.show.discovery.human")
-    assert_keyboard_copy I18n.t("cli.show.discovery.consumer")
+    assert_keyboard_copy I18n.t("cli.checks.discovery.copy")
+    assert_keyboard_copy I18n.t("cli.checks.discovery.human")
+    assert_keyboard_copy I18n.t("cli.checks.discovery.consumer")
 
-    click_link I18n.t("cli.show.usage.heading")
+    click_link I18n.t("cli.checks.usage.heading")
     assert_selector "#cli-usage:target"
-    assert_keyboard_copy I18n.t("cli.show.usage.check")
-    assert_keyboard_copy I18n.t("cli.show.usage.human")
+    assert_keyboard_copy I18n.t("cli.checks.usage.check")
+    assert_keyboard_copy I18n.t("cli.checks.usage.human")
 
-    click_link I18n.t("cli.show.investigate.heading")
+    click_link I18n.t("cli.show.topics.investigate")
     assert_selector "#investigate:target"
     within("section[aria-labelledby=investigate]") do
-      assert_keyboard_copy I18n.t("cli.show.investigate.consumer")
+      find("summary").click
+      assert_keyboard_copy I18n.t("cli.investigate.diff")
+      assert_keyboard_copy I18n.t("cli.investigate.consumer")
     end
     assert_no_horizontal_overflow
   end
@@ -153,6 +178,8 @@ class PublicPagesTest < ApplicationSystemTestCase
     within("#site-menu") { click_link I18n.t("navigation.findings") }
     assert_current_path findings_path
     assert_no_horizontal_overflow
+    find("main header summary").click
+    assert_text I18n.t("findings.index.controls")
     within("#puma") { click_link "Puma’s shutdown change leaves Solid Queue running" }
     assert_current_path finding_path("puma")
     assert_selector "article h1", text: "Puma’s shutdown change leaves Solid Queue running"

@@ -1,7 +1,7 @@
 require "application_system_test_case"
 
 class NavigationTest < ApplicationSystemTestCase
-  PUBLIC_LINKS = [ "Why?", "Findings", "Agents & CLI", "Docs" ]
+  PUBLIC_LINKS = [ "Why Commitkin?", "Findings", "Agents & CLI", "Docs" ]
   SIGNED_IN_LINKS = [ "Packages", "Runs", "Enrollments", "Agents & CLI", "Docs" ]
 
   # System tests share one browser session, so set the phone viewport for each test.
@@ -31,7 +31,7 @@ class NavigationTest < ApplicationSystemTestCase
       assert_header_fits
     end
     within("footer") do
-      assert_link "Why?", href: why_path
+      assert_link "Why Commitkin?", href: why_path
       assert_link "Findings", href: findings_path
     end
 
@@ -64,25 +64,38 @@ class NavigationTest < ApplicationSystemTestCase
     toggle.click
     within("#account-menu") { click_button "Sign out" }
     assert_current_path new_session_path
-    assert_header_order [ *PUBLIC_LINKS, "Sign in" ]
+    assert_header_order PUBLIC_LINKS
+    assert_button I18n.t("sessions.new.button")
   end
 
   test "a visitor can open the essay directly from the mobile menu by keyboard" do
     visit root_path
     find("button[aria-controls=site-menu]").click
     assert_header_order [ *PUBLIC_LINKS, "Sign in" ]
-    within("#site-menu") { find_link("Why?").send_keys(:enter) }
+    within("#site-menu") { find_link("Why Commitkin?").send_keys(:enter) }
     assert_current_path why_path
     assert_selector "table th", text: "With the change reverted"
-    [ 390, 640, 1280 ].each do |width|
+    [ 390, 640, 768, 832, 1280 ].each do |width|
       page.current_window.resize_to(width, 844)
       assert_header_fits
       assert page.evaluate_script("document.documentElement.scrollWidth <= window.innerWidth")
     end
     assert_header_order [ *PUBLIC_LINKS, "Sign in" ]
-    assert_equal [ "Why?", "Findings", "Agents & CLI", "Documentation", "Source code", "Setup help", "Privacy" ], all("footer nav a").map(&:text)
+    assert_equal [ *PUBLIC_LINKS, "Migrations", "Source code", "GitHub issues", "Privacy" ], all("footer nav a").map(&:text)
     find_link("more examples").send_keys(:enter)
     assert_current_path findings_path
+  end
+
+  test "readers can follow the essay to a local migration or repository setup" do
+    visit why_path
+    within("article") { click_link I18n.t("why.show.try") }
+    assert_current_path %r{/cli#migrate\z}, url: true
+    assert_selector "#migrate", text: I18n.t("cli.migrations.heading")
+
+    visit why_path
+    within("article") { click_link I18n.t("why.show.start") }
+    assert_current_path new_session_path
+    assert_button I18n.t("sessions.new.button")
   end
 
   test "the mobile menu reports its state and closes with Escape" do
@@ -110,17 +123,88 @@ class NavigationTest < ApplicationSystemTestCase
     assert_selector "main#main[tabindex='-1']"
   end
 
-  test "the current section is marked in the navigation" do
-    RunnerRelease.stub(:digests, {}) do
-      visit cli_path
+  test "skipping the header keeps the active CLI topic through browser history" do
+    visit cli_path(anchor: "migrate")
+    assert_cli_topic "Migrations"
+    page.execute_script("document.querySelector('.skip-link').focus()")
+    find(".skip-link:focus").send_keys(:enter)
+    assert_selector "main#main:focus"
+    assert_current_path %r{/cli#migrate\z}, url: true
+    assert_cli_topic "Migrations"
+    click_link I18n.t("cli.show.topics.investigate")
+    assert_cli_topic "Investigations"
 
-      within("#site-menu", visible: :all) do
-        assert_selector "a[aria-current=page]", text: I18n.t("navigation.cli"), visible: :all
-      end
+    page.go_back
+    assert_current_path %r{/cli#migrate\z}, url: true
+    assert_cli_topic "Migrations"
+    assert_selector "#migrate"
+    assert_no_selector "#investigate"
+  end
+
+  test "visitors can jump to the download and return home from the footer" do
+    visit root_path
+    click_link I18n.t("home.show.download")
+    assert_current_path %r{/cli#cli-download\z}, url: true
+    assert_selector "#cli-download", text: I18n.t("cli.setup.download.heading")
+    assert_cli_topic "Setup"
+    find(".site-footer__home").click
+    assert_current_path root_path
+  end
+
+  test "Migrations is a CLI topic and browser history restores it within Agents & CLI" do
+    page.current_window.resize_to(1280, 800)
+    visit root_path
+    within(".site-header__desktop") { click_link "Agents & CLI" }
+    within(".cli-topics") { click_link "Migrations" }
+    assert_current_path %r{/cli#migrate\z}, url: true
+    assert_cli_topic "Migrations"
+
+    click_link I18n.t("cli.show.topics.investigate")
+    assert_cli_topic "Investigations"
+    assert_selector "#investigate"
+    assert_no_selector "#migrate"
+    page.go_back
+    assert_selector "#migrate"
+    assert_no_selector "#investigate"
+    assert_cli_topic "Migrations"
+
+    within(".site-header__desktop") { click_link "Agents & CLI" }
+    assert_current_path cli_path
+    assert_cli_topic "Setup"
+  end
+
+  test "direct CLI links keep the selected heading in view when the other topics collapse" do
+    page.current_window.resize_to(1280, 800)
+    %w[investigate migrate].each do |anchor|
+      visit cli_path(anchor:)
+      assert_selector ".cli-topics a[aria-current=location][href='##{anchor}']"
+      assert page.evaluate_script(<<~JS), "Expected #{anchor} above the fold"
+        document.fonts.ready.then(() => {
+          const heading = document.getElementById("#{anchor}").getBoundingClientRect()
+          return heading.top >= document.querySelector(".site-header").getBoundingClientRect().bottom &&
+            heading.bottom <= window.innerHeight
+        })
+      JS
     end
   end
 
+  test "release and guide links keep Agents & CLI selected in the mobile menu" do
+    visit cli_path(anchor: "release")
+    find("button[aria-controls=site-menu]").click
+    assert_selector "#site-menu a[aria-current=page]", text: "Agents & CLI"
+    assert_header_order [ *PUBLIC_LINKS, "Sign in" ]
+    find("button[aria-controls=site-menu]").click
+    click_link I18n.t("cli.migrations.guides.heading")
+    assert_selector "#guides:target"
+    assert_cli_topic "Migrations"
+  end
+
   private
+
+  def assert_cli_topic(topic)
+    assert_selector ".site-nav a[aria-current=page]", text: "Agents & CLI", count: 2, visible: :all
+    assert_selector ".cli-topics a[aria-current=location]", text: topic
+  end
 
   def assert_header_order(expected)
     controls = all(".site-header__desktop a, .site-header__desktop button, #site-menu a, #site-menu button")

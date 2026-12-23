@@ -35,7 +35,9 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
     get findings_path
     assert_response :success
     assert_select ".site-nav a[aria-current=page][href=?]", findings_path, text: "Findings", count: 2
-    assert_select "main h1", "Downstream findings"
+    assert_select "main h1", "What broke after a dependency changed?"
+    assert_select "main header a[href=?]", finding_path("click-typer")
+    assert_select "main header details p", text: I18n.t("findings.index.controls")
     assert_select "main .eyebrow", "77 historical replays"
     assert_select "aside[aria-labelledby=migrations] a[href=?]", "https://app.commitkin.com/cli#migrate"
     groups = {
@@ -246,7 +248,7 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
           assert_select "details .meta", /#{review ? "review_required" : "verified_local"}/
         end
         assert_select "details code", "COMMITKIN_TOKEN"
-        assert_select "a[href=?]", "https://app.commitkin.com/cli"
+        assert_select "a[href=?]", "https://app.commitkin.com/cli#cli-download"
         assert_select "a[href$='#investigate-a-failed-check']"
       end
     end

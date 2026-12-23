@@ -1,88 +1,113 @@
 en:
   home:
     show:
-      title: Downstream compatibility and migration testing
-      meta_description: Test npm packages, Python packages, PHP Composer packages, Go modules, Rust crates and Ruby gems against downstream apps. Verify migrations locally in all six ecosystems.
-      heading_html: Know what breaks. Know whether <mark class="highlight">agents can fix it.</mark>
-      description: Commitkin finds connected apps that depend on your package and runs their tests with and without your change. You can also check whether a Codex upgrade preserves the workflows you care about.
-      setup: Check compatibility
-      migrate: Test a migration
-      cli_guide: CLI setup guide
-      example: See a real investigation
-      connect: Connect your repositories
+      title: Test package changes against the apps that use them
+      meta_description: Run connected apps’ tests on your pull request. See which builds or tests fail with your change, then verify fixes and dependency upgrades locally.
+      heading_html: Your tests pass. <mark class="highlight">What about theirs?</mark>
+      description: Connect the apps that depend on your package. Commitkin runs their existing tests with and without your change and flags new failures on your pull request.
+      setup: Connect your repositories
+      example: See a real example
+      migrate: Try a migration locally
+      cli_guide: Set up the CLI
+      connect: Set up a PR check
       download: Download the CLI
-      findings: Explore more findings
-      supported_packages: Free and open source. Compatibility checks support npm packages, Python packages, PHP Composer packages, Go modules, Rust crates and Ruby gems. The local migration preview supports npm with Vitest, Python with pytest, PHP with PHPUnit, Go with go test, Rust with Cargo and Ruby with Minitest.
-      steps:
-        heading: Set up downstream testing
-        register:
-          title: Connect your repos
-          body: Install the GitHub App and register your package. Commitkin reads lockfiles in connected repos to find apps that use it.
-        verify:
-          title: Verify the tests
-          body: Review and commit the workflow in a downstream app. Verify its existing test command in GitHub Actions.
-        install:
-          title: Check pull requests
-          body: Commitkin automatically tests the proposed merge against verified apps and reports results on GitHub.
-        ask:
-          title: Run locally
-          body: Use the CLI to test edits or reproduce a failure. Coding agents can use the same commands and evidence.
+      findings: Browse all findings
+      availability: Free and open source
+      supported_packages: Check npm packages, Python packages, PHP Composer packages, Go modules, Rust crates and Ruby gems.
       outcomes:
-        heading: What a check tells you
-        description: On a pull request, Commitkin runs the same app tests against the target branch and the proposed merge. It reports a new regression when the original passes and a test or compilation fails with your change. A pass covers only the tests that ran.
+        heading: Small changes that broke other projects
+        description: Each of these projects passed its check until we replayed a change to one of its dependencies.
         examples:
-          php_html: Ratchet passed the WebSocket version as a number. When Guzzle PSR-7 started requiring strings for header values, Ratchet’s handshake test failed.
-          rust_html: All 181 tests in Apache Arrow’s arithmetic library passed. When Chrono added <code>quarter()</code>, it clashed with Arrow’s own method and the build failed.
-          rubygems_html: Puma and Solid Queue stopped in under a second. After Puma changed its shutdown order, both were still running 10 seconds after the stop command.
+          php_html: Ratchet sent the WebSocket version as a number. When Guzzle PSR-7 started requiring strings for headers, Ratchet’s handshake test failed.
+          rust_html: Chrono added <code>quarter()</code>. Apache Arrow already had a method with that name. Its arithmetic library went from 181 passing tests to a build that wouldn’t compile.
+          rubygems_html: Puma used to stop Solid Queue in under a second. After a change to the shutdown order, both were still running ten seconds after the stop command.
         view_finding: View finding →
         finding_label: View finding for %{ecosystem}
         setup: Setup guides
+      steps:
+        heading: Run the tests your users already wrote
+        register:
+          title: Connect the repos
+          body: Install the GitHub App and register your package. Commitkin reads lockfiles in connected repos to find apps that use it.
+        verify:
+          title: Choose the tests
+          body: Review the generated workflow in each app, commit it and verify the app’s existing test command.
+        compare:
+          title: Open a pull request
+          body: Commitkin tests the same app revision against the target branch and your proposed merge.
+        review:
+          title: Read the result
+          body: See which apps passed, which tests or builds started failing and which checks couldn’t finish.
+      investigation:
+        example: Historical replay · Rails Action Cable
+        title: The connection never opened. Which repo needed the fix?
+        cause: A stricter WebSocket handshake broke a Rails test. Action Cable’s test expected one call to process the buffered messages. It saw zero.
+        fix: The mock request lacked two headers that browsers already send. Adding them to the Rails test made all four assertions pass locally. The driver could keep its stricter handshake.
+        evidence: See the failure and the patch
+        result: How to read a PR check
       local:
-        heading: Check a change locally
-        description: Choose a command or a prompt for your coding agent. Testing your edits already includes discovery.
+        heading: Check your edits before you push
+        description: Work in your terminal or ask your coding agent. Find the apps that can test your package, run their tests in Docker or investigate a failed PR check.
+        commands: View commands and agent prompts
         discover:
-          title: Find downstream tests
+          title: Find tests without running them
           copy: Copy discovery command
         check:
           title: Test your edits
           copy: Copy local check command
         investigate:
-          title: See why a PR check failed
+          title: Read a failed PR check
           copy: Copy investigation command
         reproduce:
-          title: Reproduce a failure
+          title: Reproduce the failure
           copy: Copy reproduction command
         guide: How to reproduce a failure
         output_html: The CLI returns JSON by default. Add %{flag} for a readable summary. For a replay, use the run and execution IDs from the investigation.
-      investigation:
-        example: Historical replay
-        title: Why did Action Cable’s connection test fail?
-        cause: A mock request in Rails relied on a legacy WebSocket handshake. When websocket-driver disabled that fallback, Action Cable left the message buffer untouched.
-        fix: Adding Sec-WebSocket-Version and Sec-WebSocket-Key to the Rails fixture fixed the test. No driver change was needed for this case.
-        result: The baseline passed and the same assertion failed twice with the change. With the fixture fixed, the connection test passed all four assertions locally.
-        evidence: See the evidence and patch
       trust:
-        heading: You control what runs
-        local: Your agent uses your Git permissions. Local checks run in disposable Docker containers. Review the workflow before running tests. Dependency setup can access the network.
-        privacy: Compatibility checks run without AI. Only an explicitly authorized migration can launch Codex. Review the app owner’s permission and the provider’s data policy first.
+        heading: You choose what runs and where
+        local: Local checks run in disposable Docker containers using your Git access. Review the workflow first. Dependency setup can access the network.
+        privacy: Compatibility checks run without AI. Sending code to Codex for a migration requires separate permission from each app owner.
       enrollment:
-        heading: Apps you don't own
-        description: Public and private apps can opt in to testing a public package if both maintainers approve. Each app chooses its test command and uses its own Actions minutes.
-        privacy: The separate advisory check names public apps and counts private ones, such as “1 private app · New regression.” A private app's name, command, and logs stay with its team.
+        heading: What if another team owns the app?
+        description: Public and private apps can opt in to testing a public package if both maintainers approve. Each app owner chooses the test command and uses their own Actions minutes.
+        privacy: A separate advisory check names public apps and counts private ones. A private app’s name, command and logs stay with its team.
+      start:
+        heading: Try it on your next change
+        body: Connect a package and an app for pull request checks, or build the migration preview from source and try a local example without an account.
+        example: Try a local example
+    release:
+      label: Local migration preview
+      heading: Which apps can upgrade to your next release?
+      description: Pick a package version and test it across local copies of your apps. A private report shows which upgrades passed, which changed behavior and which apps still need setup.
+      guide: Check a release across apps
+      workflow: The test passed. The order ID disappeared.
+      example_html: In our example, an order export still returns <code>200 OK</code> after upgrading Rack. A separate check catches the missing ID. The fix makes the app read the header regardless of capitalization.
+      before: Rack 2
+      after: Rack 3
+      fixed: Rack 3 with a fix
+      missing: Missing
+      version: Version
+      status: HTTP status
+      order: Order ID
+      try: Run the Rack example
+      guidance: Can Codex follow your migration guide?
+      compare: Try two versions of the guide on the same apps. With each owner’s permission, Codex attempts repairs for confirmed regressions. Commitkin checks each patch against the original tests and the workflows you chose.
+      verdict: The report keeps the original upgrade result separate from the repair attempts.
+      guides: Compare migration guides
     conversation:
       caption: Example conversation
       you: You
-      request: Refactor the pricing calculation. Check whether my changes break any downstream apps.
+      request: I changed how we round prices. Run the tests in the apps that use this package.
       agent: Coding agent
-      summary: I found three connected apps and ran their tests against your changes.
+      summary: I ran the tests in three connected apps.
       storefront: Storefront
       reporting: Reporting
       billing: Billing
       regression: Regression
-      failure: Billing’s invoice test passed on the original package and failed with your changes.
+      failure: Billing’s invoice test passed before your change. Now the total is one cent higher than expected.
     replay:
       heading: 'Historical replay · concurrent-ruby #1062'
-      question_html: When concurrent-ruby stopped loading %{library}, would apps that depended on it still start?
+      question_html: When concurrent-ruby stopped loading %{library}, which projects could still start?
       running: Running
       failed: Failed to load
       apps:

@@ -1,7 +1,48 @@
 en:
   why:
-    essay:
-      attempts: Commitkin runs each side once by default. A passing baseline and a test or compiler failure on the proposed merge indicate a regression. If a retry gives conflicting results, the check reports a flaky test.
     show:
-      title: What if the test you need is in someone else’s repo?
-      description: A Rails test caught a change in websocket-driver after release. See how Commitkin runs downstream tests while a pull request is still open.
+      title: The test you need might be in another repo
+      description: A websocket-driver release broke a Rails test. See how Commitkin runs apps’ tests before you merge and checks whether an upgrade preserves the behavior users rely on.
+      start: Connect your repositories
+      try: Try a migration locally
+    essay:
+      opening_html: Twenty-two minutes after %{driver} 0.9.0 shipped, the %{rails} nightly build ran. A test that had been passing now failed. Action Cable was supposed to process a buffered message as soon as a connection opened. The message sat untouched.
+      cause_html: The connection never opened. The test’s mock request left out two headers that browsers send. The driver had been accepting that request through an obsolete version of the WebSocket protocol. The release %{change}.
+      change: disabled that fallback by default
+      question: Rails already had the test that could catch this. What if it had run while the driver’s pull request was still open?
+      checks: Run their tests before you merge
+      comparison: When you open a pull request on your package, Commitkin runs a connected app’s existing tests against two builds of your package. One comes from the target branch. The other includes your proposed merge. The app stays at the same revision.
+      attempts: By default, each side runs once. If the app passes on the target branch but fails a test or won’t compile with your change, Commitkin flags the regression on your pull request. If a retry gives conflicting results, the check flags a flaky test.
+      coverage: A pass covers only the tests that ran. Independently maintained apps can opt in to testing a public package with both maintainers’ approval. Their results appear in a separate advisory check.
+      ownership: Which project needs the fix?
+      rails_html: In the Rails case, the stricter handshake could stay. %{fix} added the two missing headers to the mock request. In a %{replay}, all four assertions passed with the stricter driver.
+      fix: The Rails patch
+      replay: local replay of the connection test
+      python_html: The answer went the other way for %{pytest}. Tests in %{app} temporarily replace a method called <code>Exists</code> on a shared mock. After the first test, pytest’s new cleanup code deleted the method instead of restoring it. The project %{report}.
+      report: reported seven setup errors
+      comparison_html: In the %{replay}, the app and its tests stayed the same across four runs. Only pytest changed.
+      pytest_replay: pytest replay
+      table:
+        caption: arcgis-mcp-bridge test results before and after the pytest change
+        version: Version tested
+        result: Result
+        before: Before the change
+        after: With the change
+        retry: With the change, again
+        control: With the change reverted
+        passed: 128 passed
+        failed: 121 passed, 7 setup errors
+      outcome_html: The same seven errors appeared twice. The pytest maintainers %{revert}, and all 128 tests passed again in a separate run.
+      revert: reverted the cleanup change
+      scope_html: The Findings collection has %{examples} of known regressions. These historical replays show how a change affected a particular project. They can’t tell you how often a typical pull request breaks an app.
+      examples: more examples
+      upgrade: What if the change is intentional?
+      release_html: When you retire an old API, a failing test can tell you what to put in the migration guide. With Commitkin’s local preview, you can %{release} and see which upgrades failed, which changed behavior and which apps still need test setup.
+      release: try one release across several apps
+      example_html: Take the %{example} that upgrades %{click} from 8.1.8 to 8.2.1. An export command prints “Preparing” and then “Ready”. The test checks only the last line, so it passes on both versions.
+      example: local example
+      repair_html: A separate check of the saved transcript catches the missing “Preparing” line. The command writes it to standard error, which <code>result.stdout</code> no longer includes after the upgrade. Reading <code>result.output</code> instead restores both lines.
+      guidance: Do the upgrade instructions work?
+      guide_html: With each app owner’s permission, you can %{compare} on the same apps. For confirmed regressions, Codex tries each set of instructions in a fresh workspace. Commitkin checks each proposed fix against the original tests and the workflows you selected.
+      compare: compare two versions of a migration guide
+      conclusion: A successful repair leaves the original failure in the report. Before you publish, you can see which apps broke on the upgrade alone and how many repairs passed with each version of the guide.

@@ -1,21 +1,23 @@
 en:
   findings:
     index:
-      title: Downstream findings
+      title: What broke after a dependency changed?
       migration:
-        title: Can an upgrade preserve existing behavior?
-        body: These historical checks show what broke before a migration. To evaluate an upgrade in any of these six ecosystems, replay the original tests and independently check what the app records, returns or displays. Compare the results across attempts in a private local report.
+        title: What would change in your app?
+        body: Try an upgrade locally. Run your original tests and check a workflow you care about, such as the contents of an exported order. Compare the upgrade and a proposed fix in a private report.
         guide: Test a migration locally
-      description: Explore npm, Python, PHP, Go, Rust and Ruby regressions with downstream test results, investigations and proposed fixes.
+      description: Explore historical package changes that broke builds, tests and everyday workflows. See the original reports, failing checks and fixes.
       scope:
         one: "%{count} historical replay"
         other: "%{count} historical replays"
       open: "Investigation for %{headline}"
       languages: Findings by language
       language: "%{language} (%{count})"
-      intro: We replayed historical compatibility failures on public demo pull requests. Each case shows what passed on the base and failed with the change. Where available, investigations include a diagnosis, source references, a patch and local test results.
-      outcomes: “Verified locally” covers the selected tests only. “Review required” means the patch needs a closer look. If the installed package or a dependency changed unexpectedly, the comparison can’t isolate the fix.
-      controls: We tested historical fixes and reverts separately. Local patches leave the original GitHub check unchanged.
+      intro_html: A Typer command %{example}. Puma acknowledged a stop command and kept running. We replayed known regressions on demo pull requests so you can see what passed before each change and what failed afterward.
+      example: printed its usage line twice
+      method: How to read these results
+      outcomes: Where available, an investigation shows the cause and a proposed patch. “Verified locally” covers only the selected checks. “Review required” flags a patch for closer inspection. Unexpected package or dependency changes can prevent us from isolating the fix.
+      controls: We ran historical fixes and reverts separately. Local results leave the original GitHub check unchanged. These examples can’t tell you how often a typical pull request breaks an app.
     show:
       back: All findings
       context: "Historical replay · %{language} · %{package} → %{downstream}"

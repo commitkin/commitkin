@@ -4,9 +4,13 @@
   <link rel="canonical" href="<%= why_url(host: PublicHosts::MARKETING, protocol: "https", port: nil) %>">
 <% end %>
 
-<article class="container page essay">
+<article class="container page essay stack stack--loose">
   <h1><%= t(".title") %></h1>
   <div class="essay__body stack">
     <%= render "essay" %>
+  </div>
+  <div class="cluster">
+    <%= link_to t(".start"), app_link(new_session_path), class: "btn btn--primary" %>
+    <%= link_to t(".try"), app_link(cli_path(anchor: "migrate")), class: "btn btn--secondary" %>
   </div>
 </article>

@@ -9,6 +9,9 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
     get new_session_path
 
     assert_response :success
+    assert_select ".site-header a[href=?]", new_session_path, count: 0
+    assert_select "footer a[href=?][aria-label=?]", "https://www.commitkin.com/", I18n.t("layouts.home")
+    assert_select "main p", text: I18n.t("sessions.new.explanation")
     assert_select "main p", text: /Commitkin is free and open source/
     assert_select "main a[href=?]", "https://www.commitkin.com/privacy"
     assert_select "svg[aria-label=?] #commitkin-mark", I18n.t("layouts.app_name")

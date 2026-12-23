@@ -31,7 +31,7 @@
   </div>
 <% elsif authenticated? %>
   <%= render "layouts/account" %>
-<% else %>
+<% elsif controller_path != "sessions" %>
   <%= link_to t("navigation.sign_in"), app_link(new_session_path), class: "btn btn--primary",
         data: acquisition_click("#{@acquisition_page}_sign_in_clicked") %>
 <% end %>

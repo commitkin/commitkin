@@ -7,39 +7,43 @@ en:
       linux-arm64: Linux (ARM64)
     show:
       title: Commitkin CLI
-      description: Find connected apps that depend on your package and see which tests fail with your change. Use the CLI directly or with a coding agent.
-      migration:
-        heading: Test a migration
-        intro: In a standalone app checkout, choose the command for your test runner and supply the package and exact target version. Python apps need a requirements.txt with pinned versions and SHA-256 hashes. PHP apps need a reviewed composer.json and composer.lock. Go apps need a standalone module with go.mod and go.sum. Rust apps need Cargo.toml, Cargo.lock and integration tests under tests/. Ruby apps need exact Gemfile pins and a Gemfile.lock with checksums. If your CLI lacks migrate, build it from source. No Commitkin account is needed.
-        npm:
-          heading: npm with Vitest
-          command: commitkin migrate init --package ai --to 7.0.164
-          copy: Copy npm migration setup command
-        python:
-          heading: Python with pytest
-          command: commitkin migrate init --ecosystem python --package click --to 8.2.1
-          copy: Copy Python migration setup command
-        php:
-          heading: PHP with PHPUnit
-          command: commitkin migrate init --ecosystem php --package monolog/monolog --to 3.9.0
-          copy: Copy PHP migration setup command
-        go:
-          heading: Go with go test
-          command: commitkin migrate init --ecosystem go --package github.com/joho/godotenv --to v1.5.1
-          copy: Copy Go migration setup command
-        rust:
-          heading: Rust with Cargo
-          command: commitkin migrate init --ecosystem rust --package unicode-width --to 0.2.0
-          copy: Copy Rust migration setup command
-        ruby:
-          heading: Ruby with Minitest
-          command: commitkin migrate init --ecosystem rubygems --package rack --to 3.2.9
-          copy: Copy Ruby migration setup command
-        setup: Supply the reviewed dependency changes and a separate check for the behavior you want to preserve. Compare a human upgrade or repeated Codex attempts against the original. Open the private HTML report to inspect the tests, observations and patch.
-        permission: Setup downloads dependencies. Only run Codex with the app owner’s approval to share source and guidance with the provider. Permission to run compatibility checks does not cover AI processing.
-        guide: Try the JobSync, Click, Monolog, godotenv, unicode-width and Rack examples
+      description: Check a package change before you push, investigate a failed pull request or test a dependency upgrade across your apps.
+      topics:
+        label: CLI guide
+        setup: Setup
+        agents: Coding agents
+        checks: Package checks
+        investigate: Investigations
+        migrations: Migrations
+    setup:
+      heading: Set up package checks
+      connect: Connect your repositories
+      connect_html: "%{connect}, register your package and verify an app’s test command."
+      install: Install the CLI for macOS or Linux.
+      token: read-only token
+      token_html: Set COMMITKIN_TOKEN to your %{token}.
+      token_hint: Use COMMITKIN_TOKEN for consumers, check and investigate. Keep it out of chat and source control.
+      check: Check your edits
+      agent: Set up a coding agent
+      signed_out_token: Sign in to create a read-only token. The CLI can only read apps, commands and investigation evidence you have access to.
+      download:
+        heading: Download
+        requirements: Use Git 2.38 or later for checkout discovery and source access. Local checks, replays and migration verification need Docker with Linux containers.
+        unavailable: The CLI has not been built yet
+        unavailable_body: Run bin/build-runner and bin/install-runner on this installation.
+    agents:
+      prompts: Try a prompt
+      name: commitkin-check
+      session_html: "Run the command for your agent to install %{skill} offline. Then start a new session in your package checkout and try a prompt below."
+      copy: Copy skill install command for %{agent}
+      codex: Codex
+      claude: Claude Code
+      cursor: Cursor
+      manual: manual setup guide
+      other_html: "Using another agent or an older CLI? See the %{manual}."
+    checks:
       discovery:
-        heading: Discover downstream tests
+        heading: Find apps that can test your package
         description: From your package checkout, use your read-only token to see verified commands and setup gaps for apps you can access. Discovery works on a clean checkout without Docker. It runs no tests.
         copy: Copy discovery command
         examples: The default output is JSON. Use --human for a summary or replace owner/app to see one app’s visible targets and gaps.
@@ -47,33 +51,9 @@ en:
         consumer: Copy single-app discovery command
         limits: An app may still need setup or command verification. A verified command can require CI-only resources. Discovery can’t tell which code paths the tests cover or whether your change will break them.
         guide: Read the discovery results guide
-      signed_out_token: Sign in to create a read-only token. The CLI uses it to read which apps, commands and investigation evidence your account can see.
-      download:
-        heading: Download
-        requirements: Use Git 2.38 or later for checkout discovery and source access. Local checks, replays and migration verification need Docker with Linux containers.
-        unavailable: The CLI has not been built yet
-        unavailable_body: Run bin/build-runner and bin/install-runner on this installation.
-      investigate:
-        heading: Investigate a failed check
-        intro: Need more detail than the PR check shows? Read the recorded failures and revisions from the PR checkout without rerunning tests. Use --human for a summary or --full for the complete v1 JSON.
-        select: Use a PR URL or run ID for a specific check. Pin follow-ups to its run and execution IDs. Use --diff for the package change or --source for a file. Private opted-in apps appear to producers as counts.
-        pr: Copy PR lookup
-        run: Copy run lookup
-        diff: Copy producer diff command
-        replay: Optional local replay
-        review: Review the pinned workflow and test command before running code. Git uses your credentials for source access. Choose one command. Each patch check includes reproduction and leaves your checkout unchanged. Use --verbose for local logs.
-        network: Dependency preparation can use the network. Supported custom Docker builds need separate approval with --build-image and the full reviewed consumer SHA. Review the build instructions and context first.
-        reproduce: Copy reproduction command
-        consumer: Copy consumer patch command
-        producer: Copy producer patch command
-        result: Read local.outcome and local.ci_differences. A local pass covers the selected tests and leaves the hosted check unchanged.
-        guide: Replay requirements and results
-        reuse: Reuse a retained Docker image
-        agent: Your coding agent can inspect the same evidence. You provide local compute and any AI subscription. Investigations send no code to AI providers and publish no diagnosis or patch.
       usage:
         heading: Check uncommitted changes
         description: From your package checkout, one check finds connected apps and runs their tests against the remote default branch and a temporary merge of your edits. The CLI uses your Git credentials and runs tests in disposable Docker containers. Review workflows first. Dependency setup can use the network.
-        token: Set COMMITKIN_TOKEN for consumers, check and investigate. Local migration runs do not use it. Keep it out of chat and source control.
         check: Copy local check command
         consumer: Copy single-app check command
         human: Copy readable check command
@@ -84,27 +64,74 @@ en:
           "1": At least one consumer has a new regression.
           "2": Coverage was empty or a result was inconclusive.
         docs: Read the CLI guide
-    setup:
-      heading: Get started
-      connect: Connect your repositories
-      connect_html: "%{connect}, register the package and verify a downstream app’s test command."
-      download: Install the CLI
-      token: read-only token
-      install_html: "Using a coding agent? %{command} to install the skill offline."
-      command: Run the command for your agent
-      token_html: Set COMMITKIN_TOKEN to your %{token}. Keep it out of chat.
-      name: commitkin-check
-      session_html: "Choose one command, then start a new session in your package checkout. Use %{skill} for local changes and failed PRs."
-      copy: Copy skill install command for %{agent}
-      codex: Codex
-      claude: Claude Code
-      cursor: Cursor
-      manual: manual setup guide
-      other_html: "Using another agent or an older CLI? See the %{manual}."
+    investigate:
+      options: Look up a specific PR, run or diff
+      heading: Investigate a failed check
+      intro: From your PR checkout, see the failing test, the exact revisions and the workflow logs without rerunning tests. Use --human for a summary or --full for the complete v1 JSON.
+      select: Use a PR URL or run ID for a specific check. Pin follow-ups to its run and execution IDs. Use --diff for the package change or --source for a file. Private opted-in apps appear to producers as counts.
+      pr: Copy PR lookup
+      run: Copy run lookup
+      diff: Copy producer diff command
+      replay: Optional local replay
+      review: Review the pinned workflow and test command before running code. Git uses your credentials for source access. Choose one command. Each patch check includes reproduction and leaves your checkout unchanged. Use --verbose for local logs.
+      network: Dependency preparation can use the network. Supported custom Docker builds need separate approval with --build-image and the full reviewed consumer SHA. Review the build instructions and context first.
+      reproduce: Copy reproduction command
+      consumer: Copy consumer patch command
+      producer: Copy producer patch command
+      result: Read local.outcome and local.ci_differences. A local pass covers the selected tests and leaves the hosted check unchanged.
+      guide: Replay requirements and results
+      reuse: Reuse a retained Docker image
+      agent: Your coding agent can inspect the same evidence. You provide local compute and any AI subscription. Investigations send no code to AI providers and publish no diagnosis or patch.
+    migrations:
+      heading: Test a migration
+      intro: Build the local preview from source and choose an exact package version. You’ll need Git, Docker with Linux containers and registry access. Standalone examples need no Commitkin account or AI subscription.
+      setup: Start with a standalone app. Supply the reviewed dependency changes, select the original tests and add a separate check for a workflow you want to preserve. A private HTML report compares the upgrade alone with each proposed fix.
+      guide: Build from source and try an example
+      npm:
+        heading: npm with Vitest
+        requirements: Use a standalone app with a v2 or v3 package-lock.json.
+        command: commitkin migrate init --package ai --to 7.0.164
+        copy: Copy npm migration setup command
+      python:
+        heading: Python with pytest
+        requirements: Pin versions and SHA-256 hashes in requirements.txt.
+        command: commitkin migrate init --ecosystem python --package click --to 8.2.1
+        copy: Copy Python migration setup command
+      php:
+        heading: PHP with PHPUnit
+        requirements: Review composer.json and composer.lock.
+        command: commitkin migrate init --ecosystem php --package monolog/monolog --to 3.9.0
+        copy: Copy PHP migration setup command
+      go:
+        heading: Go with go test
+        requirements: Use a standalone module with go.mod and go.sum.
+        command: commitkin migrate init --ecosystem go --package github.com/joho/godotenv --to v1.5.1
+        copy: Copy Go migration setup command
+      rust:
+        heading: Rust with Cargo
+        requirements: Include Cargo.toml, Cargo.lock and integration tests under tests/.
+        command: commitkin migrate init --ecosystem rust --package unicode-width --to 0.2.0
+        copy: Copy Rust migration setup command
+      ruby:
+        heading: Ruby with Minitest
+        requirements: Pin exact versions in the Gemfile and include checksums in Gemfile.lock.
+        command: commitkin migrate init --ecosystem rubygems --package rack --to 3.2.9
+        copy: Copy Ruby migration setup command
+      release:
+        heading: Check a release across apps
+        body: Choose one package and target version. Configure each local app with its checkout and a reviewed migration scenario. The report lists failed upgrades, changed workflows and apps that still need setup. Discovering connected apps requires a read-only token and runs no tests.
+        constraints: For npm and Ruby, you can also inspect version constraints before preparing a target lockfile. This checks the current dependency graph without installing the upgrade or running tests.
+        guide: Prepare a release check
+      guides:
+        permission: Setup downloads dependencies. Only use Codex with each app owner’s permission to send code, guidance and tool output to the provider. Permission to run tests doesn’t cover AI processing.
+        heading: Compare migration guides
+        body: Start with the upgrade alone. With explicit permission for every selected app, compare the original instructions with a revised guide. Only confirmed regressions without review flags trigger Codex. Commitkin runs the same original tests and independent workflow checks after every attempt.
+        results: Compare verified repairs, failed attempts and incomplete runs. A successful repair leaves the original upgrade verdict unchanged.
+        guide: Run a guide comparison
     platform:
       download: Download
       digest: SHA-256
-      install: Install commands
+      install: Checksum and install commands
     token:
       heading: Read-only token
       none: Create a token to let the CLI read the consumers, commands and investigation evidence visible to your account.

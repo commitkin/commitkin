@@ -2,7 +2,7 @@ en:
   libraries:
     index:
       title: Packages
-      description: Packages you can see, with the apps that test their pull requests.
+      description: See how many apps test each package and how the latest check went.
       register: Register a package
       coverage: "%{verified} verified of %{found} found"
       no_runs: No runs yet
@@ -13,14 +13,14 @@ en:
         latest: Latest run
       install:
         title: Install Commitkin on GitHub
-        body: Install the Commitkin GitHub App on your package's repository and the app repositories that use it. Choose only the repositories you want covered.
+        body: Choose the repository that publishes your package and at least one app that uses it. Install Commitkin on those repositories so it can find the dependency and report results on pull requests.
       empty:
         title: Register your first package
-        body: Pick the repository that contains your package. Commitkin then reads the lockfiles in the same installation to find the apps that use it.
+        body: Choose your package’s repository. Commitkin reads lockfiles in the same installation to find apps that depend on it. You’ll review each app’s test command before checks begin.
         request: Request testing for a public package
     new:
       title: Register a package
-      description: Commitkin reads lockfiles in connected repositories to find apps that use this package. For each pull request, it runs those apps’ verified test commands.
+      description: Point Commitkin to your package’s manifest. It will look for the package in connected apps’ lockfiles so you can choose which apps test your pull requests.
       repository: Repository
       repository_hint: Repositories you administer that are not registered yet.
       ecosystem_prompt: Choose a package ecosystem

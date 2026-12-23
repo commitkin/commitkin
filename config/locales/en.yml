@@ -14,17 +14,16 @@ en:
     skip: Skip to content
     footer:
       label: Footer
-      docs: Documentation
-      cli: Agents & CLI
       source: Source code
-      help: Setup help
+      issues: GitHub issues
   navigation:
     label: Main
     packages: Packages
     runs: Runs
     enrollments: Enrollments
     findings: Findings
-    why: Why?
+    why: Why Commitkin?
+    migrations: Migrations
     cli: Agents & CLI
     docs: Docs
     menu: Menu
@@ -38,7 +37,7 @@ en:
   shared:
     privacy: Privacy
     open_source: open source
-    hosted_cost_html: Commitkin is free and %{source}. PR checks run on the consuming app’s GitHub Actions runners and use its Actions minutes.
+    hosted_cost_html: Commitkin is free and %{source}. Each app runs PR checks on its own GitHub Actions runners and uses its own Actions minutes.
     copy: Copy
     install_agent_skill: Install the agent skill
     copy_investigation: Copy investigation command

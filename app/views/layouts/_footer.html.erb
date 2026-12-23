@@ -1,15 +1,22 @@
 <%# locals: () -%>
 <footer class="site-footer">
   <div class="container site-footer__bar">
-    <%= icon "commitkin-mark", library: "brand", class: "site-footer__mark", "aria-hidden": true %>
+    <%= link_to marketing_link(root_path), class: "site-footer__home", "aria-label": t("layouts.home") do %>
+      <%= icon "commitkin-mark", library: "brand", class: "site-footer__mark", "aria-hidden": true %>
+    <% end %>
     <nav class="site-footer__links" aria-label="<%= t("layouts.footer.label") %>">
-      <%= link_to t("navigation.why"), marketing_link(why_path) %>
-      <%= link_to t("navigation.findings"), marketing_link(findings_path) %>
-      <%= link_to t("layouts.footer.cli"), app_link(cli_path) %>
-      <%= link_to t("layouts.footer.docs"), docs_url %>
-      <%= link_to t("layouts.footer.source"), Rails.configuration.x.source_url %>
-      <%= link_to t("layouts.footer.help"), "#{Rails.configuration.x.source_url}/issues" %>
-      <%= link_to t("shared.privacy"), marketing_link(privacy_path) %>
+      <div>
+        <%= link_to t("navigation.why"), marketing_link(why_path) %>
+        <%= link_to t("navigation.findings"), marketing_link(findings_path) %>
+        <%= link_to t("navigation.cli"), app_link(cli_path) %>
+        <%= link_to t("navigation.docs"), docs_url %>
+      </div>
+      <div>
+        <%= link_to t("navigation.migrations"), app_link(cli_path(anchor: "migrate")) %>
+        <%= link_to t(".source"), Rails.configuration.x.source_url %>
+        <%= link_to t(".issues"), "#{Rails.configuration.x.source_url}/issues" %>
+        <%= link_to t("shared.privacy"), marketing_link(privacy_path) %>
+      </div>
     </nav>
   </div>
 </footer>

@@ -1,0 +1,30 @@
+<%# locals: () -%>
+<section class="investigation stack" data-cli-guide-target="topic" aria-labelledby="investigate">
+  <h2 id="investigate"><%= t(".heading") %></h2>
+  <p><%= t(".intro") %></p>
+  <% command = "commitkin investigate" %>
+  <%= render "code_block", code: command, copy_label: t("shared.copy_investigation") %>
+  <% run = "#{command} --run RUN_UUID" %>
+  <details class="disclosure stack">
+    <summary><%= t(".options") %></summary>
+    <p><%= t(".select") %></p>
+    <%= render "code_block", code: "#{command} --pr https://github.com/owner/package/pull/42", copy_label: t(".pr") %>
+    <%= render "code_block", code: run, copy_label: t(".run") %>
+    <%= render "code_block", code: "#{run} --diff", copy_label: t(".diff") %>
+  </details>
+  <p><%= t(".agent") %></p>
+  <p><%= agent_skill_link %></p>
+
+  <h3><%= t(".replay") %></h3>
+  <p><%= t(".review") %></p>
+  <p><%= t(".network") %></p>
+  <% execution = "#{run} --execution EXECUTION_UUID" %>
+  <%= render "code_block", code: "#{execution} --reproduce", copy_label: t(".reproduce") %>
+  <%= render "code_block", code: "#{execution} --consumer-patch /tmp/app.diff", copy_label: t(".consumer") %>
+  <%= render "code_block", code: "#{execution} --producer-patch /tmp/package.diff", copy_label: t(".producer") %>
+  <p><%= t(".result") %></p>
+  <div class="cluster">
+    <%= link_to t(".guide"), docs_url("reproduce-and-verify-a-patch"), class: "text-link" %>
+    <%= link_to t(".reuse"), docs_url("reusing-an-immutable-image"), class: "text-link" %>
+  </div>
+</section>

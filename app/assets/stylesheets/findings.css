@@ -1,10 +1,10 @@
 @layer pages {
-	.findings > header > p {
+	.findings > header > :is(p, details) {
 		max-width: 68ch;
 		color: var(--text-secondary);
 	}
 
-	.findings .text-link {
+	.findings__index .text-link {
 		text-decoration-line: none;
 
 		&:hover,

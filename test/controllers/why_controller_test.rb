@@ -1,7 +1,7 @@
 require "test_helper"
 
 class WhyControllerTest < ActionDispatch::IntegrationTest
-  TITLE = "What if the test you need is in someone else’s repo?"
+  TITLE = "The test you need might be in another repo"
 
   setup do
     host! PublicHosts::MARKETING
@@ -13,8 +13,10 @@ class WhyControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "header a[href=?]", "https://app.commitkin.com/session/new", count: 2
-    assert_select "footer a[href='/why']", "Why?"
-    assert_select ".site-nav a[aria-current=page][href='/why']", text: "Why?", count: 2
+    assert_select "article a.btn--primary[href=?]", "https://app.commitkin.com/session/new", I18n.t("why.show.start")
+    assert_select "article a.btn--secondary[href=?]", "https://app.commitkin.com/cli#migrate", I18n.t("why.show.try")
+    assert_select "footer a[href='/why']", "Why Commitkin?"
+    assert_select ".site-nav a[aria-current=page][href='/why']", text: "Why Commitkin?", count: 2
     assert_select "a[href^='/blog']", count: 0
   end
 
@@ -30,7 +32,13 @@ class WhyControllerTest < ActionDispatch::IntegrationTest
       assert_select "h1 + .essay__body > p:first-child", text: /Twenty-two minutes/
       assert_select "p", text: I18n.t("why.essay.attempts")
       assert_select "time", count: 0
-      assert_select "h2", 3
+      assert_select "h2", 4
+      assert_select "a[href=?]", "#{Rails.configuration.x.docs_url}#try-the-python-click-example"
+      assert_select "a[href=?]", "https://app.commitkin.com/cli#release"
+      assert_select "a[href=?]", "https://app.commitkin.com/cli#guides"
+      assert_select "a[href=?]", "https://github.com/pallets/click", "Click"
+      assert_select "p code", "result.stdout"
+      assert_select "p code", "result.output"
       assert_select "a[href=?]", "https://github.com/faye/websocket-driver-ruby", "websocket-driver"
       assert_select "a[href=?]", "https://github.com/rails/rails", "Rails"
       assert_select "a[href=?]", "https://github.com/muend/arcgis-mcp-bridge", "arcgis-mcp-bridge"

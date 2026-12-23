@@ -1,115 +1,18 @@
 <% content_for :title, t(".title") %>
 <% content_for :description, t(".description") %>
-<div class="cli-guide stack stack--loose" id="agent-setup">
+<div class="cli-guide stack stack--loose" id="agent-setup" data-controller="cli-guide"
+     data-action="hashchange@window->cli-guide#refresh click@window->cli-guide#skipToContent">
   <%= render "page_header", title: t(".title"), description: t(".description") %>
 
-  <div class="cluster" data-turbo="false">
-    <%= link_to t(".download.heading"), "#cli-download", class: "text-link" %>
-    <%= link_to t("cli.token.heading"), "#cli_token", class: "text-link" %>
-    <%= link_to t(".discovery.heading"), "#consumers", class: "text-link" %>
-    <%= link_to t(".usage.heading"), "#cli-usage", class: "text-link" %>
-    <%= link_to t(".investigate.heading"), "#investigate", class: "text-link" %>
-    <%= link_to t(".migration.heading"), "#migrate", class: "text-link" %>
-  </div>
-
-  <%= render "cli/setup" %>
-
-  <section class="stack" aria-labelledby="cli-download">
-    <h2 id="cli-download"><%= t(".download.heading") %></h2>
-    <% if request.host == PublicHosts::APP %>
-      <%= render "code_block", code: "curl -fsSL #{cli_installer_url(protocol: "https")} | sh" %>
+  <nav class="cli-topics" aria-label="<%= t(".topics.label") %>" data-turbo="false">
+    <% { setup: "start", agents: "install-skills", checks: "consumers", investigate: "investigate", migrations: "migrate" }.each do |topic, anchor| %>
+      <%= link_to t(".topics.#{topic}"), "##{anchor}", data: { cli_guide_target: "link" } %>
     <% end %>
-    <% if @digests.empty? %>
-      <%= render "empty_state", title: t(".download.unavailable"), body: t(".download.unavailable_body") %>
-    <% else %>
-      <p><%= t(".download.requirements") %></p>
-      <div class="cli-platforms">
-        <% @digests.each do |platform, digest| %>
-          <%= render "cli/platform", platform:, digest: %>
-        <% end %>
-      </div>
-    <% end %>
-  </section>
+  </nav>
 
-  <p><%= t(".usage.token") %></p>
-  <% unless Rails.configuration.x.compatibility_origin == "https://#{PublicHosts::APP}" %>
-    <%= render "code_block", code: "export COMMITKIN_URL=#{Rails.configuration.x.compatibility_origin}" %>
-  <% end %>
-  <% if authenticated? %>
-    <%= render "cli/token", user: Current.user, token: @token %>
-  <% else %>
-    <section class="card stack" id="cli_token">
-      <h2><%= t("cli.token.heading") %></h2>
-      <p><%= t(".signed_out_token") %></p>
-      <div><%= link_to t("navigation.sign_in"), new_session_path, class: "btn btn--primary", data: acquisition_click("cli_sign_in_clicked") %></div>
-    </section>
-  <% end %>
-
-  <section class="stack" aria-labelledby="consumers">
-    <h2 id="consumers"><%= t(".discovery.heading") %></h2>
-    <p><%= t(".discovery.description") %></p>
-    <%= render "code_block", code: "commitkin consumers", copy_label: t(".discovery.copy") %>
-    <p><%= t(".discovery.examples") %></p>
-    <%= render "code_block", code: "commitkin consumers --human", copy_label: t(".discovery.human") %>
-    <%= render "code_block", code: "commitkin consumers --consumer owner/app", copy_label: t(".discovery.consumer") %>
-    <p><%= t(".discovery.limits") %></p>
-    <p><%= link_to t(".discovery.guide"), docs_url("discover-downstream-tests-before-editing"), class: "text-link" %></p>
-  </section>
-
-  <section class="stack" aria-labelledby="cli-usage">
-    <h2 id="cli-usage"><%= t(".usage.heading") %></h2>
-    <p><%= t(".usage.description") %></p>
-    <%= render "code_block", code: "commitkin check", copy_label: t(".usage.check") %>
-    <p><%= t(".usage.examples") %></p>
-    <%= render "code_block", code: "commitkin check --consumer owner/app", copy_label: t(".usage.consumer") %>
-    <%= render "code_block", code: "commitkin check --human", copy_label: t(".usage.human") %>
-    <dl class="summary-list">
-      <% %w[0 1 2].each do |code| %>
-        <div>
-          <dt><code><%= t(".usage.exit_label", code:) %></code></dt>
-          <dd><%= t(".usage.exit.#{code}") %></dd>
-        </div>
-      <% end %>
-    </dl>
-    <p><%= link_to t(".usage.docs"), docs_url("check-a-working-tree-locally"), class: "text-link" %></p>
-  </section>
-
-  <section class="investigation stack" aria-labelledby="investigate">
-    <h2 id="investigate"><%= t(".investigate.heading") %></h2>
-    <p><%= t(".investigate.intro") %></p>
-    <% command = "commitkin investigate" %>
-    <%= render "code_block", code: command, copy_label: t("shared.copy_investigation") %>
-    <p><%= t(".investigate.select") %></p>
-    <%= render "code_block", code: "#{command} --pr https://github.com/owner/package/pull/42", copy_label: t(".investigate.pr") %>
-    <% run = "#{command} --run RUN_UUID" %>
-    <%= render "code_block", code: run, copy_label: t(".investigate.run") %>
-    <%= render "code_block", code: "#{run} --diff", copy_label: t(".investigate.diff") %>
-    <p><%= t(".investigate.agent") %></p>
-    <p><%= agent_skill_link %></p>
-
-    <h3><%= t(".investigate.replay") %></h3>
-    <p><%= t(".investigate.review") %></p>
-    <p><%= t(".investigate.network") %></p>
-    <% execution = "#{run} --execution EXECUTION_UUID" %>
-    <%= render "code_block", code: "#{execution} --reproduce", copy_label: t(".investigate.reproduce") %>
-    <%= render "code_block", code: "#{execution} --consumer-patch /tmp/app.diff", copy_label: t(".investigate.consumer") %>
-    <%= render "code_block", code: "#{execution} --producer-patch /tmp/package.diff", copy_label: t(".investigate.producer") %>
-    <p><%= t(".investigate.result") %></p>
-    <div class="cluster">
-      <%= link_to t(".investigate.guide"), docs_url("reproduce-and-verify-a-patch"), class: "text-link" %>
-      <%= link_to t(".investigate.reuse"), docs_url("reusing-an-immutable-image"), class: "text-link" %>
-    </div>
-  </section>
-
-  <section class="card stack" aria-labelledby="migrate">
-    <h2 id="migrate"><%= t(".migration.heading") %></h2>
-    <p><%= t(".migration.intro") %></p>
-    <% %w[npm python php go rust ruby].each do |ecosystem| %>
-      <h3><%= t(".migration.#{ecosystem}.heading") %></h3>
-      <%= render "code_block", code: t(".migration.#{ecosystem}.command"), copy_label: t(".migration.#{ecosystem}.copy") %>
-    <% end %>
-    <p><%= t(".migration.setup") %></p>
-    <p><%= t(".migration.permission") %></p>
-    <%= link_to t(".migration.guide"), docs_url("verify-a-migration"), class: "text-link" %>
-  </section>
+  <%= render "cli/setup", digests: @digests, token: @token %>
+  <%= render "cli/agents" %>
+  <%= render "cli/checks" %>
+  <%= render "cli/investigate" %>
+  <%= render "cli/migrations" %>
 </div>

@@ -1,0 +1,21 @@
+<%# locals: () -%>
+<section class="stack stack--loose" data-cli-guide-target="topic" aria-labelledby="install-skills">
+  <h2 id="install-skills"><%= t("shared.install_agent_skill") %></h2>
+  <p><%= t(".session_html", skill: link_to(t(".name"), "#{Rails.configuration.x.source_url}/tree/master/.agents/skills/commitkin-check", class: "text-link")) %></p>
+  <div class="cli-agents">
+    <% %w[codex claude cursor].each do |agent| %>
+      <% name = t(".#{agent}") %>
+      <div class="stack">
+        <h3><%= name %></h3>
+        <%= render "code_block", code: "commitkin skills install #{agent}", copy_label: t(".copy", agent: name) %>
+      </div>
+    <% end %>
+  </div>
+  <p class="meta"><%= t(".other_html", manual: link_to(t(".manual"), docs_url("give-your-agent-the-skill"), class: "text-link")) %></p>
+  <h3><%= t(".prompts") %></h3>
+  <div class="cli-skills">
+    <% %i[check investigate].each do |task| %>
+      <%= render "agent_prompt", task: %>
+    <% end %>
+  </div>
+</section>

@@ -8,9 +8,9 @@
       <span><%= t(".download") %></span>
     <% end %>
   </div>
-  <p class="meta"><%= t(".digest") %> <code class="sha"><%= digest %></code></p>
-  <details class="disclosure">
+  <details class="disclosure stack">
     <summary><%= t(".install") %></summary>
+    <p class="meta"><%= t(".digest") %> <code class="sha"><%= digest %></code></p>
     <%= render "code_block", code: <<~SH.chomp %>
       curl -fsSL -o commitkin #{runner_binary_url(digest:, platform:)}
       echo "#{digest}  commitkin" | #{check}

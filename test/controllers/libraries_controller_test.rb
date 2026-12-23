@@ -13,6 +13,7 @@ class LibrariesControllerTest < ActionDispatch::IntegrationTest
     get libraries_path
 
     assert_select ".empty-state h2", I18n.t("libraries.index.install.title")
+    assert_select ".empty-state p", I18n.t("libraries.index.install.body")
   end
 
   test "the index lists visible packages with their coverage and latest verdict" do
@@ -47,6 +48,7 @@ class LibrariesControllerTest < ActionDispatch::IntegrationTest
 
     get new_library_path
 
+    assert_select "main p", I18n.t("libraries.new.description")
     assert_select "form[action='/packages'][method='post']"
     assert_select "select#library_ecosystem[required]" do
       assert_select "option:first-child[value='']", I18n.t("libraries.new.ecosystem_prompt")

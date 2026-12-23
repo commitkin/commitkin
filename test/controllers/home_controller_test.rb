@@ -8,14 +8,18 @@ class HomeControllerTest < ActionDispatch::IntegrationTest
     assert_select "title", "#{I18n.t("home.show.title")} · #{I18n.t("layouts.app_name")}"
     assert_select "meta[name=description][content=?]", I18n.t("home.show.meta_description")
     assert_select "main a[href=?]", new_session_path, text: I18n.t("home.show.connect")
-    assert_select "main a[href=?]", cli_path, text: I18n.t("home.show.download")
+    assert_select "main a[href=?]", cli_path(anchor: "cli-download"), text: I18n.t("home.show.download")
     assert_select ".compatibility-home__overview" do
-      assert_select "h1", "Know what breaks. Know whether agents can fix it."
+      assert_select "h1", "Your tests pass. What about theirs?"
       assert_select "a[href=?]", cli_path(anchor: "migrate"), text: I18n.t("home.show.migrate")
-      assert_select ".compatibility-home__lead", /Commitkin finds connected apps that depend on your package/
+      assert_select ".compatibility-home__lead", /existing tests with and without your change/
       assert_select "a.btn--primary[href=?]", new_session_path, text: I18n.t("home.show.setup")
-      assert_select "a[href=?]", cli_path(anchor: "agent-setup"), text: I18n.t("home.show.cli_guide")
+      assert_select ".replay"
+      assert_select ".agent-example", count: 0
       assert_select "a[href=?]", finding_path("websocket-driver-actioncable", anchor: "investigation"), text: I18n.t("home.show.example")
+    end
+    assert_select "section[aria-labelledby=local]" do
+      assert_select "a[href=?]", cli_path(anchor: "agent-setup"), text: I18n.t("home.show.cli_guide")
       assert_select "figcaption", "Example conversation"
       assert_select "div:has(.badge--fail) > dt", "Billing"
       assert_select "dd .badge--pass", 2
@@ -30,9 +34,9 @@ class HomeControllerTest < ActionDispatch::IntegrationTest
     assert_select "#how-it-works + ol li", 4
     assert_select "#how-it-works + ol li:first-child", text: /reads lockfiles in connected repos/
     assert_select "#enrollment + p", text: /testing a public package if both maintainers approve/
-    assert_select "section[aria-labelledby=how-it-works] a[href=?]", cli_path(anchor: "install-skills")
+    assert_select "section[aria-labelledby=local] a[href=?]", cli_path(anchor: "install-skills")
     assert_select "section[aria-labelledby=investigate] a[href=?]", finding_path("websocket-driver-actioncable", anchor: "investigation")
-    assert_select "#outcomes ~ dl .badge", 4
+    assert_select "section[aria-labelledby=investigate] dl .badge", 4
     assert_select ".compatibility-home__examples" do
       %w[guzzle-psr7 chrono puma].each do |id|
         assert_select "a[href=?]", finding_path(id), text: I18n.t("home.show.outcomes.view_finding")
@@ -95,13 +99,21 @@ class HomeControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select ".compatibility-home__lead", I18n.t("home.show.description")
-    assert_select "main header > p:last-child" do |support|
+    assert_select "section[aria-labelledby=how-it-works] > p" do |support|
       [ "npm packages", "Python packages", "PHP Composer packages", "Go modules", "Rust crates", "Ruby gems" ].each do |ecosystem|
         assert_includes support.text, ecosystem
       end
     end
-    assert_select "meta[name=description][content*='Rust crates']"
-    assert_select "meta[name=description][content*='PHP Composer packages']"
+    assert_select "meta[property='og:title'][content=?]", "#{I18n.t("home.show.title")} · Commitkin"
+    assert_select "meta[property='og:description'][content=?]", I18n.t("home.show.meta_description")
+    assert_select "section[aria-labelledby=release]" do
+      assert_select "a[href=?]", "https://app.commitkin.com/cli#release"
+      assert_select "a[href=?]", "https://app.commitkin.com/cli#guides"
+      assert_select "a[href=?]", "#{Rails.configuration.x.docs_url}#try-the-ruby-rack-example"
+      assert_select "tbody tr" do |rows|
+        assert_equal [ %w[200 A123], %w[200 Missing], %w[200 A123] ], rows.map { it.css("td").map { |cell| cell.text.strip } }
+      end
+    end
     assert_select "section[aria-labelledby=outcomes] code", text: "quarter()"
     { npm: "configure-an-npm-consumer", python: "configure-a-python-consumer", php: "configure-a-php-consumer",
       go: "configure-a-go-consumer", rust: "configure-a-rust-consumer", rubygems: "configure-a-ruby-consumer" }.each do |ecosystem, anchor|
@@ -109,16 +121,21 @@ class HomeControllerTest < ActionDispatch::IntegrationTest
         text: I18n.t("package_ecosystems.#{ecosystem}")
     end
     assert_select "header .site-header__logo[href='/']"
-    [ "header .site-header__desktop", "#site-menu", "main" ].each do |section|
+    [ "header .site-header__desktop", "#site-menu" ].each do |section|
       assert_select "#{section} a[href=?]", "https://app.commitkin.com/session/new"
       assert_select "#{section} a[href=?]", "https://app.commitkin.com/cli"
     end
+    assert_select ".site-nav a[href=?]", "https://app.commitkin.com/cli#migrate", count: 0
+    assert_select "main a[href=?]", "https://app.commitkin.com/cli#cli-download", text: I18n.t("home.show.download")
+    assert_select "main a[href=?]", "https://app.commitkin.com/cli#migrate"
     assert_select "main header p", text: /Free and open source/
     assert_select "main a[href=?]", "https://app.commitkin.com/cli#install-skills", text: I18n.t("shared.install_agent_skill")
     assert_select "main header a.btn--primary[href=?]", "https://app.commitkin.com/session/new", text: I18n.t("home.show.setup")
-    assert_select "main header a[href=?]", "https://app.commitkin.com/cli#agent-setup", text: I18n.t("home.show.cli_guide")
+    assert_select "main a[href=?]", "https://app.commitkin.com/cli#agent-setup", text: I18n.t("home.show.cli_guide")
     assert_select "section[aria-labelledby=local] a[href=?]", "https://app.commitkin.com/cli#investigate", text: I18n.t("home.show.local.guide")
     assert_select "main a[href=?]", "/privacy"
+    assert_select "footer a[href='/'][aria-label=?]", I18n.t("layouts.home")
+    assert_select "footer a[href=?]", "https://app.commitkin.com/cli#migrate"
     assert_select "footer a[href=?]", "/privacy"
     assert_select "footer a[href=?]", "#{Rails.configuration.x.source_url}/issues"
     assert_select "footer a[href=?]", Rails.configuration.x.docs_url

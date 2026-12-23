@@ -1,70 +1,63 @@
-<%# locals: () %>
-<p>Twenty-two minutes after a new version of <%= link_to "websocket-driver", "https://github.com/faye/websocket-driver-ruby" %> was released, an Action Cable test failed in <%= link_to "Rails", "https://github.com/rails/rails" %>’ nightly build.</p>
+<%# locals: () -%>
+<p><%= t(".opening_html", driver: link_to("websocket-driver", "https://github.com/faye/websocket-driver-ruby"),
+  rails: link_to("Rails", "https://github.com/rails/rails")) %></p>
 
-<p>The test checked that Action Cable processed buffered messages as soon as a WebSocket connection opened. This time, the messages just sat there.</p>
+<p><%= t(".cause_html", change: link_to(t(".change"), "https://github.com/faye/websocket-driver-ruby/commit/d2152940fae66b9093db93256db7ebff0b70247e")) %></p>
 
-<p>The connection never opened.</p>
+<p><strong><%= t(".question") %></strong></p>
 
-<p>The test sent a mock request that left out two headers browsers already send. Until then, websocket-driver had accepted the request by falling back to an obsolete version of the protocol. The new release <%= link_to "disabled that fallback by default", "https://github.com/faye/websocket-driver-ruby/commit/d2152940fae66b9093db93256db7ebff0b70247e" %>.</p>
+<h2><%= t(".checks") %></h2>
 
-<p><%= link_to "The Rails fix", "https://github.com/rails/rails/pull/59835" %> added the two missing headers to the mock request. In a <%= link_to "replay of the connection test", marketing_link(finding_path("websocket-driver-actioncable")) %>, that was enough to get all four assertions passing again.</p>
-
-<p>Rails already had a test that could catch the problem. Why wait until after the release to run it?</p>
-
-<h2>What if the library ran the application’s tests?</h2>
-
-<p>A library can have 100% code coverage, follow semantic versioning, and still break an application. The library’s tests cover the cases its maintainers thought to check. The application’s tests cover the ways its developers actually use the library.</p>
-
-<p>Take <%= link_to "arcgis-mcp-bridge", "https://github.com/muend/arcgis-mcp-bridge" %>. Its tests share a mock of the ArcPy library. Several tests temporarily replace the mock’s <code>Exists</code> method and rely on <%= link_to "pytest", "https://github.com/pytest-dev/pytest" %> to restore it afterward.</p>
-
-<p>With the new cleanup code, pytest deleted <code>Exists</code> after the first test that replaced it. The project <%= link_to "reported seven setup errors", "https://github.com/pytest-dev/pytest/issues/15287#issuecomment-6915102048" %> in the same test run.</p>
-
-<p>The <%= link_to "pytest replay", marketing_link(finding_path("pytest")) %> ran the project’s full test suite four times. The tests stayed the same. Only pytest changed.</p>
-
-<table>
-  <caption class="visually-hidden">arcgis-mcp-bridge test results before and after the pytest change</caption>
-  <thead>
-    <tr>
-      <th scope="col">Version tested</th>
-      <th scope="col">Result</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <th scope="row">Before the change</th>
-      <td>128 passed</td>
-    </tr>
-    <tr>
-      <th scope="row">With the change</th>
-      <td>121 passed, 7 setup errors</td>
-    </tr>
-    <tr>
-      <th scope="row">With the change, again</th>
-      <td>121 passed, 7 setup errors</td>
-    </tr>
-    <tr>
-      <th scope="row">With the change reverted</th>
-      <td>128 passed</td>
-    </tr>
-  </tbody>
-</table>
-
-<p>The same seven errors appeared twice and disappeared when the change was reverted.</p>
-
-<p>Commitkin’s Findings include <%= link_to "more examples", marketing_link(findings_path) %> across several languages. Each replay starts with a known regression, so these results can’t tell you how often a typical pull request breaks another project.</p>
-
-<h2>Who should fix it?</h2>
-
-<p>The pytest maintainers <%= link_to "reverted the cleanup change", "https://github.com/pytest-dev/pytest/commit/5e380e409d39bbafb66ad2dcef54ca5b4bdf9ff1" %>. The websocket-driver maintainers could leave the stricter handshake in place. Rails fixed its mock request without changing how Action Cable handled real connections.</p>
-
-<p>Sometimes a breaking change is intentional. Even then, seeing the exact test that fails gives both projects a chance to agree on a migration before anyone upgrades.</p>
-
-<h2>How Commitkin checks a pull request</h2>
-
-<p>Commitkin runs a connected application’s existing tests against two builds of a package. One comes from the target branch. The other includes the proposed merge. The application stays at the same revision for both runs.</p>
+<p><%= t(".comparison") %></p>
 
 <p><%= t(".attempts") %></p>
 
-<p>Independently maintained projects can opt in with approval from both sides. Their results are advisory. The package maintainer can still merge the change.</p>
+<p><%= t(".coverage") %></p>
 
-<p>Imagine the Rails maintainers seeing that failed connection test while the websocket-driver pull request was still open. They could have added those two headers before the new gem shipped.</p>
+<h2><%= t(".ownership") %></h2>
+
+<p><%= t(".rails_html", fix: link_to(t(".fix"), "https://github.com/rails/rails/pull/59835"),
+  replay: link_to(t(".replay"), marketing_link(finding_path("websocket-driver-actioncable")))) %></p>
+
+<p><%= t(".python_html", pytest: link_to("pytest", "https://github.com/pytest-dev/pytest"),
+  app: link_to("arcgis-mcp-bridge", "https://github.com/muend/arcgis-mcp-bridge"),
+  report: link_to(t(".report"), "https://github.com/pytest-dev/pytest/issues/15287#issuecomment-6915102048")) %></p>
+
+<p><%= t(".comparison_html", replay: link_to(t(".pytest_replay"), marketing_link(finding_path("pytest")))) %></p>
+
+<table>
+  <caption class="visually-hidden"><%= t(".table.caption") %></caption>
+  <thead>
+    <tr>
+      <th scope="col"><%= t(".table.version") %></th>
+      <th scope="col"><%= t(".table.result") %></th>
+    </tr>
+  </thead>
+  <tbody>
+    <% { before: :passed, after: :failed, retry: :failed, control: :passed }.each do |run, result| %>
+      <tr>
+        <th scope="row"><%= t(".table.#{run}") %></th>
+        <td><%= t(".table.#{result}") %></td>
+      </tr>
+    <% end %>
+  </tbody>
+</table>
+
+<p><%= t(".outcome_html", revert: link_to(t(".revert"), "https://github.com/pytest-dev/pytest/commit/5e380e409d39bbafb66ad2dcef54ca5b4bdf9ff1")) %></p>
+
+<p><%= t(".scope_html", examples: link_to(t(".examples"), marketing_link(findings_path))) %></p>
+
+<h2><%= t(".upgrade") %></h2>
+
+<p><%= t(".release_html", release: link_to(t(".release"), app_link(cli_path(anchor: "release")))) %></p>
+
+<p><%= t(".example_html", example: link_to(t(".example"), docs_url("try-the-python-click-example")),
+  click: link_to("Click", "https://github.com/pallets/click")) %></p>
+
+<p><%= t(".repair_html") %></p>
+
+<h2><%= t(".guidance") %></h2>
+
+<p><%= t(".guide_html", compare: link_to(t(".compare"), app_link(cli_path(anchor: "guides")))) %></p>
+
+<p><%= t(".conclusion") %></p>

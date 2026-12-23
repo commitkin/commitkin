@@ -1,30 +1,46 @@
-<%# locals: () -%>
-<section class="cli-setup" aria-labelledby="start">
-  <div class="stack">
+<%# locals: (digests:, token:) -%>
+<div class="stack stack--loose" data-cli-guide-target="topic">
+  <section class="stack" aria-labelledby="start">
     <h2 id="start"><%= t(".heading") %></h2>
-    <ol data-turbo="false">
+    <ol class="cli-steps" data-turbo="false">
       <li><%= t(".connect_html", connect: link_to(t(".connect"), docs_url("connect-a-library"), class: "text-link")) %></li>
-      <li><%= link_to t(".download"), "#cli-download", class: "text-link" %></li>
+      <li><%= link_to t(".install"), "#cli-download", class: "text-link" %></li>
       <li><%= t(".token_html", token: link_to(t(".token"), "#cli_token", class: "text-link")) %></li>
-      <li><%= t(".install_html", command: link_to(t(".command"), "#install-skills", class: "text-link")) %></li>
     </ol>
-    <p class="meta"><%= t(".other_html", manual: link_to(t(".manual"), docs_url("give-your-agent-the-skill"), class: "text-link")) %></p>
-  </div>
-  <div class="card stack">
-    <h2 id="install-skills"><%= t("shared.install_agent_skill") %></h2>
-    <p><%= t(".session_html", skill: link_to(t(".name"), "#{Rails.configuration.x.source_url}/tree/master/.agents/skills/commitkin-check", class: "text-link")) %></p>
-    <% %w[codex claude cursor].each do |agent| %>
-      <% name = t(".#{agent}") %>
-      <div class="stack">
-        <h3><%= name %></h3>
-        <%= render "code_block", code: "commitkin skills install #{agent}", copy_label: t(".copy", agent: name) %>
+  </section>
+
+  <section class="stack" aria-labelledby="cli-download">
+    <h2 id="cli-download"><%= t(".download.heading") %></h2>
+    <% if request.host == PublicHosts::APP %>
+      <%= render "code_block", code: "curl -fsSL #{cli_installer_url(protocol: "https")} | sh" %>
+    <% end %>
+    <% if digests.empty? %>
+      <%= render "empty_state", title: t(".download.unavailable"), body: t(".download.unavailable_body") %>
+    <% else %>
+      <p><%= t(".download.requirements") %></p>
+      <div class="cli-platforms">
+        <% digests.each do |platform, digest| %>
+          <%= render "cli/platform", platform:, digest: %>
+        <% end %>
       </div>
     <% end %>
-  </div>
-</section>
+  </section>
 
-<div class="cli-skills">
-  <% %i[check investigate].each do |task| %>
-    <%= render "agent_prompt", task: %>
+  <p><%= t(".token_hint") %></p>
+  <% unless Rails.configuration.x.compatibility_origin == "https://#{PublicHosts::APP}" %>
+    <%= render "code_block", code: "export COMMITKIN_URL=#{Rails.configuration.x.compatibility_origin}" %>
   <% end %>
+  <% if authenticated? %>
+    <%= render "cli/token", user: Current.user, token: %>
+  <% else %>
+    <section class="card stack" id="cli_token">
+      <h2><%= t("cli.token.heading") %></h2>
+      <p><%= t(".signed_out_token") %></p>
+      <div><%= link_to t("navigation.sign_in"), new_session_path, class: "btn btn--primary", data: acquisition_click("cli_sign_in_clicked") %></div>
+    </section>
+  <% end %>
+  <div class="cluster" data-turbo="false">
+    <%= link_to t(".check"), "#cli-usage", class: "btn btn--primary" %>
+    <%= link_to t(".agent"), "#install-skills", class: "text-link" %>
+  </div>
 </div>

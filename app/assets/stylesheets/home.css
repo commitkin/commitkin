@@ -6,7 +6,7 @@
 	}
 
 	.compatibility-home__overview,
-	.compatibility-home__investigation,
+	.compatibility-home__split,
 	.compatibility-home__trust {
 		display: grid;
 		gap: var(--space-2xl);
@@ -14,6 +14,20 @@
 		@media (width >= 52rem) {
 			grid-template-columns: repeat(2, minmax(0, 1fr));
 			align-items: center;
+		}
+	}
+
+	.compatibility-home__overview {
+		@media (width >= 52rem) {
+			padding-block: var(--space-xl);
+		}
+
+		& > header {
+			container-type: inline-size;
+		}
+
+		& .replay {
+			box-shadow: var(--shadow-offset);
 		}
 	}
 
@@ -127,6 +141,7 @@
 	/* A git-graph branch: one trunk forks to each downstream app. */
 	.replay__results {
 		display: grid;
+		font-size: var(--font-size-small);
 		padding-inline-start: var(--space-s);
 
 		& > div {
@@ -334,7 +349,24 @@
 		color-scheme: dark;
 	}
 
+	.release-example {
+		width: 100%;
+		font-size: var(--font-size-small);
+
+		& th,
+		& td {
+			padding-block: var(--space-s);
+			border-block-end: 1px solid var(--border);
+		}
+
+		& :is(th, td):not(:first-child) {
+			padding-inline-start: var(--space-s);
+			text-align: right;
+		}
+	}
+
 	.agent-workflow {
+		margin-block-end: var(--space-m);
 		display: grid;
 		gap: var(--space-2xl);
 

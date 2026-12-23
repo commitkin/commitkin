@@ -4,9 +4,14 @@
   <header class="stack">
     <p class="eyebrow"><%= t(".scope", count: @count) %></p>
     <h1><%= t(".title") %></h1>
-    <p><%= t(".intro") %></p>
-    <p><%= t(".outcomes") %></p>
-    <p><%= t(".controls") %></p>
+    <p><%= t(".intro_html", example: link_to(t(".example"), finding_path("click-typer"), class: "text-link", data: acquisition_click("findings_index_detail_clicked"))) %></p>
+    <details class="disclosure">
+      <summary><%= t(".method") %></summary>
+      <div class="stack">
+        <p><%= t(".outcomes") %></p>
+        <p><%= t(".controls") %></p>
+      </div>
+    </details>
   </header>
 
   <nav class="findings__languages cluster" aria-label="<%= t(".languages") %>" data-turbo="false">
