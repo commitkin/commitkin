@@ -885,6 +885,31 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_no_horizontal_overflow
   end
 
+  test "mobile visitors can read the Undici HTTP/2 bridge failure and follow related JavaScript findings" do
+    open_bookmarked_finding "undici"
+    assert_selector "pre", text: "content-encoding=null"
+    assert_selector "pre", text: "302 !== 200"
+    assert_link href: finding_path("pierre-highlights")
+    assert_link href: finding_path("dayjs")
+    assert_no_horizontal_overflow
+  end
+
+  test "mobile visitors can read the Vitest separator mismatch and follow related JavaScript findings" do
+    open_bookmarked_finding "vitest-stryker"
+    assert_selector "pre", text: 'mutantRun: {"status":"survived","nrOfTests":0}'
+    assert_link href: finding_path("pierre-highlights")
+    assert_link href: finding_path("dayjs")
+    assert_no_horizontal_overflow
+  end
+
+  test "mobile visitors can read the hickory-server compile error and follow related Rust findings" do
+    open_bookmarked_finding "hickory-server-iroh"
+    assert_selector "pre", text: "error[E0046]: not all trait items implemented, missing: `metrics_label`"
+    assert_link href: finding_path("rust-bindgen")
+    assert_link href: finding_path("chrono")
+    assert_no_horizontal_overflow
+  end
+
   test "mobile visitors can compare Deno’s encoded and original npm imports" do
     open_bookmarked_finding "rust-url-deno"
     assert_selector ".finding__output", text: '<import { helper } from "npm:package@%5E1.2.3/subpath";'

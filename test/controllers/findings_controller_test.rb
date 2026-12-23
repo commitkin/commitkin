@@ -12,6 +12,7 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
     "go-fs" => 156653398989,
     "go-gh" => 156419737035,
     "go-unifi" => 156419857267,
+    "hickory-server-iroh" => 158817977503,
     "interpolate" => 157031644314,
     "kubernetes-airflow" => 157168019536,
     "nsgo" => 156476469399,
@@ -20,7 +21,9 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
     "rust-url-deno" => 157247936923,
     "starlette" => 157107252320,
     "transformers" => 157117658709,
-    "umath" => 157032827321
+    "umath" => 157032827321,
+    "undici" => 158815181621,
+    "vitest-stryker" => 158815930247
   }.freeze
 
   setup do
@@ -39,14 +42,14 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
     assert_select "main header a[href=?]", finding_path("click-typer")
     assert_select "main header a[href=?]", mcp_guide_path(anchor: "public")
     assert_select "main header details p", text: I18n.t("findings.index.controls")
-    assert_select "main .eyebrow", "77 historical replays"
+    assert_select "main .eyebrow", "80 historical replays"
     assert_select "aside[aria-labelledby=migrations] a[href=?]", "https://app.commitkin.com/cli#migrate"
     groups = {
-      "JavaScript" => %w[pierre-highlights dayjs jsdom lezer-lr react-hook-form typescript-eslint],
+      "JavaScript" => %w[pierre-highlights dayjs jsdom lezer-lr react-hook-form typescript-eslint undici vitest-stryker],
       "Python" => %w[anthropic-pydantic-ai click-kedro click-typer cython docutils kubernetes-airflow opentelemetry-api-fastapi packaging packaging-markers pandas-index pydantic-expression pytest pytest-xdist-nodeid pytest-fixture-registry starlette transformers],
       "PHP" => %w[commonmark composer doctrine-orm guzzle-psr7 laravel-framework monolog php-parser phpdotenv phpstan-infinite phpunit symfony twig],
       "Go" => %w[banbot chalkos chi client-golang confighttp datadog-api-client-go flow-vault agentfox-workspace-api go-fabric go-fs go-gh go-unifi google-cloudtasks inference-gateway-sdk interpolate nsgo parse pflag pgx quic-go],
-      "Rust" => %w[rust-bindgen chrono flate2 rust-libc rust-object aws-smithy-types rust-url-deno],
+      "Rust" => %w[rust-bindgen chrono flate2 hickory-server-iroh rust-libc rust-object aws-smithy-types rust-url-deno],
       "Ruby" => %w[actionview-rspec-rails activerecord-heya concurrent-ruby fluentd grape i18n-discourse json-trino minitest protocol-http1 puma puma-excon rbs rdoc ruby-llm umath websocket-driver-actioncable]
     }
     assert_select "main nav[aria-label=?] a", I18n.t("findings.index.languages") do |links|
@@ -110,9 +113,12 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
         when "agentfox-workspace-api" then "https://github.com/commitkin/demo-agentkit-go/pull/1"
         when "anthropic-pydantic-ai" then "https://github.com/commitkin/demo-anthropic-sdk-python/pull/1"
         when "go-fs" then "https://github.com/commitkin/demo-go-fs-multipart/pull/1"
+        when "hickory-server-iroh" then "https://github.com/commitkin/demo-hickory-server/pull/1"
         when "kubernetes-airflow" then "https://github.com/commitkin/demo-kubernetes-python/pull/1"
         when "opentelemetry-api-fastapi" then "https://github.com/commitkin/demo-opentelemetry-api/pull/1"
         when "rust-url-deno" then "https://github.com/commitkin/demo-rust-url/pull/1"
+        when "undici" then "https://github.com/commitkin/demo-undici/pull/22"
+        when "vitest-stryker" then "https://github.com/commitkin/demo-vitest/pull/1"
         else "https://github.com/commitkin/demo-#{id}/pull/1"
         end
         assert_select "a[href=?]", demo
@@ -639,6 +645,22 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
       get finding_path(id)
       assert_select "#investigation", text: scope
     end
+  end
+
+  test "new Undici, Vitest and hickory-server findings preserve full YAML text including hashes" do
+    get finding_path("undici")
+    assert_select ".finding__impact", /agentconnect’s GitHub review client/
+    assert_select ".summary-list dd", %r{modeled on undici’s test/fixtures/global-fetch-redirect\.js}
+    assert_select ".finding__output", /content-encoding=null/
+    assert_select ".finding__output", /302 !== 200/
+
+    get finding_path("vitest-stryker")
+    assert_select ".finding__impact", /Stryker #6210\./
+    assert_select ".summary-list dd", /semver\.satisfies\('5\.0\.0-beta\.7', '>=4\.1\.0'\)/
+
+    get finding_path("hickory-server-iroh")
+    assert_select "article p", /#\[cfg\(feature = "metrics"\)\] from ZoneHandler::metrics_label\(\)/
+    assert_select ".finding__output", /error\[E0046\]: not all trait items implemented, missing: `metrics_label`/
   end
 
   test "unknown findings are not public pages" do
