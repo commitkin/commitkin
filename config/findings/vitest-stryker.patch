@@ -1,0 +1,353 @@
+diff --git a/dist/src/stryker-setup.js b/dist/src/stryker-setup.js
+index aecfacb..6efcf23 100644
+--- a/dist/src/stryker-setup.js
++++ b/dist/src/stryker-setup.js
+@@ -7,6 +7,7 @@ const mode = inject('mode');
+ const ns = globalThis[globalNamespace] || (globalThis[globalNamespace] = {});
+ ns.hitLimit = inject('hitLimit');
+ const isGreaterThanVitest4Point1 = inject('isGreaterThanVitest4Point1');
++const testNameSeparator = inject('testNameSeparator');
+ if (mode === 'mutant') {
+     beforeAll(() => {
+         ns.hitCount = 0;
+@@ -36,7 +37,7 @@ if (mode === 'mutant') {
+ else {
+     ns.activeMutant = undefined;
+     beforeEach(({ task }) => {
+-        ns.currentTestId = toRawTestId(task);
++        ns.currentTestId = toRawTestId(task, testNameSeparator);
+     });
+     afterEach(() => {
+         ns.currentTestId = undefined;
+@@ -56,16 +57,16 @@ else {
+     }
+ }
+ // Stryker disable all: this file is copied to the sandbox dir
+-function collectTestName({ name, suite, }) {
++function collectTestName({ name, suite, }, separator = ' ') {
+     const nameParts = [name];
+     let currentSuite = suite;
+     while (currentSuite) {
+         nameParts.unshift(currentSuite.name);
+         currentSuite = currentSuite.suite;
+     }
+-    return nameParts.join(' ').trim();
++    return nameParts.join(separator).trim();
+ }
+-function toRawTestId(test) {
+-    return `${test.file?.filepath ?? 'unknown.js'}#${collectTestName(test)}`;
++function toRawTestId(test, separator = ' ') {
++    return `${test.file?.filepath ?? 'unknown.js'}#${collectTestName(test, separator)}`;
+ }
+ //# sourceMappingURL=stryker-setup.js.map
+\ No newline at end of file
+diff --git a/dist/src/test-helpers.js b/dist/src/test-helpers.js
+index 56cc786..9bce3bf 100644
+--- a/dist/src/test-helpers.js
++++ b/dist/src/test-helpers.js
+@@ -1,16 +1,18 @@
+ // Don't merge this file into 'vitest-helpers.ts'!
+ // This file is used from the testing environment (via stryker-setup.js) and thus could be loaded into the browser (when using vitest with browser mode).
+ // Thus we should avoid unnecessary dependencies in this file.
+-export function collectTestName({ name, suite, }) {
++export const VITEST_MODERN_TEST_NAME_SEPARATOR = ' > ';
++export const VITEST_LEGACY_TEST_NAME_SEPARATOR = ' ';
++export function collectTestName({ name, suite, }, separator = VITEST_LEGACY_TEST_NAME_SEPARATOR) {
+     const nameParts = [name];
+     let currentSuite = suite;
+     while (currentSuite) {
+         nameParts.unshift(currentSuite.name);
+         currentSuite = currentSuite.suite;
+     }
+-    return nameParts.join(' ').trim();
++    return nameParts.join(separator).trim();
+ }
+-export function toRawTestId(test) {
+-    return `${test.file?.filepath ?? 'unknown.js'}#${collectTestName(test)}`;
++export function toRawTestId(test, separator = VITEST_LEGACY_TEST_NAME_SEPARATOR) {
++    return `${test.file?.filepath ?? 'unknown.js'}#${collectTestName(test, separator)}`;
+ }
+ //# sourceMappingURL=test-helpers.js.map
+\ No newline at end of file
+diff --git a/dist/src/vitest-helpers.js b/dist/src/vitest-helpers.js
+index 7dce871..075b5df 100644
+--- a/dist/src/vitest-helpers.js
++++ b/dist/src/vitest-helpers.js
+@@ -17,11 +17,11 @@ function convertTaskStateToTestStatus(taskState, testMode) {
+     }
+     return TestStatus.Failed;
+ }
+-export function convertTestToTestResult(test) {
++export function convertTestToTestResult(test, separator) {
+     const status = convertTaskStateToTestStatus(test.result?.state, test.mode);
+     const baseTestResult = {
+-        id: normalizeTestId(toRawTestId(test)),
+-        name: collectTestName(test),
++        id: normalizeTestId(toRawTestId(test, separator)),
++        name: collectTestName(test, separator),
+         timeSpentMs: test.result?.duration ?? 0,
+         fileName: test.file?.filepath && path.resolve(test.file.filepath),
+         startPosition: test.location && {
+diff --git a/dist/src/vitest-test-runner.js b/dist/src/vitest-test-runner.js
+index fa27573..f89fb2a 100644
+--- a/dist/src/vitest-test-runner.js
++++ b/dist/src/vitest-test-runner.js
+@@ -7,6 +7,7 @@ import { commonTokens, tokens, } from '@stryker-mutator/api/plugin';
+ import { DryRunStatus, toMutantRunResult, determineHitLimitReached, TestStatus, } from '@stryker-mutator/api/test-runner';
+ import { errorToString, escapeRegExp, normalizeFileName, notEmpty, testFilesProvided, } from '@stryker-mutator/util';
+ import { vitestWrapper } from './vitest-wrapper.js';
++import { VITEST_MODERN_TEST_NAME_SEPARATOR, VITEST_LEGACY_TEST_NAME_SEPARATOR, } from './test-helpers.js';
+ import { convertTestToTestResult, fromTestId, collectTestsFromSuite, normalizeCoverage, isErrorCodeError, VITEST_ERROR_CODES, } from './vitest-helpers.js';
+ const STRYKER_SETUP = fileURLToPath(new URL('./stryker-setup.js', import.meta.url));
+ export class VitestTestRunner {
+@@ -25,18 +26,23 @@ export class VitestTestRunner {
+         this.globalNamespace = globalNamespace;
+         this.options = options;
+     }
++    get #testNameSeparator() {
++        return semver.gte(vitestWrapper.version, '5.0.0-0')
++            ? VITEST_MODERN_TEST_NAME_SEPARATOR
++            : VITEST_LEGACY_TEST_NAME_SEPARATOR;
++    }
+     capabilities() {
+         return { reloadEnvironment: true };
+     }
+     #getVitestPoolConfig(version) {
+-        if (semver.satisfies(version, '<1.0.0')) {
++        if (semver.lt(version, '1.0.0')) {
+             return {
+                 threads: true,
+                 maxThreads: 1,
+                 minThreads: 1,
+             };
+         }
+-        if (semver.satisfies(version, '<4.1.0')) {
++        if (semver.lt(version, '4.1.0')) {
+             return {
+                 pool: 'threads',
+                 poolOptions: {
+@@ -84,7 +90,8 @@ export class VitestTestRunner {
+             onConsoleLog: () => false,
+         });
+         this.ctx.provide('globalNamespace', this.globalNamespace);
+-        this.ctx.provide('isGreaterThanVitest4Point1', semver.satisfies(vitestWrapper.version, '>=4.1.0'));
++        this.ctx.provide('isGreaterThanVitest4Point1', semver.gte(vitestWrapper.version, '4.1.0'));
++        this.ctx.provide('testNameSeparator', this.#testNameSeparator);
+         this.ctx.config.browser.screenshotFailures = false;
+         this.ctx.projects.forEach((project) => {
+             project.config.setupFiles = [
+@@ -175,7 +182,7 @@ export class VitestTestRunner {
+             .filter((test) => test.result); // if no result: it was skipped because of bail
+         let failure = false;
+         const testResults = tests.map((test) => {
+-            const testResult = convertTestToTestResult(test);
++            const testResult = convertTestToTestResult(test, this.#testNameSeparator);
+             failure ||= testResult.status === TestStatus.Failed;
+             return testResult;
+         });
+diff --git a/src/stryker-setup.ts b/src/stryker-setup.ts
+index ff31bed..009423a 100644
+--- a/src/stryker-setup.ts
++++ b/src/stryker-setup.ts
+@@ -20,6 +20,8 @@ const mode = inject('mode');
+ const ns = globalThis[globalNamespace] || (globalThis[globalNamespace] = {});
+ ns.hitLimit = inject('hitLimit');
+ const isGreaterThanVitest4Point1 = inject('isGreaterThanVitest4Point1');
++// Must match the separator the runner filters with; see test-helpers.ts
++const testNameSeparator = inject('testNameSeparator');
+ 
+ if (mode === 'mutant') {
+   beforeAll(() => {
+@@ -50,7 +52,7 @@ if (mode === 'mutant') {
+   ns.activeMutant = undefined;
+ 
+   beforeEach(({ task }) => {
+-    ns.currentTestId = toRawTestId(task);
++    ns.currentTestId = toRawTestId(task, testNameSeparator);
+   });
+ 
+   afterEach(() => {
+@@ -72,24 +74,27 @@ if (mode === 'mutant') {
+ }
+ 
+ // Stryker disable all: this file is copied to the sandbox dir
+-function collectTestName({
+-  name,
+-  suite,
+-}: {
+-  name: string;
+-  suite?: RunnerTestSuite;
+-}): string {
++function collectTestName(
++  {
++    name,
++    suite,
++  }: {
++    name: string;
++    suite?: RunnerTestSuite;
++  },
++  separator: string,
++): string {
+   const nameParts = [name];
+   let currentSuite = suite;
+   while (currentSuite) {
+     nameParts.unshift(currentSuite.name);
+     currentSuite = currentSuite.suite;
+   }
+-  return nameParts.join(' ').trim();
++  return nameParts.join(separator).trim();
+ }
+ 
+-function toRawTestId(test: RunnerTestCase): string {
+-  return `${test.file?.filepath ?? 'unknown.js'}#${collectTestName(test)}`;
++function toRawTestId(test: RunnerTestCase, separator: string): string {
++  return `${test.file?.filepath ?? 'unknown.js'}#${collectTestName(test, separator)}`;
+ }
+ // Stryker restore all
+ 
+@@ -101,6 +106,7 @@ declare module 'vitest' {
+     activeMutant: string | undefined;
+     mode: 'mutant' | 'dry-run';
+     isGreaterThanVitest4Point1: boolean;
++    testNameSeparator: string;
+   }
+   interface TaskMeta {
+     hitCount: number | undefined;
+diff --git a/src/test-helpers.ts b/src/test-helpers.ts
+index 1cf9538..fcaaa37 100644
+--- a/src/test-helpers.ts
++++ b/src/test-helpers.ts
+@@ -4,22 +4,37 @@ import type { RunnerTestCase, RunnerTestSuite } from 'vitest';
+ // This file is used from the testing environment (via stryker-setup.js) and thus could be loaded into the browser (when using vitest with browser mode).
+ // Thus we should avoid unnecessary dependencies in this file.
+ 
+-export function collectTestName({
+-  name,
+-  suite,
+-}: {
+-  name: string;
+-  suite?: RunnerTestSuite;
+-}): string {
++/**
++ * The separator Vitest itself uses between the suite chain and the test name.
++ * Vitest 5 matches `testNamePattern` against the full chain joined with `' > '`;
++ * before that it was a plain space.
++ * @see https://vitest.dev/guide/migration/
++ */
++export const VITEST_MODERN_TEST_NAME_SEPARATOR = ' > ';
++export const VITEST_LEGACY_TEST_NAME_SEPARATOR = ' ';
++
++export function collectTestName(
++  {
++    name,
++    suite,
++  }: {
++    name: string;
++    suite?: RunnerTestSuite;
++  },
++  separator: string = VITEST_LEGACY_TEST_NAME_SEPARATOR,
++): string {
+   const nameParts = [name];
+   let currentSuite = suite;
+   while (currentSuite) {
+     nameParts.unshift(currentSuite.name);
+     currentSuite = currentSuite.suite;
+   }
+-  return nameParts.join(' ').trim();
++  return nameParts.join(separator).trim();
+ }
+ 
+-export function toRawTestId(test: RunnerTestCase): string {
+-  return `${test.file?.filepath ?? 'unknown.js'}#${collectTestName(test)}`;
++export function toRawTestId(
++  test: RunnerTestCase,
++  separator: string = VITEST_LEGACY_TEST_NAME_SEPARATOR,
++): string {
++  return `${test.file?.filepath ?? 'unknown.js'}#${collectTestName(test, separator)}`;
+ }
+diff --git a/src/vitest-helpers.ts b/src/vitest-helpers.ts
+index c1cc197..d770456 100644
+--- a/src/vitest-helpers.ts
++++ b/src/vitest-helpers.ts
+@@ -30,11 +30,14 @@ function convertTaskStateToTestStatus(
+   return TestStatus.Failed;
+ }
+ 
+-export function convertTestToTestResult(test: RunnerTestCase): TestResult {
++export function convertTestToTestResult(
++  test: RunnerTestCase,
++  separator?: string,
++): TestResult {
+   const status = convertTaskStateToTestStatus(test.result?.state, test.mode);
+   const baseTestResult: BaseTestResult = {
+-    id: normalizeTestId(toRawTestId(test)),
+-    name: collectTestName(test),
++    id: normalizeTestId(toRawTestId(test, separator)),
++    name: collectTestName(test, separator),
+     timeSpentMs: test.result?.duration ?? 0,
+     fileName: test.file?.filepath && path.resolve(test.file.filepath),
+     startPosition: test.location && {
+diff --git a/src/vitest-test-runner.ts b/src/vitest-test-runner.ts
+index 2e0b4b2..9893ee7 100644
+--- a/src/vitest-test-runner.ts
++++ b/src/vitest-test-runner.ts
+@@ -36,6 +36,10 @@ import {
+ } from '@stryker-mutator/util';
+ 
+ import { vitestWrapper, Vitest } from './vitest-wrapper.js';
++import {
++  VITEST_MODERN_TEST_NAME_SEPARATOR,
++  VITEST_LEGACY_TEST_NAME_SEPARATOR,
++} from './test-helpers.js';
+ import {
+   convertTestToTestResult,
+   fromTestId,
+@@ -87,12 +91,18 @@ export class VitestTestRunner implements TestRunner {
+     this.options = options as VitestRunnerOptionsWithStrykerOptions;
+   }
+ 
++  get #testNameSeparator(): string {
++    return semver.gte(vitestWrapper.version, '5.0.0-0')
++      ? VITEST_MODERN_TEST_NAME_SEPARATOR
++      : VITEST_LEGACY_TEST_NAME_SEPARATOR;
++  }
++
+   public capabilities(): TestRunnerCapabilities {
+     return { reloadEnvironment: true };
+   }
+ 
+   #getVitestPoolConfig(version: string) {
+-    if (semver.satisfies(version, '<1.0.0')) {
++    if (semver.lt(version, '1.0.0')) {
+       return {
+         threads: true,
+         maxThreads: 1,
+@@ -100,7 +110,7 @@ export class VitestTestRunner implements TestRunner {
+       };
+     }
+ 
+-    if (semver.satisfies(version, '<4.1.0')) {
++    if (semver.lt(version, '4.1.0')) {
+       return {
+         pool: 'threads',
+         poolOptions: {
+@@ -155,8 +165,9 @@ export class VitestTestRunner implements TestRunner {
+     this.ctx.provide('globalNamespace', this.globalNamespace);
+     this.ctx.provide(
+       'isGreaterThanVitest4Point1',
+-      semver.satisfies(vitestWrapper.version, '>=4.1.0'),
++      semver.gte(vitestWrapper.version, '4.1.0'),
+     );
++    this.ctx.provide('testNameSeparator', this.#testNameSeparator);
+     this.ctx.config.browser.screenshotFailures = false;
+     this.ctx.projects.forEach((project) => {
+       project.config.setupFiles = [
+@@ -262,7 +273,7 @@ export class VitestTestRunner implements TestRunner {
+ 
+     let failure = false;
+     const testResults = tests.map((test) => {
+-      const testResult = convertTestToTestResult(test);
++      const testResult = convertTestToTestResult(test, this.#testNameSeparator);
+       failure ||= testResult.status === TestStatus.Failed;
+       return testResult;
+     });

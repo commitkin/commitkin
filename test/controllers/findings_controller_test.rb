@@ -12,7 +12,6 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
     "go-fs" => 156653398989,
     "go-gh" => 156419737035,
     "go-unifi" => 156419857267,
-    "hickory-server-iroh" => 158817977503,
     "interpolate" => 157031644314,
     "kubernetes-airflow" => 157168019536,
     "nsgo" => 156476469399,
@@ -21,9 +20,7 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
     "rust-url-deno" => 157247936923,
     "starlette" => 157107252320,
     "transformers" => 157117658709,
-    "umath" => 157032827321,
-    "undici" => 158815181621,
-    "vitest-stryker" => 158815930247
+    "umath" => 157032827321
   }.freeze
 
   setup do
@@ -69,6 +66,9 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
     end
 
     assert_select "#websocket-driver-actioncable .badge--pass", "Verified locally"
+    assert_select "#undici .badge--pass", "Verified locally"
+    assert_select "#vitest-stryker .badge--pass", "Verified locally"
+    assert_select "#hickory-server-iroh .badge--pass", "Verified locally"
     assert_select "#minitest .badge--caution", "Review required"
     assert_select "#pytest-xdist-nodeid .badge--caution", "Installed package changed"
     assert_select "#rust-object .badge--caution", "Dependency changed"
@@ -84,7 +84,7 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
         finding = I18n.t("findings.cases").find { it[:id] == id }
         assert_select "h1", finding[:headline]
         assert_select ".finding__comparison .badge" do |badges|
-          expected = COMPARISON_ONLY.key?(id) ? %w[Passed Failed Passed] : %w[Passed Failed Failed Passed]
+          expected = finding[:observations][:retry].present? ? %w[Passed Failed Failed Passed] : %w[Passed Failed Passed]
           assert_equal expected, badges.map(&:text), id
         end
         finding[:observations].each_value do |observation|
@@ -129,10 +129,10 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
         if (check_id = COMPARISON_ONLY[id])
           assert_select "a[href=?]", "#{demo}/checks?check_run_id=#{check_id}"
           assert_select "#investigation", count: 0
-          assert_select ".finding__comparison dt", text: "Repeat run", count: 0
         else
           assert_select "#investigation", count: 1
         end
+        assert_select ".finding__comparison dt", text: "Repeat run", count: finding[:observations][:retry].present? ? 1 : 0
       end
     end
   end
@@ -146,6 +146,8 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
       "lezer-lr" => [ 2, 153392963413, "02f95926923a3f6e456b173c13ccf7840d6169452013095c6850102e501d105b" ],
       "react-hook-form" => [ 2, 153396653620, "e54ff98b12f014f1ee4ac74f21fcb9888240cc81971465b34034ecf6585d2d44" ],
       "typescript-eslint" => [ 2, 153398754478, "92bbea395c60bec9c6c578cc1a768f52648eac5f60c5137233bb9e563008e011" ],
+      "undici" => [ 22, 158815181621, "63a8168b8599c6e93e0af8991c8e951abca7824c108ea63347570786783a2ae1" ],
+      "vitest-stryker" => [ 1, 158815930247, "423938b8a11497f3e039e337058886656e04a9d056e16349954670bbe143df9f" ],
       "click-kedro" => [ 2, 152946767271, "e016c3dce87995b3467bbb6f11017bf02a580d8b7d1d07bf3e89424431b2b3e4" ],
       "cython" => [ 4, 152947801022, "e66c676b3543fb7e8acfea95ef94bdd2036a417d2c4947b7705dbdb3a551bb7f" ],
       "docutils" => [ 2, 152946703628, "c73516662b4245987b6ada8472ab841f1b2ce4fca00f7df5a7d32737be409175" ],
@@ -180,6 +182,7 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
       "rust-bindgen" => [ 2, 153483817252, "ee292ea119bfb31844b1b5d1f2a0863299164c9c1ec46ffb33ec14827aa96dac" ],
       "chrono" => [ 2, 153483299965, "5aed9c938dc2faa97da067e1ba375e79d28a911e24072ed5eeba7f1802476fe2" ],
       "flate2" => [ 2, 153483449350, "089d2877e8b5890daf272bca2d4dd64915dee73c458275601f65efe227475ddb" ],
+      "hickory-server-iroh" => [ 1, 158817977503, "5e9c72c9ebec887269e7d46cb9e2fabbcf6075bd136d9709cc79b708bc424f02" ],
       "rust-libc" => [ 2, 153483944826, "7198f9d3e1c2ef61de417fe6867e91bde7e49f3a81311877f15b1aacb71d2830" ],
       "rust-object" => [ 2, 153484075527, "7edc9419b019635a05e1d1b214251119024ae60452a9a4393e63f243b918f1ee" ],
       "aws-smithy-types" => [ 2, 153483585236, "38d87246ffe6caf272c726d61a78bc829d27b9b520580a2a7309a55e9c4e929e" ],
@@ -203,9 +206,14 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
     replays.each do |id, (number, check_id, digest)|
       get finding_path(id)
       assert_response :success
-      pr = "https://github.com/commitkin/demo-#{id}/pull/#{number}"
+      repo = case id
+      when "vitest-stryker" then "demo-vitest"
+      when "hickory-server-iroh" then "demo-hickory-server"
+      else "demo-#{id}"
+      end
+      pr = "https://github.com/commitkin/#{repo}/pull/#{number}"
       command = "commitkin investigate --pr #{pr}"
-      side = %w[dayjs jsdom lezer-lr react-hook-form typescript-eslint pytest rust-bindgen rust-libc i18n-discourse puma puma-excon rbs].include?(id) ? "producer" : "consumer"
+      side = %w[dayjs jsdom lezer-lr react-hook-form typescript-eslint undici pytest rust-bindgen rust-libc i18n-discourse puma puma-excon rbs].include?(id) ? "producer" : "consumer"
       review = %w[jsdom click-kedro cython pandas-index packaging-markers pydantic-expression php-parser inference-gateway-sdk pflag pgx flate2 aws-smithy-types fluentd minitest].include?(id)
       custom_build = %w[cython pandas-index doctrine-orm laravel-framework monolog rust-bindgen rust-libc rust-object].include?(id)
 
@@ -654,6 +662,11 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
     assert_select ".finding__output", /content-encoding=null.*302 !== 200/m
     assert_select ".summary-list dd", %r{modeled offline HTTP/2 test.*test/fixtures/global-fetch-redirect\.js.*rather than verbatim agentconnect source}
     assert_select "article p", /PR 5860 reverted PR 5811.*8\.11\.1.*1d4ea0a883bf/
+    assert_select "#investigation" do
+      assert_select ".badge--pass", "Verified locally"
+      assert_select "p", /base passed and the proposed change failed once/
+      assert_select "details .meta", /prepared_image_changed/
+    end
   end
 
   test "Vitest distinguishes the four survived mutants from the fifth test-count assertion and local control" do
@@ -662,6 +675,11 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
     assert_select ".finding__comparison dd", /All 5 ran 0 tests \(4 survived instead of killed, 1 failed nrOfTests\)/
     assert_select ".summary-list dd", /semver\.satisfies\('5\.0\.0-beta\.7', '>=4\.1\.0'\).*FixtureAccessError/
     assert_select "article p", %r{dist/task-utils\.js.*packed before the tinybench and tinyexec range alignment.*four runtime source files}
+    assert_select "#investigation" do
+      assert_select ".badge--pass", "Verified locally"
+      assert_select "p", /base passed and the proposed change failed once/
+      assert_select "details .meta", /prepared_image_changed/
+    end
   end
 
   test "Iroh distinguishes the hickory-server compile error from its standalone extraction and local fix" do
@@ -671,6 +689,11 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
     assert_select ".summary-list dd", "fae7555f897c → 6cf229b98e27"
     assert_select ".summary-list dd", /proposed merge d8c0f8fcfabd.*published 1\.5\.0 crates\.io dependencies.*integration_mainline/
     assert_select "article p", /4-line fn metrics_label.*PR 4714.*10 passing tests/
+    assert_select "#investigation" do
+      assert_select ".badge--pass", "Verified locally"
+      assert_select "p", /base passed and the proposed change failed once/
+      assert_select "details .meta", /prepared_image_changed/
+    end
   end
 
   test "unknown findings are not public pages" do

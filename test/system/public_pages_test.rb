@@ -890,6 +890,7 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_selector ".finding__output", text: "content-encoding=null"
     assert_selector ".finding__output", text: "302 !== 200"
     assert_selector ".finding__comparison", text: "Both passed locally with Undici’s PR 5860 revert"
+    assert_selector "#investigation .badge--pass", text: "Verified locally"
     assert_link href: finding_path("pierre-highlights")
     assert_no_horizontal_overflow
     click_link href: finding_path("dayjs")
@@ -900,6 +901,7 @@ class PublicPagesTest < ApplicationSystemTestCase
     open_bookmarked_finding "vitest-stryker"
     assert_selector ".finding__output", text: 'mutantRun: {"status":"survived","nrOfTests":0}'
     assert_selector ".finding__comparison", text: "All 5 ran 0 tests (4 survived instead of killed, 1 failed nrOfTests)"
+    assert_selector "#investigation .badge--pass", text: "Verified locally"
     assert_link href: finding_path("dayjs")
     assert_no_horizontal_overflow
     click_link href: finding_path("pierre-highlights")
@@ -910,6 +912,7 @@ class PublicPagesTest < ApplicationSystemTestCase
     open_bookmarked_finding "hickory-server-iroh"
     assert_selector ".finding__output", text: "error[E0046]: not all trait items implemented, missing: `metrics_label`"
     assert_selector ".finding__comparison", text: "All 10 offline library tests passed locally with the 4-line fix"
+    assert_selector "#investigation .badge--pass", text: "Verified locally"
     assert_link href: finding_path("chrono")
     assert_no_horizontal_overflow
     click_link href: finding_path("rust-bindgen")
