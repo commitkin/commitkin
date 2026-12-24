@@ -67,6 +67,11 @@ en:
         That means the unmodified attempts matched CI on test outcomes, wheel hashes,
         dependency fingerprints and normalized diagnostics. CI never ran the patch.
         Costs and token counts are unknown.
+      prepared_image_outcome: >-
+        CLI result · %{outcome}. Only prepared_image_changed differed from local
+        container preparation; the base image configuration, platform, built artifacts,
+        unrelated dependencies and failure fingerprint matched CI. A local pass
+        doesn’t establish upstream acceptance.
       outcome: >-
         CLI result · %{outcome}. The CLI reported no differences in the measured
         replay inputs. A local pass doesn’t establish upstream acceptance.
