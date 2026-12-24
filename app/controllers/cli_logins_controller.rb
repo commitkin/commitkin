@@ -15,15 +15,14 @@ class CLILoginsController < ApplicationController
   end
 
   def create
-    proof = params.expect(:cli_approval)
+    proof, decision = params.expect(:cli_approval, :decision)
     return invalid_code unless proof.is_a?(String)
 
-    authorization = CLIDeviceAuthorization.find_signed(proof, purpose: approval_purpose)
-    decision = params.expect(:decision)
     return head :bad_request unless %w[approve deny].include?(decision)
-    return invalid_code unless authorization&.decide(Current.session, approve: decision == "approve")
 
+    authorization = CLIDeviceAuthorization.find_signed(proof, purpose: approval_purpose)
     @approved = decision == "approve"
+    invalid_code unless authorization&.decide(Current.session, approve: @approved)
   end
 
   def destroy

@@ -47,7 +47,10 @@ class CLILoginTest < ActionDispatch::IntegrationTest
     %w[session consumers investigations].each do |endpoint|
       get "/api/cli/#{endpoint}", headers: bearer(token)
       assert_response :unauthorized
+      assert_equal "no-store", response.headers["Cache-Control"]
     end
+    delete "/api/cli/session", headers: bearer(token)
+    assert_response :unauthorized
   end
 
   test "approval is bound to the reviewing browser session and can be denied" do
@@ -139,11 +142,12 @@ class CLILoginTest < ActionDispatch::IntegrationTest
   end
 
   test "expired approvals disappear from the device list" do
+    freeze_time
     codes = start_login
     post cli_login_path, params: { cli_approval: review(codes), decision: "approve" }
     get cli_path
     assert_select "#cli-devices strong", "Laptop"
-    travel 11.minutes
+    travel codes.fetch("expires_in").seconds
     get cli_path
     assert_select "#cli-devices strong", count: 0
     assert_equal "expired_token", poll(codes)["error"]

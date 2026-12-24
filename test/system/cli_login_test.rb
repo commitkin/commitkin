@@ -28,6 +28,26 @@ class CLILoginSystemTest < ApplicationSystemTestCase
     assert_nil CLISession.for_token(token)
   end
 
+  test "retry an invalid code and deny the device" do
+    user = users(:one)
+    stub_github_access(user)
+    sign_in_via_github(user)
+    codes = CLIDeviceAuthorization.start!(device_name: "Laptop")
+    visit cli_login_path
+    fill_in I18n.t("cli_logins.new.code"), with: "INVALID"
+    click_button I18n.t("cli_logins.new.continue")
+    assert_text I18n.t("cli_logins.invalid")
+
+    fill_in I18n.t("cli_logins.new.code"), with: codes[:user_code]
+    click_button I18n.t("cli_logins.new.continue")
+    assert_text "Laptop"
+    click_button I18n.t("cli_logins.review.deny")
+    assert_text I18n.t("cli_logins.create.denied")
+    click_link I18n.t("cli_logins.create.devices")
+    assert_text I18n.t("cli.devices.empty")
+    assert_equal "access_denied", CLIDeviceAuthorization.redeem(codes[:device_code])[:error]
+  end
+
   test "a stale browser session asks for GitHub sign-in before code entry" do
     user = users(:one)
     stub_github_access(user)

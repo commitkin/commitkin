@@ -14,7 +14,7 @@ class User < ApplicationRecord
   def cli_devices
     # Redemption replaces an approval with a session under the same ID. Read
     # approvals first so a poll between these queries cannot hide a device.
-    approvals = cli_device_authorizations.where(expires_at: Time.current..).to_a
+    approvals = cli_device_authorizations.unexpired.to_a
     (cli_sessions.to_a + approvals).uniq(&:id).sort_by(&:updated_at).reverse
   end
 

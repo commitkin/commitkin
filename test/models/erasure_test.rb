@@ -5,7 +5,7 @@ class ErasureTest < ActiveSupport::TestCase
     user = users(:one)
     device_token = user.cli_sessions.issue!(device_name: "Laptop")
     codes = CLIDeviceAuthorization.start!(device_name: "Desktop")
-    session = user.sessions.create!(user_agent: "private", ip_address: "127.0.0.1")
+    session = create(:session, user:)
     assert CLIDeviceAuthorization.lookup(codes[:user_code]).decide(session, approve: true)
     personal = personal_installation(user)
     app = create(:repository, github_installation: personal, private: true)

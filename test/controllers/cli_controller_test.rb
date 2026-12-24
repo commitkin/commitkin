@@ -7,6 +7,7 @@ class CLIControllerTest < ActionDispatch::IntegrationTest
     RunnerRelease.stub(:digests, @digests) { get cli_path }
 
     assert_response :success
+    assert_select "#cli-devices", count: 0
     assert_select "code", "commitkin login"
     assert_select "a[href=?]", cli_login_path, text: I18n.t("cli.setup.enter")
     assert_select "section[aria-labelledby=cli-usage] code", text: "commitkin check"
@@ -20,6 +21,23 @@ class CLIControllerTest < ActionDispatch::IntegrationTest
       assert_select "code.sha", digest
     end
     assert_select "a[href=?]", new_session_path, text: I18n.t("navigation.sign_in")
+  end
+
+  test "only the signed-in user's connected devices are listed for revocation" do
+    user = users(:one)
+    user.cli_sessions.issue!(device_name: "Laptop")
+    users(:two).cli_sessions.issue!(device_name: "Desktop")
+    sign_in_as user
+
+    get cli_path
+
+    assert_response :success
+    assert_equal "no-store", response.headers["Cache-Control"]
+    assert_select "#cli-devices" do
+      assert_select "strong", count: 1
+      assert_select "strong", text: "Laptop"
+      assert_select "form[action=?]", cli_device_path(user.cli_sessions.sole)
+    end
   end
 
   test "the setup guide connects skill installation, prompts and downstream discovery" do
@@ -60,6 +78,7 @@ class CLIControllerTest < ActionDispatch::IntegrationTest
       assert_select "a[href=?]", "#{Rails.configuration.x.docs_url}#verify-a-migration"
     end
     assert_select "section[aria-labelledby=release]" do
+      assert_select "p", text: I18n.t("cli.migrations.release.body")
       assert_select "p", text: /npm and Ruby.*without installing the upgrade or running tests/
       assert_select "a[href=?]", "#{Rails.configuration.x.docs_url}#check-a-release-across-applications"
     end
@@ -69,6 +88,7 @@ class CLIControllerTest < ActionDispatch::IntegrationTest
       assert_select "a[href=?]", "#{Rails.configuration.x.docs_url}#compare-migration-guides-across-a-release"
     end
     assert_select "section[aria-labelledby=consumers]" do
+      assert_select "p", text: I18n.t("cli.checks.discovery.description")
       assert_select "code", "commitkin consumers"
       assert_select "code", "commitkin consumers --human"
       assert_select "code", "commitkin consumers --consumer owner/app"

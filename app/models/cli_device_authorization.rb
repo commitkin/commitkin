@@ -6,7 +6,12 @@ class CLIDeviceAuthorization < ApplicationRecord
   belongs_to :user, optional: true
   validates :device_name, format: { with: /\A[[:alnum:]][[:alnum:] ._()-]{0,79}\z/ }
 
-  scope :pending, -> { where(user_id: nil, denied_at: nil).where(expires_at: Time.current..) }
+  scope :unexpired, -> { where.not(expires_at: ..Time.current) }
+  scope :undecided, -> { where(user_id: nil, denied_at: nil) }
+
+  def self.prune
+    where(expires_at: ..Time.current).in_batches.delete_all
+  end
 
   def self.start!(device_name:)
     device_code = SecureRandom.hex(32)
@@ -19,7 +24,7 @@ class CLIDeviceAuthorization < ApplicationRecord
   def self.lookup(code)
     return unless code.is_a?(String) && code.bytesize <= 12
 
-    pending.find_by(user_code_digest: user_code_digest(code.delete(" -").upcase))
+    undecided.unexpired.find_by(user_code_digest: user_code_digest(code.delete(" -").upcase))
   end
 
   def self.user_code_digest(code)
@@ -28,13 +33,14 @@ class CLIDeviceAuthorization < ApplicationRecord
   private_class_method :user_code_digest
 
   def decide(session, approve:)
-    session.user.with_lock do
-      return false unless session.user.sessions.exists?(session.id)
+    user = session.user
+    user.with_lock do
+      return false unless user.sessions.exists?(session.id)
 
-      pending = self.class.pending.lock.find_by(id:)
-      return false unless pending
+      pending = self.class.undecided.lock.find_by(id:)
+      return false unless pending && pending.expires_at.future?
 
-      pending.update!(approve ? { user: session.user } : { denied_at: Time.current })
+      pending.update!(approve ? { user: } : { denied_at: Time.current })
     end
   end
 
