@@ -18,6 +18,7 @@ class McpGuideControllerTest < ActionDispatch::IntegrationTest
       assert_select "code", text: "https://app.commitkin.com/mcp"
       assert_select "code", text: /commitkin-codex/
       assert_select "code", text: /commitkin-claude/
+      assert_select "code", text: /callback/, count: 0
       assert_select "a[href=?]", "https://app.commitkin.com/account#mcp-connections"
     end
     assert_select "footer a[href=?]", mcp_guide_path, text: "MCP"

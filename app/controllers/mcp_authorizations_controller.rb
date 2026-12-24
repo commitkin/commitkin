@@ -2,17 +2,17 @@ class McpAuthorizationsController < Doorkeeper::AuthorizationsController
   layout "application"
   before_action :no_store
   rate_limit to: 30, within: 1.minute
-  content_security_policy do |policy|
-    policy.form_action :self, *McpClient::CLIENTS.values.map(&:last)
+  content_security_policy only: :new do |policy|
+    policy.form_action :self, -> { @callback }
   end
 
   def new
     return reauthenticate unless Current.user.github_access_available?
 
-    client_id, redirect_uri = params.expect(:client_id, :redirect_uri)
-    @client = McpClient.registered(client_id, redirect_uri)
+    @client = McpClient.registered(params.expect(:client_id))
     return head :bad_request unless @client && valid_request?
 
+    @callback = pre_auth.redirect_uri
     @diagnostics = pre_auth.scopes.include?(McpClient::DIAGNOSTICS)
     @consent = verifier.generate(pre_auth_params.to_h, purpose: purpose, expires_in: 10.minutes)
   end
@@ -38,6 +38,10 @@ class McpAuthorizationsController < Doorkeeper::AuthorizationsController
   end
 
   private
+
+  def pre_auth
+    @pre_auth ||= McpClient::PreAuthorization.new(Doorkeeper.configuration, pre_auth_params, current_resource_owner)
+  end
 
   def valid_request?
     request_params = pre_auth_params

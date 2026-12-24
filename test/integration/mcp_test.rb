@@ -7,7 +7,7 @@ class McpTest < ActionDispatch::IntegrationTest
     @user = users(:one)
     @client = "commitkin-codex"
     @verifier = SecureRandom.urlsafe_base64(48)
-    @authorization = { client_id: @client, redirect_uri: McpClient::CLIENTS.fetch(@client).last,
+    @authorization = { client_id: @client, redirect_uri: "http://127.0.0.1:51704/callback/wxckGCTHT31e",
       code_challenge: Doorkeeper::AccessGrant.generate_code_challenge(@verifier), code_challenge_method: "S256",
       response_type: "code", scope: McpClient::SCOPES.join(" "), state: "example", resource: McpClient.resource }
   end
@@ -315,9 +315,41 @@ class McpTest < ActionDispatch::IntegrationTest
     assert_not_requested unrelated_request
   end
 
+  test "overlapping logins keep their own callback while sharing one application per client" do
+    sign_in_as @user
+    [ [ "commitkin-codex", "127.0.0.1", 47831 ], [ "commitkin-claude", "localhost", 47832 ] ].each do |client, host, fixed_port|
+      @authorization.merge!(client_id: client, redirect_uri: "http://#{host}:#{fixed_port}/callback")
+      first = exchange_request
+      application = Doorkeeper::Application.find_by!(uid: client)
+      application.update!(redirect_uri: first[:redirect_uri])
+
+      @authorization[:redirect_uri] = "http://#{host}:54127/callback"
+      second = exchange_request
+      assert_equal first[:redirect_uri], application.reload.redirect_uri
+      post oauth_token_path, params: first.merge(redirect_uri: second[:redirect_uri])
+      assert_response :bad_request
+      assert_equal "invalid_grant", response.parsed_body.fetch("error")
+
+      [ second, first ].each do |exchange|
+        post oauth_token_path, params: exchange
+        assert_response :success
+      end
+      assert_equal 2, @user.mcp_tokens.where(application:).count
+    end
+  end
+
+  test "only the signed callback receives the decision and is allowed by the consent page" do
+    sign_in_as @user
+    @authorization.merge!(client_id: "commitkin-claude", redirect_uri: "http://localhost:52291/callback")
+    proof = consent
+    assert_includes response.headers.fetch("Content-Security-Policy").split("; "), "form-action 'self' http://localhost:52291/callback"
+    post oauth_authorize_path, params: { mcp_consent: proof, decision: "deny", redirect_uri: "http://localhost:52292/callback" }
+    assert_equal "access_denied", callback.fetch("error")
+  end
+
   test "reject wrong resource, redirects, missing PKCE, invalid scopes and tampered consent" do
     sign_in_as @user
-    [ { resource: "https://other.example" }, { redirect_uri: "http://127.0.0.1:9999/callback" },
+    [ { resource: "https://other.example" }, { redirect_uri: "http://localhost:9999/callback" }, { redirect_uri: nil },
       { code_challenge_method: "plain" }, { code_challenge: nil }, { scope: "write" }, { client_id: "unknown" }, { client_id: [ @client ] } ].each do |overrides|
       get oauth_authorize_path, params: @authorization.merge(overrides)
       assert_response :bad_request
@@ -335,6 +367,8 @@ class McpTest < ActionDispatch::IntegrationTest
   test "code requires its verifier and resource and cannot be reused" do
     sign_in_as @user
     request = exchange_request
+    post oauth_token_path, params: request.merge(redirect_uri: "http://127.0.0.1:51704/callback")
+    assert_response :bad_request
     post oauth_token_path, params: request.merge(code_verifier: "x" * 64)
     assert_response :bad_request
     post oauth_token_path, params: request.merge(resource: "https://other.example")
@@ -529,6 +563,7 @@ class McpTest < ActionDispatch::IntegrationTest
 
   def callback
     assert_response :see_other
+    assert_equal @authorization[:redirect_uri], response.location.split("?").first
     URI.decode_www_form(URI(response.location).query).to_h
   end
 

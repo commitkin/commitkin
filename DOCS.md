@@ -134,18 +134,16 @@ url = "https://app.commitkin.com/mcp"
 scopes = ["commitkin:read", "commitkin:diagnostics"]
 [mcp_servers.commitkin.oauth]
 client_id = "commitkin-codex"
-callback_port = 47831
-callback_url = "http://127.0.0.1:47831/callback"
 ```
 
 **Connected repositories in Claude Code.** If you already added the public server, remove its entry with `claude mcp remove commitkin` first.
 
 ```sh
-claude mcp add --transport http --client-id commitkin-claude --callback-port 47832 commitkin https://app.commitkin.com/mcp
+claude mcp add --transport http --client-id commitkin-claude commitkin https://app.commitkin.com/mcp
 claude mcp login commitkin
 ```
 
-Use these registered callback ports. In your browser, confirm the client and account. The default `commitkin:read` permission shares visible repository names, verified test commands, setup gaps, revisions and check summaries. The optional `commitkin:diagnostics` checkbox also allows failure and setup excerpts for individual executions. It starts unchecked. Your agent can send results to its provider. Obtain permission before sharing private evidence.
+In your browser, confirm the client and account. The default `commitkin:read` permission shares visible repository names, verified test commands, setup gaps, revisions and check summaries. The optional `commitkin:diagnostics` checkbox also allows failure and setup excerpts for individual executions. It starts unchecked. Your agent can send results to its provider. Obtain permission before sharing private evidence.
 
 [Revoke access in Account settings](https://app.commitkin.com/account#mcp-connections) to disconnect all MCP sessions for a client. Reconnect to change permissions. Signing out of the browser leaves MCP connections active. Never paste tokens or callback URLs into chat.
 

@@ -10,6 +10,7 @@ class McpTokensController < Doorkeeper::TokensController
       return oauth_error("invalid_grant") unless McpClient.valid_redirect?(params[:client_id], params[:redirect_uri])
 
       credential = Doorkeeper::AccessGrant.by_token(params[:code]) if params[:code].is_a?(String)
+      return oauth_error("invalid_grant") unless credential && credential.redirect_uri == params[:redirect_uri]
     when "refresh_token"
       credential = Doorkeeper::AccessToken.by_refresh_token(params[:refresh_token]) if params[:refresh_token].is_a?(String)
     else

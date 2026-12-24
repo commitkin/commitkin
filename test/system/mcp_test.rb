@@ -16,8 +16,9 @@ class McpSystemTest < ApplicationSystemTestCase
       assert_text "commitkin-claude"
     end
 
-    redirect_uri = "#{URI(page.current_url).origin}/up"
-    stub_const(McpClient, :CLIENTS, { "example" => [ "Example", redirect_uri ] }) do
+    server = URI(page.current_url)
+    redirect_uri = "#{server.origin}/up"
+    stub_const(McpClient, :CLIENTS, { "example" => [ "Example", "http://#{server.host}/up" ] }) do
       verifier = SecureRandom.urlsafe_base64(48)
       visit oauth_authorize_path(client_id: "example", redirect_uri:, response_type: "code", state: "sample",
         resource: McpClient.resource, scope: McpClient::SCOPES.join(" "), code_challenge_method: "S256",

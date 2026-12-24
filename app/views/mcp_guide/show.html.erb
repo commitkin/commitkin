@@ -45,14 +45,12 @@
             scopes = ["commitkin:read", "commitkin:diagnostics"]
             [mcp_servers.commitkin.oauth]
             client_id = "commitkin-codex"
-            callback_port = 47831
-            callback_url = "http://127.0.0.1:47831/callback"
             TOML
           %>
         </details>
         <details class="disclosure">
           <summary><%= t(".claude") %></summary>
-          <%= render "code_block", code: "claude mcp add --transport http --client-id commitkin-claude --callback-port 47832 commitkin #{@origin}/mcp\nclaude mcp login commitkin", copy_label: t(".connected.claude") %>
+          <%= render "code_block", code: "claude mcp add --transport http --client-id commitkin-claude commitkin #{@origin}/mcp\nclaude mcp login commitkin", copy_label: t(".connected.claude") %>
         </details>
         <h3><%= t(".ask") %></h3>
         <%= render "agent_prompt", task: :pull_request %>
