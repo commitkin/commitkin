@@ -1,0 +1,11 @@
+#!/usr/bin/env ruby
+
+require "bundler/setup"
+require_relative "../script/cli_release"
+
+abort "Usage: mise exec -- bin/release-cli vX.Y.Z" unless ARGV.one?
+Dir.chdir(File.expand_path("..", __dir__)) do
+  CLIRelease.new(ARGV.first).run
+rescue CLIRelease::Error => error
+  abort error.message
+end

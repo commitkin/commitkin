@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+test "$*" = "exec -- bin/kamal deploy"
+test "$(umask)" = 0022
+exec bin/kamal deploy

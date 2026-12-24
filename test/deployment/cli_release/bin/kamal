@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+case "$*" in
+  "app version --quiet") cat ../live ;;
+  deploy)
+    echo deploy >> ../deploys
+    test ! -f ../fail
+    git rev-parse HEAD > ../live
+    ;;
+  *) exit 1 ;;
+esac

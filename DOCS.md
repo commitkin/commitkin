@@ -701,7 +701,20 @@ The expected Ruby result across three changes and three downstream consumers is 
 
 For local development, `mise exec -- bin/build-runner` builds all four platforms and their checksum manifest. `mise exec -- bin/install-runner` installs them in the application's persistent storage. `bin/setup` runs both steps.
 
-To release the public CLI, set `runner/VERSION` to the new stable version and push the matching `vX.Y.Z` tag on the reviewed commit. The release workflow builds all four binaries on Ubuntu, tests installer selection and checksums for every platform, and runs the installed Linux binary. Only a tag push can publish the binaries and `checksums.txt` to GitHub Releases.
+### Publish and deploy the CLI
+
+1. Set `runner/VERSION` to the new stable version without the `v` prefix. Run `mise exec -- go -C runner generate .` to sync the bundled skill and design tokens, then `mise exec -- go -C runner test -race -count=1 ./...`. Review the full diff and commit messages before publishing.
+2. Push the reviewed changes to `master`. Wait for both **CI** and **CLI release** to pass on that commit. From a clean, up-to-date checkout, create a new annotated tag with `git tag -a vX.Y.Z -m "Commitkin CLI vX.Y.Z"` and push it with `git push origin refs/tags/vX.Y.Z`. Substitute the release version throughout. Never move an existing tag.
+3. Wait for the tag’s **CLI release** workflow to publish the four macOS and Linux binaries and `checksums.txt`. Check the release notes, including any upgrade instructions. The installer follows the latest stable GitHub release immediately.
+4. Before advancing `master`, run the following command from the same checkout with authenticated GitHub CLI, push access and the usual Kamal deployment credentials.
+
+```sh
+mise exec -- bin/release-cli vX.Y.Z
+```
+
+This command deploys the tagged application to production. It checks the tag, push workflows, release assets and checksums first. After deployment it verifies the live revision, health checks, four downloads, generated workflow and previously pinned Linux runner. Only then does it push a checksum-only commit to `master` and wait for CI. Existing customer workflows keep their pins.
+
+If a check fails, inspect the reported failure and any private deployment log before retrying. Rerun the same command from a clean checkout. It verifies completed steps, skips an already deployed revision and can retry an interrupted push of the exact checksum commit. If CI fails after the push, the commit remains on `master`. Resolve the failure and check CI again. Ordinary application deploys do not require this command.
 
 For a native macOS check, open **Actions → CLI release → Run workflow** and select the branch to test. The manual run builds the same targets and executes the installed macOS binary. It cannot publish a release. Automatic checks and releases do not wait for a macOS runner.
 

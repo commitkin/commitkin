@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+case "$1 $2" in
+  "run list") cat ../checks ;;
+  "release view") cat ../release ;;
+  "release download")
+    while [ "$1" != --dir ]; do shift; done
+    cp ../downloads/* "$2/"
+    ;;
+  *) exit 1 ;;
+esac
