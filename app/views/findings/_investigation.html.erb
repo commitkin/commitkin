@@ -31,11 +31,13 @@
     <p><%= t(".rust_release_html", command: rust_command, side:,
              replay: rust_build.fetch(:replay), patch: rust_build.fetch(:patch)) %></p>
   <% elsif npm_command %>
-    <p><%= t(".npm_replay_html", command: npm_command,
+    <% replay_key = investigation[:single_attempt] ? ".npm_single_replay_html" : ".npm_replay_html" %>
+    <p><%= t(replay_key, command: npm_command,
              pr: link_to(t(".pr"), pr, class: "text-link"),
              check: link_to(t(".check"), check, class: "text-link")) %></p>
   <% elsif rust_command %>
-    <p><%= t(".rust_replay_html", command: rust_command,
+    <% replay_key = investigation[:single_attempt] ? ".rust_single_replay_html" : ".rust_replay_html" %>
+    <p><%= t(replay_key, command: rust_command,
              pr: link_to(t(".pr"), pr, class: "text-link"),
              check: link_to(t(".check"), check, class: "text-link")) %></p>
   <% elsif python_build %>
@@ -106,6 +108,8 @@
       <p class="meta"><%= t(".rust_patch_result", outcome:) %></p>
     <% elsif investigation[:dependency_fingerprint] %>
       <p class="meta"><%= t(".fingerprint_outcome", outcome:) %></p>
+    <% elsif investigation[:prepared_image_changed] %>
+      <p class="meta"><%= t(".prepared_image_outcome", outcome:) %></p>
     <% else %>
       <p class="meta"><%= t(".outcome", outcome:) %></p>
     <% end %>

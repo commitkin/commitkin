@@ -1,0 +1,15 @@
+diff --git a/src/dns/node_zone_handler.rs b/src/dns/node_zone_handler.rs
+index 0e24945..b388973 100644
+--- a/src/dns/node_zone_handler.rs
++++ b/src/dns/node_zone_handler.rs
+@@ -182,6 +182,10 @@ impl ZoneHandler for NodeZoneHandler {
+     ) -> LookupControlFlow<AuthLookup> {
+         LookupControlFlow::Skip
+     }
++
++    fn metrics_label(&self) -> &'static str {
++        ""
++    }
+ }
+ 
+ fn parse_name_as_pkarr_with_origin(

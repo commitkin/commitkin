@@ -6,6 +6,10 @@ en:
         changed in the downstream workflow.
         The %{check} ran <code>%{command}</code>. The base passed and the change failed twice.
         The check stays red. We tested the patch only in local Docker containers.
+      npm_single_replay_html: >-
+        The %{pr} runs <code>%{command}</code> on the %{check}.
+        The base passed and the proposed change failed once.
+        The check stays red because we tested the patch only in local Docker containers.
       npm_root: "pinned demo %{side}"
       npm_patch_html: >-
         Apply this diff at the root of the %{root}. The CLI reproduced the failure
@@ -192,3 +196,65 @@ en:
             url: https://github.com/commitkin/demo-jhipster/blob/c656dd7d971130edd26dad15b1ad7018d316b149/lib/eslint/base.ts#L74-L83
           - label: Producer fix
             url: https://github.com/typescript-eslint/typescript-eslint/commit/706298716de5edb95ff58a1ba8806f88f87423e7
+      undici:
+        pr: https://github.com/commitkin/demo-undici/pull/22
+        check_id: 158815181621
+        selector: commitkin investigate --run 01a2a408-c8a1-7670-93d3-e2e3f53c315f --execution 01a2a409-082c-7b29-94b4-d62800a19d06
+        side: producer
+        outcome: verified_local
+        single_attempt: true
+        prepared_image_changed: true
+        patch_root: https://github.com/commitkin/demo-undici/tree/892bfbb4de9ebf8bdd7a7787b3f8ecf1dc276691
+        npm_command: node --test test/global-fetch-h2-bridge.test.mjs
+        impact: HTTP/2 response headers dropped
+        diagnosis: >-
+          Dispatcher1Wrapper stopped disabling HTTP/2 for non-upgrade requests.
+          On Node 24 (bundled undici 7.30.4), routing HTTP/2 responses through the legacy
+          dispatcher bridge dropped content-encoding and location headers, leaving gzipped
+          JSON undecoded and 302 redirects unfollowed.
+        result: >-
+          Both offline HTTP/2 tests passed on the base and failed on the candidate with the
+          hosted failure fingerprint. Reverting the one-line guard in Dispatcher1Wrapper
+          restored the base tarball byte for byte and passed both tests locally with the
+          same unrelated dependencies. Undici shipped the revert in 8.11.1 and agentconnect
+          bumped to 8.11.2. This replay uses the modeled offline test rather than verbatim
+          agentconnect source.
+        sources:
+          - label: Dispatcher wrapper
+            url: https://github.com/commitkin/demo-undici/blob/892bfbb4de9ebf8bdd7a7787b3f8ecf1dc276691/lib/dispatcher/dispatcher1-wrapper.js#L91-L98
+          - label: HTTP/2 fetch test
+            url: https://github.com/commitkin/demo-agentconnect-undici/blob/71f1529abce9891ad37cf1fc8a8f6e66b160f4e4/test/global-fetch-h2-bridge.test.mjs#L42-L95
+          - label: Undici revert
+            url: https://github.com/nodejs/undici/commit/1d4ea0a883bf33275d00c4db55377892180b2747
+      vitest-stryker:
+        pr: https://github.com/commitkin/demo-vitest/pull/1
+        check_id: 158815930247
+        selector: commitkin investigate --run 01a2a409-c05a-7696-94d7-fe4e034efbba --execution 01a2a409-c05c-7a8d-ae0a-0f2ee4ed7bca
+        side: consumer
+        outcome: verified_local
+        single_attempt: true
+        prepared_image_changed: true
+        patch_root: https://github.com/commitkin/demo-stryker-vitest-runner/tree/5752788565d00120d659c2e5044e72b6280e99e3
+        npm_command: node --test --test-isolation=none demo/replay.test.mjs
+        impact: Filtered mutant runs skip all tests
+        diagnosis: >-
+          Vitest 5 joins suite and test names with ' > ' when matching testNamePattern.
+          Stryker’s vitest-runner still built test IDs with a space, so every filtered mutant
+          run executed zero tests, turning four killed mutants into survivors and failing the
+          fifth check’s test-count assertion.
+        result: >-
+          All five mutantRun checks passed on the base and failed on the candidate with the
+          hosted failure fingerprint. Patching the four runtime TypeScript sources and their
+          compiled dist/src files from Stryker #6214 restored all five passing checks against
+          the byte-identical candidate vitest tarball and unchanged unrelated dependencies.
+          Switching version comparisons to semver.gte also cleared the prerelease
+          FixtureAccessError in dryRun.
+        sources:
+          - label: Vitest name separator
+            url: https://github.com/commitkin/demo-vitest/blob/0a8b4e149474199dcd2c63918dd75e304db0436f/dist/task-utils.js#L43-L53
+          - label: Stryker test runner
+            url: https://github.com/commitkin/demo-stryker-vitest-runner/blob/5752788565d00120d659c2e5044e72b6280e99e3/src/vitest-test-runner.ts#L155-L162
+          - label: Stryker test helpers
+            url: https://github.com/commitkin/demo-stryker-vitest-runner/blob/5752788565d00120d659c2e5044e72b6280e99e3/src/test-helpers.ts#L7-L24
+          - label: Stryker fix
+            url: https://github.com/stryker-mutator/stryker-js/commit/10e2cca959ea1e33fca94164186577b3074e7629

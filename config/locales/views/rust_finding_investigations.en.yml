@@ -43,6 +43,10 @@ en:
         The %{pr} uses the same library commit as the original PR.
         The %{check} ran <code>%{command}</code>. The base passed and the change failed twice.
         The check stays red because we tested the patch only in local Docker containers.
+      rust_single_replay_html: >-
+        The %{pr} runs <code>%{command}</code> on the %{check}.
+        The base passed and the proposed change failed once.
+        The check stays red because we tested the patch only in local Docker containers.
       rust_release_html: >-
         <strong>Commitkin CLI</strong> ran <code>%{command}</code> locally.
         In each run the base passed and the candidate produced the same failure twice.
@@ -157,6 +161,35 @@ en:
             url: https://github.com/commitkin/demo-rpgp/blob/d3be1ae8439defc2fb9ed006d94d0cb01cf98df2/tests/message_test.rs#L419-L425
           - label: rPGP’s fix
             url: https://github.com/rpgp/rpgp/pull/890
+      hickory-server-iroh:
+        pr: https://github.com/commitkin/demo-hickory-server/pull/1
+        check_id: 158817977503
+        selector: commitkin investigate --run 01a2a40c-63c8-75d3-a5a9-8eaf4fb28364 --execution 01a2a40c-63ca-7a90-b8cd-22bb1e025532
+        side: consumer
+        outcome: verified_local
+        single_attempt: true
+        prepared_image_changed: true
+        patch_root: https://github.com/commitkin/demo-iroh-dns-server/tree/ce61007186276d7c983c78c960d2b33d90545b03
+        rust_command: cargo test --lib
+        impact: Custom ZoneHandler fails to compile
+        diagnosis: >-
+          Removing #[cfg(feature = "metrics")] from ZoneHandler::metrics_label() made it a
+          required trait method even when the metrics feature is disabled. iroh-dns-server
+          enables only https-ring, so rustc rejected NodeZoneHandler with E0046 before any
+          library tests compiled.
+        result: >-
+          All ten offline library tests passed on the base and compilation failed on the
+          candidate with the hosted E0046 fingerprint. Adding only the four-line
+          metrics_label() implementation from Iroh #4714 restored all ten passing tests
+          locally against the byte-identical candidate hickory-server crate and unchanged
+          unrelated dependency graph. One flaky test (integration_mainline) stayed ignored.
+        sources:
+          - label: ZoneHandler trait
+            url: https://github.com/commitkin/demo-hickory-server/blob/6cf229b98e277a1b1964203f841fd594052f481c/src/zone_handler/mod.rs#L196-L201
+          - label: NodeZoneHandler
+            url: https://github.com/commitkin/demo-iroh-dns-server/blob/ce61007186276d7c983c78c960d2b33d90545b03/src/dns/node_zone_handler.rs#L95-L185
+          - label: Iroh fix
+            url: https://github.com/n0-computer/iroh/commit/185ccf572691326eee2fb4ce2e11a12acc0f3aa6
       rust-libc:
         pr: https://github.com/commitkin/demo-rust-libc/pull/2
         check_id: 153483944826
