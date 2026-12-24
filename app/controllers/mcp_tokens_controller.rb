@@ -1,14 +1,12 @@
-class McpTokensController < Doorkeeper::TokensController
+class MCPTokensController < Doorkeeper::TokensController
   before_action :no_store
   rate_limit to: 60, within: 1.minute
 
   def create
-    return oauth_error("invalid_target") unless params[:resource] == McpClient.resource
+    return oauth_error("invalid_target") unless params[:resource] == MCPClient.resource
 
     case params[:grant_type]
     when "authorization_code"
-      return oauth_error("invalid_grant") unless McpClient.valid_redirect?(params[:client_id], params[:redirect_uri])
-
       credential = Doorkeeper::AccessGrant.by_token(params[:code]) if params[:code].is_a?(String)
       return oauth_error("invalid_grant") unless credential && credential.redirect_uri == params[:redirect_uri]
     when "refresh_token"
@@ -17,7 +15,7 @@ class McpTokensController < Doorkeeper::TokensController
       return oauth_error("unsupported_grant_type")
     end
 
-    exchanged = McpClient.with_token_exchange(credential) { super }
+    exchanged = MCPClient.with_token_exchange(credential) { super }
     oauth_error("invalid_grant") unless exchanged
   end
 

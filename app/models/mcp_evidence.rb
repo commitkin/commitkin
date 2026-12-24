@@ -1,4 +1,4 @@
-class McpEvidence
+class MCPEvidence
   PAGE_SIZE = 20
   EXCERPT_LIMIT = 2048
 

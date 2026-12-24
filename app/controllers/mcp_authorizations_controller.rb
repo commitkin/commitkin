@@ -1,4 +1,4 @@
-class McpAuthorizationsController < Doorkeeper::AuthorizationsController
+class MCPAuthorizationsController < Doorkeeper::AuthorizationsController
   layout "application"
   before_action :no_store
   rate_limit to: 30, within: 1.minute
@@ -8,12 +8,11 @@ class McpAuthorizationsController < Doorkeeper::AuthorizationsController
 
   def new
     return reauthenticate unless Current.user.github_access_available?
+    return head :bad_request unless valid_request?
 
-    @client = McpClient.registered(params.expect(:client_id))
-    return head :bad_request unless @client && valid_request?
-
+    @client = pre_auth.client
     @callback = pre_auth.redirect_uri
-    @diagnostics = pre_auth.scopes.include?(McpClient::DIAGNOSTICS)
+    @diagnostics = pre_auth.scopes.include?(MCPClient::DIAGNOSTICS)
     @consent = verifier.generate(pre_auth_params.to_h, purpose: purpose, expires_in: 10.minutes)
   end
 
@@ -23,7 +22,7 @@ class McpAuthorizationsController < Doorkeeper::AuthorizationsController
     return head :bad_request unless @approved && %w[approve deny].include?(decision)
 
     @approved = ActionController::Parameters.new(@approved).permit(*pre_auth_param_fields)
-    @approved[:scope] = McpClient::READ unless params[:diagnostics] == "1"
+    @approved[:scope] = MCPClient::READ unless params[:diagnostics] == "1"
     return head :bad_request unless valid_request?
 
     result = Current.user.with_mcp_authorization(Current.session) do
@@ -40,14 +39,12 @@ class McpAuthorizationsController < Doorkeeper::AuthorizationsController
   private
 
   def pre_auth
-    @pre_auth ||= McpClient::PreAuthorization.new(Doorkeeper.configuration, pre_auth_params, current_resource_owner)
+    @pre_auth ||= MCPClient::PreAuthorization.new(Doorkeeper.configuration, pre_auth_params, current_resource_owner)
   end
 
   def valid_request?
     request_params = pre_auth_params
-    request_params.values.all?(String) && request_params[:resource] == McpClient.resource && request_params[:response_mode].nil? &&
-      /\A[A-Za-z0-9_-]{43}\z/.match?(request_params[:code_challenge]) &&
-      pre_auth.authorizable? && pre_auth.scopes.include?(McpClient::READ)
+    request_params.values.all?(String) && request_params[:response_mode].nil? && pre_auth.valid_for_consent?
   end
 
   def pre_auth_params

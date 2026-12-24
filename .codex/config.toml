@@ -4,3 +4,7 @@ enabled = false
 
 [mcp_servers.appsignal_commitkin]
 url = "https://appsignal.com/api/mcp"
+
+[mcp_servers.commitkin]
+url = "https://app.commitkin.com/mcp"
+scopes = ["commitkin:read"]

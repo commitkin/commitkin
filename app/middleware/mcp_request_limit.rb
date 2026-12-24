@@ -1,6 +1,6 @@
 require "stringio"
 
-class McpRequestLimit
+class MCPRequestLimit
   MAX_BYTES = 64.kilobytes
 
   def initialize(app)
@@ -8,7 +8,7 @@ class McpRequestLimit
   end
 
   def call(env)
-    return @app.call(env) unless env["PATH_INFO"].match?(%r{\A/+mcp(?:/+public)?(?:\.[^/]+)?/*\z})
+    return @app.call(env) unless env["PATH_INFO"].match?(%r{\A/+(?:mcp(?:/+public)?|oauth/+register)(?:\.[^/]+)?/*\z})
 
     return too_large if env["CONTENT_LENGTH"].to_i > MAX_BYTES
 

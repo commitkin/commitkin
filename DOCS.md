@@ -126,26 +126,28 @@ codex mcp add commitkin --url https://app.commitkin.com/mcp/public
 claude mcp add --transport http commitkin https://app.commitkin.com/mcp/public
 ```
 
-**Connected repositories in Codex.** Add the following to `~/.codex/config.toml`, replacing any existing Commitkin entry. Run `codex mcp login commitkin`.
+**Connected repositories.** Use a client that supports OAuth dynamic client registration and a browser callback on `127.0.0.1` or `localhost`. The client registers automatically when you sign in. The name shown on the approval page comes from the client. Only approve a sign-in you started.
+
+**Codex.** If you previously set `client_id = "commitkin-codex"`, run `codex mcp logout commitkin` first. Remove the entire `[mcp_servers.commitkin.oauth]` section, including any callback settings, from both `~/.codex/config.toml` and the project's `.codex/config.toml` wherever it appears.
+
+Add or replace the Commitkin entry in `~/.codex/config.toml` with the following, then run `codex mcp login commitkin` to register automatically.
 
 ```toml
 [mcp_servers.commitkin]
 url = "https://app.commitkin.com/mcp"
 scopes = ["commitkin:read", "commitkin:diagnostics"]
-[mcp_servers.commitkin.oauth]
-client_id = "commitkin-codex"
 ```
 
-**Connected repositories in Claude Code.** If you already added the public server, remove its entry with `claude mcp remove commitkin` first.
+**Claude Code.** The project configuration requests only `commitkin:read`. To opt into diagnostic excerpts, use the following setup outside the project and check the optional box during approval. If you already added the public server, remove its entry with `claude mcp remove commitkin` first.
 
 ```sh
-claude mcp add --transport http --client-id commitkin-claude commitkin https://app.commitkin.com/mcp
+claude mcp add --transport http commitkin https://app.commitkin.com/mcp
 claude mcp login commitkin
 ```
 
 In your browser, confirm the client and account. The default `commitkin:read` permission shares visible repository names, verified test commands, setup gaps, revisions and check summaries. The optional `commitkin:diagnostics` checkbox also allows failure and setup excerpts for individual executions. It starts unchecked. Your agent can send results to its provider. Obtain permission before sharing private evidence.
 
-[Revoke access in Account settings](https://app.commitkin.com/account#mcp-connections) to disconnect all MCP sessions for a client. Reconnect to change permissions. Signing out of the browser leaves MCP connections active. Never paste tokens or callback URLs into chat.
+[Revoke access in Account settings](https://app.commitkin.com/account#mcp-connections) to end all your sessions for one connection. Match its ID to the one on the approval page. Other connections with the same name stay active. Reconnect to change permissions. Signing out of the browser leaves MCP connections active. Never paste tokens or callback URLs into chat.
 
 | Ask your agent | Tools and evidence |
 | --- | --- |

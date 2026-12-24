@@ -38,7 +38,7 @@ class User < ApplicationRecord
     grants = mcp_grants.where(revoked_at: nil).includes(:application).reject(&:expired?)
     tokens = mcp_tokens.where(revoked_at: nil).includes(:application)
     (grants + tokens).sort_by(&:created_at).reverse.group_by(&:application)
-      .transform_values { |credentials| credentials.any? { it.scopes.include?(McpClient::DIAGNOSTICS) } }
+      .transform_values { |credentials| credentials.any? { it.scopes.include?(MCPClient::DIAGNOSTICS) } }
   end
 
   def revoke_mcp_connection!(application_id)

@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "commitkin": {
+      "type": "http",
+      "url": "https://app.commitkin.com/mcp",
+      "oauth": {
+        "scopes": "commitkin:read"
+      }
+    }
+  }
+}

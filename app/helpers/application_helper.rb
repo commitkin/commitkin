@@ -46,6 +46,10 @@ module ApplicationHelper
     t("time_ago", time: time_ago_in_words(time))
   end
 
+  def mcp_connection_label(client)
+    t("mcp.connection_label", name: client.name, id: client.uid.last(8))
+  end
+
   def docs_url(anchor = nil)
     [ Rails.configuration.x.docs_url, anchor ].compact.join("#")
   end

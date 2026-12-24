@@ -1,0 +1,9 @@
+_fixture:
+  model_class: Doorkeeper::Application
+
+example:
+  name: Example
+  uid: example-agent-12345678
+  redirect_uri: http://127.0.0.1:51704/callback
+  confidential: false
+  scopes: commitkin:read commitkin:diagnostics

@@ -61,6 +61,7 @@
 /.agents/
 /.claude/
 /.codex/
+/.mcp.json
 /orca.yaml
 /package.json
 /package-lock.json

@@ -20,10 +20,12 @@ module Commitkin
     # ShowExceptions sits outside the normal CSP middleware.
     config.exceptions_app = ActionDispatch::ContentSecurityPolicy::Middleware.new(->(env) { ErrorsController.call(env) })
 
+    # The once autoloader resolves MCPRequestLimit before config/initializers runs.
+    ActiveSupport::Inflector.inflections(:en) { |inflect| inflect.acronym "MCP" }
     config.autoload_once_paths << root.join("app/middleware").to_s
     initializer "commitkin.middleware" do |app|
       app.config.middleware.insert_before 0, PublicHosts
-      app.config.middleware.insert_after PublicHosts, McpRequestLimit
+      app.config.middleware.insert_after PublicHosts, MCPRequestLimit
       app.config.middleware.insert_after ActionDispatch::RemoteIp, ValidateRemoteIp
     end
 

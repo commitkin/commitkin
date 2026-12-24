@@ -47,6 +47,7 @@ Rails.application.routes.draw do
     match "/mcp", to: "mcp#connected", via: %i[get post delete]
     get "/.well-known/oauth-protected-resource/mcp", to: "mcp_metadata#resource"
     get "/.well-known/oauth-authorization-server", to: "mcp_metadata#issuer"
+    post "/oauth/register", to: "mcp_registrations#create"
     get "/oauth/authorize", to: "mcp_authorizations#new"
     post "/oauth/authorize", to: "mcp_authorizations#create"
     post "/oauth/token", to: "mcp_tokens#create"

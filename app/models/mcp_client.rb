@@ -1,11 +1,9 @@
-class McpClient
-  CLIENTS = {
-    "commitkin-codex" => [ "Codex", "http://127.0.0.1/callback" ],
-    "commitkin-claude" => [ "Claude Code", "http://localhost/callback" ]
-  }.freeze
+class MCPClient
   READ = "commitkin:read"
   DIAGNOSTICS = "commitkin:diagnostics"
   SCOPES = [ READ, DIAGNOSTICS ].freeze
+  # Browsers reject IPv6 literals in the consent page's CSP form-action directive.
+  LOOPBACK = %r{\A(?<origin>http://(?:127\.0\.0\.1|localhost))(?::(?<port>[1-9]\d{0,4}))?(?<path>/[a-zA-Z0-9._~/-]*)\z}
 
   def self.resource
     "#{Rails.configuration.x.compatibility_origin}/mcp"
@@ -14,34 +12,24 @@ class McpClient
   def self.prune
     Doorkeeper::AccessGrant.where(created_at: ...1.day.ago).in_batches.delete_all
     Doorkeeper::AccessToken.where(revoked_at: ...1.day.ago).in_batches.delete_all
+    Doorkeeper::Application.where(created_at: ...1.day.ago).where.missing(:access_grants, :access_tokens).in_batches.delete_all
   end
 
-  def self.valid_redirect?(uid, redirect_uri)
-    client = CLIENTS[uid]
-    return false unless client && redirect_uri.is_a?(String)
+  def self.callback(uri, require_port: false)
+    return unless uri.is_a?(String) && uri.bytesize <= 1024
 
-    match = %r{\A(?<origin>http://[^/:]+):(?<port>[1-9]\d{0,4})(?<path>/.*)\z}.match(redirect_uri)
-    return false unless match && match[:port].to_i <= 65_535
+    match = LOOPBACK.match(uri)
+    return unless match
+    return if require_port && !match[:port]
+    return if match[:port] && match[:port].to_i > 65_535
+    return if match[:path].split("/").intersect?(%w[. ..])
 
-    callback = match[:origin] + match[:path]
-    return true if callback == client.last
-
-    # Without a configured callback, Codex appends a server ID derived from the MCP URL.
-    uid == "commitkin-codex" && callback == "#{client.last}/#{codex_callback_id}"
+    match[:origin] + match[:path]
   end
 
-  def self.codex_callback_id
-    Base64.urlsafe_encode64(Digest::SHA256.digest(resource).byteslice(0, 9))
-  end
-  private_class_method :codex_callback_id
-
-  def self.registered(uid)
-    return unless CLIENTS.key?(uid)
-
-    name, redirect_uri = CLIENTS.fetch(uid)
-    Doorkeeper::Application.find_or_create_by!(uid:, name:, confidential: false, scopes: SCOPES.join(" ")) do |application|
-      application.redirect_uri = redirect_uri
-    end
+  def self.valid_redirect?(registered_uris, redirect_uri)
+    requested = callback(redirect_uri, require_port: true)
+    requested && registered_uris.split.any? { |uri| callback(uri) == requested }
   end
 
   def self.with_token_exchange(credential)

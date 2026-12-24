@@ -1,4 +1,4 @@
-class McpGuideController < ApplicationController
+class MCPGuideController < ApplicationController
   allow_unauthenticated_access
   layout "marketing"
 

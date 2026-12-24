@@ -2,6 +2,21 @@
 
 Commitkin checks pull requests for npm packages, Python distributions, PHP Composer packages, Go modules, Rust crates and Ruby gems against the existing tests of confirmed downstream applications. Rails coordinates installations, discovery and GitHub Checks. Customer GitHub Actions runners build and test repository code.
 
+## Commitkin MCP
+
+The optional `commitkin` server reads hosted evidence. Development and tests
+work without it. To connect, review the project configuration and run
+`codex mcp login commitkin` or `claude mcp login commitkin`. Approve your own
+account in the browser. The project requests only `commitkin:read`, which
+excludes diagnostic excerpts. Keep credentials out of the repository.
+
+- For downstream discovery, use `list_consumers` and stop. Report setup gaps
+  separately and make clear that discovery ran no tests.
+- For an existing PR check, use `investigate_pr` and follow up with `get_run`
+  using the returned run ID. Follow pagination or report any unread pages.
+- For historical regressions, use `search_findings` and `get_finding`. Cite
+  the Finding and distinguish hosted evidence from local verification.
+
 ## Ruby and Rails practices
 
 ### Domain ownership

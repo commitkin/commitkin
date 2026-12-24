@@ -1,4 +1,4 @@
-class McpServer
+class MCPServer
   TEXT = { type: "string", minLength: 1, maxLength: 200 }
   PAGE = { type: "integer", minimum: 1, maximum: 100_000 }
   REPOSITORY = { **TEXT, pattern: "^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$" }
@@ -20,7 +20,7 @@ class McpServer
     origin = Rails.configuration.x.compatibility_origin
     MCP::Server::Transports::StreamableHTTPTransport.new(@server, stateless: true, enable_json_response: true,
       serve_subscriptions_listen: false,
-      allowed_hosts: [ URI(origin).host ], allowed_origins: [ origin ], max_request_bytes: McpRequestLimit::MAX_BYTES).call(env)
+      allowed_hosts: [ URI(origin).host ], allowed_origins: [ origin ], max_request_bytes: MCPRequestLimit::MAX_BYTES).call(env)
   end
 
   private
@@ -28,17 +28,17 @@ class McpServer
   def repository_tools(user, diagnostics)
     tool("list_consumers",
       required: %w[producer], producer: REPOSITORY, consumer: REPOSITORY, page: PAGE) do |**args|
-      McpEvidence.new(user).consumers(**args)
+      MCPEvidence.new(user).consumers(**args)
     end
     tool("investigate_pr",
       url: TEXT, producer: REPOSITORY, number: { type: "integer", minimum: 1, maximum: 2_147_483_647 }, page: PAGE) do |**args|
-      McpEvidence.new(user).pull_request(**args)
+      MCPEvidence.new(user).pull_request(**args)
     end
-    tool("get_run", required: %w[run], run: UUID, page: PAGE) { |**args| McpEvidence.new(user).run(**args) }
+    tool("get_run", required: %w[run], run: UUID, page: PAGE) { |**args| MCPEvidence.new(user).run(**args) }
     return unless diagnostics
 
     tool("get_failure_details",
-      required: %w[run execution], run: UUID, execution: UUID) { |**args| McpEvidence.new(user).failure(**args) }
+      required: %w[run execution], run: UUID, execution: UUID) { |**args| MCPEvidence.new(user).failure(**args) }
   end
 
   def tool(name, required: [], **properties, &operation)
@@ -61,7 +61,7 @@ class McpServer
     error(:unavailable)
   rescue ActiveRecord::SoleRecordExceeded
     error(:ambiguous)
-  rescue McpEvidence::InvalidSelector
+  rescue MCPEvidence::InvalidSelector
     error(:invalid_selector)
   rescue User::Access::Expired
     error(:expired)

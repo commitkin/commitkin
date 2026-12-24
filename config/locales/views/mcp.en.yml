@@ -1,23 +1,27 @@
 en:
+  mcp:
+    connection_label: "%{name} (connection %{id})"
   mcp_authorizations:
     new:
       title: Connect %{client} to Commitkin?
       access: "%{client} can read the repositories you can access as @%{login}, their downstream test commands, setup gaps and check summaries. It cannot run tests or change settings."
       diagnostics: Also allow excerpts of failure output and setup errors for individual executions.
-      warning: Your agent may share private evidence with its AI provider. Only approve a connection you started and have permission to share. Revoke access in Account settings.
+      warning: The agent provides its own name. Only approve a connection you started. Your agent may share private evidence with its AI provider. Check that you have permission to share it. You can revoke access in Account settings.
       approve: Connect
       deny: Deny
   mcp_connections:
     destroy:
-      revoked: MCP access revoked for this client.
+      revoked: Access revoked for this MCP connection.
   accounts:
     show:
       connections: MCP connections
       empty: No agents connected.
+      registered: Registered %{date} UTC
       read: Discovery and check summaries
       details: Discovery, check summaries and diagnostic excerpts
       revoke: Revoke access
-      confirm: Disconnect all %{client} MCP sessions?
+      revoke_connection: Revoke access for %{connection}
+      confirm: "Revoke access for %{connection}? This ends all your sessions on this connection. Other connections stay active."
   mcp_guide:
     show:
       heading: Ask your agent what broke downstream
@@ -40,7 +44,9 @@ en:
         copy: Copy connected MCP server URL
         codex: Copy connected Codex configuration
         claude: Copy connected Claude Code setup
-        config_html: Add this to <code>~/.codex/config.toml</code>, then run <code>codex mcp login commitkin</code>.
+        migrate_html: If you previously set a client ID, run <code>codex mcp logout commitkin</code> first. Remove the entire <code>[mcp_servers.commitkin.oauth]</code> section from your user and project configuration wherever it appears.
+        config_html: Add or replace the Commitkin entry in <code>~/.codex/config.toml</code> with the following, then run <code>codex mcp login commitkin</code>.
+        claude_html: To include failure excerpts, select the optional checkbox when you sign in. If your project limits access to <code>commitkin:read</code>, use this setup outside that project.
         manage: Manage MCP connections
         privacy: Approve access in your browser. Your agent can read repository names, test commands and check summaries within your permissions. Sharing excerpts of failure output requires a separate opt-in. Your agent may send results to its AI provider.
       permissions: What can the agent access?

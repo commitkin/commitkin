@@ -1,15 +1,15 @@
 require "test_helper"
 
-class McpTest < ActionDispatch::IntegrationTest
+class MCPTest < ActionDispatch::IntegrationTest
   setup do
     host! PublicHosts::APP
     https!
     @user = users(:one)
-    @client = "commitkin-codex"
+    @client = oauth_applications(:example)
     @verifier = SecureRandom.urlsafe_base64(48)
-    @authorization = { client_id: @client, redirect_uri: "http://127.0.0.1:51704/callback/wxckGCTHT31e",
+    @authorization = { client_id: @client.uid, redirect_uri: @client.redirect_uri,
       code_challenge: Doorkeeper::AccessGrant.generate_code_challenge(@verifier), code_challenge_method: "S256",
-      response_type: "code", scope: McpClient::SCOPES.join(" "), state: "example", resource: McpClient.resource }
+      response_type: "code", scope: MCPClient::SCOPES.join(" "), state: "example", resource: MCPClient.resource }
   end
 
   test "anonymous MCP handshake, discovery and tools stay public even with a browser session" do
@@ -61,9 +61,11 @@ class McpTest < ActionDispatch::IntegrationTest
     assert_response :unauthorized
     assert_includes response.headers["WWW-Authenticate"], "/.well-known/oauth-protected-resource/mcp"
     get "/.well-known/oauth-protected-resource/mcp"
-    assert_equal McpClient.resource, response.parsed_body["resource"]
+    assert_equal MCPClient.resource, response.parsed_body["resource"]
+    assert_equal MCPClient::SCOPES, response.parsed_body["scopes_supported"]
     get "/.well-known/oauth-authorization-server"
     assert_equal %w[S256], response.parsed_body["code_challenge_methods_supported"]
+    assert_equal "https://app.commitkin.com/oauth/register", response.parsed_body["registration_endpoint"]
   end
 
   test "expired GitHub access returns to the authorization request after sign-in" do
@@ -84,8 +86,8 @@ class McpTest < ActionDispatch::IntegrationTest
     assert_equal %w[search_findings get_finding list_consumers investigate_pr get_run], result["tools"].pluck("name")
     tool("get_failure_details", run: SecureRandom.uuid, execution: SecureRandom.uuid)
     assert response.parsed_body["error"] || result["isError"]
-    refresh = { grant_type: "refresh_token", refresh_token: tokens["refresh_token"], client_id: @client, resource: McpClient.resource }
-    post oauth_token_path, params: refresh.merge(scope: McpClient::SCOPES.join(" "))
+    refresh = { grant_type: "refresh_token", refresh_token: tokens["refresh_token"], client_id: @client.uid, resource: MCPClient.resource }
+    post oauth_token_path, params: refresh.merge(scope: MCPClient::SCOPES.join(" "))
     assert_response :bad_request
     post oauth_token_path, params: refresh
     assert_response :success
@@ -107,9 +109,24 @@ class McpTest < ActionDispatch::IntegrationTest
   end
 
   test "a read-only request cannot gain diagnostics from the approval form" do
-    @authorization[:scope] = McpClient::READ
+    @authorization[:scope] = MCPClient::READ
     tokens = connect(diagnostics: true)
-    assert_equal McpClient::READ, tokens.fetch("scope")
+    assert_equal MCPClient::READ, tokens.fetch("scope")
+  end
+
+  test "a read-only registration cannot request diagnostics or use a different callback path" do
+    post oauth_register_path, params: { client_name: "Example", redirect_uris: [ @authorization[:redirect_uri] ] }, as: :json
+    assert_response :created
+    @authorization[:client_id] = response.parsed_body.fetch("client_id")
+    sign_in_as @user
+    get oauth_authorize_path, params: @authorization
+    assert_response :bad_request
+    @authorization[:scope] = MCPClient::READ
+    get oauth_authorize_path, params: @authorization.merge(redirect_uri: "http://127.0.0.1:51704/other")
+    assert_response :bad_request
+    post oauth_token_path, params: exchange_request(diagnostics: true)
+    assert_response :success
+    assert_equal MCPClient::READ, response.parsed_body.fetch("scope")
   end
 
   test "discovery rechecks access to the producer on each call" do
@@ -317,30 +334,63 @@ class McpTest < ActionDispatch::IntegrationTest
 
   test "overlapping logins keep their own callback while sharing one application per client" do
     sign_in_as @user
-    [ [ "commitkin-codex", "127.0.0.1", 47831 ], [ "commitkin-claude", "localhost", 47832 ] ].each do |client, host, fixed_port|
-      @authorization.merge!(client_id: client, redirect_uri: "http://#{host}:#{fixed_port}/callback")
+    local = "http://localhost:51704/callback"
+    { @client.uid => @client.redirect_uri, register_client(local) => local }.each do |client_id, redirect_uri|
+      @authorization.merge!(client_id:, redirect_uri:)
       first = exchange_request
-      application = Doorkeeper::Application.find_by!(uid: client)
-      application.update!(redirect_uri: first[:redirect_uri])
 
-      @authorization[:redirect_uri] = "http://#{host}:54127/callback"
+      @authorization[:redirect_uri] = redirect_uri.sub(":51704/", ":54127/")
       second = exchange_request
-      assert_equal first[:redirect_uri], application.reload.redirect_uri
       post oauth_token_path, params: first.merge(redirect_uri: second[:redirect_uri])
       assert_response :bad_request
       assert_equal "invalid_grant", response.parsed_body.fetch("error")
 
-      [ second, first ].each do |exchange|
-        post oauth_token_path, params: exchange
-        assert_response :success
+      assert_difference -> { @user.mcp_tokens.count }, 2 do
+        [ second, first ].each do |exchange|
+          post oauth_token_path, params: exchange
+          assert_response :success
+        end
       end
-      assert_equal 2, @user.mcp_tokens.where(application:).count
     end
+  end
+
+  test "registrations with the same name and callback have independent grants and revocation" do
+    stub_github_access(@user, repositories: [])
+    connect
+    @authorization[:client_id] = register_client(@authorization[:redirect_uri])
+    exchange = exchange_request
+    post oauth_token_path, params: exchange.merge(client_id: @client.uid)
+    assert_response :bad_request
+    post oauth_token_path, params: exchange
+    assert_response :success
+    other_token = response.parsed_body.fetch("access_token")
+
+    get account_path
+    connections = @user.mcp_connections
+    assert_equal 2, connections.size
+    connections.each_key do |client|
+      label = I18n.t!("mcp.connection_label", name: client.name, id: client.uid.last(8))
+      assert_select "#mcp-connections .cluster:has(form[action=?])", mcp_connection_path(client) do
+        assert_select "strong", text: label
+        assert_select "form[data-turbo-confirm=?]", I18n.t!("accounts.show.confirm", connection: label)
+        assert_select "button[aria-label=?]", I18n.t!("accounts.show.revoke_connection", connection: label)
+      end
+    end
+
+    delete mcp_connection_path(@client)
+    follow_redirect!
+    assert_select "#mcp-connections strong", count: 1, text: /#{@authorization[:client_id].last(8)}/
+    rpc("tools/list")
+    assert_response :unauthorized
+    @token = other_token
+    rpc("tools/list")
+    assert_response :success
   end
 
   test "only the signed callback receives the decision and is allowed by the consent page" do
     sign_in_as @user
-    @authorization.merge!(client_id: "commitkin-claude", redirect_uri: "http://localhost:52291/callback")
+    redirect_uri = "http://localhost:52291/callback"
+    @authorization.merge!(client_id: register_client(redirect_uri), redirect_uri:)
     proof = consent
     assert_includes response.headers.fetch("Content-Security-Policy").split("; "), "form-action 'self' http://localhost:52291/callback"
     post oauth_authorize_path, params: { mcp_consent: proof, decision: "deny", redirect_uri: "http://localhost:52292/callback" }
@@ -350,7 +400,8 @@ class McpTest < ActionDispatch::IntegrationTest
   test "reject wrong resource, redirects, missing PKCE, invalid scopes and tampered consent" do
     sign_in_as @user
     [ { resource: "https://other.example" }, { redirect_uri: "http://localhost:9999/callback" }, { redirect_uri: nil },
-      { code_challenge_method: "plain" }, { code_challenge: nil }, { scope: "write" }, { client_id: "unknown" }, { client_id: [ @client ] } ].each do |overrides|
+      { code_challenge_method: "plain" }, { code_challenge: nil }, { code_challenge: "short" }, { response_mode: "form_post" },
+      { scope: "write" }, { scope: MCPClient::DIAGNOSTICS }, { client_id: "unknown" }, { client_id: [ @client.uid ] } ].each do |overrides|
       get oauth_authorize_path, params: @authorization.merge(overrides)
       assert_response :bad_request
     end
@@ -367,7 +418,7 @@ class McpTest < ActionDispatch::IntegrationTest
   test "code requires its verifier and resource and cannot be reused" do
     sign_in_as @user
     request = exchange_request
-    post oauth_token_path, params: request.merge(redirect_uri: "http://127.0.0.1:51704/callback")
+    post oauth_token_path, params: request.merge(redirect_uri: "http://127.0.0.1:51704/other")
     assert_response :bad_request
     post oauth_token_path, params: request.merge(code_verifier: "x" * 64)
     assert_response :bad_request
@@ -414,7 +465,7 @@ class McpTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_equal %w[search_findings get_finding], result.fetch("tools").pluck("name")
 
-    [ mcp_path, mcp_public_path, "/mcp/public.json", "/mcp/" ].each do |path|
+    [ mcp_path, mcp_public_path, oauth_register_path, "/mcp/public.json", "/mcp/" ].each do |path|
       post path, params: payload + " ", headers: headers
       assert_response 413
       assert_not request.env.key?("RAW_POST_DATA")
@@ -480,14 +531,17 @@ class McpTest < ActionDispatch::IntegrationTest
   end
 
   test "client revocation and daily pruning preserve active sessions" do
+    unused = register_client(@authorization[:redirect_uri])
     tokens = connect
-    post oauth_revoke_path, params: { client_id: @client, token: tokens["refresh_token"], token_type_hint: "refresh_token" }
+    post oauth_revoke_path, params: { client_id: @client.uid, token: tokens["refresh_token"], token_type_hint: "refresh_token" }
     assert_response :success
     rpc("tools/list")
     assert_response :unauthorized
     connect
     travel 2.days do
-      McpClient.prune
+      MCPClient.prune
+      assert_not Doorkeeper::Application.exists?(uid: unused)
+      assert Doorkeeper::Application.exists?(uid: @client.uid)
       assert_empty @user.mcp_grants
       assert_equal 1, @user.mcp_tokens.count
     end
@@ -521,6 +575,12 @@ class McpTest < ActionDispatch::IntegrationTest
 
   private
 
+  def register_client(redirect_uri)
+    post oauth_register_path, params: { client_name: @client.name, redirect_uris: [ redirect_uri ], scope: MCPClient::SCOPES.join(" ") }, as: :json
+    assert_response :created
+    response.parsed_body.fetch("client_id")
+  end
+
   def stub_public_repository(repository)
     stub_github_installation_token(repository.github_installation)
     stub_request(:get, "https://api.github.com/repos/#{repository.full_name}").to_return_json(body: {
@@ -544,7 +604,7 @@ class McpTest < ActionDispatch::IntegrationTest
     get oauth_authorize_path, params: @authorization
     assert_response :success
     assert_equal "no-store", response.headers["Cache-Control"]
-    if @authorization[:scope].include?(McpClient::DIAGNOSTICS)
+    if @authorization[:scope].include?(MCPClient::DIAGNOSTICS)
       assert_select "input[name=diagnostics][type=checkbox]:not([checked])"
     else
       assert_select "input[name=diagnostics]", count: 0
@@ -569,7 +629,7 @@ class McpTest < ActionDispatch::IntegrationTest
 
   def modern_rpc(method)
     version = "2026-07-28"
-    headers = { "Accept" => "application/json, text/event-stream", "MCP-Protocol-Version" => version, "Mcp-Method" => method }
+    headers = { "Accept" => "application/json, text/event-stream", "MCP-Protocol-Version" => version, "MCP-Method" => method }
     meta = { "io.modelcontextprotocol/protocolVersion" => version, "io.modelcontextprotocol/clientCapabilities" => {} }
     post mcp_public_path, params: { jsonrpc: "2.0", id: 1, method:, params: { _meta: meta } }, headers:, as: :json
   end

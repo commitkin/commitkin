@@ -38,19 +38,19 @@
         <%= render "code_block", code: "#{@origin}/mcp", copy_label: t(".connected.copy") %>
         <details class="disclosure">
           <summary><%= t(".codex") %></summary>
+          <p><%= t(".connected.migrate_html") %></p>
           <p><%= t(".connected.config_html") %></p>
           <%= render "code_block", copy_label: t(".connected.codex"), code: <<~TOML.chomp
             [mcp_servers.commitkin]
             url = "#{@origin}/mcp"
             scopes = ["commitkin:read", "commitkin:diagnostics"]
-            [mcp_servers.commitkin.oauth]
-            client_id = "commitkin-codex"
             TOML
           %>
         </details>
         <details class="disclosure">
           <summary><%= t(".claude") %></summary>
-          <%= render "code_block", code: "claude mcp add --transport http --client-id commitkin-claude commitkin #{@origin}/mcp\nclaude mcp login commitkin", copy_label: t(".connected.claude") %>
+          <p><%= t(".connected.claude_html") %></p>
+          <%= render "code_block", code: "claude mcp add --transport http commitkin #{@origin}/mcp\nclaude mcp login commitkin", copy_label: t(".connected.claude") %>
         </details>
         <h3><%= t(".ask") %></h3>
         <%= render "agent_prompt", task: :pull_request %>

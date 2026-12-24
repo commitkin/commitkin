@@ -1,4 +1,4 @@
-class CreateMcpAuthorizations < ActiveRecord::Migration[8.1]
+class CreateMCPAuthorizations < ActiveRecord::Migration[8.1]
   def change
     create_table :oauth_applications, id: :uuid, default: -> { "uuidv7()" } do |t|
       t.string :name, null: false
