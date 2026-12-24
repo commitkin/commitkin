@@ -1,0 +1,13 @@
+<% content_for :title, t(".title") %>
+<div class="sign-in stack stack--loose" id="cli-login">
+  <h1><%= t(".title") %></h1>
+  <%= form_with url: cli_login_path, class: "card stack", data: { turbo: false } do |form| %>
+    <%= form.hidden_field :cli_approval, value: @approval %>
+    <p><%= t(".request_html", name: @authorization.device_name, login: Current.user.login) %></p>
+    <p><%= t(".warning") %></p>
+    <div class="cluster">
+      <%= form.button t(".approve"), name: "decision", value: "approve", class: "btn btn--primary" %>
+      <%= form.button t(".deny"), name: "decision", value: "deny", class: "btn btn--secondary" %>
+    </div>
+  <% end %>
+</div>

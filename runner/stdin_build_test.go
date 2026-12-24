@@ -172,13 +172,13 @@ func TestStdinImageInDocker(t *testing.T) {
 	if os.Getenv("COMMITKIN_RUST_DOCKER") != "1" {
 		t.Skip("set COMMITKIN_RUST_DOCKER=1 to run the stdin build comparison")
 	}
-	t.Setenv("COMMITKIN_TOKEN", "fixture")
+	t.Setenv("COMMITKIN_TEST_SECRET", "fixture")
 	s, err := parseWorkflow([]byte(stdinWorkflow(t, "mesa")), "rust", true)
 	if err != nil {
 		t.Fatal(err)
 	}
 	base, _, _ := strings.Cut(stdinFixture(t, "ios.Dockerfile"), "\n")
-	doc := base + " AS tools\n" + base + "\nCOPY --from=tools /usr/bin/true /check\nRUN /check && test -z \"$COMMITKIN_TOKEN\"\nENV FIXTURE=" + randomName() + "\nENTRYPOINT []\n"
+	doc := base + " AS tools\n" + base + "\nCOPY --from=tools /usr/bin/true /check\nRUN /check && test -z \"$COMMITKIN_TEST_SECRET\"\nENV FIXTURE=" + randomName() + "\nENTRYPOINT []\n"
 	s.Build.stdin = doc
 	s.Build.Digest = fmt.Sprintf("%x", sha256.Sum256([]byte(doc)))
 	pack := func(value string) string {

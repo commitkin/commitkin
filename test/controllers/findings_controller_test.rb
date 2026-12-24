@@ -247,7 +247,7 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
           assert_select ".badge", review ? "Review required" : "Verified locally"
           assert_select "details .meta", /#{review ? "review_required" : "verified_local"}/
         end
-        assert_select "details code", "COMMITKIN_TOKEN"
+        assert_select "details code", "commitkin login"
         assert_select "a[href=?]", "https://app.commitkin.com/cli#cli-download"
         assert_select "a[href$='#investigate-a-failed-check']"
       end

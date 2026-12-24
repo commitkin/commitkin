@@ -165,13 +165,13 @@ func TestReviewedImageInDocker(t *testing.T) {
 		t.Skip("set COMMITKIN_PYTHON_DOCKER=1 for the reviewed build test")
 	}
 	ctx := t.Context()
-	t.Setenv("COMMITKIN_TOKEN", "fixture")
+	t.Setenv("COMMITKIN_TEST_SECRET", "fixture")
 	s, err := parseWorkflow([]byte(buildWorkflow(false)), "python", true)
 	if err != nil {
 		t.Fatal(err)
 	}
 	s.Build.prefix = consumerPrefix
-	s.Setup = "test -f /pinned && test -z \"$COMMITKIN_TOKEN\""
+	s.Setup = "test -f /pinned && test -z \"$COMMITKIN_TEST_SECRET\""
 	s.BuildSetup = "test -f /pinned"
 	pack := func(value string) string {
 		return sourceArchive(t, map[string]string{

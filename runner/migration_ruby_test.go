@@ -45,8 +45,7 @@ func TestRubyMigrationInit(t *testing.T) {
 		fmt.Fprint(w, `{"ecosystem":"rubygems","package":"rack","manifest":"rack.gemspec","consumers":[{"repository":"demo/orders","lockfile":"Gemfile.lock","command":["bundle","exec","rake","test"]}]}`)
 	}))
 	defer api.Close()
-	t.Setenv("COMMITKIN_URL", api.URL)
-	t.Setenv("COMMITKIN_TOKEN", "discovery")
+	saveTestLogin(t, api.URL)
 	for i, args := range [][]string{{"--ecosystem", "rubygems", "--package", "rack"}, {"--consumer", "demo/orders"}} {
 		path := fmt.Sprintf("scenario-%d.json", i)
 		code, out, _ := cliOutput(t, append([]string{"migrate", "init", "--to", "3.2.9", "--scenario", path}, args...)...)

@@ -9,7 +9,6 @@ import (
 )
 
 func TestSkillsInstall(t *testing.T) {
-	t.Setenv("COMMITKIN_TOKEN", "")
 	t.Setenv("PATH", "")
 	want, err := os.ReadFile("../.agents/skills/commitkin-check/SKILL.md")
 	if err != nil {

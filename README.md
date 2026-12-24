@@ -20,7 +20,11 @@ Commitkin is free and open source. It supports npm packages, Python distribution
 curl -fsSL https://app.commitkin.com/install.sh | sh
 ```
 
-Create a [read-only token](https://app.commitkin.com/cli) and set `COMMITKIN_TOKEN` in your environment. From your package checkout, choose a command.
+Run `commitkin login` and enter the code from your terminal in the browser. Approve the device to save a read-only login in your system keyring.
+
+See [CLI sign-in](DOCS.md#sign-in-to-the-cli) for SSH and device revocation.
+
+From your package checkout, choose a command.
 
 | Task | JSON (default) | Terminal summary |
 | --- | --- | --- |

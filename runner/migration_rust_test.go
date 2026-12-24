@@ -48,8 +48,7 @@ func TestRustMigrationInit(t *testing.T) {
 		fmt.Fprint(w, `{"ecosystem":"rust","package":"unicode-width","manifest":"Cargo.toml","consumers":[{"repository":"demo/badge","lockfile":"Cargo.lock","command":["cargo","test","--test","labels"]}]}`)
 	}))
 	defer api.Close()
-	t.Setenv("COMMITKIN_URL", api.URL)
-	t.Setenv("COMMITKIN_TOKEN", "discovery")
+	saveTestLogin(t, api.URL)
 	for i, args := range [][]string{{"--ecosystem", "rust", "--package", "unicode-width"}, {"--consumer", "demo/badge"}} {
 		path := fmt.Sprintf("scenario-%d.json", i)
 		code, out, _ := cliOutput(t, append([]string{"migrate", "init", "--to", "0.2.0", "--scenario", path}, args...)...)

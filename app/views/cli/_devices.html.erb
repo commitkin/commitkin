@@ -1,0 +1,20 @@
+<%# locals: (devices:) %>
+<section class="card stack" id="cli-devices" aria-labelledby="cli-devices-heading">
+  <h2 id="cli-devices-heading"><%= t(".heading") %></h2>
+  <% if devices.empty? %>
+    <p><%= t(".empty") %></p>
+  <% else %>
+    <% devices.each do |device| %>
+      <div class="cluster">
+        <strong><%= device.device_name %></strong>
+        <% if device.is_a?(CLIDeviceAuthorization) %>
+          <span><%= t(".waiting") %></span>
+        <% else %>
+          <span><%= t(".authorized", date: l(device.created_at.utc, format: :long)) %></span>
+        <% end %>
+        <%= button_to t(".revoke"), cli_device_path(device), method: :delete, class: "btn btn--danger",
+            form: { data: { turbo_confirm: t(".confirm", name: device.device_name) } } %>
+      </div>
+    <% end %>
+  <% end %>
+</section>

@@ -57,10 +57,9 @@ func cliOutputContext(t *testing.T, ctx context.Context, args ...string) (int, s
 
 func TestInvestigationSelection(t *testing.T) {
 	ctx := t.Context()
-	t.Setenv("COMMITKIN_TOKEN", "fixture")
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
-		if r.Header.Get("Authorization") != "Bearer fixture" || r.URL.Path != "/api/cli/investigations" {
+		if r.Header.Get("Authorization") != "Bearer "+testLoginToken || r.URL.Path != "/api/cli/investigations" {
 			t.Error("invalid request")
 		}
 		if q.Get("number") == "401" {
@@ -77,14 +76,14 @@ func TestInvestigationSelection(t *testing.T) {
 		fmt.Fprintf(w, `{"version":1,"run":%q,"producer":"owner/lib","status":"completed","consumers":[{"repository":"owner/app","verdict":"regression"},{"repository":"owner/another","verdict":"regression"}]}`, testRun)
 	}))
 	defer server.Close()
-	t.Setenv("COMMITKIN_URL", server.URL)
+	saveTestLogin(t, server.URL)
 	code, out, diagnostics := investigationOutput(t, "--run", testRun)
 	var decoded investigation
-	if err := json.Unmarshal([]byte(out), &decoded); err != nil || code != 0 || decoded.Version != 2 || len(decoded.Consumers) != 2 || decoded.Consumers[0].Repository != "owner/app" || strings.Contains(out, "fixture") || diagnostics != "" {
+	if err := json.Unmarshal([]byte(out), &decoded); err != nil || code != 0 || decoded.Version != 2 || len(decoded.Consumers) != 2 || decoded.Consumers[0].Repository != "owner/app" || strings.Contains(out, testLoginToken) || diagnostics != "" {
 		t.Fatal(code, out, diagnostics, err)
 	}
 	code, out, diagnostics = investigationOutput(t, "--run", testRun, "--human")
-	if code != 0 || !strings.Contains(out, "owner/app") || json.Valid([]byte(out)) || strings.Contains(out, "fixture") || diagnostics != "" {
+	if code != 0 || !strings.Contains(out, "owner/app") || json.Valid([]byte(out)) || strings.Contains(out, testLoginToken) || diagnostics != "" {
 		t.Fatal(code, out, diagnostics)
 	}
 	code, out, diagnostics = investigationOutput(t, "--help")
@@ -97,7 +96,7 @@ func TestInvestigationSelection(t *testing.T) {
 	}{
 		{[]string{"--json"}, "flag provided but not defined"},
 		{[]string{"--run", "invalid"}, "UUID"},
-		{[]string{"--pr", "https://github.com/owner/lib/pull/401"}, "CLI token"},
+		{[]string{"--pr", "https://github.com/owner/lib/pull/401"}, "run commitkin login"},
 		{[]string{"--pr", "https://github.com/owner/lib/pull/404"}, "no matching visible run"},
 		{[]string{"--run", testRun, "--consumer", "owner/app", "--reproduce"}, "insufficient recorded evidence"},
 		{[]string{"--run", testRun, "--consumer", "owner/app", "--producer-patch", "fix.diff"}, "insufficient recorded evidence"},
@@ -105,7 +104,7 @@ func TestInvestigationSelection(t *testing.T) {
 	} {
 		code, out, diagnostics := investigationOutput(t, tc.args...)
 		var result investigation
-		if err := json.Unmarshal([]byte(out), &result); err != nil || code != 2 || result.Version != 2 || !strings.Contains(result.Error, tc.message) || strings.Contains(out+diagnostics, "fixture") {
+		if err := json.Unmarshal([]byte(out), &result); err != nil || code != 2 || result.Version != 2 || !strings.Contains(result.Error, tc.message) || strings.Contains(out+diagnostics, testLoginToken) {
 			t.Fatalf("%v: %d %s %s %v", tc.args, code, out, diagnostics, err)
 		}
 	}
@@ -216,8 +215,7 @@ func TestInvestigationUsesOnlyPinnedGitObjects(t *testing.T) {
 		json.NewEncoder(w).Encode(investigation{Version: 1, Run: testRun, Producer: "owner/lib", Base: base, Head: candidate, Candidate: candidate})
 	}))
 	defer server.Close()
-	t.Setenv("COMMITKIN_URL", server.URL)
-	t.Setenv("COMMITKIN_TOKEN", "fixture")
+	saveTestLogin(t, server.URL)
 	code, out, diagnostics := investigationOutput(t, "--diff")
 	var d investigation
 	if err := json.Unmarshal([]byte(out), &d); err != nil || code != 0 || !strings.Contains(d.Diff, "+assert old") || d.Base != base || d.Candidate != candidate || strings.Contains(out, "consumers") {
@@ -388,8 +386,7 @@ func TestConciseAndFullEvidence(t *testing.T) {
 		json.NewEncoder(w).Encode(doc)
 	}))
 	defer server.Close()
-	t.Setenv("COMMITKIN_URL", server.URL)
-	t.Setenv("COMMITKIN_TOKEN", "fixture")
+	saveTestLogin(t, server.URL)
 	code, compact, stderr := investigationOutput(t, "--run", testRun)
 	var d investigation
 	if code != 0 || stderr != "" || json.Unmarshal([]byte(compact), &d) != nil || d.Version != 2 || len(d.Consumers) != 1 ||

@@ -36,10 +36,17 @@ Rails.application.routes.draw do
 
   get "/cli", to: "cli#show", as: :cli
   get "/install.sh", to: "cli#install", as: :cli_installer, format: false
-  resource :cli_token, only: %i[create destroy]
+  get "/cli/login", to: "cli_logins#new", as: :cli_login
+  post "/cli/login/review", to: "cli_logins#review", as: :review_cli_login
+  post "/cli/login", to: "cli_logins#create"
+  delete "/cli/devices/:id", to: "cli_logins#destroy", as: :cli_device
 
   # Machine endpoints: GitHub webhooks, the CLI, and the runner in GitHub Actions.
   post "/webhooks/github", to: "webhooks#github"
+  post "/api/cli/device/code", to: "cli_devices#create"
+  post "/api/cli/device/token", to: "cli_devices#token"
+  get "/api/cli/session", to: "cli_sessions#show"
+  delete "/api/cli/session", to: "cli_sessions#destroy"
   get "/api/cli/investigations", to: "cli_investigations#show"
   get "/api/cli/consumers", to: "cli_discovery#show"
   get "/runner/workflow", to: "runner#workflow"

@@ -182,17 +182,9 @@ func (d *investigation) load(ctx context.Context, client *http.Client, o investi
 	if err != nil {
 		return err
 	}
-	origin := os.Getenv("COMMITKIN_URL")
-	if origin == "" {
-		origin = "https://app.commitkin.com"
-	}
-	origin, err = serviceURL(origin)
+	origin, token, err := cliCredential()
 	if err != nil {
 		return err
-	}
-	token := os.Getenv("COMMITKIN_TOKEN")
-	if token == "" {
-		return errors.New("set COMMITKIN_TOKEN from " + origin + "/cli")
 	}
 	resp, err := request(ctx, client, "GET", origin+"/api/cli/investigations?"+q.Encode(), token, nil)
 	if err != nil {
@@ -202,7 +194,7 @@ func (d *investigation) load(ctx context.Context, client *http.Client, o investi
 		}
 		switch status.code {
 		case http.StatusUnauthorized:
-			return errors.New("check your read-only CLI token at " + origin + "/cli")
+			return errors.New("Login rejected. " + loginHint)
 		case http.StatusNotFound:
 			return errors.New("no matching visible run, check your access or use --run from the check")
 		case http.StatusConflict:

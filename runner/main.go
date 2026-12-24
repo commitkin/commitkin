@@ -91,17 +91,9 @@ func (d *discovery) load(ctx context.Context, client *http.Client, selection str
 		return err
 	}
 	d.root, d.producer, d.ssh = root, name, ssh
-	addr := os.Getenv("COMMITKIN_URL")
-	if addr == "" {
-		addr = "https://app.commitkin.com"
-	}
-	addr, err = serviceURL(addr)
+	addr, token, err := cliCredential()
 	if err != nil {
 		return err
-	}
-	token := os.Getenv("COMMITKIN_TOKEN")
-	if token == "" {
-		return errors.New("set COMMITKIN_TOKEN from " + addr + "/cli")
 	}
 	params := url.Values{"producer": {name}}
 	params.Set("include_gaps", "true")
@@ -117,7 +109,7 @@ func (d *discovery) load(ctx context.Context, client *http.Client, selection str
 		if errors.As(err, &status) {
 			switch status.code {
 			case http.StatusUnauthorized:
-				return errors.New("check your read-only CLI token at " + addr + "/cli")
+				return errors.New("Login rejected. " + loginHint)
 			case http.StatusNotFound:
 				return errors.New("no visible package for this origin, check registration and access")
 			}
@@ -219,6 +211,8 @@ func (f *finding) record(e evidence, err error) {
 }
 
 const usage = `Usage:
+  commitkin login           Sign in or check your login with commitkin login status
+  commitkin logout          Revoke this device's saved login
   commitkin consumers       List downstream apps and setup gaps without running tests
   commitkin check           Discover apps and test local changes in Docker
   commitkin investigate     Read evidence from a hosted check
@@ -227,7 +221,7 @@ const usage = `Usage:
   commitkin ci
   commitkin version
 
-Add --help to consumers, check, investigate, migrate or skills for options.`
+Add --help to login, consumers, check, investigate, migrate or skills for options.`
 
 // version is set at build time from runner/VERSION.
 var version = "dev"
@@ -244,6 +238,12 @@ func run(ctx context.Context, args []string, client *http.Client) int {
 	case "-h", "--help", "help":
 		fmt.Println("Find downstream apps and see which tests fail with your package change.")
 		fmt.Println(usage)
+		return 0
+	case "login", "logout":
+		if err := runLogin(ctx, client, args); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 2
+		}
 		return 0
 	case "skills":
 		return skills(args[1:])

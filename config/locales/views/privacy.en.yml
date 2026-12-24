@@ -9,8 +9,8 @@ en:
         details: Actions write access lets Commitkin start the workflow your team adds to the consuming app. Checks write access lets it publish the result on the package pull request. Builds and tests run on the consuming app’s GitHub Actions runners. Local CLI checks run in Docker on your machine.
       accounts:
         heading: Your account and session
-        body: When you sign in, Commitkin stores your GitHub ID, username, profile name and avatar URL. It encrypts GitHub access and refresh tokens. If you create a CLI token, Commitkin stores its digest.
-        details: A signed cookie identifies your session. The session record includes your IP address and browser user agent. Signing out ends that session. Revoking your GitHub authorization clears your GitHub tokens, CLI token and active sessions. Your account record remains.
+        body: When you sign in, Commitkin stores your GitHub ID, username, profile name and avatar URL. It encrypts GitHub access and refresh tokens. For CLI access, Commitkin stores credential digests and the names and authorization dates of approved devices. The CLI saves your login in the system keyring or, if you choose, a private plaintext file.
+        details: A signed cookie identifies your session. The session record includes your IP address and browser user agent. Signing out ends that browser session. CLI logins last until you log out of the CLI, revoke a device or delete your account. Revoking your GitHub authorization clears your GitHub tokens, CLI credentials and active sessions. Your account record remains.
       monitoring:
         heading: Error and performance monitoring
         body: Commitkin uses AppSignal to monitor application errors, background jobs, server logs and availability.

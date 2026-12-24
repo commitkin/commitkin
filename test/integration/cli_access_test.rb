@@ -11,7 +11,7 @@ class CLIAccessTest < ActionDispatch::IntegrationTest
       create(:consumer, :enabled, library:, repository: repo)
     end
     create(:consumer, library:, repository: @app, lockfile: "other/Gemfile.lock")
-    @token = @user.rotate_cli_token!
+    @token = @user.cli_sessions.issue!(device_name: "Laptop")
     stub_github_access(@user, repositories: [ @producer, @app ])
   end
 
@@ -79,20 +79,9 @@ class CLIAccessTest < ActionDispatch::IntegrationTest
     assert_equal check.merge("gaps" => expected), response.parsed_body
   end
 
-  test "rotation and revocation immediately invalidate prior tokens" do
-    sign_in_as @user
-    post cli_token_path
-    assert_response :created
-    assert_equal "no-store", response.headers["Cache-Control"]
-    next_token = css_select("input#cli-token-value").first["value"]
-    assert_match(/\Acommitkin_[0-9a-f]{64}\z/, next_token)
-    discover
-    assert_response :unauthorized
-    @token = next_token
-    discover
-    assert_response :success
-    delete cli_token_path
-    assert_redirected_to cli_path
+  test "logging out blocks discovery for this device" do
+    delete "/api/cli/session", headers: { "Authorization" => "Bearer #{@token}" }
+    assert_response :no_content
     discover
     assert_response :unauthorized
   end

@@ -84,17 +84,18 @@ class EnrollmentsTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_includes response.body, private_regression
     [ @app.name, @app.owner, "secret assertion", @revision, "spec/secret", "actions/runs/733" ].each { |secret| assert_not_includes response.body, secret }
-    get "/api/cli/consumers", params: { producer: @producer.full_name }, headers: { "Authorization" => "Bearer #{@maintainer.rotate_cli_token!}" }
+    maintainer_headers = cli_headers(@maintainer)
+    get "/api/cli/consumers", params: { producer: @producer.full_name }, headers: maintainer_headers
     assert_empty response.parsed_body.fetch("consumers")
 
-    get "/api/cli/investigations", params: { run: run.id }, headers: { "Authorization" => "Bearer #{@maintainer.rotate_cli_token!}" }
+    get "/api/cli/investigations", params: { run: run.id }, headers: maintainer_headers
     assert_response :success
     assert_equal({ "regression" => 1 }, response.parsed_body.fetch("private_counts"))
     assert_empty response.parsed_body.fetch("consumers")
     [ @app.name, @app.owner, "secret assertion", @revision, "spec/secret", "actions/runs/733", execution.id ].each { |secret| assert_not_includes response.body, secret }
-    token = @owner.rotate_cli_token!
+    owner_headers = cli_headers(@owner)
     [ { run: run.id }, { producer: @producer.full_name, number: run.number } ].each do |selector|
-      get "/api/cli/investigations", params: selector, headers: { "Authorization" => "Bearer #{token}" }
+      get "/api/cli/investigations", params: selector, headers: owner_headers
       assert_response :success
       assert_equal "secret assertion", response.parsed_body.fetch("consumers").sole.dig("candidate", 0, "failure")
     end
@@ -203,7 +204,7 @@ class EnrollmentsTest < ActionDispatch::IntegrationTest
     assert_includes Comparison::CheckOutput.new(run, fresh: true).advisory_summary, @revision.first(10)
     payload = { id: @app.github_id, name: @app.name, private: true, default_branch: "main" }
     repository_lookup(@app, "private")
-    get "/api/cli/investigations", params: { run: run.id }, headers: { "Authorization" => "Bearer #{@maintainer.rotate_cli_token!}" }
+    get "/api/cli/investigations", params: { run: run.id }, headers: cli_headers(@maintainer)
     assert_response :success
     assert_not_includes response.body, @app.name
     assert_not_includes Comparison::CheckOutput.new(run, fresh: true).advisory_summary, @app.name, "hide the app even before its visibility webhook arrives"
@@ -227,7 +228,7 @@ class EnrollmentsTest < ActionDispatch::IntegrationTest
       enrollment = create(:enrollment, producer: @producer, app:)
       create(:consumer, library: @library, repository: app, enrollment:)
     end
-    headers = { "Authorization" => "Bearer #{@maintainer.rotate_cli_token!}" }
+    headers = cli_headers(@maintainer)
     params = { producer: @producer.full_name, include_gaps: true }
     get("/api/cli/consumers", params:, headers:)
     assert_response :success
@@ -280,9 +281,10 @@ class EnrollmentsTest < ActionDispatch::IntegrationTest
     assert_includes summary, public_app.full_name
     assert_includes summary, "#{I18n.t("checks.sides.candidate")} #{I18n.t("test_outcomes.pass")}"
     [ @app.name, @app.owner, "internal text", internal.full_name ].each { |hidden| assert_not_includes summary, hidden }
-    get "/api/cli/consumers", params: { producer: @producer.full_name }, headers: { "Authorization" => "Bearer #{@maintainer.rotate_cli_token!}" }
+    maintainer_headers = cli_headers(@maintainer)
+    get "/api/cli/consumers", params: { producer: @producer.full_name }, headers: maintainer_headers
     assert_equal [ public_app.full_name ], response.parsed_body.fetch("consumers").pluck("repository")
-    get "/api/cli/investigations", params: { run: run.id }, headers: { "Authorization" => "Bearer #{@maintainer.rotate_cli_token!}" }
+    get "/api/cli/investigations", params: { run: run.id }, headers: maintainer_headers
     entry = response.parsed_body.fetch("consumers").sole
     assert_equal public_app.full_name, entry["repository"]
     assert_includes entry["missing"], "restricted_diagnostics"
@@ -310,6 +312,11 @@ class EnrollmentsTest < ActionDispatch::IntegrationTest
   end
 
   private
+
+  def cli_headers(user)
+    token = user.cli_sessions.issue!(device_name: "Laptop")
+    { "Authorization" => "Bearer #{token}" }
+  end
 
   def private_regression
     I18n.t("checks.private_apps", count: 1, outcome: I18n.t("coverage_states.regression"))

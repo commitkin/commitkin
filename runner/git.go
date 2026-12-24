@@ -25,8 +25,11 @@ func gitCommand(ctx context.Context, dir string, input []byte, args ...string) *
 	// Git hooks may export an index or worktree. Scratch repositories must own their index.
 	for _, entry := range os.Environ() {
 		key, _, _ := strings.Cut(entry, "=")
+		if strings.HasPrefix(key, "COMMITKIN_") {
+			continue
+		}
 		switch key {
-		case "GIT_INDEX_FILE", "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "COMMITKIN_TOKEN":
+		case "GIT_INDEX_FILE", "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES":
 			continue
 		}
 		cmd.Env = append(cmd.Env, entry)

@@ -1,0 +1,10 @@
+<% content_for :title, t(".title") %>
+<div class="sign-in stack stack--loose" id="cli-login">
+  <h1><%= t(".title") %></h1>
+  <%= form_with url: review_cli_login_path, class: "form card", data: { turbo: false } do |form| %>
+    <p><%= t(".instructions_html") %></p>
+    <%= render "field", form:, attribute: :user_code, label: t(".code"), hint: t(".hint"), autocomplete: "off",
+        autocapitalize: "characters", spellcheck: false, maxlength: 12, required: true, autofocus: true %>
+    <%= form.submit t(".continue"), class: "btn btn--primary" %>
+  <% end %>
+</div>

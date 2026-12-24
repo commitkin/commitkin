@@ -76,7 +76,7 @@ fi
 func prepareRepairRelease(t *testing.T) (string, string, releaseConfig) {
 	t.Helper()
 	t.Setenv("COMMITKIN_MIGRATIONS", t.TempDir())
-	t.Setenv("COMMITKIN_TOKEN", "")
+	loginHome(t)
 	dir := t.TempDir()
 	bin := filepath.Join(dir, "codex")
 	if err := os.WriteFile(bin, []byte(rackCodex), 0700); err != nil {

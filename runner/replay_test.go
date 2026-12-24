@@ -48,7 +48,7 @@ func TestHistoricalCommands(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
 		case "/api/cli/consumers":
-			if r.Header.Get("Authorization") != "Bearer test" || r.URL.Query().Get("producer") != "replay/producer" {
+			if r.Header.Get("Authorization") != "Bearer "+testLoginToken || r.URL.Query().Get("producer") != "replay/producer" {
 				http.Error(w, "discovery", 403)
 				return
 			}
@@ -95,8 +95,7 @@ func TestHistoricalCommands(t *testing.T) {
 		}
 	}))
 	defer api.Close()
-	t.Setenv("COMMITKIN_URL", api.URL)
-	t.Setenv("COMMITKIN_TOKEN", "test")
+	saveTestLogin(t, api.URL)
 	t.Setenv("ACTIONS_ID_TOKEN_REQUEST_URL", api.URL+"/oidc")
 	t.Setenv("ACTIONS_ID_TOKEN_REQUEST_TOKEN", "fixture-request")
 	cli := exec.Command(os.Getenv("COMMITKIN_REPLAY_BINARY"), "check")

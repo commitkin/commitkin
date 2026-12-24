@@ -43,7 +43,7 @@ func TestConsumersCLI(t *testing.T) {
 	log := filepath.Join(dir, "unexpected")
 	t.Setenv("UNEXPECTED", log)
 	for name, script := range map[string]string{
-		"git": `if [ -z "$COMMITKIN_TOKEN" ]; then
+		"git": `if [ -z "$COMMITKIN_TEST_SECRET" ]; then
   case "$*" in
     "rev-parse --show-toplevel"|"config --get remote.origin.url") exec "$REAL_GIT" "$@" ;;
   esac
@@ -59,8 +59,8 @@ fi`,
 	var requests atomic.Int32
 	api := consumersServer(t, &requests)
 	defer api.Close()
-	t.Setenv("COMMITKIN_URL", api.URL)
-	t.Setenv("COMMITKIN_TOKEN", "token-secret")
+	saveTestLogin(t, api.URL)
+	t.Setenv("COMMITKIN_TEST_SECRET", "secret")
 
 	runCLI := func(exit int, requestCount int32, args ...string) string {
 		t.Helper()
@@ -75,7 +75,11 @@ fi`,
 		if err := cmd.Run(); err != nil && cmd.ProcessState == nil {
 			t.Fatal(err)
 		}
-		if cmd.ProcessState.ExitCode() != exit || requests.Load()-before != requestCount || strings.Contains(out.String()+diagnostics.String(), "secret") {
+		output := out.String() + diagnostics.String()
+		if strings.Contains(output, "secret") || strings.Contains(output, testLoginToken) {
+			t.Fatal("discovery exposed credentials or private diagnostics")
+		}
+		if cmd.ProcessState.ExitCode() != exit || requests.Load()-before != requestCount {
 			t.Fatalf("%v: exit %d requests %d, %s %s", args, cmd.ProcessState.ExitCode(), requests.Load()-before, out.String(), diagnostics.String())
 		}
 		if data, err := os.ReadFile(log); !os.IsNotExist(err) {
@@ -168,7 +172,7 @@ fi`,
 		{"acme/none", "empty", `"consumers":[]`, 1},
 		{"acme/legacy", "partial", "setup_gaps", 1},
 		{"acme/missing", "partial", `"breakage","default_branch"`, 1},
-		{"acme/auth", "failed", "token", 1},
+		{"acme/auth", "failed", "run commitkin login", 1},
 		{"acme/unknown", "failed", "no visible package", 1},
 		{"acme/error", "failed", "503", 1},
 		{"acme/malformed", "failed", "invalid", 1},
@@ -181,8 +185,8 @@ fi`,
 			t.Fatal(tc, out)
 		}
 	}
-	t.Setenv("COMMITKIN_TOKEN", "")
-	if out := runCLI(2, 0, "consumers"); !strings.Contains(out, "set COMMITKIN_TOKEN") {
+	loginHome(t)
+	if out := runCLI(2, 0, "consumers"); !strings.Contains(out, "run commitkin login") {
 		t.Fatal(out)
 	}
 }
@@ -192,7 +196,8 @@ func consumersServer(t *testing.T, requests *atomic.Int32) *httptest.Server {
 		n := requests.Add(1)
 		q := req.URL.Query()
 		if req.Method != "GET" || req.URL.Path != "/api/cli/consumers" || q.Get("producer") != "acme/pricing" ||
-			req.Header.Get("Authorization") != "Bearer token-secret" || req.ContentLength != 0 || strings.Contains(req.URL.RawQuery, "secret") {
+			req.Header.Get("Authorization") != "Bearer "+testLoginToken || req.ContentLength != 0 ||
+			strings.Contains(req.URL.RawQuery, "secret") || strings.Contains(req.URL.RawQuery, testLoginToken) {
 			t.Error("unexpected discovery request")
 		}
 		targets := []consumer{}

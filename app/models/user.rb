@@ -5,19 +5,29 @@ class User < ApplicationRecord
   encrypts :github_access_token
   encrypts :github_refresh_token
 
-  def self.for_cli_token(token)
-    return unless /\Acommitkin_[0-9a-f]{64}\z/.match?(token)
+  def cli_access_available?
+    return true if Rails.env.development? && github_id == DEMO_GITHUB_ID
 
-    find_by(cli_token_digest: Digest::SHA256.hexdigest(token))
+    github_token_usable? && (!github_token_expires_at || github_token_expires_at.future?)
   end
 
-  def rotate_cli_token!
-    token = "commitkin_#{SecureRandom.hex(32)}"
-    update!(cli_token_digest: Digest::SHA256.hexdigest(token))
-    token
+  def cli_devices
+    # Redemption replaces an approval with a session under the same ID. Read
+    # approvals first so a poll between these queries cannot hide a device.
+    approvals = cli_device_authorizations.unexpired.to_a
+    (cli_sessions.to_a + approvals).uniq(&:id).sort_by(&:updated_at).reverse
+  end
+
+  def revoke_cli_device!(id)
+    with_lock do
+      device = cli_sessions.find_by(id:) || cli_device_authorizations.find(id)
+      device.destroy!
+    end
   end
 
   has_many :sessions, dependent: :destroy
+  has_many :cli_sessions, dependent: :delete_all
+  has_many :cli_device_authorizations, dependent: :delete_all
 
   validates :github_id, presence: true, uniqueness: true
   validates :login, presence: true
@@ -86,9 +96,10 @@ class User < ApplicationRecord
   # Revoking the GitHub App authorization signs the user out everywhere but keeps their
   # account, because the installations and repositories they configured belong to their owners.
   def revoke_github_authorization!
-    transaction do
+    with_lock do
       forget_github_tokens!
-      update!(cli_token_digest: nil)
+      cli_device_authorizations.delete_all
+      cli_sessions.delete_all
       sessions.destroy_all
     end
   end
@@ -126,7 +137,6 @@ end
 #
 #  id                      :uuid             not null, primary key
 #  avatar_url              :string
-#  cli_token_digest        :string
 #  github_access_token     :text
 #  github_refresh_token    :text
 #  github_token_expires_at :datetime
@@ -138,6 +148,5 @@ end
 #
 # Indexes
 #
-#  index_users_on_cli_token_digest  (cli_token_digest) UNIQUE WHERE (cli_token_digest IS NOT NULL)
-#  index_users_on_github_id         (github_id) UNIQUE
+#  index_users_on_github_id  (github_id) UNIQUE
 #

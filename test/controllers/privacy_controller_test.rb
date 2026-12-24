@@ -8,6 +8,8 @@ class PrivacyControllerTest < ActionDispatch::IntegrationTest
 
       assert_response :success
       assert_select "h1", "Privacy"
+      assert_select "article p", text: I18n.t("privacy.show.accounts.body")
+      assert_select "article p", text: I18n.t("privacy.show.accounts.details")
       assert_select "article p", text: /AppSignal/
       assert_select "article p", text: I18n.t("privacy.show.results.body")
       assert_select "article h2", text: I18n.t("privacy.show.migrations.heading")
