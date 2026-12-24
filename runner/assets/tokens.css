@@ -11,6 +11,7 @@
 		--font-size-heading: 1.25rem;
 		--font-size-subtitle: 1.5rem;
 		--font-size-title: 1.875rem;
+		--font-size-essay-title: clamp(var(--font-size-title), 6vw, 2.75rem);
 		--font-size-display: clamp(2rem, 11.5cqi, 4rem);
 
 		--leading-tight: 1.2;
