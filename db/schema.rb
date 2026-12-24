@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_23_010000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_24_000000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -215,6 +215,51 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_23_010000) do
     t.index ["repository_id"], name: "index_lockfile_scans_on_repository_id", unique: true
   end
 
+  create_table "oauth_access_grants", id: :uuid, default: -> { "uuidv7()" }, force: :cascade do |t|
+    t.uuid "resource_owner_id", null: false
+    t.uuid "application_id", null: false
+    t.string "token", null: false
+    t.string "resource", null: false
+    t.integer "expires_in", null: false
+    t.string "scopes", null: false
+    t.datetime "created_at", null: false
+    t.datetime "revoked_at"
+    t.string "redirect_uri", null: false
+    t.string "code_challenge", null: false
+    t.string "code_challenge_method", null: false
+    t.index ["application_id"], name: "index_oauth_access_grants_on_application_id"
+    t.index ["resource_owner_id"], name: "index_oauth_access_grants_on_resource_owner_id"
+    t.index ["token"], name: "index_oauth_access_grants_on_token", unique: true
+  end
+
+  create_table "oauth_access_tokens", id: :uuid, default: -> { "uuidv7()" }, force: :cascade do |t|
+    t.uuid "resource_owner_id", null: false
+    t.uuid "application_id", null: false
+    t.string "token", null: false
+    t.string "resource", null: false
+    t.integer "expires_in", null: false
+    t.string "scopes", null: false
+    t.datetime "created_at", null: false
+    t.datetime "revoked_at"
+    t.string "refresh_token", null: false
+    t.index ["application_id"], name: "index_oauth_access_tokens_on_application_id"
+    t.index ["refresh_token"], name: "index_oauth_access_tokens_on_refresh_token", unique: true
+    t.index ["resource_owner_id"], name: "index_oauth_access_tokens_on_resource_owner_id"
+    t.index ["token"], name: "index_oauth_access_tokens_on_token", unique: true
+  end
+
+  create_table "oauth_applications", id: :uuid, default: -> { "uuidv7()" }, force: :cascade do |t|
+    t.string "name", null: false
+    t.string "uid", null: false
+    t.string "secret"
+    t.string "redirect_uri", null: false
+    t.string "scopes", null: false
+    t.boolean "confidential", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["uid"], name: "index_oauth_applications_on_uid", unique: true
+  end
+
   create_table "pending_first_check_counts", primary_key: "library_id", id: :uuid, default: nil, force: :cascade do |t|
   end
 
@@ -282,6 +327,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_23_010000) do
   add_foreign_key "github_installations", "github_accounts", column: "account_id"
   add_foreign_key "libraries", "repositories"
   add_foreign_key "lockfile_scans", "repositories", on_delete: :cascade
+  add_foreign_key "oauth_access_grants", "oauth_applications", column: "application_id", on_delete: :cascade
+  add_foreign_key "oauth_access_grants", "users", column: "resource_owner_id", on_delete: :cascade
+  add_foreign_key "oauth_access_tokens", "oauth_applications", column: "application_id", on_delete: :cascade
+  add_foreign_key "oauth_access_tokens", "users", column: "resource_owner_id", on_delete: :cascade
   add_foreign_key "pending_first_check_counts", "libraries", on_delete: :cascade
   add_foreign_key "repositories", "github_installations"
   add_foreign_key "sessions", "users", on_delete: :cascade

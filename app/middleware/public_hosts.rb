@@ -2,7 +2,7 @@ class PublicHosts
   MARKETING = "www.commitkin.com"
   APP = "app.commitkin.com"
   LEGACY_BLOG_PATHS = %w[/blog /blog/how-can-we-stop-breaking-each-others-software]
-  MARKETING_PATHS = %w[/ /findings /why /privacy /favicon.ico /icon.png /icon.svg /robots.txt] + LEGACY_BLOG_PATHS
+  MARKETING_PATHS = %w[/ /findings /mcp-server /why /privacy /favicon.ico /icon.png /icon.svg /robots.txt] + LEGACY_BLOG_PATHS
   MARKETING_POST_PATHS = %w[/analytics_preference /analytics_events]
 
   def initialize(app)

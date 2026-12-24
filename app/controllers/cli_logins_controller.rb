@@ -33,7 +33,7 @@ class CLILoginsController < ApplicationController
   private
 
   def require_github_access
-    return if Current.user.cli_access_available?
+    return if Current.user.github_access_available?
 
     terminate_session
     session[:return_to_after_authenticating] = cli_login_url

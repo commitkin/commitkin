@@ -1,0 +1,32 @@
+@layer pages {
+	.mcp-guide header {
+		max-width: 44rem;
+	}
+
+	.mcp-guide__options {
+		display: grid;
+		gap: var(--space-l);
+		align-items: start;
+
+		@media (width >= 52rem) {
+			&:has(> section + section) {
+				grid-template-columns: repeat(2, minmax(0, 1fr));
+			}
+		}
+
+		& > section {
+			min-width: 0;
+			scroll-margin-block-start: var(--space-3xl);
+			overflow-wrap: anywhere;
+		}
+
+		& section > .code-block code {
+			font-size: var(--font-size-caption);
+		}
+
+		& .disclosure {
+			padding-block-start: var(--space-s);
+			border-block-start: 1px solid var(--border);
+		}
+	}
+}

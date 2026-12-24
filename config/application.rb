@@ -23,6 +23,7 @@ module Commitkin
     config.autoload_once_paths << root.join("app/middleware").to_s
     initializer "commitkin.middleware" do |app|
       app.config.middleware.insert_before 0, PublicHosts
+      app.config.middleware.insert_after PublicHosts, McpRequestLimit
       app.config.middleware.insert_after ActionDispatch::RemoteIp, ValidateRemoteIp
     end
 
@@ -51,6 +52,7 @@ module Commitkin
       config.active_record.encryption.key_derivation_salt = generator.generate_key("commitkin salt", 32).unpack1("H*")
     end
 
+    config.x.mcp_connected = ENV.fetch("MCP_CONNECTED", "true") == "true"
     config.x.compatibility_origin = "https://app.commitkin.com"
     config.x.appsignal_frontend_key = nil
     config.x.analytics_enabled = Rails.env.local?

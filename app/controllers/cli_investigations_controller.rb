@@ -4,15 +4,14 @@ class CLIInvestigationsController < ActionController::API
   rescue_from(ActiveRecord::SoleRecordExceeded) { head :conflict }
 
   def show
-    visible = User::Access.new(@cli_session.user, fresh: true).repositories
-    comparisons = Comparison.visible_to(visible).preload(library: { repository: { github_installation: :account } })
-    comparison = if params[:run]
-      comparisons.find(params.expect(:run))
+    visible = @cli_session.user.access(fresh: true).repositories
+    selector = if params[:run]
+      { run: params.expect(:run) }
     else
       revision = params[:number] ? { number: params.expect(:number) } : { head_sha: params.expect(:head) }
-      comparisons.current_for(params.expect(:producer)).find_sole_by(revision)
+      { producer: params.expect(:producer), **revision }
     end
 
-    render json: Comparison::Investigation.new(comparison, visible).document
+    render json: Comparison::Investigation.lookup(visible, **selector).document
   end
 end

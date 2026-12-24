@@ -37,6 +37,7 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
     assert_select ".site-nav a[aria-current=page][href=?]", findings_path, text: "Findings", count: 2
     assert_select "main h1", "What broke after a dependency changed?"
     assert_select "main header a[href=?]", finding_path("click-typer")
+    assert_select "main header a[href=?]", mcp_guide_path(anchor: "public")
     assert_select "main header details p", text: I18n.t("findings.index.controls")
     assert_select "main .eyebrow", "77 historical replays"
     assert_select "aside[aria-labelledby=migrations] a[href=?]", "https://app.commitkin.com/cli#migrate"

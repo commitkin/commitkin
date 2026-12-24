@@ -70,19 +70,32 @@
     </div>
   </section>
 
+  <section class="container compatibility-home__split" aria-labelledby="mcp">
+    <div class="stack">
+      <p class="eyebrow"><%= t("shared.mcp_server") %></p>
+      <% if @mcp_connected %>
+        <h2 id="mcp"><%= t(".mcp.heading") %></h2>
+        <p><%= t(".mcp.description") %></p>
+      <% else %>
+        <h2 id="mcp"><%= t(".mcp.public") %></h2>
+      <% end %>
+      <%= link_to t(".mcp.connect"), mcp_guide_path, class: "text-link" %>
+    </div>
+    <% if @mcp_connected %>
+      <%= render "conversation" %>
+    <% else %>
+      <%= render "agent_prompt", task: :finding %>
+    <% end %>
+  </section>
+
   <%= render "release" %>
 
-  <section class="container stack stack--loose" aria-labelledby="local">
-    <div class="compatibility-home__split">
-      <div class="stack">
-        <h2 id="local"><%= t(".local.heading") %></h2>
-        <p><%= t(".local.description") %></p>
-        <div class="cluster">
-          <%= link_to t(".cli_guide"), app_link(cli_path(anchor: "agent-setup")), class: "text-link", data: acquisition_click("homepage_cli_clicked") %>
-          <%= agent_skill_link %>
-        </div>
-      </div>
-      <%= render "conversation" %>
+  <section class="container compatibility-home__section stack" aria-labelledby="local">
+    <h2 id="local"><%= t(".local.heading") %></h2>
+    <p><%= t(".local.description") %></p>
+    <div class="cluster">
+      <%= link_to t(".cli_guide"), app_link(cli_path(anchor: "agent-setup")), class: "text-link", data: acquisition_click("homepage_cli_clicked") %>
+      <%= agent_skill_link %>
     </div>
     <details class="disclosure">
       <summary><%= t(".local.commands") %></summary>

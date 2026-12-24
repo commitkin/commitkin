@@ -38,6 +38,17 @@ class UserTest < ActiveSupport::TestCase
     end
   end
 
+  test "MCP authorization rechecks the browser session and GitHub access under the account lock" do
+    user = users(:one)
+    session = create(:session, user:)
+    session.destroy!
+    assert_nil user.with_mcp_authorization(session) { flunk "Accepted a signed-out session" }
+
+    session = create(:session, user:)
+    User.find(user.id).forget_github_tokens!
+    assert_nil user.with_mcp_authorization(session) { flunk "Accepted stale GitHub access" }
+  end
+
   test "from_omniauth creates user" do
     assert_no_enqueued_jobs only: SignupNotificationJob do
       assert_difference "User.count", 1 do

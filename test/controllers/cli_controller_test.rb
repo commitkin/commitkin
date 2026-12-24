@@ -49,6 +49,7 @@ class CLIControllerTest < ActionDispatch::IntegrationTest
     assert_select ".cli-topics a" do |links|
       assert_equal %w[#start #install-skills #consumers #investigate #migrate], links.map { it["href"] }
     end
+    assert_select "main a[href='#mcp'], main [aria-labelledby=mcp]", count: 0
     assert_select "#install-skills", I18n.t("shared.install_agent_skill")
     assert_select "section[aria-labelledby=install-skills] a[href=?]", "#{Rails.configuration.x.docs_url}#give-your-agent-the-skill"
     assert_select ".cli-agents .code-block", 3 do |blocks|

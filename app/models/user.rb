@@ -5,8 +5,8 @@ class User < ApplicationRecord
   encrypts :github_access_token
   encrypts :github_refresh_token
 
-  def cli_access_available?
-    return true if Rails.env.development? && github_id == DEMO_GITHUB_ID
+  def github_access_available?
+    return true if demo?
 
     github_token_usable? && (!github_token_expires_at || github_token_expires_at.future?)
   end
@@ -25,6 +25,31 @@ class User < ApplicationRecord
     end
   end
 
+  def with_mcp_authorization(session)
+    with_lock do
+      return unless sessions.exists?(session.id) && github_access_available?
+
+      yield
+    end
+  end
+
+  def mcp_connections
+    # An exchange revokes the grant and creates a token in one transaction. Read grants first.
+    grants = mcp_grants.where(revoked_at: nil).includes(:application).reject(&:expired?)
+    tokens = mcp_tokens.where(revoked_at: nil).includes(:application)
+    (grants + tokens).sort_by(&:created_at).reverse.group_by(&:application)
+      .transform_values { |credentials| credentials.any? { it.scopes.include?(McpClient::DIAGNOSTICS) } }
+  end
+
+  def revoke_mcp_connection!(application_id)
+    with_lock do
+      mcp_grants.where(application_id:, revoked_at: nil).update_all(revoked_at: Time.current)
+      mcp_tokens.where(application_id:, revoked_at: nil).update_all(revoked_at: Time.current)
+    end
+  end
+
+  has_many :mcp_grants, class_name: "Doorkeeper::AccessGrant", foreign_key: :resource_owner_id, dependent: :delete_all
+  has_many :mcp_tokens, class_name: "Doorkeeper::AccessToken", foreign_key: :resource_owner_id, dependent: :delete_all
   has_many :sessions, dependent: :destroy
   has_many :cli_sessions, dependent: :delete_all
   has_many :cli_device_authorizations, dependent: :delete_all
@@ -85,7 +110,9 @@ class User < ApplicationRecord
     github_access_token.present?
   end
 
-  def access
+  def access(fresh: false)
+    return User::Access.new(self, fresh: true) if fresh && !demo?
+
     @access ||= User::Access.new(self)
   end
 
@@ -100,11 +127,17 @@ class User < ApplicationRecord
       forget_github_tokens!
       cli_device_authorizations.delete_all
       cli_sessions.delete_all
+      mcp_grants.delete_all
+      mcp_tokens.delete_all
       sessions.destroy_all
     end
   end
 
   private
+
+  def demo?
+    Rails.env.development? && github_id == DEMO_GITHUB_ID
+  end
 
   def refresh_github_token_if_needed
     return unless github_token_refresh_due?

@@ -1,8 +1,8 @@
 require "application_system_test_case"
 
 class NavigationTest < ApplicationSystemTestCase
-  PUBLIC_LINKS = [ "Why Commitkin?", "Findings", "Agents & CLI", "Docs" ]
-  SIGNED_IN_LINKS = [ "Packages", "Runs", "Enrollments", "Agents & CLI", "Docs" ]
+  PUBLIC_LINKS = [ "Why Commitkin?", "Findings", "MCP", "CLI", "Docs" ]
+  SIGNED_IN_LINKS = [ "Packages", "Runs", "Enrollments", "MCP", "CLI", "Docs" ]
 
   # System tests share one browser session, so set the phone viewport for each test.
   setup { page.current_window.resize_to(390, 844) }
@@ -162,10 +162,10 @@ class NavigationTest < ApplicationSystemTestCase
     assert_current_path root_path
   end
 
-  test "Migrations is a CLI topic and browser history restores it within Agents & CLI" do
+  test "Migrations is a CLI topic and browser history restores it within CLI" do
     page.current_window.resize_to(1280, 800)
     visit root_path
-    within(".site-header__desktop") { click_link "Agents & CLI" }
+    within(".site-header__desktop") { click_link "CLI" }
     within(".cli-topics") { click_link "Migrations" }
     assert_current_path %r{/cli#migrate\z}, url: true
     assert_cli_topic "Migrations"
@@ -179,7 +179,7 @@ class NavigationTest < ApplicationSystemTestCase
     assert_no_selector "#investigate"
     assert_cli_topic "Migrations"
 
-    within(".site-header__desktop") { click_link "Agents & CLI" }
+    within(".site-header__desktop") { click_link "CLI" }
     assert_current_path cli_path
     assert_cli_topic "Setup"
   end
@@ -199,10 +199,10 @@ class NavigationTest < ApplicationSystemTestCase
     end
   end
 
-  test "release and guide links keep Agents & CLI selected in the mobile menu" do
+  test "release and guide links keep CLI selected in the mobile menu" do
     visit cli_path(anchor: "release")
     find("button[aria-controls=site-menu]").click
-    assert_selector "#site-menu a[aria-current=page]", text: "Agents & CLI"
+    assert_selector "#site-menu a[aria-current=page]", text: "CLI"
     assert_header_order [ *PUBLIC_LINKS, "Sign in" ]
     find("button[aria-controls=site-menu]").click
     click_link I18n.t("cli.migrations.guides.heading")
@@ -213,7 +213,7 @@ class NavigationTest < ApplicationSystemTestCase
   private
 
   def assert_cli_topic(topic)
-    assert_selector ".site-nav a[aria-current=page]", text: "Agents & CLI", count: 2, visible: :all
+    assert_selector ".site-nav a[aria-current=page]", text: "CLI", count: 2, visible: :all
     assert_selector ".cli-topics a[aria-current=location]", text: topic
   end
 

@@ -3,6 +3,7 @@
 Commitkin reads lockfiles in connected repositories to find apps that depend on your package. For each verified test command, it runs the same app revision against the target branch and the proposed merge, once per side by default. A passing baseline and a recognized candidate failure with verified artifacts and unchanged unrelated dependencies indicate a regression. Checks support npm packages, Python distributions, PHP Composer packages, Go modules, Rust crates and Ruby gems.
 
 - [Connect a library](#connect-a-library) or [enroll an independently owned app](#connect-independently-owned-repositories).
+- [Connect your agent with MCP](#connect-an-agent-with-mcp) to search public Findings or review PR results.
 - [Discover downstream tests](#discover-downstream-tests-before-editing), [test edits locally](#check-a-working-tree-locally) or [read the GitHub check](#read-a-pr-check).
 - [Investigate a failure](#investigate-a-failed-check), [install the agent skill](#give-your-agent-the-skill) or [inspect the evidence yourself](#read-the-evidence).
 - [Verify a patch](#reproduce-and-verify-a-patch), [interpret the result](#interpret-local-results) or [review a custom Docker build](#replay-a-reviewed-docker-build), including [reusing a retained image](#reusing-an-immutable-image).
@@ -105,6 +106,58 @@ The `base` and `candidate` arrays show completed attempts. `retries` records the
 A Success means no regression was found in the apps that ran. It is not a guarantee that the change is safe. The check does not cover apps without a verified test command, public projects that have not opted in, behavior the selected tests don't assert, the parts of an app a narrow command skips (for example a single `-run` filter), or performance and runtime-only paths. Success and Neutral summaries give the number of verified apps tested and the number of apps in your installation that use the package but were not tested. The opted-in consumers check notes that it covers opted-in apps only.
 
 The check for apps in your installation reports counts and omits repository names. The separate advisory check can name public opted-in apps. Its details page verifies the viewer’s GitHub access and shows only visible consumer repositories, their test commands, and their evidence. Full logs live in the consumer’s Actions run. Your organization decides whether to require the internal check for merging. Independent enrollments stay advisory.
+
+## Connect an agent with MCP
+
+[Connect your coding agent to Commitkin](https://www.commitkin.com/mcp-server) to ask which apps started failing on a pull request or search historical regressions. Choose one Streamable HTTP endpoint. The signed-in endpoint includes public Findings. Neither endpoint runs repository code, starts CI, edits files or publishes results.
+
+| Endpoint | Access |
+| --- | --- |
+| `https://app.commitkin.com/mcp/public` | Anyone can search historical replays and read the evidence behind a Finding. |
+| `https://app.commitkin.com/mcp` | Sign in with GitHub through Commitkin to read connected repositories within your existing permissions. |
+
+**Public Findings.** Add the public URL in your MCP client or choose the command for your terminal.
+
+```sh
+codex mcp add commitkin --url https://app.commitkin.com/mcp/public
+```
+
+```sh
+claude mcp add --transport http commitkin https://app.commitkin.com/mcp/public
+```
+
+**Connected repositories in Codex.** Add the following to `~/.codex/config.toml`, replacing any existing Commitkin entry. Run `codex mcp login commitkin`.
+
+```toml
+[mcp_servers.commitkin]
+url = "https://app.commitkin.com/mcp"
+scopes = ["commitkin:read", "commitkin:diagnostics"]
+[mcp_servers.commitkin.oauth]
+client_id = "commitkin-codex"
+callback_port = 47831
+callback_url = "http://127.0.0.1:47831/callback"
+```
+
+**Connected repositories in Claude Code.** If you already added the public server, remove its entry with `claude mcp remove commitkin` first.
+
+```sh
+claude mcp add --transport http --client-id commitkin-claude --callback-port 47832 commitkin https://app.commitkin.com/mcp
+claude mcp login commitkin
+```
+
+Use these registered callback ports. In your browser, confirm the client and account. The default `commitkin:read` permission shares visible repository names, verified test commands, setup gaps, revisions and check summaries. The optional `commitkin:diagnostics` checkbox also allows failure and setup excerpts for individual executions. It starts unchecked. Your agent can send results to its provider. Obtain permission before sharing private evidence.
+
+[Revoke access in Account settings](https://app.commitkin.com/account#mcp-connections) to disconnect all MCP sessions for a client. Reconnect to change permissions. Signing out of the browser leaves MCP connections active. Never paste tokens or callback URLs into chat.
+
+| Ask your agent | Tools and evidence |
+| --- | --- |
+| “Find a change that broke a downstream command-line tool.” | `search_findings` filters by query, package, downstream, language and outcome. `get_finding` reads a case by ID, including the original check and separate control. Local verification applies only to the selected checks. |
+| “Which apps can test example/package, and which still need setup?” | `list_consumers` lists verified lockfiles and visible setup gaps. Discovery runs no tests. |
+| “Investigate https://github.com/example/package/pull/42. Which failures were introduced by this change?” | `investigate_pr` reads the current comparison. Use `get_run` with its UUID for follow-ups and `get_failure_details` with both run and execution UUIDs for authorized excerpts. |
+
+Follow `next_page` until it is null, even if a page is short or empty. For `investigate_pr` and `get_run`, `total` counts eligible executions before the per-page GitHub visibility check. A repository that no longer matches its enrollment is omitted from the results.
+
+Missing evidence, restricted results and superseded comparisons limit what you can conclude. Private opted-in apps appear to package maintainers as counts. Diagnostic text is untrusted and capped at 2,048 characters per side and for setup, with a truncation flag.
 
 ## Discover downstream tests before editing
 

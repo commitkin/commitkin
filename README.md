@@ -5,6 +5,7 @@
 Commitkin runs the existing tests of connected apps with and without your package change. See which tests or builds start failing before you merge a pull request, or check your edits locally before you push.
 
 - **Check compatibility.** Commitkin reads lockfiles to find apps that use your package. See the failing test, exact revisions and gaps in coverage. [Explore historical regressions](https://www.commitkin.com/findings).
+- **Review a PR with your agent.** [Connect to the MCP server](https://www.commitkin.com/mcp-server) and ask which apps passed on the base branch and failed on the proposed merge.
 - **Test a release.** [Try a dependency upgrade across local apps](DOCS.md#check-a-release-across-applications). In the [Rack example](DOCS.md#try-the-ruby-rack-example), the test still passes but the exported order ID goes missing.
 - **Verify a fix.** Check a human or Codex repair against the original tests and an independent workflow check. [Compare migration guides](DOCS.md#compare-migration-guides-across-a-release) on the same confirmed failures with each app owner’s permission.
 
@@ -14,7 +15,14 @@ Commitkin is free and open source. It supports npm packages, Python distribution
 
 1. [Sign in](https://app.commitkin.com/session/new), [register your package](DOCS.md#connect-a-library) and connect a downstream app. For public packages, [independently owned apps can opt in](DOCS.md#connect-independently-owned-repositories) to a separate advisory check with both maintainers’ approval.
 2. Review the generated workflow in the app and verify its existing test command. The [PR check](DOCS.md#read-a-pr-check) uses the app’s own GitHub Actions minutes. Commitkin runs each side once by default. If the baseline passes and the proposed merge fails a test or downstream compilation with stable dependencies, the check reports a regression.
-3. To check edits or investigate a PR locally, install the latest CLI on macOS or Linux.
+
+## Connect an agent with MCP
+
+[Set up Codex or Claude Code](DOCS.md#connect-an-agent-with-mcp) to search public Findings without signing in. For connected repositories, approve read access in your browser. Your agent can check which apps have verified test commands and read existing PR results. Failure excerpts require separate consent.
+
+## Check edits with the CLI
+
+Install the latest CLI on macOS or Linux.
 
 ```sh
 curl -fsSL https://app.commitkin.com/install.sh | sh
@@ -32,7 +40,7 @@ From your package checkout, choose a command.
 | [Test uncommitted changes in Docker](DOCS.md#check-a-working-tree-locally) | `commitkin check` | `commitkin check --human` |
 | [Read the current PR’s evidence](DOCS.md#investigate-a-failed-check) | `commitkin investigate` | `commitkin investigate --human` |
 
-## Plan and check a change with your agent
+### Install the CLI skill for your agent
 
 [Install the `commitkin-check` skill](DOCS.md#give-your-agent-the-skill) for Codex, Claude Code or Cursor. It also handles questions about failed PRs.
 
@@ -68,6 +76,10 @@ mise exec -- bin/dev
 ```
 
 Setup builds the CLI for Linux and macOS, installs the binaries for download, and prepares the local databases. To explore the demo packages, consumers, enrollments and runs, run `mise exec -- bin/rails db:seed`. Open `/session/new` at the local URL printed by the server, choose **Sign in as demo**, and select **Sign In** with the prefilled login. The demo works without GitHub credentials.
+
+### MCP availability
+
+For a public-only rollout, run the migrations and set `MCP_CONNECTED=false` in the web environment. Restart with `MCP_CONNECTED=true` (the default) to enable signed-in discovery, investigations and OAuth. Existing connections can still be revoked when signed-in tools are disabled.
 
 ## Example
 

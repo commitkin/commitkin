@@ -12,6 +12,7 @@ class PrivacyControllerTest < ActionDispatch::IntegrationTest
       assert_select "article p", text: I18n.t("privacy.show.accounts.details")
       assert_select "article p", text: /AppSignal/
       assert_select "article p", text: I18n.t("privacy.show.results.body")
+      assert_select "article p", text: I18n.t("privacy.show.mcp.details")
       assert_select "article h2", text: I18n.t("privacy.show.migrations.heading")
       assert_select "article p", text: I18n.t("privacy.show.migrations.body")
       assert_select "article p", text: I18n.t("privacy.show.migrations.details")

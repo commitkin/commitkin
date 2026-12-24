@@ -1,0 +1,75 @@
+<% content_for :title, t("shared.mcp_server") %>
+<% content_for :description, t(".description") %>
+<% content_for :head do %>
+  <link rel="canonical" href="<%= mcp_guide_url(host: PublicHosts::MARKETING, protocol: "https", port: nil) %>">
+<% end %>
+
+<article class="container page mcp-guide stack stack--loose">
+  <header class="stack">
+    <p class="eyebrow"><%= t("shared.mcp_server") %></p>
+    <h1><%= t(".heading") %></h1>
+    <p><%= t(".description") %></p>
+  </header>
+
+  <div class="mcp-guide__options">
+    <section class="card stack" id="public" aria-labelledby="public-heading">
+      <p class="eyebrow"><%= t(".public.access") %></p>
+      <h2 id="public-heading"><%= t(".public.heading") %></h2>
+      <p><%= t(".public.body") %></p>
+      <%= render "code_block", code: "#{@origin}/mcp/public", copy_label: t(".public.copy") %>
+      <details class="disclosure">
+        <summary><%= t(".codex") %></summary>
+        <%= render "code_block", code: "codex mcp add commitkin --url #{@origin}/mcp/public", copy_label: t(".public.codex") %>
+      </details>
+      <details class="disclosure">
+        <summary><%= t(".claude") %></summary>
+        <%= render "code_block", code: "claude mcp add --transport http commitkin #{@origin}/mcp/public", copy_label: t(".public.claude") %>
+      </details>
+      <h3><%= t(".ask") %></h3>
+      <%= render "agent_prompt", task: :finding %>
+      <%= link_to t(".public.example"), marketing_link(finding_path("chrono")), class: "text-link" %>
+    </section>
+
+    <% if @connected %>
+      <section class="card stack" id="connected" aria-labelledby="connected-heading">
+        <p class="eyebrow"><%= t(".connected.access") %></p>
+        <h2 id="connected-heading"><%= t(".connected.heading") %></h2>
+        <p><%= t(".connected.body") %></p>
+        <%= render "code_block", code: "#{@origin}/mcp", copy_label: t(".connected.copy") %>
+        <details class="disclosure">
+          <summary><%= t(".codex") %></summary>
+          <p><%= t(".connected.config_html") %></p>
+          <%= render "code_block", copy_label: t(".connected.codex"), code: <<~TOML.chomp
+            [mcp_servers.commitkin]
+            url = "#{@origin}/mcp"
+            scopes = ["commitkin:read", "commitkin:diagnostics"]
+            [mcp_servers.commitkin.oauth]
+            client_id = "commitkin-codex"
+            callback_port = 47831
+            callback_url = "http://127.0.0.1:47831/callback"
+            TOML
+          %>
+        </details>
+        <details class="disclosure">
+          <summary><%= t(".claude") %></summary>
+          <%= render "code_block", code: "claude mcp add --transport http --client-id commitkin-claude --callback-port 47832 commitkin #{@origin}/mcp\nclaude mcp login commitkin", copy_label: t(".connected.claude") %>
+        </details>
+        <h3><%= t(".ask") %></h3>
+        <%= render "agent_prompt", task: :pull_request %>
+        <%= link_to t(".connected.manage"), app_link(account_path(anchor: "mcp-connections")), class: "text-link" %>
+      </section>
+    <% end %>
+  </div>
+
+  <section class="stack" aria-labelledby="permissions">
+    <h2 id="permissions"><%= t(".permissions") %></h2>
+    <p><%= t(".read_only") %></p>
+    <% if @connected %>
+      <p><%= t(".connected.privacy") %></p>
+    <% end %>
+    <div class="cluster">
+      <%= link_to t(".docs"), docs_url("connect-an-agent-with-mcp"), class: "text-link" %>
+      <%= link_to t("shared.privacy"), marketing_link(privacy_path), class: "text-link" %>
+    </div>
+  </section>
+</article>

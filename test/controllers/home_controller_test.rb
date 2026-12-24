@@ -20,6 +20,11 @@ class HomeControllerTest < ActionDispatch::IntegrationTest
     end
     assert_select "section[aria-labelledby=local]" do
       assert_select "a[href=?]", cli_path(anchor: "agent-setup"), text: I18n.t("home.show.cli_guide")
+      assert_select ".agent-example", count: 0
+    end
+    assert_select "section[aria-labelledby=mcp]" do
+      assert_select "a[href=?]", mcp_guide_path, text: I18n.t("home.show.mcp.connect")
+      assert_select "a[href*='/cli']", count: 0
       assert_select "figcaption", "Example conversation"
       assert_select "div:has(.badge--fail) > dt", "Billing"
       assert_select "dd .badge--pass", 2
@@ -123,7 +128,8 @@ class HomeControllerTest < ActionDispatch::IntegrationTest
     assert_select "header .site-header__logo[href='/']"
     [ "header .site-header__desktop", "#site-menu" ].each do |section|
       assert_select "#{section} a[href=?]", "https://app.commitkin.com/session/new"
-      assert_select "#{section} a[href=?]", "https://app.commitkin.com/cli"
+      assert_select "#{section} a[href=?]", mcp_guide_path, text: "MCP"
+      assert_select "#{section} a[href=?]", "https://app.commitkin.com/cli", text: "CLI"
     end
     assert_select "nav a[href=?]", "https://app.commitkin.com/cli#migrate", count: 0
     assert_select "main a[href=?]", "https://app.commitkin.com/cli#cli-download", text: I18n.t("home.show.download")

@@ -4,17 +4,15 @@ class FindingsController < ApplicationController
 
   def index
     measure_page "findings_index"
-    cases = t("findings.cases")
-    @count = cases.size
-    @investigations = t("findings.investigations")
-    @groups = cases.group_by { it[:language] }.transform_values do |findings|
-      findings.group_by { it[:package] }
-    end
+    catalog = FindingCatalog.new
+    @count = catalog.cases.size
+    @investigations = catalog.investigations
+    @groups = catalog.groups
   end
 
   def show
-    cases = t("findings.cases")
-    @finding = cases.find { it[:id] == params[:id] }
+    catalog = FindingCatalog.new
+    @finding = catalog.find(params.expect(:id))
     unless @finding
       return head :not_found unless request.format.html?
 
@@ -23,15 +21,13 @@ class FindingsController < ApplicationController
     end
 
     measure_page "finding"
-    @investigation = t("findings.investigations.#{@finding[:id]}", default: nil)
+    @investigation = catalog.investigation(@finding)
     @patch = FindingPatch.new(Rails.root.join("config/findings/#{@finding[:id]}.patch").read) if @investigation
 
     if (harness = @investigation&.dig(:python_build, :harness))
       @harness = FindingPatch.new(Rails.root.join("config/findings", harness).read)
     end
 
-    related = cases.select { it[:language] == @finding[:language] && it != @finding }
-    same_package, others = related.partition { it[:package] == @finding[:package] }
-    @related = (same_package + others).first(2)
+    @related = catalog.related(@finding)
   end
 end

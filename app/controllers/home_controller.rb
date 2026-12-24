@@ -5,6 +5,7 @@ class HomeController < ApplicationController
 
   def show
     measure_page "homepage"
+    @mcp_connected = Rails.configuration.x.mcp_connected
     return if request.host == PublicHosts::MARKETING
 
     if authenticated?

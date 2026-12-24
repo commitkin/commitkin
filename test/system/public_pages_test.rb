@@ -94,6 +94,31 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_selector "#investigation .badge", text: "Verified locally"
   end
 
+  test "MCP has a separate setup page, copyable prompts and its own active navigation" do
+    visit root_path
+    click_link I18n.t("home.show.mcp.connect")
+    assert_current_path mcp_guide_path
+    assert_no_horizontal_overflow
+    find("button[aria-controls=site-menu]").click
+    assert_selector "#site-menu a[aria-current=page]", text: "MCP", count: 1
+    assert_no_selector "#site-menu a[aria-current=page]", text: "CLI"
+    find("button[aria-controls=site-menu]").click
+    %w[public connected].each do |access|
+      within("section##{access}") do
+        assert_keyboard_copy I18n.t("mcp_guide.show.#{access}.copy")
+        %w[codex claude].each do |client|
+          find("summary", text: I18n.t("mcp_guide.show.#{client}")).send_keys(:enter)
+          assert_keyboard_copy I18n.t("mcp_guide.show.#{access}.#{client}")
+          assert_no_horizontal_overflow
+        end
+      end
+    end
+    assert_keyboard_copy I18n.t("application.agent_prompt.finding.copy")
+    assert_keyboard_copy I18n.t("application.agent_prompt.pull_request.copy")
+    click_link I18n.t("mcp_guide.show.public.example")
+    assert_current_path finding_path("chrono")
+  end
+
   test "a mobile visitor can copy prompts and commands and open the worked example" do
     visit root_path
     within("section[aria-labelledby=local]") do

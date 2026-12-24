@@ -3,7 +3,7 @@ class CLISessionsController < ActionController::API
 
   def show
     user = @cli_session.user
-    unless user.cli_access_available?
+    unless user.github_access_available?
       return render json: { error: "github_authorization_expired" }, status: :forbidden
     end
 

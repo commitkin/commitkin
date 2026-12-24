@@ -45,9 +45,14 @@ en:
         fix: The mock request lacked two headers that browsers already send. Adding them to the Rails test made all four assertions pass locally. The driver could keep its stricter handshake.
         evidence: See the failure and the patch
         result: How to read a PR check
+      mcp:
+        heading: Which apps started failing on this PR?
+        description: Paste a pull request link into your coding agent. It can read the Commitkin check, compare both revisions and tell you which failures are new. You can also search public Findings without signing in.
+        public: Search historical failures with your coding agent
+        connect: Connect your agent with MCP
       local:
         heading: Check your edits before you push
-        description: Work in your terminal or ask your coding agent. Find the apps that can test your package, run their tests in Docker or investigate a failed PR check.
+        description: Run downstream tests in Docker with the Commitkin CLI. Test uncommitted changes, reproduce a failure or verify a fix in your checkout.
         commands: View commands and agent prompts
         discover:
           title: Find tests without running them
@@ -97,14 +102,14 @@ en:
     conversation:
       caption: Example conversation
       you: You
-      request: I changed how we round prices. Run the tests in the apps that use this package.
+      request: "Did the price change in PR #42 break any apps?"
       agent: Coding agent
-      summary: I ran the tests in three connected apps.
+      summary: The Commitkin check found one new failure.
       storefront: Storefront
       reporting: Reporting
       billing: Billing
       regression: Regression
-      failure: Billing’s invoice test passed before your change. Now the total is one cent higher than expected.
+      failure: Billing passed on the base branch and failed on the proposed merge. I’d need permission to read the failure output.
     replay:
       heading: 'Historical replay · concurrent-ruby #1062'
       question_html: When concurrent-ruby stopped loading %{library}, which projects could still start?

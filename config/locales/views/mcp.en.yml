@@ -1,0 +1,48 @@
+en:
+  mcp_authorizations:
+    new:
+      title: Connect %{client} to Commitkin?
+      access: "%{client} can read the repositories you can access as @%{login}, their downstream test commands, setup gaps and check summaries. It cannot run tests or change settings."
+      diagnostics: Also allow excerpts of failure output and setup errors for individual executions.
+      warning: Your agent may share private evidence with its AI provider. Only approve a connection you started and have permission to share. Revoke access in Account settings.
+      approve: Connect
+      deny: Deny
+  mcp_connections:
+    destroy:
+      revoked: MCP access revoked for this client.
+  accounts:
+    show:
+      connections: MCP connections
+      empty: No agents connected.
+      read: Discovery and check summaries
+      details: Discovery, check summaries and diagnostic excerpts
+      revoke: Revoke access
+      confirm: Disconnect all %{client} MCP sessions?
+  mcp_guide:
+    show:
+      heading: Ask your agent what broke downstream
+      description: Connect your coding agent to Commitkin with the Model Context Protocol (MCP). It can read existing test results and link you to the evidence without running code.
+      codex: Set up Codex
+      claude: Set up Claude Code
+      ask: Try asking
+      public:
+        access: No sign-in required
+        heading: Public Findings
+        body: Search historical replays by package or symptom. Add this URL to your agent or choose a setup guide below.
+        copy: Copy public MCP server URL
+        codex: Copy public Codex setup
+        claude: Copy public Claude Code setup
+        example: See the Rust build failure
+      connected:
+        access: Sign in with GitHub
+        heading: Your repositories
+        body: Review PR results and see which apps can test your package. Includes public Findings.
+        copy: Copy connected MCP server URL
+        codex: Copy connected Codex configuration
+        claude: Copy connected Claude Code setup
+        config_html: Add this to <code>~/.codex/config.toml</code>, then run <code>codex mcp login commitkin</code>.
+        manage: Manage MCP connections
+        privacy: Approve access in your browser. Your agent can read repository names, test commands and check summaries within your permissions. Sharing excerpts of failure output requires a separate opt-in. Your agent may send results to its AI provider.
+      permissions: What can the agent access?
+      read_only: Access is read-only. The server cannot start tests, edit files or change settings. Historical replays describe specific revisions and tests.
+      docs: MCP tools and permissions

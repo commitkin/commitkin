@@ -15,6 +15,7 @@ en:
       language: "%{language} (%{count})"
       intro_html: A Typer command %{example}. Puma acknowledged a stop command and kept running. We replayed known regressions on demo pull requests so you can see what passed before each change and what failed afterward.
       example: printed its usage line twice
+      mcp: Search these Findings with your agent via MCP
       method: How to read these results
       outcomes: Where available, an investigation shows the cause and a proposed patch. “Verified locally” covers only the selected checks. “Review required” flags a patch for closer inspection. Unexpected package or dependency changes can prevent us from isolating the fix.
       controls: We ran historical fixes and reverts separately. Local results leave the original GitHub check unchanged. These examples can’t tell you how often a typical pull request breaks an app.

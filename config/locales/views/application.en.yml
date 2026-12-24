@@ -1,6 +1,12 @@
 en:
   application:
     agent_prompt:
+      finding:
+        text: Find a Rust package that broke a downstream build by adding a method. What passed before the change? Link to the Finding.
+        copy: Copy public Findings prompt
+      pull_request:
+        text: Which apps passed on the base branch but failed on this PR? Read the Commitkin check and link to the run.
+        copy: Copy PR review prompt
       discover:
         text: Use Commitkin to list the apps that can test this package and any setup gaps. Don’t edit files or run tests.
         copy: Copy discovery prompt

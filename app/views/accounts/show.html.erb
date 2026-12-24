@@ -5,6 +5,21 @@
     <p><%= t(".signed_in", login: Current.user.login) %></p>
   </header>
 
+  <section class="card stack" id="mcp-connections">
+    <h2><%= t(".connections") %></h2>
+    <% if @connections.empty? %>
+      <p><%= t(".empty") %></p>
+    <% end %>
+    <% @connections.each do |client, diagnostics| %>
+      <div class="cluster">
+        <strong><%= client.name %></strong>
+        <span><%= diagnostics ? t(".details") : t(".read") %></span>
+        <%= button_to t(".revoke"), mcp_connection_path(client), method: :delete, class: "btn btn--danger",
+            form: { data: { turbo_confirm: t(".confirm", client: client.name) } } %>
+      </div>
+    <% end %>
+  </section>
+
   <section class="card stack">
     <h2><%= t(".personal") %></h2>
     <p><%= t(".consequences") %></p>

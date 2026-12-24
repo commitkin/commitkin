@@ -79,7 +79,7 @@ class Comparison < ApplicationRecord
     return conclusion if completed?
     return "in_progress" unless running?
 
-    results ||= executions.internal.pluck(:status)
+    results ||= executions.internal.distinct.pluck(:status)
     return "in_progress" if results.include?("pending")
     return "failure" if results.include?("regression")
     results.present? && results.all?("pass") ? "success" : "neutral"

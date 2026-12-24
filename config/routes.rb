@@ -2,6 +2,7 @@ Rails.application.routes.draw do
   get "up" => "rails/health#show", as: :rails_health_check
   root "home#show"
   resources :findings, only: %i[index show]
+  get "/mcp-server", to: "mcp_guide#show", as: :mcp_guide
   get "why", to: "why#show"
   get "privacy", to: "privacy#show"
 
@@ -40,6 +41,18 @@ Rails.application.routes.draw do
   post "/cli/login/review", to: "cli_logins#review", as: :review_cli_login
   post "/cli/login", to: "cli_logins#create"
   delete "/cli/devices/:id", to: "cli_logins#destroy", as: :cli_device
+
+  match "/mcp/public", to: "mcp#catalog", via: %i[get post delete]
+  if Rails.configuration.x.mcp_connected
+    match "/mcp", to: "mcp#connected", via: %i[get post delete]
+    get "/.well-known/oauth-protected-resource/mcp", to: "mcp_metadata#resource"
+    get "/.well-known/oauth-authorization-server", to: "mcp_metadata#issuer"
+    get "/oauth/authorize", to: "mcp_authorizations#new"
+    post "/oauth/authorize", to: "mcp_authorizations#create"
+    post "/oauth/token", to: "mcp_tokens#create"
+  end
+  post "/oauth/revoke", to: "mcp_tokens#revoke"
+  resources :mcp_connections, only: :destroy
 
   # Machine endpoints: GitHub webhooks, the CLI, and the runner in GitHub Actions.
   post "/webhooks/github", to: "webhooks#github"

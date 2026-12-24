@@ -111,10 +111,10 @@ class Library < ApplicationRecord
     fork ? authorized.select { it.enrollment&.allow_forks? } : authorized
   end
 
-  def cli_discovery(repositories, consumer_name:, include_gaps:)
+  def cli_discovery(repositories, consumer_name:, include_gaps:, fresh: false)
     result = { **runner_package, default_branch: repository.default_branch, consumers: [] }
     result[:gaps] = [] if include_gaps
-    cli_consumers_visible_to(repositories, consumer_name:, include_gaps:).each do |consumer|
+    cli_consumers_visible_to(repositories, consumer_name:, include_gaps:, fresh:).each do |consumer|
       app = consumer.repository
       target = { repository: app.full_name, lockfile: consumer.lockfile }
       if consumer.enabled?
@@ -129,7 +129,7 @@ class Library < ApplicationRecord
 
   private
 
-  def cli_consumers_visible_to(repositories, consumer_name:, include_gaps:)
+  def cli_consumers_visible_to(repositories, consumer_name:, include_gaps:, fresh:)
     authorized = consumers.authorized
     authorized = authorized.where(repository: Repository.with_full_name(consumer_name)) if consumer_name
     visible = authorized.where(repository: repositories)
@@ -139,7 +139,7 @@ class Library < ApplicationRecord
     public_apps = authorized.enabled.where.not(enrollment_id: nil).where(repository: Repository.active.where(private: false))
     visible.or(public_apps)
       .preload(repository: { github_installation: :account }).order(:repository_id, :lockfile)
-      .select { |consumer| !consumer.enrollment_id? || consumer.repository.github_visibility_matches? }
+      .select { |consumer| !consumer.enrollment_id? || consumer.repository.github_visibility_matches?(fresh:) }
   end
 
   def reject_manifest(error)

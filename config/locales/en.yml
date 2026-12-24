@@ -22,7 +22,8 @@ en:
     enrollments: Enrollments
     findings: Findings
     why: Why Commitkin?
-    cli: Agents & CLI
+    mcp: MCP
+    cli: CLI
     docs: Docs
     menu: Menu
     account: Your account
@@ -33,6 +34,7 @@ en:
   access:
     denied: You need administrator access to this repository's GitHub account to do that.
   shared:
+    mcp_server: Commitkin MCP server
     privacy: Privacy
     open_source: open source
     hosted_cost_html: Commitkin is free and %{source}. Each app runs PR checks on its own GitHub Actions runners and uses its own Actions minutes.

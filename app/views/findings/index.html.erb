@@ -5,6 +5,7 @@
     <p class="eyebrow"><%= t(".scope", count: @count) %></p>
     <h1><%= t(".title") %></h1>
     <p><%= t(".intro_html", example: link_to(t(".example"), finding_path("click-typer"), class: "text-link", data: acquisition_click("findings_index_detail_clicked"))) %></p>
+    <%= link_to t(".mcp"), mcp_guide_path(anchor: "public"), class: "text-link" %>
     <details class="disclosure">
       <summary><%= t(".method") %></summary>
       <div class="stack">

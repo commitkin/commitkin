@@ -44,6 +44,16 @@ class User::AccessTest < ActiveSupport::TestCase
     end
   end
 
+  test "fresh access rechecks GitHub even when the user already loaded repositories" do
+    with_memory_cache do
+      stub_github_access(@user)
+      assert_equal [ @repository ], @user.access.repositories.to_a
+
+      stub_github_access(@user, repositories: [])
+      assert_empty @user.access(fresh: true).repositories
+    end
+  end
+
   test "a new GitHub token does not reuse another token's cached access" do
     with_memory_cache do
       stub_github_access(@user)

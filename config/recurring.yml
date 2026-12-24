@@ -10,6 +10,9 @@
 #     schedule: at 5am every day
 
 production:
+  prune_mcp_credentials:
+    command: "McpClient.prune"
+    schedule: every day at 4am
   prune_cli_device_authorizations:
     command: "CLIDeviceAuthorization.prune"
     schedule: every 10 minutes
