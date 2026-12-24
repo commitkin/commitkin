@@ -5,7 +5,7 @@
 		line-height: var(--leading-relaxed);
 
 		h1 {
-			font-size: clamp(var(--font-size-title), 6vw, 2.75rem);
+			font-size: var(--font-size-essay-title);
 			padding-block-end: var(--space-l);
 			border-bottom: 1px solid var(--border);
 		}

@@ -11,7 +11,7 @@ class Consumers::VerificationsController < ApplicationController
   rescue ActiveRecord::RecordInvalid => error
     raise unless error.record == @consumer
 
-    load_consumer_page
+    load_consumer_page(admin: true)
     render "consumers/show", status: :unprocessable_content
   end
 

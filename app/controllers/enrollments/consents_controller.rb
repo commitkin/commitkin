@@ -3,7 +3,8 @@ class Enrollments::ConsentsController < ApplicationController
 
   def update
     set_enrollment(params[:enrollment_id])
-    app = @apps.find { it.id == params.expect(:repository_id) } or raise ActiveRecord::RecordNotFound
+    repository_id = params.expect(:repository_id)
+    app = @apps.find { it.id == repository_id } or raise ActiveRecord::RecordNotFound
     enrollment = @enrollment.approve_consumer!(app, by: Current.user, **consent_options)
     redirect_to enrollment, notice: t(".saved")
   rescue ActiveRecord::RecordInvalid => error

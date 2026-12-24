@@ -3,6 +3,6 @@ class ConsumersController < ApplicationController
 
   def show
     set_consumer(params[:id])
-    load_consumer_page
+    load_consumer_page(admin: access.administrator?(@consumer.repository.github_installation))
   end
 end

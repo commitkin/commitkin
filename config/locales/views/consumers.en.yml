@@ -5,8 +5,8 @@ en:
       lockfile: "%{lockfile} · locked at %{version}"
       go_required: "%{lockfile} · requires %{version}"
       php_selected: "Composer selected the packaged library at %{version}."
-      rust_selected: "Cargo selected the packaged crate at %{version} during this verification."
       go_selected: "Go selected %{version} during this verification."
+      rust_selected: "Cargo selected the packaged crate at %{version} during this verification."
       workflow:
         heading: 2. Commit the workflow
         description: Review the configured workflow and commit it to this app's default branch.
@@ -17,36 +17,36 @@ en:
         download: Download workflow
         default_image_html: Defaults to %{image}.
         description: Match these settings to your app’s CI. For private images, add a registry login step before the runner.
-        php:
-          commitkin_image: Use a Linux image with PHP CLI, DOM, ZIP and Composer 2.
-          commitkin_prepared: Set to "true" for an image containing the locked Composer archives in /opt/commitkin/composer-cache.
-          commitkin_postgres: Optional PostgreSQL image for the consumer tests.
-          commitkin_setup: Optional offline consumer setup before PHPUnit runs.
-          commitkin_build_setup: Optional offline producer setup before composer archive.
-        rust:
-          commitkin_image: Include Rust, Cargo, tar and Python 3.11 or later.
-          commitkin_prepared: Set to "true" for an image containing the locked registry cache under /opt/commitkin/cargo.
-          commitkin_postgres: Optional PostgreSQL image for the consumer tests.
-          commitkin_setup: Optional offline consumer setup before testing.
-          commitkin_build_setup: Optional offline producer setup before packaging the crate.
-        go:
-          commitkin_image: Use an image with the Go toolchain.
-          commitkin_prepared: Set to "true" for an image with consumer modules in /opt/commitkin/go-mod and runner helper dependencies in /opt/commitkin/go-helper-mod.
-          commitkin_postgres: Optional PostgreSQL image for the downstream tests.
-          commitkin_setup: Optional offline consumer setup before testing.
-          commitkin_build_setup: Optional offline producer setup before creating its module ZIP.
-        python:
-          commitkin_image: Include Python, pip and uv.
-          commitkin_prepared: Set to "true" if the image already contains locked dependency wheels and offline build backends in /opt/commitkin/wheels.
-          commitkin_postgres: Optional PostgreSQL image for tests that need their own database.
-          commitkin_setup: Optional offline command to prepare the installed app before testing.
-          commitkin_build_setup: Optional offline command before building the producer wheel.
         npm:
           commitkin_image: Use a Linux image with Node.js and npm.
           commitkin_prepared: Set to "true" if the npm cache in your image already contains the locked dependencies.
           commitkin_postgres: Optional PostgreSQL image for tests that need their own database.
           commitkin_setup: Optional command to prepare the app before each test attempt.
           commitkin_build_setup: Optional offline preparation before npm pack, such as npm ci --offline in an image with a populated producer cache.
+        python:
+          commitkin_image: Include Python, pip and uv.
+          commitkin_prepared: Set to "true" if the image already contains locked dependency wheels and offline build backends in /opt/commitkin/wheels.
+          commitkin_postgres: Optional PostgreSQL image for tests that need their own database.
+          commitkin_setup: Optional offline command to prepare the installed app before testing.
+          commitkin_build_setup: Optional offline command before building the producer wheel.
+        php:
+          commitkin_image: Use a Linux image with PHP CLI, DOM, ZIP and Composer 2.
+          commitkin_prepared: Set to "true" for an image containing the locked Composer archives in /opt/commitkin/composer-cache.
+          commitkin_postgres: Optional PostgreSQL image for the consumer tests.
+          commitkin_setup: Optional offline consumer setup before PHPUnit runs.
+          commitkin_build_setup: Optional offline producer setup before composer archive.
+        go:
+          commitkin_image: Use an image with the Go toolchain.
+          commitkin_prepared: Set to "true" for an image with consumer modules in /opt/commitkin/go-mod and runner helper dependencies in /opt/commitkin/go-helper-mod.
+          commitkin_postgres: Optional PostgreSQL image for the downstream tests.
+          commitkin_setup: Optional offline consumer setup before testing.
+          commitkin_build_setup: Optional offline producer setup before creating its module ZIP.
+        rust:
+          commitkin_image: Include Rust, Cargo, tar and Python 3.11 or later.
+          commitkin_prepared: Set to "true" for an image containing the locked registry cache under /opt/commitkin/cargo.
+          commitkin_postgres: Optional PostgreSQL image for the consumer tests.
+          commitkin_setup: Optional offline consumer setup before testing.
+          commitkin_build_setup: Optional offline producer setup before packaging the crate.
         rubygems:
           commitkin_image: Use a Linux image with Ruby and Bundler.
           commitkin_prepared: Set to "true" when the image already has the locked bundle installed, for example with private packages.
@@ -62,16 +62,16 @@ en:
           node: Node.js built-in test runner
           jest: Jest
           vitest: Vitest
-        php_hint: Run vendor/bin/phpunit with a test path, --filter, --testsuite or --configuration.
-        php_placeholder: vendor/bin/phpunit tests
-        rust_hint: Use cargo test with optional --lib, --tests, --test NAME, feature flags, or a named test filter.
-        rust_placeholder: cargo test
-        go_hint: Use go test with package paths and optional -run, -tags, -short, -race, -v or -timeout flags.
-        go_placeholder: go test ./...
-        python_hint: Start with pytest, python -m pytest, or python -m unittest. You can include test paths or discovery options.
-        python_placeholder: python -m pytest tests
         npm_hint: Use node --test, npm test, or npm run with the name of your existing test script.
         npm_placeholder: npm test
+        python_hint: Start with pytest, python -m pytest, or python -m unittest. You can include test paths or discovery options.
+        python_placeholder: python -m pytest tests
+        php_hint: Run vendor/bin/phpunit with a test path, --filter, --testsuite or --configuration.
+        php_placeholder: vendor/bin/phpunit tests
+        go_hint: Use go test with package paths and optional -run, -tags, -short, -race, -v or -timeout flags.
+        go_placeholder: go test ./...
+        rust_hint: Use cargo test with optional --lib, --tests, --test NAME, feature flags, or a named test filter.
+        rust_placeholder: cargo test
         rubygems_hint: Start with bundle exec rspec, bin/rails test, bundle exec rails test, or bundle exec rake test.
         rubygems_placeholder: bundle exec rspec spec/billing
         submit: Verify command

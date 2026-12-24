@@ -17,11 +17,14 @@ class EnrollmentsController < ApplicationController
   end
 
   def create
-    repository = access.repositories.find(params.expect(:repository_id))
+    producer = params[:side] == "producer"
+    repositories = access.repositories.preload(github_installation: :account)
+    repositories = repositories.eager_load(:library).where.associated(:library) if producer
+    repository = repositories.find(params.expect(:repository_id))
     access.require_admin!(repository.github_installation)
     target = params.expect(:target)
-    enrollment = if params[:side] == "producer"
-      Enrollment.invite!(repository.library || raise(ActiveRecord::RecordNotFound), target, by: Current.user)
+    enrollment = if producer
+      Enrollment.invite!(repository.library, target, by: Current.user)
     else
       Enrollment.request!(repository, target, by: Current.user, **consent_options)
     end

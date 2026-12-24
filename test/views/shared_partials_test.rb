@@ -92,7 +92,7 @@ class SharedPartialsTest < ActionView::TestCase
 
   test "execution outcome shows the reason, runner detail and workflow logs" do
     execution = build(:execution, reason: "build_failed", evidence: { "detail" => "gemspec not found" }, workflow_run_id: 42)
-    repository = repositories(:one)
+    repository = build(:repository)
 
     render partial: "application/execution_outcome", locals: { execution:, repository: }
 
@@ -102,7 +102,7 @@ class SharedPartialsTest < ActionView::TestCase
   end
 
   test "execution outcome is empty while nothing has been reported" do
-    render partial: "application/execution_outcome", locals: { execution: build(:execution), repository: repositories(:one) }
+    render partial: "application/execution_outcome", locals: { execution: build(:execution), repository: build(:repository) }
 
     assert_select "p", count: 0
   end

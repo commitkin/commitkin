@@ -15,4 +15,12 @@ class GitHub::WebhookJobTest < ActiveJob::TestCase
 
     assert_not_called(GitHub::Webhooks::PushHandler, :handle) { GitHub::WebhookJob.perform_now(delivery) }
   end
+
+  test "retries the same delivery while an erasure is pending" do
+    delivery = create(:webhook_delivery, event: "push")
+    GitHub::Webhooks::PushHandler.stub(:handle, ->(_) { raise Erasure::Pending }) do
+      assert_enqueued_with(job: GitHub::WebhookJob, args: [ delivery ]) { GitHub::WebhookJob.perform_now(delivery) }
+    end
+    assert_not delivery.reload.processed?
+  end
 end

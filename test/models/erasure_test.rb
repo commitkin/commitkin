@@ -104,7 +104,7 @@ class ErasureTest < ActiveSupport::TestCase
       assert_not_includes contents, user.login
       assert_not_includes contents, user.github_access_token
       request.delete
-      User.create!(copy)
+      create(:user, **copy.symbolize_keys)
       Erasure::Journal.replay!
       assert_not User.exists?(user.id)
       assert Erasure.find(request.id).completed_at?

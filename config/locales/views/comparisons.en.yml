@@ -41,8 +41,8 @@ en:
       results: Results
       empty: No app results are visible to your account.
       php_selected: "Composer selected the packaged library at %{version}."
-      rust_selected: "Cargo selected crate version %{version}."
       go_selected: "Go selected %{version} for this comparison."
+      rust_selected: "Cargo selected crate version %{version}."
       go_execution_meta_html: Required module %{version} · %{command}
       execution_meta_html: Locked package %{version} · %{command}
     approvals:

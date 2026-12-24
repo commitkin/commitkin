@@ -1,6 +1,6 @@
 module SessionTestHelper
   def sign_in_as(user)
-    Current.session = user.sessions.create!
+    Current.session = create(:session, user:)
 
     ActionDispatch::TestRequest.create.cookie_jar.tap do |cookie_jar|
       cookie_jar.signed[authentication_cookie_name] = Current.session.id

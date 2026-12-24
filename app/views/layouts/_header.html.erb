@@ -1,4 +1,5 @@
-<%# locals: () -%>
+<%# locals: (acquisition_page:) -%>
+<% sign_in_data = acquisition_click("#{acquisition_page}_sign_in_clicked") %>
 <header class="<%= class_names("site-header", "site-header--signed-in": authenticated?) %>" data-controller="menu" data-action="<%= menu_actions %>">
   <div class="container">
     <div class="site-header__bar">
@@ -7,7 +8,7 @@
       <% end %>
 
       <div class="site-header__desktop">
-        <%= render "layouts/navigation" %>
+        <%= render "layouts/navigation", sign_in_data: %>
       </div>
 
       <button type="button" class="site-header__toggle"
@@ -19,7 +20,7 @@
     </div>
 
     <div id="site-menu" class="site-header__panel" hidden data-menu-target="panel">
-      <%= render "layouts/navigation", panel: true %>
+      <%= render "layouts/navigation", sign_in_data:, panel: true %>
     </div>
   </div>
 </header>

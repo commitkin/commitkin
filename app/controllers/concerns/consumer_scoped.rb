@@ -8,11 +8,11 @@ module ConsumerScoped
   def set_consumer(id)
     @consumer = Consumer.visible_to(access.repositories).authorized
       .includes(:enrollment, library: :repository, repository: { github_installation: :account }).find(id)
-
-    @admin = access.administrator?(@consumer.repository.github_installation)
   end
 
-  def load_consumer_page
+  def load_consumer_page(admin:)
+    @admin = admin
+    @repository_name = @consumer.repository.full_name
     @default_image = RunnerRelease.default_image(@consumer.library)
     @verification = @consumer.latest_verification
   end

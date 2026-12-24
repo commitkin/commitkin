@@ -3,7 +3,7 @@
 <%= turbo_stream_from @enrollment %>
 <div class="stack stack--loose">
   <%= render "page_header", title: @enrollment.producer_full_name, eyebrow: t(".title"), back: [ t("navigation.enrollments"), enrollments_path ],
-    actions: enrollment_badge(@enrollment.status) %>
+    actions: enrollment_badge(@enrollment.status(active: @active)) %>
 
   <% if @producer || @apps.any? %>
     <ol class="status-steps">

@@ -81,12 +81,13 @@ class ConsumersControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "disabling stops testing the app" do
-    stub_github_organization_membership(@user, @producer.owner, role: "admin")
+    membership = stub_github_organization_membership(@user, @producer.owner, role: "admin")
     @consumer.update!(state: "enabled", configuration_key: SecureRandom.uuid, command: "bundle exec rspec")
 
     delete consumer_verification_path(@consumer)
 
     assert_redirected_to consumer_path(@consumer)
+    assert_requested membership, times: 1
     assert @consumer.reload.discovered?
     assert_equal I18n.t("consumers.verifications.destroy.disabled"), flash[:notice]
   end

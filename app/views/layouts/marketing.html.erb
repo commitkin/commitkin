@@ -8,7 +8,7 @@
 
   <body <%= acquisition_attributes %>>
     <%= link_to t("layouts.skip"), "#main", class: "skip-link", data: { turbo: false } %>
-    <%= render "layouts/header" %>
+    <%= render "layouts/header", acquisition_page: @acquisition_page %>
     <main id="main" tabindex="-1">
       <%= yield %>
     </main>

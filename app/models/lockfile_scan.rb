@@ -14,9 +14,9 @@ class LockfileScan < ApplicationRecord
     return if repository.archived? || installation.suspended? || repository.default_branch.blank?
     libraries = installation.libraries.merge(Repository.active).where.not(repository:).to_a
 
-    enrollments = Enrollment.active.where(consumer_github_id: repository.github_id).lock("FOR UPDATE OF enrollments").preload(producer: :library).to_a
-    external = enrollments.index_by { |enrollment| enrollment.producer.library&.id }
-    libraries += Library.where(id: external.keys).to_a
+    enrollments = repository.app_enrollments.active.lock("FOR UPDATE OF enrollments").preload(producer: :library).to_a
+    external = enrollments.index_by { it.producer.library }
+    libraries.concat(external.keys.compact)
     return if libraries.empty?
     installation.with_rest_client do |api|
       sha = default_branch_revision(api)
@@ -38,7 +38,7 @@ class LockfileScan < ApplicationRecord
       lockfiles.each do |path, reader|
         allowed = libraries.select do |library|
           next false unless library.lockfiles.key?(File.basename(path))
-          enrollment = external[library.id]
+          enrollment = external[library]
           enrollment ? enrollment.lockfile == path : !reader.superseded?(path, files)
         end
         next if allowed.empty?
@@ -59,7 +59,7 @@ class LockfileScan < ApplicationRecord
           next unless attributes
           match = repository.consumers.lock.find_or_initialize_by(library:, lockfile: path)
           match.disable! if attributes[:discovery_issue] && match.configuration_key?
-          match.update!(**attributes, enrollment: external[library.id])
+          match.update!(**attributes, enrollment: external[library])
           seen << match.id
         end
       end

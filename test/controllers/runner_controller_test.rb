@@ -63,6 +63,9 @@ class RunnerControllerTest < ActionDispatch::IntegrationTest
   end
 
   def as_runner(&)
-    GitHubActionsIdentity.stub(:verify, ->(token, **) { token == "oidc" ? @claims : raise(JWT::DecodeError) }, &)
+    verify = Minitest::Mock.new
+    verify.expect(:call, @claims, [ "oidc" ], audience: RunnerController::OIDC_AUDIENCE, cache: Rails.cache)
+    GitHubActionsIdentity.stub(:verify, verify, &)
+    assert_mock verify
   end
 end

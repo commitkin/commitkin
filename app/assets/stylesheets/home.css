@@ -392,19 +392,11 @@
 			animation: underline var(--duration-slow) var(--ease-out) 300ms both;
 		}
 
-		/* The check runs: the branch grows, then each app's badge settles from Running. */
 		.replay__results {
-			& > div::before {
-				animation: grow-y 300ms var(--ease-out) both;
-			}
-
-			& > div::after {
-				animation: grow-x 200ms var(--ease-out) both;
-			}
-
-			& dd > .badge {
-				animation: settle 250ms var(--ease-out) both;
-			}
+			--duration-branch: 300ms;
+			--duration-connector: 200ms;
+			--duration-settle: 250ms;
+			--duration-running: 1200ms;
 
 			& > div:nth-child(1) {
 				--delay: 400ms;
@@ -419,15 +411,15 @@
 			}
 
 			& > div::before {
-				animation-delay: var(--delay);
+				animation: grow-y var(--duration-branch) var(--ease-out) var(--delay) both;
 			}
 
 			& > div::after {
-				animation-delay: calc(var(--delay) + 250ms);
+				animation: grow-x var(--duration-connector) var(--ease-out) calc(var(--delay) + 250ms) both;
 			}
 
 			& dd > .badge {
-				animation-delay: calc(var(--delay) + 1200ms);
+				animation: settle var(--duration-settle) var(--ease-out) calc(var(--delay) + var(--duration-running)) both;
 			}
 		}
 
@@ -435,7 +427,7 @@
 			display: inline-flex;
 			/* step-start reaches the end keyframe even when a finished animation's progress rounds below 1. */
 			animation: vanish 1ms step-start both;
-			animation-delay: calc(var(--delay) + 1200ms);
+			animation-delay: calc(var(--delay) + var(--duration-running));
 		}
 
 		/* Ranges end once the element has fully entered, so a page too short to scroll still finishes. */

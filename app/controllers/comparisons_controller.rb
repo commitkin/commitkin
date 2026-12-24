@@ -29,6 +29,6 @@ class ComparisonsController < ApplicationController
     @investigation = output if @verdict == "failure" || (@advisory_entries && output.advisory_regression?)
     @can_approve = @producer_visible && @comparison.awaiting_approval? && access.administrator?(@comparison.repository.github_installation)
     @executions = @comparison.executions.where(consumer: Consumer.where(repository: access.repositories))
-      .includes(consumer: { repository: { github_installation: :account } }).order(:created_at)
+      .includes(consumer: { repository: { github_installation: :account } }).order(:created_at).to_a
   end
 end

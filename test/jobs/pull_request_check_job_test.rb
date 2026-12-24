@@ -16,4 +16,16 @@ class PullRequestCheckJobTest < ActiveJob::TestCase
       end
     end
   end
+
+  test "retries the same package and pull request after a GitHub server error" do
+    Comparison.stub(:refresh, ->(*) { raise Octokit::ServerError }) do
+      assert_enqueued_with(job: PullRequestCheckJob, args: [ @library, 31 ]) { PullRequestCheckJob.perform_now(@library, 31) }
+    end
+  end
+
+  test "stops when the pull request is gone" do
+    Comparison.stub(:refresh, ->(*) { raise Octokit::NotFound }) do
+      assert_no_enqueued_jobs { PullRequestCheckJob.perform_now(@library, 31) }
+    end
+  end
 end

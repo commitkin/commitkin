@@ -6,12 +6,12 @@ en:
 
       GitHub profile: %{profile}
   package_ecosystems:
-    rubygems: RubyGems
-    php: PHP (Composer)
-    rust: Rust (Cargo)
-    go: Go modules
     npm: npm
     python: Python (PyPI)
+    php: PHP (Composer)
+    go: Go modules
+    rust: Rust (Cargo)
+    rubygems: RubyGems
   activerecord:
     attributes:
       library:

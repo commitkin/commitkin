@@ -75,6 +75,26 @@ class ExecutionTest < ActiveSupport::TestCase
     assert_empty @execution.attempts("candidate")
   end
 
+  test "recovery removes detached verifications and redacts only detached comparison history once" do
+    run = create(:comparison, library: @consumer.library)
+    history = create(:execution, consumer: @consumer, comparison: run, kind: "comparison", evidence: { detail: "private" })
+    verification = create(:execution, consumer: @consumer, finished_at: Time.current, status: "pass")
+    Execution.where(id: [ history, verification ]).update_all(consumer_id: nil)
+
+    Execution.erase_detached_details!
+
+    assert_not Execution.exists?(verification.id)
+    assert_equal "incomplete", history.reload.status
+    assert_equal "coverage_changed", history.reason
+    assert_empty history.evidence
+    assert_empty history.command
+    assert_not_equal @consumer.configuration_key, history.configuration_key
+    assert_no_changes -> { history.reload.configuration_key } do
+      Execution.erase_detached_details!
+    end
+    assert_equal 9, @execution.reload.workflow_run_id
+  end
+
   test "overdue executions are settled with the reason their runner went quiet" do
     never_dispatched = create(:execution, consumer: @consumer, created_at: 20.minutes.ago)
     never_started = create(:execution, consumer: @consumer, dispatched_at: 31.minutes.ago, workflow_run_id: 1)

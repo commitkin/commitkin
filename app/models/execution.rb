@@ -13,6 +13,15 @@ class Execution < ApplicationRecord
   scope :internal, -> { where(advisory: false) }
   scope :advisory, -> { where(advisory: true) }
 
+  def self.erase_detached_details!
+    records = where(consumer: nil).where(<<~SQL)
+      kind = 'verification' OR status = 'pending' OR command <> '' OR locked_version <> ''
+      OR evidence <> '{}' OR consumer_sha IS NOT NULL OR workflow_run_id IS NOT NULL
+      OR runner_version IS NOT NULL OR runner_seconds IS NOT NULL
+    SQL
+    erase_consumer_details!(records)
+  end
+
   def self.erase_consumer_details!(records)
     records.verification.delete_all
     history = records.comparison
