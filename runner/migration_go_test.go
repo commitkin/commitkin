@@ -46,8 +46,7 @@ func TestGoMigrationInit(t *testing.T) {
 		fmt.Fprint(w, `{"ecosystem":"go","package":"github.com/joho/godotenv","manifest":"go.mod","consumers":[{"repository":"demo/router","lockfile":"go.mod","command":["go","test","./..."]}]}`)
 	}))
 	defer api.Close()
-	t.Setenv("COMMITKIN_URL", api.URL)
-	t.Setenv("COMMITKIN_TOKEN", "discovery")
+	saveTestLogin(t, api.URL)
 	for i, args := range [][]string{{"--ecosystem", "go", "--package", goDemoModule}, {"--consumer", "demo/router"}} {
 		path := fmt.Sprintf("scenario-%d.json", i)
 		code, out, _ := cliOutput(t, append([]string{"migrate", "init", "--to", "v1.5.1", "--scenario", path}, args...)...)

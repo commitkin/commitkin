@@ -142,15 +142,14 @@ Run `commitkin login` from any directory. Enter the short code from your termina
 - `commitkin login --no-browser` prints the URL and code so you can approve an SSH session from another device.
 - The CLI saves credentials in macOS Keychain or Linux Secret Service. On a host without a keyring, explicitly use `commitkin login --no-browser --store-file` to store the credential in a plaintext file readable only by your user. The file lives under `commitkin` in the user configuration directory. Keep it private. If the previous keyring is inaccessible, this creates a separate login. Revoke the old device on the CLI page if you no longer need it.
 - `commitkin logout` revokes this device and clears its saved credential. Then you can sign in to another account. You can also revoke individual devices on the [CLI page](https://app.commitkin.com/cli#cli-devices). Signing out in the browser leaves CLI logins active.
-- For automation or an older CLI, create a [read-only token](https://app.commitkin.com/cli#cli_token) and set `COMMITKIN_TOKEN` in your secret store. It overrides saved logins. Unset it before using `commitkin login` or `commitkin logout`. Replacing or revoking this token has no effect on authorized devices.
 
-The CLI uses `https://app.commitkin.com` by default. Set `COMMITKIN_URL` before signing in to a different server. Each server has its own saved login. Only supply an environment token to its intended server. Git continues to use your own Git credentials.
+The CLI uses `https://app.commitkin.com` by default. Set `COMMITKIN_URL` before signing in to a different server. Each server has its own saved login. Git continues to use your own Git credentials.
 
 ## Check a working tree locally
 
 On macOS and Linux, `curl -fsSL https://app.commitkin.com/install.sh | sh` installs the latest public CLI in `~/.local/bin` after verifying its SHA-256 checksum. Run it again to upgrade. Confirm the installation with `commitkin version`. For local checks and replays, use Git 2.38 or later, credentials that can fetch both repositories and Docker with Linux containers. The package toolchain runs inside Docker.
 
-[Sign in](#sign-in-to-the-cli) with `commitkin login` before your first check. If `commitkin --help` doesn’t list `login`, create a [read-only token](https://app.commitkin.com/cli#cli_token) and set `COMMITKIN_TOKEN` in your shell or secret store.
+[Sign in](#sign-in-to-the-cli) with `commitkin login` before your first check.
 
 ```sh
 commitkin check
@@ -196,7 +195,7 @@ The [commitkin-check skill](.agents/skills/commitkin-check/SKILL.md) covers disc
 | [Claude Code](https://code.claude.com/docs/en/skills) | `commitkin skills install claude` | `~/.claude/skills/` |
 | [Cursor](https://cursor.com/docs/skills) | `commitkin skills install cursor` | `~/.cursor/skills/` |
 
-Installation works offline. For manual setup, copy the [commitkin-check directory](.agents/skills/commitkin-check) into your personal skills directory. Run `commitkin login` as the user running your agent or set `COMMITKIN_TOKEN` privately in the agent’s environment and start a new session in your package checkout.
+Installation works offline. For manual setup, copy the [commitkin-check directory](.agents/skills/commitkin-check) into your personal skills directory. Run `commitkin login` as the user running your agent, then start a new session in your package checkout.
 
 On upgrade, rerun the install command. Review and back up local edits before using `--force` to replace a differing `commitkin-check/SKILL.md`. The installer refuses symlinks and leaves any old standalone investigation skill untouched. You can remove that directory manually.
 

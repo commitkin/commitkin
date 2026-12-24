@@ -15,7 +15,7 @@ import (
 
 const (
 	keyringService = "Commitkin CLI"
-	loginHint      = "run commitkin login or set COMMITKIN_TOKEN"
+	loginHint      = "run commitkin login"
 )
 
 var deviceTokenPattern = regexp.MustCompile(`^commitkin_cli_[0-9a-f]{64}$`)
@@ -79,9 +79,6 @@ func credentialPath(origin string) (string, error) {
 }
 
 func loadCredential(origin string) (credential, error) {
-	if token := os.Getenv("COMMITKIN_TOKEN"); token != "" {
-		return credential{token, "COMMITKIN_TOKEN"}, nil
-	}
 	path, err := credentialPath(origin)
 	if err != nil {
 		return credential{}, err

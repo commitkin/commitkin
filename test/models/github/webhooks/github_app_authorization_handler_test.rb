@@ -4,7 +4,6 @@ class GitHub::Webhooks::GitHubAppAuthorizationHandlerTest < ActiveSupport::TestC
   setup do
     @user = users(:one)
     session = create(:session, user: @user)
-    @user.rotate_cli_token!
     @device_token = @user.cli_sessions.issue!(device_name: "Laptop")
     @codes = CLIDeviceAuthorization.start!(device_name: "Desktop")
     assert CLIDeviceAuthorization.lookup(@codes[:user_code]).decide(session, approve: true)
@@ -18,9 +17,8 @@ class GitHub::Webhooks::GitHubAppAuthorizationHandlerTest < ActiveSupport::TestC
 
     @user.reload
     assert_nil @user.github_access_token
-    assert_nil @user.cli_token_digest
     assert_empty @user.sessions
-    assert_nil User.for_cli_token(@device_token)
+    assert_nil CLISession.for_token(@device_token)
     assert_equal "expired_token", CLIDeviceAuthorization.redeem(@codes[:device_code])[:error]
   end
 

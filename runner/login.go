@@ -56,7 +56,7 @@ func runLogin(ctx context.Context, client *http.Client, args []string) error {
 		} else {
 			fmt.Fprintln(fs.Output(), "Usage: commitkin "+action)
 		}
-		fmt.Fprintln(fs.Output(), "COMMITKIN_TOKEN overrides saved logins. Use commitkin logout to revoke the saved login.")
+		fmt.Fprintln(fs.Output(), "Use commitkin logout to revoke the saved login.")
 	}
 	if err := fs.Parse(args); errors.Is(err, flag.ErrHelp) {
 		return nil
@@ -75,9 +75,6 @@ func runLogin(ctx context.Context, client *http.Client, args []string) error {
 	if err != nil && !replacingLockedKeyring {
 		return err
 	}
-	if c.source == "COMMITKIN_TOKEN" && action != "login status" {
-		return errors.New("COMMITKIN_TOKEN overrides saved logins. Unset it before running commitkin " + action)
-	}
 	if action == "logout" {
 		return c.logout(ctx, client, origin)
 	}
@@ -85,9 +82,6 @@ func runLogin(ctx context.Context, client *http.Client, args []string) error {
 	if c.token != "" {
 		login, err := c.account(ctx, client, origin)
 		if errors.Is(err, githubExpired) {
-			if c.source == "COMMITKIN_TOKEN" {
-				return fmt.Errorf("%w. Sign in to %s/cli/login with the token owner's GitHub account", err, origin)
-			}
 			if action == "login status" {
 				return fmt.Errorf("%w. Run commitkin login to sign in again", err)
 			}
@@ -140,9 +134,6 @@ func (c credential) logout(ctx context.Context, client *http.Client, origin stri
 func (c credential) account(ctx context.Context, client *http.Client, origin string) (string, error) {
 	resp, err := request(ctx, client, "GET", origin+"/api/cli/session", c.token, nil, http.StatusForbidden)
 	if unauthorized(err) {
-		if c.source == "COMMITKIN_TOKEN" {
-			return "", errors.New("COMMITKIN_TOKEN rejected. Check your automation token")
-		}
 		return "", c.remove(origin)
 	}
 	if err != nil {

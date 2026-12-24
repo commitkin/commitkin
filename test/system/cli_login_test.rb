@@ -25,7 +25,7 @@ class CLILoginSystemTest < ApplicationSystemTestCase
       accept_confirm { click_button I18n.t("cli.devices.revoke") }
     end
     assert_text I18n.t("cli.devices.empty")
-    assert_nil User.for_cli_token(token)
+    assert_nil CLISession.for_token(token)
   end
 
   test "a stale browser session asks for GitHub sign-in before code entry" do

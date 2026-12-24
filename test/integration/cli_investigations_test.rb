@@ -8,7 +8,7 @@ class CLIInvestigationsTest < ActionDispatch::IntegrationTest
     @run = create(:comparison, library: @library)
     @consumer = create(:consumer, :enabled, library: @library)
     @execution = record(@consumer)
-    @token = @user.rotate_cli_token!
+    @token = @user.cli_sessions.issue!(device_name: "Laptop")
     stub_github_access(@user, repositories: [ @producer, @consumer.repository ])
   end
 
@@ -81,32 +81,19 @@ class CLIInvestigationsTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "device logins can investigate independently of automation token rotation" do
-    @token = @user.cli_sessions.issue!(device_name: "Laptop")
-    @user.rotate_cli_token!
-    investigate
-    assert_response :success
-    delete "/api/cli/session", headers: { "Authorization" => "Bearer #{@token}" }
-    investigate
-    assert_response :unauthorized
-  end
-
-  test "discovery and investigation use the same revocable token" do
-    get "/api/cli/consumers", params: { producer: @producer.full_name }, headers: { "Authorization" => "Bearer #{@token}" }
-    assert_response :success
+  test "revoking one device leaves the other device able to investigate" do
+    laptop = CLISession.for_token(@token)
+    desktop = @user.cli_sessions.issue!(device_name: "Desktop")
     investigate
     assert_response :success
 
-    replacement = @user.rotate_cli_token!
-    investigate
-    assert_response :unauthorized
-    @token = replacement
-    investigate
-    assert_response :success
     sign_in_as @user
-    delete cli_token_path
+    delete cli_device_path(laptop)
     investigate
     assert_response :unauthorized
+    @token = desktop
+    investigate
+    assert_response :success
   end
 
   test "ambiguous heads require selection and superseded runs are historical only" do

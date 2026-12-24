@@ -11,8 +11,7 @@
 
 	.cli-guide,
 	.cli-guide h2,
-	.cli-guide #cli-devices,
-	.cli-guide #cli_token {
+	.cli-guide #cli-devices {
 		scroll-margin-block-start: var(--space-3xl);
 	}
 

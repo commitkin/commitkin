@@ -27,9 +27,17 @@ func loginHome(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("HOME", dir)
 	t.Setenv("XDG_CONFIG_HOME", dir)
-	t.Setenv("COMMITKIN_TOKEN", "")
 	keyring.MockInit()
 	t.Cleanup(keyring.MockRestore)
+}
+
+func saveTestLogin(t *testing.T, origin string) {
+	t.Helper()
+	loginHome(t)
+	t.Setenv("COMMITKIN_URL", origin)
+	if err := saveCredential(origin, testLoginToken, true); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestLoginStores(t *testing.T) {
@@ -38,6 +46,10 @@ func TestLoginStores(t *testing.T) {
 			loginHome(t)
 			origin := "https://example.org"
 			t.Setenv("COMMITKIN_URL", origin+"/")
+			t.Setenv("COMMITKIN_TOKEN", "commitkin_"+strings.Repeat("b", 64))
+			if _, _, err := cliCredential(); err == nil {
+				t.Fatal("accepted an environment credential without a saved login")
+			}
 			if err := saveCredential(origin, testLoginToken, file); err != nil {
 				t.Fatal(err)
 			}
@@ -60,16 +72,6 @@ func TestLoginStores(t *testing.T) {
 			if other, err := loadCredential(origin + ":443"); err != nil || other.token != "" {
 				t.Fatal("credential crossed servers")
 			}
-			t.Setenv("COMMITKIN_TOKEN", "automation")
-			if _, token, err := cliCredential(); err != nil || token != "automation" {
-				t.Fatal("environment token did not win")
-			}
-			for _, cmd := range []string{"login", "logout"} {
-				if exit, _, diag := cliOutput(t, cmd); exit != 2 || !strings.Contains(diag, "COMMITKIN_TOKEN") {
-					t.Fatal("environment token should block", cmd)
-				}
-			}
-			t.Setenv("COMMITKIN_TOKEN", "")
 			if err := os.Chmod(path, 0644); err != nil {
 				t.Fatal(err)
 			}

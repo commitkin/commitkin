@@ -193,7 +193,7 @@ func TestCombinedPHPInDocker(t *testing.T) {
 	if os.Getenv("COMMITKIN_PHP_DOCKER") != "1" {
 		t.Skip("set COMMITKIN_PHP_DOCKER=1 for the combined PHP build comparison")
 	}
-	t.Setenv("COMMITKIN_TOKEN", "fixture")
+	t.Setenv("COMMITKIN_TEST_SECRET", "fixture")
 	t.Setenv("DOCKER_DEFAULT_PLATFORM", "linux/arm64")
 	ctx := t.Context()
 	// Reuse the Guzzle acceptance fixture's locked PHPUnit installation.
@@ -221,7 +221,7 @@ func TestCombinedPHPInDocker(t *testing.T) {
 			"composer.json": manifest, "composer.lock": string(lock),
 			"src/functions_include.php": "<?php",
 			"demo/setup.sh": `set -eu
-test -z "${COMMITKIN_TOKEN-}${COMMITKIN_BUILD_SETUP-}"
+test -z "${COMMITKIN_TEST_SECRET-}${COMMITKIN_BUILD_SETUP-}"
 test "$COMPOSER_DISABLE_NETWORK" = 1
 test -f vendor/psr/log/answer.php
 test ! -e /sys/class/net/eth0
@@ -240,7 +240,7 @@ class AnswerTest extends PHPUnit\Framework\TestCase {
 		})
 	}
 	doc := `FROM composer:2.11.4@sha256:d301f89c4b4af25be5c735b80cac42e3caaa06c638006b10fa81ab39c4d92646
-RUN test -z "$COMMITKIN_TOKEN" \
+RUN test -z "$COMMITKIN_TEST_SECRET" \
  && test "$(uname -m)" = x86_64
 `
 	s, err := parseWorkflow([]byte(stdinFixture(t, "monolog.yml")), "php", true)

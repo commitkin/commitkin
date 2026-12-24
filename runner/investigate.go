@@ -194,7 +194,7 @@ func (d *investigation) load(ctx context.Context, client *http.Client, o investi
 		}
 		switch status.code {
 		case http.StatusUnauthorized:
-			return errors.New("CLI token rejected. " + loginHint)
+			return errors.New("Login rejected. " + loginHint)
 		case http.StatusNotFound:
 			return errors.New("no matching visible run, check your access or use --run from the check")
 		case http.StatusConflict:

@@ -36,7 +36,6 @@ Rails.application.routes.draw do
 
   get "/cli", to: "cli#show", as: :cli
   get "/install.sh", to: "cli#install", as: :cli_installer, format: false
-  resource :cli_token, only: %i[create destroy]
   get "/cli/login", to: "cli_logins#new", as: :cli_login
   post "/cli/login/review", to: "cli_logins#review", as: :review_cli_login
   post "/cli/login", to: "cli_logins#create"

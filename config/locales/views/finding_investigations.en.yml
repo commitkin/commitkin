@@ -79,7 +79,7 @@ en:
         Your agent diagnoses the failure. The Commitkin CLI retrieves evidence
         and tests patches in disposable Docker containers.
       access_html: >-
-        Install the %{cli} and run <code>commitkin login</code> to approve this device in your browser. If your version lacks <code>login</code>, set <code>COMMITKIN_TOKEN</code> to a read-only token from the CLI page.
+        Install the %{cli} and run <code>commitkin login</code> to approve this device in your browser.
         Public links don’t grant access to run details. You need permission to view the evidence
         and Git access to both repositories. Local verification needs Docker with Linux containers.
         See the %{guide}.

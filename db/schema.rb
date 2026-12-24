@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_23_000000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_23_010000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -249,10 +249,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_23_000000) do
     t.text "github_access_token"
     t.text "github_refresh_token"
     t.datetime "github_token_expires_at"
-    t.string "cli_token_digest"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
-    t.index ["cli_token_digest"], name: "index_users_on_cli_token_digest", unique: true, where: "(cli_token_digest IS NOT NULL)"
     t.index ["github_id"], name: "index_users_on_github_id", unique: true
   end
 

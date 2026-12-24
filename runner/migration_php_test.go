@@ -45,8 +45,7 @@ func TestPHPMigrationInit(t *testing.T) {
 		fmt.Fprint(w, `{"ecosystem":"php","package":"demo/log","manifest":"composer.json","consumers":[{"repository":"demo/app","lockfile":"composer.lock","command":["php","vendor/bin/phpunit"]}]}`)
 	}))
 	defer api.Close()
-	t.Setenv("COMMITKIN_URL", api.URL)
-	t.Setenv("COMMITKIN_TOKEN", "discovery")
+	saveTestLogin(t, api.URL)
 	for i, args := range [][]string{{"--ecosystem", "php", "--package", "demo/log"}, {"--consumer", "demo/app"}} {
 		path := fmt.Sprintf("scenario-%d.json", i)
 		code, out, _ := cliOutput(t, append([]string{"migrate", "init", "--to", "2.0.0", "--scenario", path}, args...)...)

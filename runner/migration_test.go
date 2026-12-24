@@ -91,7 +91,7 @@ func TestMigrationWorkflowIntegrity(t *testing.T) {
 func TestMigrationInitAndConsent(t *testing.T) {
 	root := t.TempDir()
 	t.Chdir(root)
-	t.Setenv("COMMITKIN_TOKEN", "")
+	loginHome(t)
 	t.Setenv("COMMITKIN_MIGRATIONS", filepath.Join(root, "results"))
 	if err := migrationFixture("1.0.0").write(root); err != nil {
 		t.Fatal(err)
@@ -266,7 +266,7 @@ func TestMigrationCodexWorkspace(t *testing.T) {
 	dir := t.TempDir()
 	bin := filepath.Join(dir, "codex")
 	stub := `#!/bin/sh
-test ! -e .git && test ! -e probe.ts && test -z "$COMMITKIN_TOKEN" || exit 4
+test ! -e .git && test ! -e probe.ts && test -z "$COMMITKIN_TEST_SECRET" || exit 4
 test -f .commitkin-target/guide && test ! -f .commitkin-target/variation.md || exit 5
 cp .commitkin-target/package*.json .
 echo migrated > src/app.ts
@@ -276,7 +276,7 @@ echo '{"type":"turn.completed","usage":{"input_tokens":10}}'
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir)
-	t.Setenv("COMMITKIN_TOKEN", "private")
+	t.Setenv("COMMITKIN_TEST_SECRET", "private")
 	base := migrationFixture("1.0.0")
 	target := migrationFixture("2.0.0")
 	original := base.digest()
@@ -331,14 +331,13 @@ func TestMigrationConsumerSelection(t *testing.T) {
 	}
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		q := req.URL.Query()
-		if req.Method != "GET" || req.URL.Path != "/api/cli/consumers" || q.Get("producer") != "acme/sdk" || q.Get("consumer") != "acme/app" || req.Header.Get("Authorization") != "Bearer discovery" {
+		if req.Method != "GET" || req.URL.Path != "/api/cli/consumers" || q.Get("producer") != "acme/sdk" || q.Get("consumer") != "acme/app" || req.Header.Get("Authorization") != "Bearer "+testLoginToken {
 			t.Error("unexpected discovery request")
 		}
 		fmt.Fprint(w, `{"ecosystem":"npm","package":"library","manifest":"package.json","consumers":[{"repository":"acme/app","lockfile":"package-lock.json","framework":"vitest","command":["npm","test"]}]}`)
 	}))
 	defer api.Close()
-	t.Setenv("COMMITKIN_URL", api.URL)
-	t.Setenv("COMMITKIN_TOKEN", "discovery")
+	saveTestLogin(t, api.URL)
 	for _, dir := range []string{producer, app} {
 		code, out, _ := cliOutput(t, "migrate", "init", "--app", dir, "--consumer", "acme/app", "--to", "2.0.0")
 		if dir == producer {

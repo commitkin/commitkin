@@ -8,9 +8,7 @@ class CLIControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "code", "commitkin login"
-    assert_select "main p", text: /commitkin --help.*COMMITKIN_TOKEN/ do
-      assert_select 'a[href="#cli_token"]'
-    end
+    assert_select "a[href=?]", cli_login_path, text: I18n.t("cli.setup.enter")
     assert_select "section[aria-labelledby=cli-usage] code", text: "commitkin check"
     assert_select "section[aria-labelledby=cli-usage] p", text: /JSON by default.*--human/
     assert_select "section[aria-labelledby=cli-usage] code", text: "commitkin check --human"
@@ -47,7 +45,7 @@ class CLIControllerTest < ActionDispatch::IntegrationTest
     %w[check investigate].each do |task|
       assert_select ".cli-skills code", text: I18n.t("application.agent_prompt.#{task}.text")
     end
-    %w[cli-download cli_token consumers cli-usage investigate migrate release guides].each do |anchor|
+    %w[cli-download consumers cli-usage investigate migrate release guides].each do |anchor|
       assert_select "a[href=?]", "##{anchor}"
       assert_select "##{anchor}", 1
     end
@@ -114,30 +112,6 @@ class CLIControllerTest < ActionDispatch::IntegrationTest
     host! PublicHosts::MARKETING
     get cli_installer_path
     assert_response :not_found
-  end
-
-  test "a signed-in user creates a token that is shown once through a Turbo Stream" do
-    sign_in_as users(:one)
-
-    post cli_token_path, as: :turbo_stream
-
-    assert_response :success
-    assert_equal "no-store", response.headers["Cache-Control"]
-    assert_select "turbo-stream[action=replace][target=cli_token]" do
-      assert_select "template input#cli-token-value[readonly]"
-    end
-    assert users(:one).reload.cli_token_digest
-  end
-
-  test "revoking a token signs out the CLI and confirms it" do
-    sign_in_as users(:one)
-    users(:one).rotate_cli_token!
-
-    delete cli_token_path
-
-    assert_redirected_to cli_path
-    assert_nil users(:one).reload.cli_token_digest
-    assert_equal I18n.t("cli_tokens.destroy.revoked"), flash[:notice]
   end
 
   test "the page explains how to proceed when the CLI has not been built" do

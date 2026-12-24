@@ -6,8 +6,7 @@ class CLILoginTest < ActionDispatch::IntegrationTest
     sign_in_as @user
   end
 
-  test "authorization returns one device credential with the same visibility as a manual token" do
-    manual = @user.rotate_cli_token!
+  test "authorization returns one device credential" do
     codes = start_login
     assert_match(/\A[A-Z]{4}-[A-Z]{4}\z/, codes["user_code"])
     assert_equal cli_login_url, codes["verification_uri"]
@@ -24,7 +23,6 @@ class CLILoginTest < ActionDispatch::IntegrationTest
     assert_response :success
     token = result.fetch("access_token")
     assert_equal @user.login, result["login"]
-    assert_equal @user, User.for_cli_token(token)
     assert_equal "expired_token", poll(codes)["error"]
     assert_equal 1, @user.cli_sessions.count
 
@@ -36,15 +34,20 @@ class CLILoginTest < ActionDispatch::IntegrationTest
     stub_github_access(@user, repositories: [])
     get "/api/cli/consumers", params: { producer: repo.full_name }, headers: bearer(token)
     assert_response :not_found
-    get "/api/cli/session", headers: bearer(manual)
+    get "/api/cli/session", headers: bearer(token)
     assert_equal @user.login, response.parsed_body["login"]
-    delete "/api/cli/session", headers: bearer(manual)
-    assert_response :unauthorized
     delete "/api/cli/session", headers: bearer(token)
     assert_response :no_content
     get "/api/cli/session", headers: bearer(token)
     assert_response :unauthorized
-    assert_equal @user, User.for_cli_token(manual)
+  end
+
+  test "manual tokens cannot authenticate CLI requests" do
+    token = "commitkin_#{SecureRandom.hex(32)}"
+    %w[session consumers investigations].each do |endpoint|
+      get "/api/cli/#{endpoint}", headers: bearer(token)
+      assert_response :unauthorized
+    end
   end
 
   test "approval is bound to the reviewing browser session and can be denied" do
@@ -88,22 +91,18 @@ class CLILoginTest < ActionDispatch::IntegrationTest
     delete cli_device_path(device)
     assert_redirected_to cli_path(anchor: "cli-devices")
     delete session_path
-    assert_nil User.for_cli_token(first)
-    assert_equal @user, User.for_cli_token(second)
+    assert_nil CLISession.for_token(first)
+    assert_equal @user, CLISession.for_token(second).user
   end
 
-  test "failed GitHub refresh requires sign-in again without discarding a device or manual token" do
+  test "failed GitHub refresh requires sign-in again without discarding the device" do
     token = @user.cli_sessions.issue!(device_name: "Laptop")
-    manual = @user.rotate_cli_token!
     @user.update!(github_refresh_token: "ghr_bad", github_token_expires_at: 1.hour.ago)
     stub_github_token_refresh_failure
 
-    [ token, manual ].each do |credential|
-      get "/api/cli/session", headers: bearer(credential)
-      assert_response :forbidden
-      assert_equal "github_authorization_expired", response.parsed_body.fetch("error")
-      assert_equal @user, User.for_cli_token(credential)
-    end
+    get "/api/cli/session", headers: bearer(token)
+    assert_response :forbidden
+    assert_equal "github_authorization_expired", response.parsed_body.fetch("error")
     get cli_login_path
     assert_redirected_to new_session_path
     assert_equal cli_login_url, session[:return_to_after_authenticating]

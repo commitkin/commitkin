@@ -20,15 +20,13 @@ en:
       connect: Connect your repositories
       connect_html: "%{connect}, register your package and verify an app’s test command."
       install: Install the CLI for macOS or Linux.
-      token: read-only token
-      login_html: Run <code>commitkin login</code> or set <code>COMMITKIN_TOKEN</code> on older versions.
+      login_html: Run <code>commitkin login</code>.
       sign_in: Sign in from your terminal
-      hint_html: Enter the code from your terminal in the browser. Check your account with <code>commitkin login status</code> or revoke this login with <code>commitkin logout</code>.
+      enter: Enter the code
+      hint_html: "%{enter} from your terminal and approve this device in your browser. Check your account with <code>commitkin login status</code> or revoke this login with <code>commitkin logout</code>."
       ssh_html: Over SSH, use <code>commitkin login --no-browser</code>. Without a system keyring, add <code>--store-file</code> to save the credential in a private plaintext file.
-      token_html: If <code>commitkin --help</code> omits <code>login</code> or you use automation, set <code>COMMITKIN_TOKEN</code> to a %{token}. It takes precedence over saved logins.
       check: Check your edits
       agent: Set up a coding agent
-      signed_out_token: Sign in to create a read-only token. The CLI can only read apps, commands and investigation evidence you have access to.
       download:
         heading: Download
         requirements: Use Git 2.38 or later for checkout discovery and source access. Local checks, replays and migration verification need Docker with Linux containers.
@@ -142,20 +140,6 @@ en:
       authorized: Authorized %{date} UTC
       revoke: Revoke access
       confirm: Revoke CLI access for %{name}?
-    token:
-      heading: Automation tokens
-      none: Create a token to let the CLI read the consumers, commands and investigation evidence visible to your account.
-      active: Your active token can read the consumers, commands and investigation evidence visible to your account. Replacing it disables the current token immediately.
-      created: Copy this token now. It will not be shown again. Set it as COMMITKIN_TOKEN in your shell or your agent's secret store.
-      label: Token
-      create: Create token
-      replace: Replace token
-      replace_confirm: Replace your CLI token? The current token stops working immediately.
-      revoke: Revoke token
-      revoke_confirm: Revoke your CLI token? Commands using it stop working immediately.
-  cli_tokens:
-    destroy:
-      revoked: CLI token revoked.
   cli_logins:
     expired: Sign in with GitHub again to restore CLI access.
     invalid: This code is invalid, expired or already used. Check the code or run commitkin login again.

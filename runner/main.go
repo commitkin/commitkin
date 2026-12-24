@@ -109,7 +109,7 @@ func (d *discovery) load(ctx context.Context, client *http.Client, selection str
 		if errors.As(err, &status) {
 			switch status.code {
 			case http.StatusUnauthorized:
-				return errors.New("CLI token rejected. " + loginHint)
+				return errors.New("Login rejected. " + loginHint)
 			case http.StatusNotFound:
 				return errors.New("no visible package for this origin, check registration and access")
 			}

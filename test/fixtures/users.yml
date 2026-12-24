@@ -19,7 +19,6 @@ two:
 #
 #  id                      :uuid             not null, primary key
 #  avatar_url              :string
-#  cli_token_digest        :string
 #  github_access_token     :text
 #  github_refresh_token    :text
 #  github_token_expires_at :datetime
@@ -31,6 +30,5 @@ two:
 #
 # Indexes
 #
-#  index_users_on_cli_token_digest  (cli_token_digest) UNIQUE WHERE (cli_token_digest IS NOT NULL)
-#  index_users_on_github_id         (github_id) UNIQUE
+#  index_users_on_github_id  (github_id) UNIQUE
 #

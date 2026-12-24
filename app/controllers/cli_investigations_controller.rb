@@ -6,7 +6,7 @@ class CLIInvestigationsController < ActionController::API
 
   def show
     no_store
-    user = authenticate_with_http_token { |token, _options| User.for_cli_token(token) }
+    user = authenticate_with_http_token { |token, _options| CLISession.for_token(token)&.user }
     return head :unauthorized unless user
 
     visible = User::Access.new(user, fresh: true).repositories

@@ -1,4 +1,4 @@
-<%# locals: (digests:, token:, devices:) -%>
+<%# locals: (digests:, devices:) -%>
 <div class="stack stack--loose" data-cli-guide-target="topic">
   <section class="stack" aria-labelledby="start">
     <h2 id="start"><%= t(".heading") %></h2>
@@ -32,19 +32,11 @@
   <section class="stack">
     <h2><%= t(".sign_in") %></h2>
     <%= render "code_block", code: "commitkin login" %>
-    <p><%= t(".hint_html") %></p>
+    <p><%= t(".hint_html", enter: link_to(t(".enter"), cli_login_path, class: "text-link", data: acquisition_click("cli_sign_in_clicked"))) %></p>
     <p><%= t(".ssh_html") %></p>
-    <p><%= t(".token_html", token: link_to(t(".token"), "#cli_token", class: "text-link", data: { turbo: false })) %></p>
   </section>
   <% if authenticated? %>
     <%= render "cli/devices", devices: %>
-    <%= render "cli/token", user: Current.user, token: %>
-  <% else %>
-    <section class="card stack" id="cli_token">
-      <h2><%= t("cli.token.heading") %></h2>
-      <p><%= t(".signed_out_token") %></p>
-      <div><%= link_to t("navigation.sign_in"), new_session_path, class: "btn btn--primary", data: acquisition_click("cli_sign_in_clicked") %></div>
-    </section>
   <% end %>
   <div class="cluster" data-turbo="false">
     <%= link_to t(".check"), "#cli-usage", class: "btn btn--primary" %>

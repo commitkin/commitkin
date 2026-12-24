@@ -287,7 +287,7 @@ func TestLocalSelectionAndOutput(t *testing.T) {
 		}
 	}
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Query().Get("producer") != "acme/pricing" || r.Header.Get("Authorization") != "Bearer read-only" {
+		if r.URL.Query().Get("producer") != "acme/pricing" || r.Header.Get("Authorization") != "Bearer "+testLoginToken {
 			t.Error("wrong discovery scope")
 		}
 		switch r.URL.Query().Get("consumer") {
@@ -310,11 +310,11 @@ func TestLocalSelectionAndOutput(t *testing.T) {
 		t.Setenv(fmt.Sprintf("GIT_CONFIG_KEY_%d", i), "url.file://"+root+".insteadOf")
 		t.Setenv(fmt.Sprintf("GIT_CONFIG_VALUE_%d", i), repoURL(repo, true))
 	}
+	saveTestLogin(t, api.URL)
 	runCheck := func(args ...string) (int, string, string) {
 		t.Helper()
 		cmd := exec.Command(bin, append([]string{"check"}, args...)...)
 		cmd.Dir = root
-		cmd.Env = append(os.Environ(), "COMMITKIN_URL="+api.URL, "COMMITKIN_TOKEN=read-only")
 		var stdout, stderr strings.Builder
 		cmd.Stdout, cmd.Stderr = &stdout, &stderr
 		if err := cmd.Run(); err != nil && cmd.ProcessState == nil {

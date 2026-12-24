@@ -35,12 +35,10 @@ class PublicPagesTest < ApplicationSystemTestCase
       assert_link I18n.t("cli.platform.download"), href: runner_binary_path(digest:, platform: "linux-amd64")
       find(".cli-platforms summary").click
       assert_selector "code.sha", text: digest
-      assert_text "COMMITKIN_TOKEN"
+      assert_selector "code", text: "commitkin login"
       assert_no_horizontal_overflow
 
-      click_link I18n.t("cli.setup.token"), exact: true
-      assert_selector "#cli_token:target"
-      within("#cli_token") { click_link I18n.t("navigation.sign_in") }
+      click_link I18n.t("cli.setup.enter")
       assert_current_path new_session_path
       assert_selector "h1", text: I18n.t("sessions.new.heading")
       assert_button I18n.t("sessions.new.button")
@@ -55,7 +53,7 @@ class PublicPagesTest < ApplicationSystemTestCase
     click_link I18n.t("home.show.migrate")
     assert_current_path %r{/cli#migrate\z}, url: true
     assert_selector "#migrate", text: I18n.t("cli.migrations.heading")
-    assert_no_selector "#cli_token"
+    assert_no_selector "#cli-download"
     assert_selector ".cli-topics a[aria-current=location]", text: I18n.t("cli.show.topics.migrations")
     assert_text I18n.t("cli.migrations.guides.permission")
     %w[npm python php go rust ruby].each do |ecosystem|

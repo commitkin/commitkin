@@ -18,7 +18,7 @@ import (
 func TestReleaseSelection(t *testing.T) {
 	t.Chdir(t.TempDir())
 	t.Setenv("COMMITKIN_MIGRATIONS", t.TempDir())
-	t.Setenv("COMMITKIN_TOKEN", "")
+	loginHome(t)
 	cmd := []string{"migrate", "release", "init", "--package", "library", "--to", "2.0.0", "--app", "one=checkout", "--scenario", "one=scenario.json", "--app", "two=other"}
 	code, out, _ := cliOutput(t, cmd...)
 	var c releaseConfig
@@ -60,8 +60,7 @@ func TestReleaseDiscovery(t *testing.T) {
 		fmt.Fprint(w, `{"ecosystem":"npm","package":"library","manifest":"package.json","consumers":[{"repository":"acme/shop","lockfile":"package-lock.json","framework":"vitest","command":["npm","test"]}],"gaps":[{"repository":"acme/shop","lockfile":"example/package-lock.json","reason":"discovered"},{"repository":"acme/demo","lockfile":"package-lock.json","reason":"discovered"}]}`)
 	}))
 	defer api.Close()
-	t.Setenv("COMMITKIN_URL", api.URL)
-	t.Setenv("COMMITKIN_TOKEN", "test")
+	saveTestLogin(t, api.URL)
 	code, out, _ := cliOutput(t, "migrate", "release", "init", "--package", "library", "--to", "2.0.0", "--discover", "--app", "acme/shop=.")
 	if code != 0 {
 		t.Fatal(out)
@@ -191,7 +190,7 @@ func TestReleaseDocker(t *testing.T) {
 		t.Skip("set COMMITKIN_RELEASE=1 for Docker and package registry access")
 	}
 	t.Setenv("COMMITKIN_MIGRATIONS", t.TempDir())
-	t.Setenv("COMMITKIN_TOKEN", "")
+	loginHome(t)
 	t.Run("npm direct and peer requirements", func(t *testing.T) {
 		files := migrationFixture("1.0.0")
 		files[lockFile] = regularFile([]byte(`{"lockfileVersion":3,"packages":{"node_modules/library":{"version":"1.0.0"},"node_modules/plugin":{"version":"1","peerDependencies":{"library":"^1"}}}}`))
