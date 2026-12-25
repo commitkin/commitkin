@@ -341,7 +341,7 @@ GEM
       thor (~> 1.0, >= 1.2.2)
       tsort (>= 0.2)
       zeitwerk (~> 2.6)
-    railtree (0.2.0)
+    railtree (1.0.0)
       railties (>= 8.0)
     rainbow (3.1.1)
     rake (13.4.2)
@@ -510,7 +510,7 @@ DEPENDENCIES
   rails (~> 8.1.0)
   rails-query-command
   rails_icons
-  railtree (~> 0.2.0)
+  railtree (~> 1.0)
   rubocop-rails-omakase
   ruby-lsp
   ruby-lsp-rails

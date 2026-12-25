@@ -7,7 +7,7 @@ media in ignored `tmp/pr_media/` and inspect every PNG and WebM before attaching
 ## Prepare the checkout
 
 Use the existing [worktree setup](../README.md#worktrees). Wait for
-`bin/worktree --skip-server` to succeed before capturing in a fresh worktree. Do not point
+`bin/worktree setup` to succeed before capturing in a fresh worktree. Do not point
 this checkout at another checkout's database.
 
 Start the app with `bin/dev`, or reuse this checkout's running server. Use the exact Portless

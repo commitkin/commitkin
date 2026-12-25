@@ -5,5 +5,5 @@ require "railtree/server"
 
 Dir.chdir(File.expand_path("..", __dir__)) do
   config = Railtree::Config.load(Dir.pwd)
-  Railtree::Server.start(config, Railtree::GitWorktree.new(Dir.pwd), config.server_command + ARGV)
+  Railtree::Server.start(config, Railtree::GitWorktree.new(Dir.pwd), config.server.command + ARGV)
 end
