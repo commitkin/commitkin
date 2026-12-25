@@ -277,6 +277,33 @@ en:
             url: https://github.com/commitkin/demo-cranelift-scalar/blob/770ed126ce2136d4367ac3da55bd594da099261f/replay/inspect.py#L8-L25
           - label: Cranelift’s fix
             url: https://github.com/bytecodealliance/wasmtime/pull/14519
+      serde-json-cardano:
+        pr: https://github.com/commitkin/demo-serde-json/pull/1
+        check_id: 160218802134
+        selector: commitkin investigate --run 01a2ae52-3250-748b-8c13-9024c1a7f6bb --execution 01a2ae52-3254-71d0-9fec-ad8bee574579
+        side: consumer
+        outcome: verified_local
+        single_attempt: true
+        prepared_image_changed: true
+        patch_root: https://github.com/commitkin/demo-cardano-serialization-lib/tree/33f6bb0c630a0f8de3ff6f5ed6390b6b89c11530
+        rust_command: cargo test --lib plutus_datum_from_json_basic
+        impact: Plutus integer conversion fails to compile
+        diagnosis: >-
+          Cardano Serialization Lib used a hidden serde_json test helper to convert an arbitrary-precision integer into a JSON number.
+          Moving the helper to NumberTestingExt left the direct call to Number::from_string_unchecked unresolved.
+        result: >-
+          The base passed one test and the candidate failed to compile with the hosted E0599 fingerprint.
+          Applying only the FromStr change from Emurgo PR 765 restored the passing test locally against the byte-identical candidate crate and unchanged unrelated dependencies.
+          We kept the original test and lockfile. The prepared image files differed from CI.
+        sources:
+          - label: NumberTestingExt trait
+            url: https://github.com/commitkin/demo-serde-json/blob/66a9b93ac6c19f43d172cecd6f61e647b10077d7/src/number.rs#L342-L354
+          - label: Plutus integer conversion
+            url: https://github.com/commitkin/demo-cardano-serialization-lib/blob/33f6bb0c630a0f8de3ff6f5ed6390b6b89c11530/rust/src/protocol_types/plutus/plutus_data.rs#L1255-L1259
+          - label: Plutus JSON test
+            url: https://github.com/commitkin/demo-cardano-serialization-lib/blob/33f6bb0c630a0f8de3ff6f5ed6390b6b89c11530/rust/src/tests/plutus.rs#L66-L111
+          - label: Emurgo’s proposed fix
+            url: https://github.com/Emurgo/cardano-serialization-lib/commit/cb57b1bfe11d79521522653cbfc26ed39a161872
       aws-smithy-types:
         pr: https://github.com/commitkin/demo-aws-smithy-types/pull/2
         check_id: 153483585236

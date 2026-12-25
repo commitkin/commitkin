@@ -9,6 +9,7 @@
 <% python_build = investigation[:python_build] %>
 <% outcome = investigation.fetch(:outcome) %>
 <% php_build = investigation[:php_build] %>
+<% consumer_build = php_build || investigation[:reconstructed_image] %>
 <% side = investigation.fetch(:side) %>
 <% target = investigation.fetch(:patch_label) { side == "producer" ? finding[:package] : finding[:downstream] } %>
 
@@ -92,8 +93,8 @@
               root: link_to(t(".rust_root", side:), investigation.fetch(:patch_root), class: "text-link")) %></p>
     <% elsif investigation[:test_command] %>
       <p class="meta"><%= t(".go_patch_html", consumer: link_to(t(".consumer"), investigation.fetch(:consumer), class: "text-link")) %></p>
-    <% elsif php_build %>
-      <p class="meta"><%= t(".target", revision: "#{php_build.fetch(:repository)}@#{php_build.fetch(:consumer)}") %></p>
+    <% elsif consumer_build %>
+      <p class="meta"><%= t(".target", revision: "#{consumer_build.fetch(:repository)}@#{consumer_build.fetch(:consumer)}") %></p>
     <% elsif investigation[:target] %>
       <p class="meta"><%= t(".target", revision: investigation[:target]) %></p>
     <% elsif investigation[:composer_image] %>
@@ -108,6 +109,8 @@
       <p class="meta"><%= t(".rust_patch_result", outcome:) %></p>
     <% elsif investigation[:dependency_fingerprint] %>
       <p class="meta"><%= t(".fingerprint_outcome", outcome:) %></p>
+    <% elsif investigation[:reconstructed_image] %>
+      <p class="meta"><%= t(".reconstructed_image_outcome", outcome:) %></p>
     <% elsif investigation[:prepared_image_changed] %>
       <p class="meta"><%= t(".prepared_image_outcome", outcome:) %></p>
     <% else %>
@@ -128,12 +131,12 @@
   <details class="disclosure">
     <summary><%= t(".repeat") %></summary>
     <div class="stack">
-      <% if rust_build || php_build %>
+      <% if rust_build || consumer_build %>
         <% file = "#{finding.fetch(:id)}.patch" %>
-        <% build = "#{investigation.fetch(:selector)} --build-image #{(rust_build || php_build).fetch(:consumer)}" %>
+        <% build = "#{investigation.fetch(:selector)} --build-image #{(rust_build || consumer_build).fetch(:consumer)}" %>
         <% replay = "#{build} --reproduce" %>
         <% apply_patch = "#{build} --#{side}-patch #{file}" %>
-        <p><%= t(php_build ? ".php_tools" : ".rust_tools", file:) %></p>
+        <p><%= t(rust_build ? ".rust_tools" : ".rebuild_tools", file:) %></p>
       <% elsif python_build %>
         <% selector = investigation.fetch(:selector) %>
         <% image = "--build-image #{python_build.fetch(:consumer)}" %>
@@ -151,7 +154,7 @@
                guide: link_to(t(".guide"), docs_url("investigate-a-failed-check"), class: "text-link")) %></p>
       <h3><%= t(".command") %></h3>
       <%= render "code_block", code: command, copy_label: t("shared.copy_investigation") %>
-      <% if rust_build || php_build || python_build %>
+      <% if replay %>
         <h3><%= t(".reproduce") %></h3>
         <%= render "code_block", code: replay, copy_label: t(".copy_replay") %>
         <% if harness %>

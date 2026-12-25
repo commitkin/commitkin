@@ -21,6 +21,9 @@ en:
       historical_html: >-
         In the %{pr}, the base passed and the unpatched change failed twice.
         The %{check} stays red because we tested the %{repair} only in local Docker containers.
+      single_attempt_html: >-
+        In the %{pr}, the base passed and the proposed merge failed once.
+        The %{check} stays red because we tested the %{repair} only in local Docker containers.
       adaptation_html: >-
         In the %{pr}, the base passed and the unpatched change failed twice.
         The %{check} stays red. We adapted the %{repair} for this revision and tested
@@ -44,7 +47,7 @@ en:
       php_patch: >-
         CLI result · verified_local on linux/amd64. This known repair changes consumer source only.
         We kept the original assertions and tested only the selected case. Review the diff before using it.
-      php_tools: >-
+      rebuild_tools: >-
         Use the current Commitkin CLI. Confirm the check, run and execution before replaying.
         Review the pinned workflow, Dockerfile, base images, entire consumer archive and patch before
         allowing Docker and network access. Save the exact diff as %{file} in a clean directory.
@@ -67,6 +70,9 @@ en:
         That means the unmodified attempts matched CI on test outcomes, wheel hashes,
         dependency fingerprints and normalized diagnostics. CI never ran the patch.
         Costs and token counts are unknown.
+      reconstructed_image_outcome: >-
+        CLI result · %{outcome}. The patched test passed locally.
+        The rebuilt image configuration and prepared files differed from CI.
       prepared_image_outcome: >-
         CLI result · %{outcome}. Only prepared_image_changed differed from local
         container preparation; the base image configuration, platform, built artifacts,
@@ -577,6 +583,38 @@ en:
             url: https://github.com/commitkin/demo-pytest-fixture-tools/blob/5252791ca3feca4ada61c11d99929e9c28107d08/tests/test_fixture_duplicates.py#L32-L56
           - label: Later line change
             url: https://github.com/pytest-dev/pytest/blob/09d0020ff205d1166b9b541efccf19333ca69c3a/src/_pytest/compat.py#L77-L88
+      pytest-cheme:
+        pr: https://github.com/commitkin/demo-pytest-approx-nesting/pull/1
+        check_id: 160219921634
+        selector: commitkin investigate --run 01a2ae54-e811-7932-b38b-277d7184f2db --execution 01a2ae54-e814-750f-a5e1-0c7c5110e4e9
+        side: consumer
+        outcome: review_required
+        single_attempt: true
+        reconstructed_image:
+          repository: commitkin/demo-cheme-core
+          consumer: 75e3dbca659b13cce83bf8f7c512e53f8d4c48f5
+        repair: https://github.com/ChemE-as-Code/core/commit/ce5d9fb24af7b261636f3805c73733f2b06a6bdb
+        comparison: single_attempt
+        impact: Boiling stream curve assertion
+        diagnosis: >-
+          The test passed four tuples to pytest.approx in a list.
+          pytest checked only for nesting of the same type, so it compared each tuple exactly.
+          The new guard recognizes a tuple inside a list and rejects it before comparing the coordinates.
+        result: >-
+          Local reproduction (162.400 seconds, exit 0) and patch verification
+          (214.835 seconds, exit 2) each ran the original test once per side.
+          The base passed and the candidate matched the hosted failure.
+          The patched test passed with the same candidate wheel and unrelated dependencies.
+          Both CLI runs matched the hosted wheel hashes, unrelated dependencies and failure fingerprint.
+          Docker rebuilt the image for linux/amd64. Image configuration and prepared files differed from CI, so full environment parity is unconfirmed.
+        review: >-
+          The downstream fix replaces one assertion with a length check and a comparison for each point.
+          The CLI flagged this test change for review even though the patched test passed.
+        sources:
+          - label: Nesting check
+            url: https://github.com/commitkin/demo-pytest-approx-nesting/blob/b31cc0571a24b4c92387a06e90af2bd48ffc5b4f/src/_pytest/approx.py#L358-L363
+          - label: Curve assertion
+            url: https://github.com/commitkin/demo-cheme-core/blob/75e3dbca659b13cce83bf8f7c512e53f8d4c48f5/tests/test_pinch.py#L97-L114
       commonmark:
         pr: https://github.com/commitkin/demo-commonmark/pull/2
         check_id: 152873835389

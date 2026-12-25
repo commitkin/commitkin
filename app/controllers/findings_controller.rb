@@ -20,10 +20,15 @@ class FindingsController < ApplicationController
       return
     end
 
-    measure_page "finding"
     @investigation = catalog.investigation(@finding)
     @patch = FindingPatch.new(Rails.root.join("config/findings/#{@finding[:id]}.patch").read) if @investigation
+    if params[:format] == "patch"
+      return head :not_found unless @patch
 
+      return render plain: @patch.source
+    end
+
+    measure_page "finding"
     if (harness = @investigation&.dig(:python_build, :harness))
       @harness = FindingPatch.new(Rails.root.join("config/findings", harness).read)
     end
