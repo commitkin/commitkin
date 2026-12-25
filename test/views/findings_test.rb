@@ -30,19 +30,22 @@ class FindingsTest < ActionView::TestCase
 
   test "one package can list multiple findings" do
     view.lookup_context.prefixes << "application"
-    @count = 2
-    @investigations = { puma: { outcome: "verified_local" } }
+    @count = 3
+    @investigations = { puma: { outcome: "verified_local" }, "puma-second": { outcome: "review_required" } }
     @groups = { "Ruby" => { "Puma" => [
       { id: "puma", headline: "Shutdown change" },
-      { id: "puma-second", headline: "Second finding" }
+      { id: "puma-second", headline: "Second finding" },
+      { id: "puma-third", headline: "Third finding" }
     ] } }
 
     render template: "findings/index"
 
-    assert_select ".eyebrow", "2 historical replays"
-    assert_select "#puma .badge", "Verified locally"
-    assert_select "#puma-second .findings__investigation", count: 0
-    assert_select "nav a[href='#language-ruby']", "Ruby (2)"
+    assert_select ".eyebrow", "3 historical replays"
+    assert_select "#puma .badge--pass", "Verified locally"
+    assert_select "#puma-second .badge--caution", "Review required"
+    assert_select "#puma-second .findings__investigation a[href=?]", finding_path("puma-second", anchor: "investigation"), text: "Investigation"
+    assert_select "#puma-third .findings__investigation", count: 0
+    assert_select "nav a[href='#language-ruby']", "Ruby (3)"
     assert_select "h3", text: "Puma", count: 1
     assert_select "li a[href=?]", finding_path("puma"), text: "Shutdown change"
     assert_select "li a[href=?]", finding_path("puma-second"), text: "Second finding"

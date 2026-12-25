@@ -109,6 +109,35 @@ en:
             url: https://github.com/commitkin/demo-jsdom/blob/35efe10920442fa854ae333c0c08c000d838030d/lib/jsdom/living/helpers/focusing.js#L85-L103
           - label: jsdom fix
             url: https://github.com/jsdom/jsdom/commit/97b275821659e818044630e737fc2f6013ca4b6b
+      jsdom-socialreins:
+        pr: https://github.com/commitkin/demo-jsdom-matchmedia/pull/1
+        check_id: 160220807940
+        selector: commitkin investigate --run 01a2ae57-06c3-793f-bb6d-e28b2a21e0de --execution 01a2ae57-06c6-7307-b073-eb0811806b95
+        side: consumer
+        outcome: verified_local
+        single_attempt: true
+        prepared_image_changed: true
+        patch_root: https://github.com/commitkin/demo-socialreins/tree/bc5819c889d5218a80b4ee3de05aae5cc9a36070
+        npm_command: npm test -- tests/unit/best-times.test.tsx
+        impact: The phone test triggers an unexpected analytics read
+        diagnosis: >-
+          SocialReins activates the row when the screen is wide or the user opens it.
+          The test set open to false and relied on the absence of matchMedia to simulate a phone.
+          jsdom’s 1024px viewport satisfied the 640px minimum, so the component called getBestTimes before the simulated tap.
+        result: >-
+          The original file passed all 10 tests on the base. The candidate failed only the zero-call assertion with the same failure fingerprint as CI.
+          SocialReins PR 534 stubbed matchMedia to simulate a phone and restored globals after each test.
+          That test-only change passed all 10 tests locally with the identical candidate tarball and unrelated dependencies.
+          The assertions and application code stayed unchanged. The test uses mocked analytics. The base image configuration matched CI, but the prepared configuration and files differed.
+        sources:
+          - label: jsdom matchMedia
+            url: https://github.com/commitkin/demo-jsdom-matchmedia/blob/28d36122d14ea831fdcc7c60a16b7c864ec2aaa1/lib/jsdom/browser/Window.js#L918-L940
+          - label: Schedule row visibility
+            url: https://github.com/commitkin/demo-socialreins/blob/bc5819c889d5218a80b4ee3de05aae5cc9a36070/components/best-times.tsx#L16-L41
+          - label: Hidden-row test
+            url: https://github.com/commitkin/demo-socialreins/blob/bc5819c889d5218a80b4ee3de05aae5cc9a36070/tests/unit/best-times.test.tsx#L63-L72
+          - label: SocialReins fix
+            url: https://github.com/socialreins/socialreins/commit/d56c1c7d6bad0ac0c0eaa7107afafaf6ff782c26
       lezer-lr:
         pr: https://github.com/commitkin/demo-lezer-lr/pull/2
         check_id: 153392963413

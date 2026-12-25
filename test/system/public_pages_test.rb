@@ -662,6 +662,10 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_selector "pre", text: "row-delete"
     assert_selector "pre", text: "files-more-new-file"
     assert_no_horizontal_overflow
+    click_link href: finding_path("jsdom-socialreins")
+    assert_selector ".finding__output", text: "actually been called 1 times"
+    assert_link href: finding_path("jsdom")
+    assert_no_horizontal_overflow
   end
 
   test "a mobile visitor can follow the Click findings from Kedro to Typer" do
@@ -763,12 +767,13 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_link href: finding_path("jsdom")
   end
 
-  test "mobile visitors can follow all three findings under pytest" do
+  test "mobile visitors can find all four findings under pytest" do
     visit findings_path(anchor: "pytest-xdist-nodeid")
     within("section div", text: "pytest-xdist") do
       assert_selector "h3", exact_text: "pytest"
       assert_link href: finding_path("pytest")
       assert_link href: finding_path("pytest-fixture-registry")
+      assert_link href: finding_path("pytest-cheme")
       find("li:target > a").click
     end
     assert_current_path finding_path("pytest-xdist-nodeid")
@@ -785,6 +790,25 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_link href: finding_path("pytest")
     assert_link href: finding_path("pytest-xdist-nodeid")
     assert_no_horizontal_overflow
+  end
+
+  test "mobile investigation links keep their status and open the correct patch" do
+    {
+      "jsdom-socialreins" => [ "Verified locally", "vi.stubGlobal" ],
+      "pytest-cheme" => [ "Review required", "pytest.approx(want)" ],
+      "serde-json-cardano" => [ "Verified locally", ".parse::<Number>()" ]
+    }.each do |id, (label, change)|
+      visit findings_path(anchor: id)
+      within("li:target .findings__investigation") do
+        assert_selector ".badge", text: label
+        click_link href: finding_path(id, anchor: "investigation")
+      end
+      assert_current_path %r{/findings/#{id}#investigation\z}, url: true
+      assert_selector "#investigation .badge", text: label
+      find("#investigation summary", text: "Proposed patch").click
+      assert_selector ".patch__addition", text: change
+      assert_no_horizontal_overflow
+    end
   end
 
   test "mobile visitors can read the missing gzip argument and follow a related Python finding" do

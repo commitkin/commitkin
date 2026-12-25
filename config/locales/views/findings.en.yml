@@ -124,6 +124,37 @@ en:
           output: https://github.com/commitkin/demo-portikus/blob/89abd80cf19ab3056ac2c496636731d0406db6cd/demo/evidence/commitkin.log
           control: https://github.com/commitkin/demo-portikus/blob/89abd80cf19ab3056ac2c496636731d0406db6cd/demo/evidence/candidate-with-fix.log
           report: https://github.com/toddawhittaker/portikus/pull/356
+      - id: jsdom-socialreins
+        language: JavaScript
+        package: jsdom
+        downstream: SocialReins
+        headline: jsdom’s new matchMedia makes a SocialReins phone test run at desktop width
+        impact: The test expected no analytics reads while the schedule row was closed. The component called the mocked getBestTimes once before the test opened the row.
+        change: >-
+          SocialReins always shows the schedule row at widths of 640px or more. On a phone, it waits for a tap.
+          Without window.matchMedia, the component assumed a narrow screen. The first implementation in jsdom PR 4483 answered the width query using its default 1024px viewport, so the row was active even with open set to false.
+        observations:
+          base: All 10 best-times tests passed
+          candidate: The hidden-row test failed and 9 passed
+          control: All 10 passed locally with the phone viewport stub
+        excerpt: |-
+          AssertionError: expected "vi.fn()" to not be called at all, but actually been called 1 times
+        revisions: 1263963171a5 → 28d36122d14e
+        environment: Node.js 24.24.0, npm 11.21.3, Vitest 5.1.2 on x86-64 Linux
+        test: npm test -- tests/unit/best-times.test.tsx ran the original SocialReins file at 7cc88ef12692 with mocked analytics.
+        scope: >-
+          Commitkin ran once per side with no retries. Both jsdom builds (a9029cfca467 and 6edfc1d568e7) declared 31.0.1. We generated the runtime files offline with Wireit and removed the prepare hook for repacking.
+          The demo omits eslint-config-next and its unused dependencies because its plugins reject the locked ESLint 10.16.0. All retained lock entries, including Undici 8.12.3, match SocialReins. The original lock reproduced the same results locally.
+          This exposed a test assumption about screen width. We saw no evidence of a fault in the app’s desktop behavior.
+        fix: >-
+          SocialReins PR 534 explicitly stubbed matchMedia to return a nonmatching query for the phone tests after the jsdom 31.2.0 bump in PR 527 exposed the assumption.
+          Applying only that test setup and cleanup change (d56c1c7d6bad) to the same candidate tarball restored all 10 passes without changing the component or assertions.
+        links:
+          demo: https://github.com/commitkin/demo-jsdom-matchmedia/pull/1
+          check: https://github.com/commitkin/demo-jsdom-matchmedia/pull/1/checks?check_run_id=160220807940
+          output: https://github.com/commitkin/demo-socialreins/blob/e0a91d64850c06e8e7c254c9b652fc59a148747e/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-socialreins/blob/e0a91d64850c06e8e7c254c9b652fc59a148747e/demo/evidence/candidate-with-fix.log
+          report: https://github.com/socialreins/socialreins/pull/534
       - id: lezer-lr
         language: JavaScript
         package: "@lezer/lr"
@@ -663,6 +694,44 @@ en:
           control: https://github.com/commitkin/demo-pytest-fixture-tools/blob/7ec4284fe9d2c7252e9d15e352fcf09648affd37/demo/evidence/control.log
           report: https://github.com/pytest-dev/pytest-fixture-tools/issues/17
 
+      - id: pytest-cheme
+        language: Python
+        package: pytest
+        downstream: ChemE-as-Code/core
+        headline: pytest.approx rejects the curve in ChemE-as-Code’s boiling stream test
+        impact: The test reached its final check of the grand composite curve and raised TypeError before it could compare the four expected points.
+        change: >-
+          pytest PR 14934 extended the nesting check in pytest.approx to catch different container types.
+          ChemE-as-Code passed a list of tuples. The old check let the tuples through and compared them exactly, ignoring the requested tolerance.
+          The new check rejected the first tuple.
+        observations:
+          base: The boiling stream test passed
+          candidate: pytest.approx raised TypeError on the first point
+          control: The test passed locally with the same candidate wheel and a separate comparison for each point
+        excerpt: |-
+          E       TypeError: pytest.approx() does not support nested data structures: (415.0, 30.0) at index 0
+          E         full sequence: [(415.0, 30.0), (395.0, 50.0), (395.0, 0.0), (345.0, 50.0)]
+
+          tests/test_pinch.py:112: TypeError
+        revisions: 448106117a7a → b31cc0571a24
+        environment: CPython 3.12.16 on x86-64 Linux, uv 0.13.17 and hashed wheels from the original uv.lock
+        test: pytest tests/test_pinch.py::test_boiling_stream_enters_the_cascade_at_its_temperature
+        scope: >-
+          Commitkin ran one unchanged in-memory test from ChemE-as-Code/core d5459ec9bd14 once per side with no retries.
+          The demo preserves the package source, manifest, lockfile, conftest and pinch test file.
+          Both pytest builds (75e6815c55ac and b0de7356b509, demo merge 8845cf245df7) replaced the locked pytest 9.1.1.
+          We pinned the build backends, fixed wheel timestamps and supplied the same archive version 9.2.0.dev0+replay on both sides.
+          Unrelated dependency fingerprints matched. This comparison covers the test assertion only.
+        fix: >-
+          ChemE-as-Code PR 258 checked the curve length and compared each pair of coordinates with pytest.approx.
+          Applying only tests/test_pinch.py from that merge passed the selected test locally with the identical candidate wheel.
+          The control excluded the precipitation test and the unrelated drawing change.
+        links:
+          demo: https://github.com/commitkin/demo-pytest-approx-nesting/pull/1
+          check: https://github.com/commitkin/demo-pytest-approx-nesting/pull/1/checks?check_run_id=160219921634
+          output: https://github.com/commitkin/demo-cheme-core/blob/d15ce0122c48d1c9cf6a27521a67d288264f8735/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-cheme-core/blob/d15ce0122c48d1c9cf6a27521a67d288264f8735/demo/evidence/candidate-with-fix.log
+          report: https://github.com/ChemE-as-Code/core/pull/258
       - id: starlette
         language: Python
         package: Starlette
@@ -1730,6 +1799,41 @@ en:
           output: https://github.com/commitkin/demo-cranelift-scalar/blob/1360a9dcf6f5e93d1deb9ed1cd9d55f73fd6658e/evidence/production.log
           control: https://github.com/commitkin/demo-cranelift-scalar/blob/aa8d7c7980697ff2b1cd9263a6215c1b39995787/evidence/controls.log
           report: https://github.com/gimli-rs/object/issues/1002
+      - id: serde-json-cardano
+        language: Rust
+        package: serde_json
+        downstream: Cardano Serialization Lib
+        headline: Moving a hidden serde_json helper stops Cardano Serialization Lib from compiling
+        impact: Cardano Serialization Lib could no longer build its Plutus integer conversion with default features. Compilation stopped before the Plutus JSON round-trip test could run.
+        change: >-
+          Direct commit 8c535a260ce5 moved Number::from_string_unchecked from an inherent method to the internal NumberTestingExt trait. serde_json marked the helper as hidden and reserved it for tests.
+          Cardano Serialization Lib’s default arbitrary-precision-json feature enabled a call to that helper in bigint_to_serde_value.
+        observations:
+          base: The Plutus JSON round-trip test passed
+          candidate: Compilation failed with E0599 at the call to Number::from_string_unchecked
+          control: The same test passed locally after switching to the public FromStr parser
+        excerpt: |-
+          error[E0599]: no associated function or constant named `from_string_unchecked` found for struct `serde_json::Number` in the current scope
+              --> src/protocol_types/plutus/plutus_data.rs:1258:42
+               |
+          1258 |     Ok(serde_json::Value::Number(Number::from_string_unchecked(bigint.to_str())))
+               |                                          ^^^^^^^^^^^^^^^^^^^^^ associated function or constant not found in `serde_json::Number`
+        revisions: 3eb2efbae9c9 → 66a9b93ac6c1
+        environment: Rust 1.100.1 on x86-64 Linux
+        test: cargo test --lib plutus_datum_from_json_basic in rust/ at Emurgo/cardano-serialization-lib 6b4253814f18
+        scope: >-
+          Commitkin ran once per side with no retries against serde-rs/json 738afebc1a1b and 8c535a260ce5 (both declaring 1.0.154, proposed merge 7a3579aaec91). Emurgo reported the failure with 1.0.157.
+          The demo kept the original Rust source, manifest and lockfile. Cargo replaced the locked serde_json 1.0.149 in disposable copies with each packaged build. Unrelated dependency fingerprints matched.
+          The command selected one existing test with an inline JSON fixture.
+        fix: >-
+          In a separate offline Docker control we applied only the plutus_data.rs change from Emurgo PR 765 (cb57b1bfe11d). Parsing the integer string with digits.parse::<Number>() restored the passing test with the identical candidate crate.
+          The control excluded the proposed lockfile update and new large-integer test.
+        links:
+          demo: https://github.com/commitkin/demo-serde-json/pull/1
+          check: https://github.com/commitkin/demo-serde-json/pull/1/checks?check_run_id=160218802134
+          output: https://github.com/commitkin/demo-cardano-serialization-lib/blob/2ae73cab552a18a0458cfb0269a62071ac2d7423/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-cardano-serialization-lib/blob/2ae73cab552a18a0458cfb0269a62071ac2d7423/demo/evidence/candidate-with-fix.log
+          report: https://github.com/Emurgo/cardano-serialization-lib/pull/765
       - id: aws-smithy-types
         language: Rust
         package: Smithy types

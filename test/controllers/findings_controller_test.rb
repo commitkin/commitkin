@@ -39,14 +39,14 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
     assert_select "main header a[href=?]", finding_path("click-typer")
     assert_select "main header a[href=?]", mcp_guide_path(anchor: "public")
     assert_select "main header details p", text: I18n.t("findings.index.controls")
-    assert_select "main .eyebrow", "80 historical replays"
+    assert_select "main .eyebrow", "83 historical replays"
     assert_select "aside[aria-labelledby=migrations] a[href=?]", "https://app.commitkin.com/cli#migrate"
     groups = {
-      "JavaScript" => %w[pierre-highlights dayjs jsdom lezer-lr react-hook-form typescript-eslint undici vitest-stryker],
-      "Python" => %w[anthropic-pydantic-ai click-kedro click-typer cython docutils kubernetes-airflow opentelemetry-api-fastapi packaging packaging-markers pandas-index pydantic-expression pytest pytest-xdist-nodeid pytest-fixture-registry starlette transformers],
+      "JavaScript" => %w[pierre-highlights dayjs jsdom jsdom-socialreins lezer-lr react-hook-form typescript-eslint undici vitest-stryker],
+      "Python" => %w[anthropic-pydantic-ai click-kedro click-typer cython docutils kubernetes-airflow opentelemetry-api-fastapi packaging packaging-markers pandas-index pydantic-expression pytest pytest-xdist-nodeid pytest-fixture-registry pytest-cheme starlette transformers],
       "PHP" => %w[commonmark composer doctrine-orm guzzle-psr7 laravel-framework monolog php-parser phpdotenv phpstan-infinite phpunit symfony twig],
       "Go" => %w[banbot chalkos chi client-golang confighttp datadog-api-client-go flow-vault agentfox-workspace-api go-fabric go-fs go-gh go-unifi google-cloudtasks inference-gateway-sdk interpolate nsgo parse pflag pgx quic-go],
-      "Rust" => %w[rust-bindgen chrono flate2 hickory-server-iroh rust-libc rust-object aws-smithy-types rust-url-deno],
+      "Rust" => %w[rust-bindgen chrono flate2 hickory-server-iroh rust-libc rust-object serde-json-cardano aws-smithy-types rust-url-deno],
       "Ruby" => %w[actionview-rspec-rails activerecord-heya concurrent-ruby fluentd grape i18n-discourse json-trino minitest protocol-http1 puma puma-excon rbs rdoc ruby-llm umath websocket-driver-actioncable]
     }
     assert_select "main nav[aria-label=?] a", I18n.t("findings.index.languages") do |links|
@@ -69,6 +69,9 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
     assert_select "#undici .badge--pass", "Verified locally"
     assert_select "#vitest-stryker .badge--pass", "Verified locally"
     assert_select "#hickory-server-iroh .badge--pass", "Verified locally"
+    assert_select "#jsdom-socialreins .badge--pass", "Verified locally"
+    assert_select "#serde-json-cardano .badge--pass", "Verified locally"
+    assert_select "#pytest-cheme .badge--caution", "Review required"
     assert_select "#minitest .badge--caution", "Review required"
     assert_select "#pytest-xdist-nodeid .badge--caution", "Installed package changed"
     assert_select "#rust-object .badge--caution", "Dependency changed"
@@ -97,11 +100,13 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
         related = case id
         when "click-kedro" then %w[click-typer anthropic-pydantic-ai]
         when "click-typer" then %w[click-kedro anthropic-pydantic-ai]
+        when "jsdom" then %w[jsdom-socialreins pierre-highlights]
+        when "jsdom-socialreins" then %w[jsdom pierre-highlights]
         when "packaging" then %w[packaging-markers anthropic-pydantic-ai]
         when "packaging-markers" then %w[packaging anthropic-pydantic-ai]
         when "pytest" then %w[pytest-xdist-nodeid pytest-fixture-registry]
         when "pytest-xdist-nodeid" then %w[pytest pytest-fixture-registry]
-        when "pytest-fixture-registry" then %w[pytest pytest-xdist-nodeid]
+        when "pytest-fixture-registry", "pytest-cheme" then %w[pytest pytest-xdist-nodeid]
         when "puma" then %w[puma-excon actionview-rspec-rails]
         when "puma-excon" then %w[puma actionview-rspec-rails]
         else groups.values.find { it.include?(id) } - [ id ]
@@ -114,9 +119,12 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
         when "anthropic-pydantic-ai" then "https://github.com/commitkin/demo-anthropic-sdk-python/pull/1"
         when "go-fs" then "https://github.com/commitkin/demo-go-fs-multipart/pull/1"
         when "hickory-server-iroh" then "https://github.com/commitkin/demo-hickory-server/pull/1"
+        when "jsdom-socialreins" then "https://github.com/commitkin/demo-jsdom-matchmedia/pull/1"
         when "kubernetes-airflow" then "https://github.com/commitkin/demo-kubernetes-python/pull/1"
         when "opentelemetry-api-fastapi" then "https://github.com/commitkin/demo-opentelemetry-api/pull/1"
+        when "pytest-cheme" then "https://github.com/commitkin/demo-pytest-approx-nesting/pull/1"
         when "rust-url-deno" then "https://github.com/commitkin/demo-rust-url/pull/1"
+        when "serde-json-cardano" then "https://github.com/commitkin/demo-serde-json/pull/1"
         when "undici" then "https://github.com/commitkin/demo-undici/pull/22"
         when "vitest-stryker" then "https://github.com/commitkin/demo-vitest/pull/1"
         else "https://github.com/commitkin/demo-#{id}/pull/1"
@@ -143,6 +151,7 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
       "pierre-highlights" => [ 2, 153395030195, "06c0bc3bccb09859f4cb6a6edf8c3e15cfdd9a04a57b78899e8fe9b26df1399c" ],
       "dayjs" => [ 2, 153394319779, "e746f09f3c4c5cf6641813c07fc17bc05c94faf72a870c086b6a1db5ae0e8562" ],
       "jsdom" => [ 2, 153393038941, "42e6b3a6ff55e9f26d6ed237438dc121e5bc53e8f6727f546b9eb52c32720014" ],
+      "jsdom-socialreins" => [ 1, 160220807940, "fc50e57e071011416c1af1bdf7425e63fc7a67a650e5c713a8abfb65ca06c847" ],
       "lezer-lr" => [ 2, 153392963413, "02f95926923a3f6e456b173c13ccf7840d6169452013095c6850102e501d105b" ],
       "react-hook-form" => [ 2, 153396653620, "e54ff98b12f014f1ee4ac74f21fcb9888240cc81971465b34034ecf6585d2d44" ],
       "typescript-eslint" => [ 2, 153398754478, "92bbea395c60bec9c6c578cc1a768f52648eac5f60c5137233bb9e563008e011" ],
@@ -158,6 +167,7 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
       "pytest" => [ 2, 152949838217, "aed7d52cfdfe2f39e8a6edeb7b540ecf7f9cbe95f72d539ea09ab7d8b83a6736" ],
       "pytest-xdist-nodeid" => [ 2, 152950701420, "adbe53066b5b64688c280faf3f57fb3dba40cbbd02bcfdfdd7ecc8604e033d83" ],
       "pytest-fixture-registry" => [ 2, 152948815560, "0d3d81717b896e6b88dae3435c7764c8bc2a759788ae7dfb77313f3bfdcd06dc" ],
+      "pytest-cheme" => [ 1, 160219921634, "fc0280b8e53c1c16b49b35d664a6ff6079fe060e29a32513d347b8ddf0fa378e" ],
       "commonmark" => [ 2, 152873835389, "fe3557d1343d1c86c2686683b7692714b6bd7ce6f0629b482fb178e9cc38751b" ],
       "composer" => [ 2, 152874956487, "5c9888fd53db16f4afb1f5faceef39c079292ef64d22053682e48e1b121e4071" ],
       "doctrine-orm" => [ 2, 152874853720, "10287291794f458d6f79cb7281c86ecdcf98de18c79bc6d0848d3ff837ec6b7c" ],
@@ -185,6 +195,7 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
       "hickory-server-iroh" => [ 1, 158817977503, "5e9c72c9ebec887269e7d46cb9e2fabbcf6075bd136d9709cc79b708bc424f02" ],
       "rust-libc" => [ 2, 153483944826, "7198f9d3e1c2ef61de417fe6867e91bde7e49f3a81311877f15b1aacb71d2830" ],
       "rust-object" => [ 2, 153484075527, "7edc9419b019635a05e1d1b214251119024ae60452a9a4393e63f243b918f1ee" ],
+      "serde-json-cardano" => [ 1, 160218802134, "88d2430bfcea18172969e8a1d7096c5df4d68c55c6be909046234e7691867cd5" ],
       "aws-smithy-types" => [ 2, 153483585236, "38d87246ffe6caf272c726d61a78bc829d27b9b520580a2a7309a55e9c4e929e" ],
       "actionview-rspec-rails" => [ 2, 152718819017, "040d058ebc4197cc5a07ca1c7332548f08eba55f5665c16ac518bf401635e09a" ],
       "activerecord-heya" => [ 2, 152717713111, "7c782c44a5712d0df118c26fda08d5d9fa1848ce3e47a2ead73a0ced4941c705" ],
@@ -207,6 +218,9 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
       get finding_path(id)
       assert_response :success
       repo = case id
+      when "jsdom-socialreins" then "demo-jsdom-matchmedia"
+      when "pytest-cheme" then "demo-pytest-approx-nesting"
+      when "serde-json-cardano" then "demo-serde-json"
       when "vitest-stryker" then "demo-vitest"
       when "hickory-server-iroh" then "demo-hickory-server"
       else "demo-#{id}"
@@ -214,8 +228,8 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
       pr = "https://github.com/commitkin/#{repo}/pull/#{number}"
       command = "commitkin investigate --pr #{pr}"
       side = %w[dayjs jsdom lezer-lr react-hook-form typescript-eslint undici pytest rust-bindgen rust-libc i18n-discourse puma puma-excon rbs].include?(id) ? "producer" : "consumer"
-      review = %w[jsdom click-kedro cython pandas-index packaging-markers pydantic-expression php-parser inference-gateway-sdk pflag pgx flate2 aws-smithy-types fluentd minitest].include?(id)
-      custom_build = %w[cython pandas-index doctrine-orm laravel-framework monolog rust-bindgen rust-libc rust-object].include?(id)
+      review = %w[jsdom click-kedro cython pandas-index packaging-markers pydantic-expression pytest-cheme php-parser inference-gateway-sdk pflag pgx flate2 aws-smithy-types fluentd minitest].include?(id)
+      custom_build = %w[cython pandas-index pytest-cheme doctrine-orm laravel-framework monolog rust-bindgen rust-libc rust-object].include?(id)
 
       assert_select "section#investigation[aria-labelledby=investigation-title]" do
         assert_select "h2#investigation-title", "Investigation"
@@ -693,6 +707,53 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
       assert_select ".badge--pass", "Verified locally"
       assert_select "p", /base passed and the proposed change failed once/
       assert_select "details .meta", /prepared_image_changed/
+    end
+  end
+
+  test "SocialReins and Cardano verified their fixes locally after one hosted failure" do
+    {
+      "jsdom-socialreins" => /zero-call assertion.*10 tests locally.*assertions and application code stayed unchanged/,
+      "serde-json-cardano" => /failed to compile.*E0599.*FromStr.*identical candidate crate/
+    }.each do |id, result|
+      get finding_path(id)
+      assert_select "#investigation" do
+        assert_select ".badge--pass", "Verified locally"
+        assert_select "p", /base passed and the proposed change failed once/
+        assert_select "p", result
+        assert_select "details .meta", /verified_local.*prepared_image_changed/
+      end
+    end
+  end
+
+  test "ChemE reports one failure and a passing assertion change that still needs review" do
+    get finding_path("pytest-cheme")
+    assert_select ".finding__output", /does not support nested data structures.*at index 0/
+    assert_select "#investigation" do
+      assert_select ".badge--caution", "Review required"
+      assert_select "p", /base passed and the proposed merge failed once/
+      assert_select "p", /exit 0.*exit 2.*same candidate wheel.*prepared files differed from CI/
+      assert_select "p", /Review needed.*replaces one assertion/
+      assert_select "details .meta", /review_required.*patched test passed locally.*prepared files differed from CI/
+      assert_select "p", text: /failed twice|no differences|dependency_fingerprint/, count: 0
+      revision = "75e3dbca659b13cce83bf8f7c512e53f8d4c48f5"
+      assert_select "details .meta", "Patch target · commitkin/demo-cheme-core@#{revision}"
+      selector = "commitkin investigate --run 01a2ae54-e811-7932-b38b-277d7184f2db --execution 01a2ae54-e814-750f-a5e1-0c7c5110e4e9"
+      assert_select "details code", "#{selector} --build-image #{revision} --reproduce"
+      assert_select "details code", "#{selector} --build-image #{revision} --consumer-patch pytest-cheme.patch"
+    end
+  end
+
+  test "only findings with investigations serve the frozen patch as plain text" do
+    %w[jsdom-socialreins pytest-cheme serde-json-cardano].each do |id|
+      get finding_path(id, format: :patch)
+      assert_response :success
+      assert_equal "text/plain", response.media_type
+      assert_equal Rails.root.join("config/findings/#{id}.patch").read, response.body
+    end
+
+    %w[unknown click-typer].each do |id|
+      get finding_path(id, format: :patch)
+      assert_response :not_found
     end
   end
 
