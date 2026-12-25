@@ -39,7 +39,7 @@ class EnrollmentTest < ApplicationSystemTestCase
     assert_text @app.owner
     assert_no_text @app.name
     accept_confirm(I18n.t("enrollments.show.disconnect_confirm")) { click_button I18n.t("enrollments.show.disconnect") }
-    assert_text I18n.t("enrollments.destroy.disconnected")
+    assert_selector "[role='status']", text: I18n.t("enrollments.destroy.disconnected"), wait: 5
     assert_current_path enrollments_path
     assert_not Enrollment.exists?(invitation.id)
   end

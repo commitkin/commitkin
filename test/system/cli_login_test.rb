@@ -3,7 +3,7 @@ require "application_system_test_case"
 class CLILoginSystemTest < ApplicationSystemTestCase
   test "the device list shows authorization in the browser's time zone" do
     user = users(:one)
-    stub_github_access(user)
+    stub_github_access(user, repositories: [])
     user.cli_sessions.issue!(device_name: "Laptop")
     sign_in_via_github(user)
     page.current_window.resize_to(1280, 800)
