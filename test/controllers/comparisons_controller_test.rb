@@ -15,6 +15,7 @@ class ComparisonsControllerTest < ActionDispatch::IntegrationTest
 
       get comparisons_path
       assert_select "tbody tr", 2
+      assert_select "tbody time[data-local=time-ago]", count: 2, text: / UTC\z/
       assert_select "a[href=?]", comparison_path(comparisons.last)
       older = css_select("a").find { it.text == I18n.t("comparisons.index.older") }
 

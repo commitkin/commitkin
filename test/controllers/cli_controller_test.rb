@@ -25,7 +25,8 @@ class CLIControllerTest < ActionDispatch::IntegrationTest
 
   test "only the signed-in user's connected devices are listed for revocation" do
     user = users(:one)
-    user.cli_sessions.issue!(device_name: "Laptop")
+    authorized_at = Time.utc(2026, 1, 5, 17, 4)
+    travel_to(authorized_at) { user.cli_sessions.issue!(device_name: "Laptop") }
     users(:two).cli_sessions.issue!(device_name: "Desktop")
     sign_in_as user
 
@@ -36,6 +37,7 @@ class CLIControllerTest < ActionDispatch::IntegrationTest
     assert_select "#cli-devices" do
       assert_select "strong", count: 1
       assert_select "strong", text: "Laptop"
+      assert_select "time[data-local=time][datetime=?]", authorized_at.iso8601, text: "January 5, 2026 5:04 PM UTC"
       assert_select "form[action=?]", cli_device_path(user.cli_sessions.sole)
     end
   end

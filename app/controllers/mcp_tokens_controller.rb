@@ -21,6 +21,10 @@ class MCPTokensController < Doorkeeper::TokensController
 
   private
 
+  def revoke_token
+    MCPClient.with_token_revocation(token) { super }
+  end
+
   def oauth_error(error)
     render json: { error: }, status: :bad_request
   end

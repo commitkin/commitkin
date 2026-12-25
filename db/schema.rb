@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_24_000000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_24_010000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -215,6 +215,15 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_24_000000) do
     t.index ["repository_id"], name: "index_lockfile_scans_on_repository_id", unique: true
   end
 
+  create_table "mcp_connections", id: :uuid, default: -> { "uuidv7()" }, force: :cascade do |t|
+    t.uuid "user_id", null: false
+    t.uuid "application_id", null: false
+    t.string "name"
+    t.datetime "last_used_at"
+    t.index ["application_id"], name: "index_mcp_connections_on_application_id"
+    t.index ["user_id", "application_id"], name: "index_mcp_connections_on_user_id_and_application_id", unique: true
+  end
+
   create_table "oauth_access_grants", id: :uuid, default: -> { "uuidv7()" }, force: :cascade do |t|
     t.uuid "resource_owner_id", null: false
     t.uuid "application_id", null: false
@@ -327,6 +336,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_24_000000) do
   add_foreign_key "github_installations", "github_accounts", column: "account_id"
   add_foreign_key "libraries", "repositories"
   add_foreign_key "lockfile_scans", "repositories", on_delete: :cascade
+  add_foreign_key "mcp_connections", "oauth_applications", column: "application_id", on_delete: :cascade
+  add_foreign_key "mcp_connections", "users", on_delete: :cascade
   add_foreign_key "oauth_access_grants", "oauth_applications", column: "application_id", on_delete: :cascade
   add_foreign_key "oauth_access_grants", "users", column: "resource_owner_id", on_delete: :cascade
   add_foreign_key "oauth_access_tokens", "oauth_applications", column: "application_id", on_delete: :cascade

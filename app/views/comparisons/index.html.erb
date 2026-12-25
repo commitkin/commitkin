@@ -34,7 +34,7 @@
               <% if (verdict = @verdicts[comparison]) %><%= check_badge(verdict) %><% else %><%= render "badge", tone: "muted", label: t(".advisory") %><% end %>
             </td>
             <td data-label="<%= t(".columns.consumers") %>"><%= @consumer_counts.fetch(comparison.id, 0) %></td>
-            <td data-label="<%= t(".columns.started") %>"><%= time_ago(comparison.created_at) %></td>
+            <td data-label="<%= t(".columns.started") %>"><%= local_time_ago(comparison.created_at) %></td>
           </tr>
         <% end %>
       </tbody>

@@ -10,6 +10,7 @@ class MCPClient
   end
 
   def self.prune
+    MCPConnection.prune
     Doorkeeper::AccessGrant.where(created_at: ...1.day.ago).in_batches.delete_all
     Doorkeeper::AccessToken.where(revoked_at: ...1.day.ago).in_batches.delete_all
     Doorkeeper::Application.where(created_at: ...1.day.ago).where.missing(:access_grants, :access_tokens).in_batches.delete_all
@@ -32,15 +33,28 @@ class MCPClient
     requested && registered_uris.split.any? { |uri| callback(uri) == requested }
   end
 
-  def self.with_token_exchange(credential)
+  def self.with_token_exchange(credential, &)
     return unless credential && credential.resource == resource
 
-    # Match account revocation's lock order. Doorkeeper rechecks and locks the credential.
-    User.transaction do
-      return unless User.lock.find_by(id: credential.resource_owner_id)
+    with_locked_owner(credential, &)
+  end
 
+  def self.with_token_revocation(token)
+    with_locked_owner(token) do |owner|
       yield
+      owner.mcp_connections.where(application_id: token.application_id).prune
+    end
+  end
+
+  def self.with_locked_owner(credential)
+    # Match account revocation's lock order before Doorkeeper changes the credential.
+    User.transaction do
+      owner = User.lock.find_by(id: credential.resource_owner_id)
+      return unless owner
+
+      yield owner
       true
     end
   end
+  private_class_method :with_locked_owner
 end

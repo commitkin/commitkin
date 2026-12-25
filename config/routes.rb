@@ -53,7 +53,7 @@ Rails.application.routes.draw do
     post "/oauth/token", to: "mcp_tokens#create"
   end
   post "/oauth/revoke", to: "mcp_tokens#revoke"
-  resources :mcp_connections, only: :destroy
+  resources :mcp_connections, only: %i[update destroy]
 
   # Machine endpoints: GitHub webhooks, the CLI, and the runner in GitHub Actions.
   post "/webhooks/github", to: "webhooks#github"

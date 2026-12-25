@@ -16,14 +16,25 @@ class MCPServer
     repository_tools(user, diagnostics) if user
   end
 
-  def call(env)
+  def call(env, &on_success)
     origin = Rails.configuration.x.compatibility_origin
-    MCP::Server::Transports::StreamableHTTPTransport.new(@server, stateless: true, enable_json_response: true,
+    transport = MCP::Server::Transports::StreamableHTTPTransport.new(@server, stateless: true, enable_json_response: true,
       serve_subscriptions_listen: false,
-      allowed_hosts: [ URI(origin).host ], allowed_origins: [ origin ], max_request_bytes: MCPRequestLimit::MAX_BYTES).call(env)
+      allowed_hosts: [ URI(origin).host ], allowed_origins: [ origin ], max_request_bytes: MCPRequestLimit::MAX_BYTES)
+    response = transport.call(env)
+    on_success.call if on_success && successful_result?(*response)
+    response
   end
 
   private
+
+  def successful_result?(status, headers, body)
+    return false unless status == 200 && headers["content-type"] == "application/json"
+
+    # Both JSON-RPC errors and failed tool calls can have an HTTP 200 response.
+    result = JSON.parse(body.sole)["result"]
+    result.is_a?(Hash) && !result["isError"]
+  end
 
   def repository_tools(user, diagnostics)
     tool("list_consumers",

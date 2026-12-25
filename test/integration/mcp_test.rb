@@ -365,26 +365,133 @@ class MCPTest < ActionDispatch::IntegrationTest
     assert_response :success
     other_token = response.parsed_body.fetch("access_token")
 
+    patch mcp_connection_path(@client), params: { mcp_connection: { name: "  Work MacBook  " } }
+    assert_redirected_to account_path(anchor: "mcp-connections")
+    rpc("tools/list")
+    assert_response :success
     get account_path
-    connections = @user.mcp_connections
+    connections = @user.active_mcp_connections
     assert_equal 2, connections.size
-    connections.each_key do |client|
+    connections.each do |connection|
+      client = connection.application
       label = I18n.t!("mcp.connection_label", name: client.name, id: client.uid.last(8))
+      label = I18n.t!("mcp.named_connection", name: "Work MacBook", client: label) if client == @client
       assert_select "#mcp-connections .cluster:has(form[action=?])", mcp_connection_path(client) do
         assert_select "strong", text: label
-        assert_select "form[data-turbo-confirm=?]", I18n.t!("accounts.show.confirm", connection: label)
-        assert_select "button[aria-label=?]", I18n.t!("accounts.show.revoke_connection", connection: label)
+        assert_select "form[data-turbo-confirm=?]", I18n.t!("accounts.connection.confirm", connection: label)
+        assert_select "button[aria-label=?]", I18n.t!("accounts.connection.revoke_connection", connection: label)
       end
     end
 
     delete mcp_connection_path(@client)
     follow_redirect!
     assert_select "#mcp-connections strong", count: 1, text: /#{@authorization[:client_id].last(8)}/
+    assert_select "#mcp-connections p", I18n.t!("accounts.connection.no_activity")
+    assert_empty @user.mcp_connections
     rpc("tools/list")
     assert_response :unauthorized
     @token = other_token
     rpc("tools/list")
     assert_response :success
+  end
+
+  test "protocol and tool errors returned with HTTP 200 do not count as activity" do
+    connect
+    rpc("unknown/method")
+    assert_response :ok
+    assert_equal(-32601, response.parsed_body.dig("error", "code"))
+    assert_nil @user.active_mcp_connections.sole.last_used_at
+
+    rpc("tools/list")
+    used_at = @user.active_mcp_connections.sole.last_used_at
+    assert_not_nil used_at
+    travel 2.minutes do
+      tool("get_finding", id: "missing")
+      assert result.fetch("isError")
+      assert_equal used_at, @user.active_mcp_connections.sole.last_used_at
+    end
+  end
+
+  test "last use follows successful MCP requests across refreshes without changing the name" do
+    stub_github_access(@user, repositories: [])
+    tokens = connect
+    get mcp_path, headers: { "Authorization" => "Bearer #{@token}", "Accept" => "text/event-stream" }
+    assert_response :method_not_allowed
+    assert_nil @user.active_mcp_connections.sole.last_used_at
+
+    used_at = Time.current.beginning_of_minute
+    travel_to used_at do
+      rpc("tools/list")
+      assert_response :success
+      patch mcp_connection_path(@client), params: { mcp_connection: { name: "Laptop" } }
+      follow_redirect!
+      assert_select "#mcp-connections time[data-local=time]", count: 2
+      assert_select "#mcp-connections time[datetime=?]", used_at.utc.iso8601, text: I18n.l(used_at.utc, format: :connection)
+      assert_select "#mcp-connections time[datetime=?]", @client.created_at.utc.iso8601
+    end
+
+    travel_to used_at + 5.minutes do
+      post oauth_token_path, params: { grant_type: "refresh_token", refresh_token: tokens.fetch("refresh_token"),
+        client_id: @client.uid, resource: MCPClient.resource }
+      assert_response :success
+      replacement = response.parsed_body.fetch("access_token")
+      rpc("tools/list")
+      assert_response :unauthorized
+      assert_equal used_at, @user.active_mcp_connections.sole.last_used_at
+
+      @token = replacement
+      rpc("tools/list")
+      assert_response :success
+      connection = @user.active_mcp_connections.sole
+      assert_equal "Laptop", connection.name
+      assert_equal Time.current, connection.last_used_at
+    end
+  end
+
+  test "names and activity are private to each account using the same client" do
+    connect
+    rpc("tools/list")
+    path = mcp_connection_path(@client)
+    patch path, params: { mcp_connection: { name: "Home" } }
+    assert_response :see_other
+
+    other = users(:two)
+    sign_in_as other
+    patch path, params: { mcp_connection: { name: "Other" } }
+    assert_response :not_found
+    connect(user: other)
+    connection = other.active_mcp_connections.sole
+    assert_nil connection.name
+    assert_nil connection.last_used_at
+    patch path, params: { mcp_connection: { name: "Other" } }
+    assert_equal "Other", other.active_mcp_connections.sole.name
+    assert_equal "Home", @user.active_mcp_connections.sole.name
+    assert_equal "Example", @client.reload.name
+
+    post oauth_revoke_path, params: { client_id: @client.uid, token: @token }
+    assert_response :success
+    assert_empty other.mcp_connections
+    assert_equal "Home", @user.active_mcp_connections.sole.name
+  end
+
+  test "a rename rejects invalid names and stale approvals" do
+    sign_in_as @user
+    exchange_request
+    path = mcp_connection_path(@client)
+    patch path, params: { mcp_connection: { name: "Laptop" } }
+    assert_response :see_other
+    patch path, params: { mcp_connection: { name: [ "Laptop" ] } }, as: :json
+    assert_response :bad_request
+    { "a" * 81 => :too_long, "a\nb" => :invalid, "a\u202Eb" => :invalid }.each do |name, error|
+      patch path, params: { mcp_connection: { name: } }
+      assert_redirected_to account_path(anchor: "mcp-connections")
+      assert_includes flash[:alert], I18n.t!("activerecord.errors.models.mcp_connection.attributes.name.#{error}", count: 80)
+    end
+    assert_equal "Laptop", @user.active_mcp_connections.sole.name
+    travel 6.minutes do
+      patch path, params: { mcp_connection: { name: "Too late" } }
+      assert_response :not_found
+    end
   end
 
   test "only the signed callback receives the decision and is allowed by the consent page" do
@@ -432,6 +539,8 @@ class MCPTest < ActionDispatch::IntegrationTest
 
   test "access tokens expire and GitHub deauthorization removes consent" do
     connect
+    rpc("tools/list")
+    assert_predicate @user.mcp_connections, :any?
     travel 61.minutes do
       rpc("tools/list")
       assert_response :unauthorized
@@ -439,6 +548,7 @@ class MCPTest < ActionDispatch::IntegrationTest
     @user.revoke_github_authorization!
     assert_empty @user.mcp_grants
     assert_empty @user.mcp_tokens
+    assert_empty @user.mcp_connections
     rpc("tools/list")
     assert_response :unauthorized
   end
@@ -513,7 +623,7 @@ class MCPTest < ActionDispatch::IntegrationTest
     path = mcp_connection_path(@user.mcp_grants.sole.application_id)
     get account_path
     assert_select "#mcp-connections form[action=?]", path
-    assert_select "#mcp-connections span", I18n.t!("accounts.show.details")
+    assert_select "#mcp-connections span", I18n.t!("accounts.connection.details")
     delete path
     follow_redirect!
     assert_select "#mcp-connections form", count: 0
@@ -524,26 +634,75 @@ class MCPTest < ActionDispatch::IntegrationTest
   test "pending grants share a client row with tokens and cease contributing permissions after expiration" do
     connect
     exchange_request(diagnostics: true)
-    assert_equal true, @user.mcp_connections.values.sole
+    assert @user.active_mcp_connections.sole.diagnostics
     travel 6.minutes do
-      assert_equal false, @user.mcp_connections.values.sole
+      assert_not @user.active_mcp_connections.sole.diagnostics
     end
   end
 
   test "client revocation and daily pruning preserve active sessions" do
     unused = register_client(@authorization[:redirect_uri])
     tokens = connect
+    rpc("tools/list")
+    patch mcp_connection_path(@client), params: { mcp_connection: { name: "Work" } }
+    post oauth_revoke_path, params: { client_id: unused, token: tokens.fetch("refresh_token"), token_type_hint: "refresh_token" }
+    assert_response :forbidden
+    assert_equal "Work", @user.active_mcp_connections.sole.name
+
     post oauth_revoke_path, params: { client_id: @client.uid, token: tokens["refresh_token"], token_type_hint: "refresh_token" }
     assert_response :success
+    assert_empty @user.mcp_connections
     rpc("tools/list")
     assert_response :unauthorized
     connect
+    connection = @user.active_mcp_connections.sole
+    assert_nil connection.last_used_at
+    assert_nil connection.name
+    rpc("tools/list")
     travel 2.days do
       MCPClient.prune
       assert_not Doorkeeper::Application.exists?(uid: unused)
       assert Doorkeeper::Application.exists?(uid: @client.uid)
       assert_empty @user.mcp_grants
       assert_equal 1, @user.mcp_tokens.count
+      assert_not_nil @user.active_mcp_connections.sole.last_used_at
+    end
+  end
+
+  test "client revocation preserves other sessions and pending approvals for the same registration" do
+    first = connect
+    patch mcp_connection_path(@client), params: { mcp_connection: { name: "Work" } }
+    post oauth_token_path, params: exchange_request
+    assert_response :success
+    second = response.parsed_body
+
+    post oauth_revoke_path, params: { client_id: @client.uid, token: first.fetch("access_token") }
+    assert_response :success
+    assert_equal "Work", @user.active_mcp_connections.sole.name
+    exchange_request
+    post oauth_revoke_path, params: { client_id: @client.uid, token: second.fetch("refresh_token"), token_type_hint: "refresh_token" }
+    assert_response :success
+    MCPClient.prune
+    assert_equal "Work", @user.active_mcp_connections.sole.name
+    travel 6.minutes do
+      connect
+      assert_nil @user.active_mcp_connections.sole.name
+    end
+  end
+
+  test "pruning expired approvals removes only the inactive account's metadata on a shared registration" do
+    sign_in_as @user
+    exchange_request
+    patch mcp_connection_path(@client), params: { mcp_connection: { name: "Expired" } }
+    assert_equal "Expired", @user.mcp_connections.sole.name
+
+    other = users(:two)
+    connect(user: other)
+    patch mcp_connection_path(@client), params: { mcp_connection: { name: "Active" } }
+    travel 6.minutes do
+      MCPClient.prune
+      assert_empty @user.mcp_connections
+      assert_equal "Active", other.mcp_connections.sole.name
     end
   end
 
@@ -588,13 +747,13 @@ class MCPTest < ActionDispatch::IntegrationTest
     })
   end
 
-  def connect(diagnostics: false)
-    sign_in_as @user
+  def connect(user: @user, diagnostics: false)
+    sign_in_as user
     post oauth_token_path, params: exchange_request(diagnostics:)
     assert_response :success
     tokens = response.parsed_body
     @token = tokens.fetch("access_token")
-    stored = @user.mcp_tokens.where(revoked_at: nil).sole
+    stored = user.mcp_tokens.where(revoked_at: nil).sole
     assert_not_equal @token, stored.token
     assert_not_equal tokens.fetch("refresh_token"), stored.refresh_token
     tokens

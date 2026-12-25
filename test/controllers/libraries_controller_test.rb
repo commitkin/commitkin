@@ -128,14 +128,16 @@ class LibrariesControllerTest < ActionDispatch::IntegrationTest
     assert_select "td", I18n.t("libraries.show.consumers.required", version: consumer.locked_version, kind:)
   end
 
-  test "a member sees the package without the invite action" do
+  test "a member sees the package and recent runs without the invite action" do
     stub_github_access(@user)
     stub_github_organization_membership(@user, @producer.owner, role: "member")
     library = create(:library, repository: @producer)
+    comparison = create(:comparison, library:)
 
     get library_path(library)
 
     assert_response :success
+    assert_select "#runs + ul time[data-local=time-ago][datetime=?]", comparison.created_at.utc.iso8601, text: / UTC\z/
     assert_select "a[href=?]", new_enrollment_path(library_id: library.id), count: 0
   end
 end

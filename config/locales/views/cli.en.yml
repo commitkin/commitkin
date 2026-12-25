@@ -136,7 +136,7 @@ en:
       heading: Authorized devices
       empty: No devices are signed in.
       waiting: Approved, waiting for the CLI to connect
-      authorized: Authorized %{date} UTC
+      authorized_html: Authorized %{date}
       revoke: Revoke access
       confirm: Revoke CLI access for %{name}?
   cli_logins:

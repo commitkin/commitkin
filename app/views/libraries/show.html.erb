@@ -82,7 +82,7 @@
             <%= link_to t(".runs.label", number: comparison.number), comparison, class: "text-link" %>
             <code class="sha"><%= comparison.head_sha.first(7) %></code>
             <%= check_badge(@verdicts.fetch(comparison)) %>
-            <span class="meta"><%= time_ago(comparison.created_at) %></span>
+            <span class="meta"><%= local_time_ago(comparison.created_at) %></span>
           </li>
         <% end %>
       </ul>

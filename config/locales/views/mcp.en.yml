@@ -1,6 +1,7 @@
 en:
   mcp:
     connection_label: "%{name} (connection %{id})"
+    named_connection: "%{name} · %{client}"
   mcp_authorizations:
     new:
       title: Connect %{client} to Commitkin?
@@ -10,13 +11,23 @@ en:
       approve: Connect
       deny: Deny
   mcp_connections:
+    update:
+      saved: Connection name saved.
     destroy:
       revoked: Access revoked for this MCP connection.
   accounts:
     show:
       connections: MCP connections
       empty: No agents connected.
-      registered: Registered %{date} UTC
+    connection:
+      add_name: Add a name
+      rename: Rename
+      example: Work MacBook
+      hint: Only you can see this name. Leave it blank to remove it.
+      save: Save name
+      last_used_html: Last used %{date}
+      no_activity: No activity recorded
+      registered_html: Registered %{date}
       read: Discovery and check summaries
       details: Discovery, check summaries and diagnostic excerpts
       revoke: Revoke access

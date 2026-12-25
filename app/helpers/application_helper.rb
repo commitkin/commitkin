@@ -42,12 +42,9 @@ module ApplicationHelper
     link_to label, path, class: "nav-link", "aria-current": ("page" if current)
   end
 
-  def time_ago(time)
-    t("time_ago", time: time_ago_in_words(time))
-  end
-
-  def mcp_connection_label(client)
-    t("mcp.connection_label", name: client.name, id: client.uid.last(8))
+  def mcp_connection_label(client, name: nil)
+    label = t("mcp.connection_label", name: client.name, id: client.uid.last(8))
+    name ? t("mcp.named_connection", name:, client: label) : label
   end
 
   def docs_url(anchor = nil)

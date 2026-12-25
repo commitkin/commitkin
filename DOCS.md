@@ -147,7 +147,9 @@ claude mcp login commitkin
 
 In your browser, confirm the client and account. The default `commitkin:read` permission shares visible repository names, verified test commands, setup gaps, revisions and check summaries. The optional `commitkin:diagnostics` checkbox also allows failure and setup excerpts for individual executions. It starts unchecked. Your agent can send results to its provider. Obtain permission before sharing private evidence.
 
-[Revoke access in Account settings](https://app.commitkin.com/account#mcp-connections) to end all your sessions for one connection. Match its ID to the one on the approval page. Other connections with the same name stay active. Reconnect to change permissions. Signing out of the browser leaves MCP connections active. Never paste tokens or callback URLs into chat.
+In [Account settings](https://app.commitkin.com/account#mcp-connections), match the connection ID to the one on the approval page. You can give each connection a private name, such as “Work MacBook.” **Last used** shows the most recent successful authenticated MCP request, rounded down to the minute. Connection and CLI device times use your browser’s time zone and fall back to UTC without JavaScript.
+
+**Revoke access** ends all your sessions for that connection. Other connections with the same name stay active. Reconnect to change permissions. Signing out of the browser leaves MCP connections active. Never paste tokens or callback URLs into chat.
 
 | Ask your agent | Tools and evidence |
 | --- | --- |

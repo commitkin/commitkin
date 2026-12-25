@@ -44,7 +44,9 @@ en:
     copy_prompt: Copy agent prompt
     copied: Copied
     copy_manually: Clipboard unavailable. Copy the text manually.
-  time_ago: "%{time} ago"
+  time:
+    formats:
+      connection: "%B %-d, %Y %-l:%M %p %Z"
   github:
     manage_access: Manage GitHub access
     install: Install the GitHub App

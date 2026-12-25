@@ -3,6 +3,36 @@
 		max-width: 68ch;
 		margin-inline: auto;
 	}
+
+	.mcp-connection {
+		overflow-wrap: anywhere;
+
+		& + & {
+			padding-block-start: var(--space-m);
+			border-block-start: 1px solid var(--border);
+		}
+
+		& .disclosure {
+			margin-block-start: var(--space-xs);
+			font-size: var(--font-size-small);
+		}
+
+		& .field {
+			flex: 1 1 20rem;
+			min-width: 0;
+		}
+	}
+
+	.mcp-connection__info {
+		display: grid;
+		flex: 1 1 20rem;
+		gap: var(--space-2xs);
+
+		& p {
+			font-size: var(--font-size-small);
+			color: var(--text-secondary);
+		}
+	}
 }
 
 @layer components {
@@ -15,5 +45,4 @@
 	.analytics-preferences h2 {
 		font-size: var(--font-size-heading);
 	}
-
 }

@@ -29,27 +29,58 @@ class User < ApplicationRecord
     with_lock do
       return unless sessions.exists?(session.id) && github_access_available?
 
+      # A new grant must not inherit metadata from an approval that expired before daily cleanup.
+      mcp_connections.prune
       yield
     end
   end
 
-  def mcp_connections
+  def active_mcp_connections
     # An exchange revokes the grant and creates a token in one transaction. Read grants first.
     grants = mcp_grants.where(revoked_at: nil).includes(:application).reject(&:expired?)
     tokens = mcp_tokens.where(revoked_at: nil).includes(:application)
-    (grants + tokens).sort_by(&:created_at).reverse.group_by(&:application)
-      .transform_values { |credentials| credentials.any? { it.scopes.include?(MCPClient::DIAGNOSTICS) } }
+    clients = (grants + tokens).sort_by(&:created_at).reverse.group_by(&:application)
+    saved = mcp_connections.where(application: clients.keys).index_by(&:application_id)
+    clients.map do |client, credentials|
+      connection = saved[client.id]
+      diagnostics = credentials.any? { it.scopes.include?(MCPClient::DIAGNOSTICS) }
+      MCPConnection::Summary.new(application: client, diagnostics:, name: connection&.name, last_used_at: connection&.last_used_at)
+    end
+  end
+
+  def rename_mcp_connection(application_id, name)
+    with_lock do
+      pending = mcp_grants.where(application_id:, revoked_at: nil)
+      raise ActiveRecord::RecordNotFound unless mcp_tokens.exists?(application_id:, revoked_at: nil) || pending.any? { !it.expired? }
+
+      mcp_connections.find_or_initialize_by(application_id:).tap { it.update(name:) }
+    end
+  end
+
+  def record_mcp_use!(token)
+    application_id = token.application_id
+    minute = Time.current.beginning_of_minute
+    return if mcp_connections.exists?(application_id:, last_used_at: minute..)
+
+    with_lock do
+      return unless mcp_tokens.exists?(id: token.id, revoked_at: nil)
+
+      connection = mcp_connections.find_or_initialize_by(application_id:)
+      connection.update!(last_used_at: minute) unless connection.last_used_at && connection.last_used_at >= minute
+    end
   end
 
   def revoke_mcp_connection!(application_id)
     with_lock do
       mcp_grants.where(application_id:, revoked_at: nil).update_all(revoked_at: Time.current)
       mcp_tokens.where(application_id:, revoked_at: nil).update_all(revoked_at: Time.current)
+      mcp_connections.where(application_id:).delete_all
     end
   end
 
   has_many :mcp_grants, class_name: "Doorkeeper::AccessGrant", foreign_key: :resource_owner_id, dependent: :delete_all
   has_many :mcp_tokens, class_name: "Doorkeeper::AccessToken", foreign_key: :resource_owner_id, dependent: :delete_all
+  has_many :mcp_connections, dependent: :delete_all
   has_many :sessions, dependent: :destroy
   has_many :cli_sessions, dependent: :delete_all
   has_many :cli_device_authorizations, dependent: :delete_all
@@ -129,6 +160,7 @@ class User < ApplicationRecord
       cli_sessions.delete_all
       mcp_grants.delete_all
       mcp_tokens.delete_all
+      mcp_connections.delete_all
       sessions.destroy_all
     end
   end

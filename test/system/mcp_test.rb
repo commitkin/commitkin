@@ -39,7 +39,12 @@ class MCPSystemTest < ApplicationSystemTestCase
     visit account_path
     within "#mcp-connections" do
       assert_text connection
-      assert_button I18n.t("accounts.show.revoke")
+      assert_text I18n.t("accounts.connection.no_activity")
+      find("summary", text: I18n.t("accounts.connection.add_name")).click
+      fill_in MCPConnection.human_attribute_name(:name), with: "Work MacBook"
+      click_button I18n.t("accounts.connection.save")
+      assert_text "Work MacBook"
+      assert_selector "time[data-localized]", count: 1
     end
 
     session.post oauth_token_path, params: { grant_type: "authorization_code", client_id:, redirect_uri:,
@@ -49,12 +54,16 @@ class MCPSystemTest < ApplicationSystemTestCase
     visit account_path
     within "#mcp-connections" do
       assert_text connection
-      assert_text I18n.t("accounts.show.details")
-      accept_confirm I18n.t!("accounts.show.confirm", connection:) do
-        click_button I18n.t("accounts.show.revoke")
+      assert_text I18n.t("accounts.connection.details")
+      find("summary", text: I18n.t("accounts.connection.rename")).click
+      fill_in MCPConnection.human_attribute_name(:name), with: ""
+      click_button I18n.t("accounts.connection.save")
+      assert_no_text "Work MacBook"
+      accept_confirm I18n.t!("accounts.connection.confirm", connection:) do
+        click_button I18n.t("accounts.connection.revoke")
       end
     end
     assert_text I18n.t("accounts.show.empty")
-    assert_empty user.mcp_connections
+    assert_empty user.active_mcp_connections
   end
 end

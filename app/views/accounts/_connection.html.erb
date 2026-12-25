@@ -1,0 +1,24 @@
+<%# locals: (connection:) -%>
+<% client = connection.application %>
+<% label = mcp_connection_label(client, name: connection.name) %>
+<div class="mcp-connection">
+  <div class="cluster">
+    <div class="mcp-connection__info">
+      <strong><%= label %></strong>
+      <span><%= connection.diagnostics ? t(".details") : t(".read") %></span>
+      <p><%= connection.last_used_at ? t(".last_used_html", date: local_time(connection.last_used_at, :connection)) : t(".no_activity") %></p>
+      <p><%= t(".registered_html", date: local_time(client.created_at, :connection)) %></p>
+    </div>
+    <%= button_to t(".revoke"), mcp_connection_path(client), method: :delete, class: "btn btn--danger",
+        aria: { label: t(".revoke_connection", connection: label) },
+        form: { data: { turbo_confirm: t(".confirm", connection: label) } } %>
+  </div>
+  <details class="disclosure">
+    <summary><%= connection.name ? t(".rename") : t(".add_name") %></summary>
+    <%= form_with scope: :mcp_connection, url: mcp_connection_path(client), method: :patch, namespace: client.id, class: "cluster" do |form| %>
+      <%= render "field", form:, attribute: :name, label: MCPConnection.human_attribute_name(:name), hint: t(".hint"),
+          value: connection.name, maxlength: MCPConnection::NAME_LIMIT, placeholder: t(".example"), autocomplete: "off" %>
+      <%= form.submit t(".save"), class: "btn btn--secondary" %>
+    <% end %>
+  </details>
+</div>

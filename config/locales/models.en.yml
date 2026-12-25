@@ -14,6 +14,8 @@ en:
     rubygems: RubyGems
   activerecord:
     attributes:
+      mcp_connection:
+        name: Connection name
       library:
         repository: Repository
         name: Package name
@@ -28,6 +30,11 @@ en:
         allow_forks: Fork pull requests
     errors:
       models:
+        mcp_connection:
+          attributes:
+            name:
+              too_long: must be %{count} characters or fewer.
+              invalid: cannot contain control or formatting characters.
         library:
           attributes:
             manifest_path:

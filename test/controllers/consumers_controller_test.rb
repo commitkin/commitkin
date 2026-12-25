@@ -43,10 +43,12 @@ class ConsumersControllerTest < ActionDispatch::IntegrationTest
   test "a failed verification shows the base failure output" do
     stub_github_organization_membership(@user, @producer.owner, role: "admin")
     @consumer.update!(state: "setup_failed", configuration_key: SecureRandom.uuid, command: "bundle exec rspec")
-    create(:execution, consumer: @consumer, status: "baseline_failure", finished_at: Time.current, evidence: { "base" => [ { "status" => "fail", "failure" => "undefined method total" } ] })
+    verification = create(:execution, consumer: @consumer, status: "baseline_failure", finished_at: Time.current,
+      evidence: { "base" => [ { "status" => "fail", "failure" => "undefined method total" } ] })
 
     get consumer_path(@consumer)
 
+    assert_select "#attempt + .cluster time[data-local=time-ago][datetime=?]", verification.created_at.utc.iso8601, text: / UTC\z/
     assert_select "#attempt ~ .code-block pre", text: "undefined method total"
   end
 

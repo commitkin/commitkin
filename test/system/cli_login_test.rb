@@ -1,6 +1,20 @@
 require "application_system_test_case"
 
 class CLILoginSystemTest < ApplicationSystemTestCase
+  test "the device list shows authorization in the browser's time zone" do
+    user = users(:one)
+    stub_github_access(user)
+    user.cli_sessions.issue!(device_name: "Laptop")
+    sign_in_via_github(user)
+    page.current_window.resize_to(1280, 800)
+    within(".site-header__desktop") { click_link "CLI" }
+
+    timestamp = find("#cli-devices time[data-localized]")
+    offset = page.evaluate_script("new Date(arguments[0]).getTimezoneOffset()", timestamp["datetime"])
+    local = user.cli_sessions.sole.created_at.getlocal(-offset * 60)
+    assert_includes timestamp.text, local.strftime("%B %-d, %Y %-l:%M %p")
+  end
+
   test "sign in, authorize a CLI and revoke it independently" do
     user = users(:one)
     stub_github_access(user)

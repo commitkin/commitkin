@@ -10,19 +10,7 @@
     <% if @connections.empty? %>
       <p><%= t(".empty") %></p>
     <% end %>
-    <% @connections.each do |client, diagnostics| %>
-      <% connection = mcp_connection_label(client) %>
-      <div class="cluster">
-        <div>
-          <strong><%= connection %></strong>
-          <p><%= t(".registered", date: l(client.created_at.utc, format: :long)) %></p>
-          <span><%= diagnostics ? t(".details") : t(".read") %></span>
-        </div>
-        <%= button_to t(".revoke"), mcp_connection_path(client), method: :delete, class: "btn btn--danger",
-            aria: { label: t(".revoke_connection", connection:) },
-            form: { data: { turbo_confirm: t(".confirm", connection:) } } %>
-      </div>
-    <% end %>
+    <%= render partial: "connection", collection: @connections %>
   </section>
 
   <section class="card stack">

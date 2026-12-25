@@ -67,7 +67,7 @@
       <div class="cluster">
         <%= execution_badge(@verification.status) %>
         <code><%= @verification.command %></code>
-        <span class="meta"><%= time_ago(@verification.created_at) %></span>
+        <span class="meta"><%= local_time_ago(@verification.created_at) %></span>
       </div>
       <% if @consumer.library.reports_selected_version? && (version = @verification.selected_version) %>
         <p><%= t(".#{@consumer.library.ecosystem}_selected", version:) %></p>

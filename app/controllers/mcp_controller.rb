@@ -16,14 +16,15 @@ class MCPController < ActionController::API
     end
 
     user = User.find(token.resource_owner_id)
-    serve(MCPServer.new(user:, diagnostics: token.scopes.include?(MCPClient::DIAGNOSTICS)))
+    server = MCPServer.new(user:, diagnostics: token.scopes.include?(MCPClient::DIAGNOSTICS))
+    serve(server) { user.record_mcp_use!(token) }
   end
 
   private
 
-  def serve(server)
+  def serve(server, &on_success)
     request.env["rack.input"]&.rewind
-    self.status, headers, self.response_body = server.call(request.env)
+    self.status, headers, self.response_body = server.call(request.env, &on_success)
     response.headers.merge!(headers)
   end
 end

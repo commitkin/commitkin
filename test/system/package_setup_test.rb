@@ -164,6 +164,7 @@ class PackageSetupTest < ApplicationSystemTestCase
     click_button I18n.t("consumers.show.verify.submit")
     assert_text I18n.t("consumers.verifications.create.started")
     assert_selector ".badge", text: I18n.t("coverage_states.verifying")
+    assert_selector "section[aria-labelledby=attempt] time[title]", text: /ago/
 
     consumer.latest_verification.report!("error" => "build_failed", "detail" => "gem build: exit 1")
     visit current_path
