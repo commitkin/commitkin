@@ -795,6 +795,8 @@ class PublicPagesTest < ApplicationSystemTestCase
   test "mobile investigation links keep their status and open the correct patch" do
     {
       "jsdom-socialreins" => [ "Verified locally", "vi.stubGlobal" ],
+      "pandas-xarray" => [ "Verified locally", "values.astype(object)" ],
+      "twig-symfony" => [ "Verified locally", "unwrap(?Environment $env = null)" ],
       "pytest-cheme" => [ "Review required", "pytest.approx(want)" ],
       "serde-json-cardano" => [ "Verified locally", ".parse::<Number>()" ]
     }.each do |id, (label, change)|
@@ -809,6 +811,17 @@ class PublicPagesTest < ApplicationSystemTestCase
       assert_selector ".patch__addition", text: change
       assert_no_horizontal_overflow
     end
+  end
+
+  test "mobile visitors can read the structured array warning and open the related pandas finding" do
+    open_bookmarked_finding "pandas-xarray"
+    assert_selector ".finding__output", text: "pandas.errors.Pandas4Warning"
+    assert_selector ".finding__output", text: "arr.astype(object) for tuples."
+    assert_no_horizontal_overflow
+    click_link href: finding_path("pandas-index")
+    assert_current_path finding_path("pandas-index")
+    assert_link href: finding_path("pandas-xarray")
+    assert_no_horizontal_overflow
   end
 
   test "mobile visitors can read the missing gzip argument and follow a related Python finding" do
@@ -860,7 +873,11 @@ class PublicPagesTest < ApplicationSystemTestCase
     open_bookmarked_finding "twig"
     assert_selector "pre", text: "Return value must be of type string, Twig\\Markup returned"
     assert_link href: finding_path("commonmark")
-    assert_link href: finding_path("composer")
+    assert_no_horizontal_overflow
+    click_link href: finding_path("twig-symfony")
+    assert_current_path finding_path("twig-symfony")
+    assert_selector ".finding__output", text: "ArgumentCountError: Too few arguments"
+    assert_link href: finding_path("twig")
     assert_no_horizontal_overflow
   end
 

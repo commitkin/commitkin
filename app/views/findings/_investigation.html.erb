@@ -93,10 +93,10 @@
               root: link_to(t(".rust_root", side:), investigation.fetch(:patch_root), class: "text-link")) %></p>
     <% elsif investigation[:test_command] %>
       <p class="meta"><%= t(".go_patch_html", consumer: link_to(t(".consumer"), investigation.fetch(:consumer), class: "text-link")) %></p>
-    <% elsif consumer_build %>
-      <p class="meta"><%= t(".target", revision: "#{consumer_build.fetch(:repository)}@#{consumer_build.fetch(:consumer)}") %></p>
     <% elsif investigation[:target] %>
       <p class="meta"><%= t(".target", revision: investigation[:target]) %></p>
+    <% elsif consumer_build %>
+      <p class="meta"><%= t(".target", revision: "#{consumer_build.fetch(:repository)}@#{consumer_build.fetch(:consumer)}") %></p>
     <% elsif investigation[:composer_image] %>
       <p class="meta"><%= t(".composer_image") %></p>
     <% end %>
@@ -110,7 +110,8 @@
     <% elsif investigation[:dependency_fingerprint] %>
       <p class="meta"><%= t(".fingerprint_outcome", outcome:) %></p>
     <% elsif investigation[:reconstructed_image] %>
-      <p class="meta"><%= t(".reconstructed_image_outcome", outcome:) %></p>
+      <% outcome_key = investigation[:reconstructed_image][:prepared_files_changed] ? ".reconstructed_image_outcome" : ".reconstructed_image_only_outcome" %>
+      <p class="meta"><%= t(outcome_key, outcome:) %></p>
     <% elsif investigation[:prepared_image_changed] %>
       <p class="meta"><%= t(".prepared_image_outcome", outcome:) %></p>
     <% else %>

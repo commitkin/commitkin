@@ -39,12 +39,12 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
     assert_select "main header a[href=?]", finding_path("click-typer")
     assert_select "main header a[href=?]", mcp_guide_path(anchor: "public")
     assert_select "main header details p", text: I18n.t("findings.index.controls")
-    assert_select "main .eyebrow", "83 historical replays"
+    assert_select "main .eyebrow", "85 historical replays"
     assert_select "aside[aria-labelledby=migrations] a[href=?]", "https://app.commitkin.com/cli#migrate"
     groups = {
       "JavaScript" => %w[pierre-highlights dayjs jsdom jsdom-socialreins lezer-lr react-hook-form typescript-eslint undici vitest-stryker],
-      "Python" => %w[anthropic-pydantic-ai click-kedro click-typer cython docutils kubernetes-airflow opentelemetry-api-fastapi packaging packaging-markers pandas-index pydantic-expression pytest pytest-xdist-nodeid pytest-fixture-registry pytest-cheme starlette transformers],
-      "PHP" => %w[commonmark composer doctrine-orm guzzle-psr7 laravel-framework monolog php-parser phpdotenv phpstan-infinite phpunit symfony twig],
+      "Python" => %w[anthropic-pydantic-ai click-kedro click-typer cython docutils kubernetes-airflow opentelemetry-api-fastapi packaging packaging-markers pandas-index pandas-xarray pydantic-expression pytest pytest-xdist-nodeid pytest-fixture-registry pytest-cheme starlette transformers],
+      "PHP" => %w[commonmark composer doctrine-orm guzzle-psr7 laravel-framework monolog php-parser phpdotenv phpstan-infinite phpunit symfony twig twig-symfony],
       "Go" => %w[banbot chalkos chi client-golang confighttp datadog-api-client-go flow-vault agentfox-workspace-api go-fabric go-fs go-gh go-unifi google-cloudtasks inference-gateway-sdk interpolate nsgo parse pflag pgx quic-go],
       "Rust" => %w[rust-bindgen chrono flate2 hickory-server-iroh rust-libc rust-object serde-json-cardano aws-smithy-types rust-url-deno],
       "Ruby" => %w[actionview-rspec-rails activerecord-heya concurrent-ruby fluentd grape i18n-discourse json-trino minitest protocol-http1 puma puma-excon rbs rdoc ruby-llm umath websocket-driver-actioncable]
@@ -71,6 +71,8 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
     assert_select "#hickory-server-iroh .badge--pass", "Verified locally"
     assert_select "#jsdom-socialreins .badge--pass", "Verified locally"
     assert_select "#serde-json-cardano .badge--pass", "Verified locally"
+    assert_select "#pandas-xarray .badge--pass", "Verified locally"
+    assert_select "#twig-symfony .badge--pass", "Verified locally"
     assert_select "#pytest-cheme .badge--caution", "Review required"
     assert_select "#minitest .badge--caution", "Review required"
     assert_select "#pytest-xdist-nodeid .badge--caution", "Installed package changed"
@@ -104,6 +106,10 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
         when "jsdom-socialreins" then %w[jsdom pierre-highlights]
         when "packaging" then %w[packaging-markers anthropic-pydantic-ai]
         when "packaging-markers" then %w[packaging anthropic-pydantic-ai]
+        when "pandas-index" then %w[pandas-xarray anthropic-pydantic-ai]
+        when "pandas-xarray" then %w[pandas-index anthropic-pydantic-ai]
+        when "twig" then %w[twig-symfony commonmark]
+        when "twig-symfony" then %w[twig commonmark]
         when "pytest" then %w[pytest-xdist-nodeid pytest-fixture-registry]
         when "pytest-xdist-nodeid" then %w[pytest pytest-fixture-registry]
         when "pytest-fixture-registry", "pytest-cheme" then %w[pytest pytest-xdist-nodeid]
@@ -122,9 +128,11 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
         when "jsdom-socialreins" then "https://github.com/commitkin/demo-jsdom-matchmedia/pull/1"
         when "kubernetes-airflow" then "https://github.com/commitkin/demo-kubernetes-python/pull/1"
         when "opentelemetry-api-fastapi" then "https://github.com/commitkin/demo-opentelemetry-api/pull/1"
+        when "pandas-xarray" then "https://github.com/commitkin/demo-pandas-structured-index/pull/1"
         when "pytest-cheme" then "https://github.com/commitkin/demo-pytest-approx-nesting/pull/1"
         when "rust-url-deno" then "https://github.com/commitkin/demo-rust-url/pull/1"
         when "serde-json-cardano" then "https://github.com/commitkin/demo-serde-json/pull/1"
+        when "twig-symfony" then "https://github.com/commitkin/demo-twig-unwrap/pull/1"
         when "undici" then "https://github.com/commitkin/demo-undici/pull/22"
         when "vitest-stryker" then "https://github.com/commitkin/demo-vitest/pull/1"
         else "https://github.com/commitkin/demo-#{id}/pull/1"
@@ -163,6 +171,7 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
       "packaging" => [ 2, 152947845362, "58e912742d6238e4dce687a1ac45cd9f8e7a0a903e92728ee0ccc312e3406606" ],
       "packaging-markers" => [ 4, 152952277359, "e7503d30e63d4901a86bf962812b07b578bdef4eb3e79a79ff5eaaf2981759aa" ],
       "pandas-index" => [ 2, 152950134318, "4a814d99ba9258088b9f224009993bbe2d4214f739337c49b180196cf551e259" ],
+      "pandas-xarray" => [ 1, 160393534965, "163dce34d0c23ed9fca0d16c218901effbc68515abf44a354192b6dff4fac1e1" ],
       "pydantic-expression" => [ 2, 152948804169, "e1dc7b3ce445f76a38a69e34cb6414ec2409e4c128bd6e92cc643848d3788101" ],
       "pytest" => [ 2, 152949838217, "aed7d52cfdfe2f39e8a6edeb7b540ecf7f9cbe95f72d539ea09ab7d8b83a6736" ],
       "pytest-xdist-nodeid" => [ 2, 152950701420, "adbe53066b5b64688c280faf3f57fb3dba40cbbd02bcfdfdd7ecc8604e033d83" ],
@@ -179,6 +188,7 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
       "phpunit" => [ 2, 152875776166, "10451a7817ad018f60ab8cf1767aeab49f044253e0a26140aa01ee9e2f0b6602" ],
       "symfony" => [ 2, 152875076975, "f9ec56113ec11ff7c121b9215ee913b41acb9e3698528e4c34f6212674161728" ],
       "twig" => [ 2, 152876668444, "7f49e0e54d638d27afef0cd1674dd214344759a2b9aeffde8c67e8a41f80e323" ],
+      "twig-symfony" => [ 1, 160391845898, "ebafb64c6765a90328f93fde97dc005cd3bd7dceb5f79f1d7dbd3e04f3c024f5" ],
       "chalkos" => [ 2, 153037587399, "27a35d5c3a129751d240f5b1619fa1af5167a532c477889812b057aa5c76c495" ],
       "chi" => [ 2, 153035532825, "d0ebecbc2fe94622cc4d354f1d8e8acff110757e06be019c41055e135061a155" ],
       "client-golang" => [ 2, 153034673779, "511405957fe33e85d7ecefd9b9c130e9e8716c3496687137dd220c3e6d9da68a" ],
@@ -219,17 +229,19 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
       assert_response :success
       repo = case id
       when "jsdom-socialreins" then "demo-jsdom-matchmedia"
+      when "pandas-xarray" then "demo-pandas-structured-index"
       when "pytest-cheme" then "demo-pytest-approx-nesting"
       when "serde-json-cardano" then "demo-serde-json"
+      when "twig-symfony" then "demo-twig-unwrap"
       when "vitest-stryker" then "demo-vitest"
       when "hickory-server-iroh" then "demo-hickory-server"
       else "demo-#{id}"
       end
       pr = "https://github.com/commitkin/#{repo}/pull/#{number}"
       command = "commitkin investigate --pr #{pr}"
-      side = %w[dayjs jsdom lezer-lr react-hook-form typescript-eslint undici pytest rust-bindgen rust-libc i18n-discourse puma puma-excon rbs].include?(id) ? "producer" : "consumer"
+      side = %w[dayjs jsdom lezer-lr react-hook-form typescript-eslint undici pytest twig-symfony rust-bindgen rust-libc i18n-discourse puma puma-excon rbs].include?(id) ? "producer" : "consumer"
       review = %w[jsdom click-kedro cython pandas-index packaging-markers pydantic-expression pytest-cheme php-parser inference-gateway-sdk pflag pgx flate2 aws-smithy-types fluentd minitest].include?(id)
-      custom_build = %w[cython pandas-index pytest-cheme doctrine-orm laravel-framework monolog rust-bindgen rust-libc rust-object].include?(id)
+      custom_build = %w[cython pandas-index pandas-xarray pytest-cheme doctrine-orm laravel-framework monolog twig-symfony rust-bindgen rust-libc rust-object].include?(id)
 
       assert_select "section#investigation[aria-labelledby=investigation-title]" do
         assert_select "h2#investigation-title", "Investigation"
@@ -547,10 +559,15 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
         assert_select "a[href*='/commit/']", text: "historical fix" do |links|
           assert_match %r{/commit/[0-9a-f]{40}\z}, links.first["href"]
         end
-        assert_select "p", /unpatched change failed twice.*historical fix only in local Docker/
+        if id == "twig-symfony"
+          assert_select "p", /proposed merge failed once.*historical fix only in local Docker/
+          assert_select "p", %r{linux/amd64.*prepared files differed from CI}
+        else
+          assert_select "p", /unpatched change failed twice.*historical fix only in local Docker/
+          assert_select "details .meta", text: %r{linux/amd64}, count: 1
+        end
         changed = %w[composer guzzle-psr7 phpunit twig].include?(id)
         assert_select "p", text: /different ZIP digest/, count: changed ? 1 : 0
-        assert_select "details .meta", text: %r{linux/amd64}, count: 1
         if id == "php-parser"
           assert_select "p", /89 files.*289 fixtures/
           assert_select "p", /PHPDoc line ending in \$unit/
@@ -725,6 +742,35 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "Twig patches the producer merge while rebuilding Symfony’s consumer image" do
+    get finding_path("twig-symfony")
+    assert_select ".finding__output", /ArgumentCountError:.*unwrap.*on line 144/
+    assert_select "#investigation" do
+      assert_select "details .meta", "Patch target · commitkin/demo-twig-unwrap@e6533834f5deb9f8a213c8ea3fa9b989eae551be"
+      assert_select "details .meta", /verified_local.*prepared files differed from CI/
+      assert_select "p", text: /failed twice|no differences/, count: 0
+      build = "DOCKER_DEFAULT_PLATFORM=linux/amd64 commitkin investigate --run 01a2affd-e811-7c36-bba4-360b78889881 --execution 01a2affd-e827-79a6-ab07-ba8b7c6001fb --build-image 402833bb5a41d3984450166cfd9d997357388451"
+      assert_select "details code", "#{build} --reproduce"
+      assert_select "details code", "#{build} --producer-patch twig-symfony.patch"
+    end
+  end
+
+  test "xarray patches the pinned consumer and reports only the rebuilt image difference" do
+    get finding_path("pandas-xarray")
+    assert_select ".finding__output", /Pandas4Warning:.*structured.*arr.astype/
+    assert_select "#investigation" do
+      assert_select "p", /base passed and the proposed merge failed once/
+      assert_select "p", /same candidate wheel and strict warning policy/
+      assert_select "p", text: /prepared files|failed twice|no differences/, count: 0
+      assert_select "details .meta", /verified_local.*patched test passed locally.*same platform, but its configuration differed from CI/
+      revision = "3f570194a918f9ef0bbdb258514a002cf9b9310e"
+      assert_select "details .meta", "Patch target · commitkin/demo-xarray@#{revision}"
+      selector = "commitkin investigate --run 01a2b002-5622-762e-8c82-666be54acf68 --execution 01a2b002-5627-7aa4-a648-1649c1f2154d"
+      assert_select "details code", "#{selector} --build-image #{revision} --reproduce"
+      assert_select "details code", "#{selector} --build-image #{revision} --consumer-patch pandas-xarray.patch"
+    end
+  end
+
   test "ChemE reports one failure and a passing assertion change that still needs review" do
     get finding_path("pytest-cheme")
     assert_select ".finding__output", /does not support nested data structures.*at index 0/
@@ -744,7 +790,7 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "only findings with investigations serve the frozen patch as plain text" do
-    %w[jsdom-socialreins pytest-cheme serde-json-cardano].each do |id|
+    %w[jsdom-socialreins pandas-xarray pytest-cheme twig-symfony serde-json-cardano].each do |id|
       get finding_path(id, format: :patch)
       assert_response :success
       assert_equal "text/plain", response.media_type

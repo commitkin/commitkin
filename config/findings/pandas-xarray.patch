@@ -1,0 +1,14 @@
+diff --git a/xarray/core/indexes.py b/xarray/core/indexes.py
+index 651be62..d739feb 100644
+--- a/xarray/core/indexes.py
++++ b/xarray/core/indexes.py
+@@ -545,6 +545,9 @@ def safe_cast_to_index(array: Any) -> pd.Index:
+                 kwargs["dtype"] = "float64"
+ 
+         values = to_numpy(array)
++        if values.dtype.names is not None:
++            # pandas deprecates creating an index from a structured array
++            values = values.astype(object)
+         try:
+             index = pd.Index(values, **kwargs)
+         except UnicodeEncodeError:
