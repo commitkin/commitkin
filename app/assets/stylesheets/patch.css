@@ -5,10 +5,11 @@
 		border-radius: var(--radius);
 		background: var(--surface-raised);
 		font-size: var(--font-size-small);
+		overflow: hidden;
 
 		& [aria-live]:not(:empty) {
 			padding: var(--space-xs) var(--space-s);
-			border-block-end: 1px solid var(--border);
+			border-block-end: 1px solid var(--line);
 			background: var(--surface-sunken);
 		}
 	}
@@ -18,13 +19,12 @@
 		align-items: center;
 		gap: var(--space-s);
 		padding: var(--space-xs) var(--space-s);
-		border-block-end: 1px solid var(--border);
-		background: var(--surface-muted);
+		border-block-end: 1px solid var(--line);
+		background: var(--surface-sunken);
 
 		& .btn {
 			flex: none;
 			margin-inline-start: auto;
-			padding: var(--space-2xs) var(--space-s);
 		}
 
 		@media (width < 40rem) {
@@ -83,7 +83,7 @@
 		}
 
 		& + .patch__header {
-			border-block-start: 1px solid var(--border);
+			border-block-start: 1px solid var(--line);
 		}
 	}
 

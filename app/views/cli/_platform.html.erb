@@ -3,7 +3,7 @@
 <article class="card stack">
   <div class="cluster cli-platforms__header">
     <h3><%= t("cli.platforms.#{platform}") %></h3>
-    <%= link_to runner_binary_path(digest:, platform:), class: "btn btn--secondary", download: "commitkin", data: acquisition_click("cli_download_clicked") do %>
+    <%= link_to runner_binary_path(digest:, platform:), class: "btn btn--secondary btn--compact", download: "commitkin", data: acquisition_click("cli_download_clicked") do %>
       <%= icon "download", "aria-hidden": true %>
       <span><%= t(".download") %></span>
     <% end %>

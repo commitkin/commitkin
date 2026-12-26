@@ -7,7 +7,7 @@
 		h1 {
 			font-size: var(--font-size-essay-title);
 			padding-block-end: var(--space-l);
-			border-bottom: 1px solid var(--border);
+			border-bottom: 1px solid var(--line);
 		}
 
 		h2 {
@@ -42,7 +42,7 @@
 		th,
 		td {
 			padding: var(--space-s);
-			border-bottom: 1px solid var(--border);
+			border-bottom: 1px solid var(--line);
 			vertical-align: top;
 		}
 

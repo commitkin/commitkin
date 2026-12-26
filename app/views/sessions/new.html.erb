@@ -18,7 +18,7 @@
       </button>
     <% end %>
     <% if Rails.env.development? %>
-      <%= button_to t(".demo_button"), "/auth/developer", params: { login: "demo" }, class: "btn btn--secondary", form: { data: { turbo: false } } %>
+      <%= button_to t(".demo_button"), "/auth/developer", params: { login: "demo" }, class: "btn btn--secondary sign-in__demo", form: { data: { turbo: false } } %>
     <% end %>
   </div>
 

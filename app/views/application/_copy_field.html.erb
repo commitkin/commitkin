@@ -5,7 +5,7 @@
   <label class="field__label" for="<%= id %>"><%= label %></label>
   <div class="copy-field">
     <input type="text" id="<%= id %>" value="<%= value %>" readonly data-clipboard-target="source">
-    <button type="button" class="btn btn--secondary" data-action="clipboard#copy">
+    <button type="button" class="btn btn--ghost copy-field__button" data-action="clipboard#copy">
       <span data-clipboard-target="ready">
         <%= icon "copy", "aria-hidden": true %>
         <%= t("shared.copy") %>

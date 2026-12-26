@@ -1,6 +1,42 @@
 @layer pages {
+	.execution-list {
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+		background-color: var(--surface-raised);
+	}
+
+	.execution-list__item {
+		padding: var(--space-l);
+
+		& + & {
+			border-block-start: 1px solid var(--line);
+		}
+	}
+
 	.execution__header {
 		justify-content: space-between;
+	}
+
+	.execution__sides {
+		display: grid;
+		gap: var(--space-m);
+
+		@media (width >= 40rem) {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+	}
+
+	.execution__side {
+		padding: var(--space-s) var(--space-m);
+		border: 1px solid var(--line);
+		border-radius: var(--radius);
+		background-color: var(--surface-sunken);
+
+		& h4 {
+			font-size: var(--font-size-small);
+			font-weight: 600;
+			color: var(--text-secondary);
+		}
 	}
 
 	.attempts {

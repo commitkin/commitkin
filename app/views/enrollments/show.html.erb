@@ -3,7 +3,7 @@
 <%= turbo_stream_from @enrollment %>
 <div class="stack stack--loose">
   <%= render "page_header", title: @enrollment.producer_full_name, eyebrow: t(".title"), back: [ t("navigation.enrollments"), enrollments_path ],
-    actions: enrollment_badge(@enrollment.status(active: @active)) %>
+    status: enrollment_badge(@enrollment.status(active: @active)) %>
 
   <% if @producer || @apps.any? %>
     <ol class="status-steps">
@@ -25,7 +25,7 @@
           <div><dt><%= t(".producer.owner") %></dt><dd><%= @enrollment.consumer_account.login %></dd></div>
           <% if @public_app_name %><div><dt><%= t(".producer.app") %></dt><dd><%= @public_app_name %></dd></div><% end %>
         </dl>
-        <div class="cluster">
+        <div class="card__footer">
           <% if @can_approve %>
             <%= button_to t(".producer.approve"), enrollment_producer_approval_path(@enrollment), class: "btn btn--primary" %>
           <% end %>
@@ -45,8 +45,10 @@
           <%= render "enrollments/consent_fields", form:, enrollment: @enrollment %>
           <div class="form__actions"><%= form.submit t(".app.accept"), class: "btn btn--primary" %></div>
         <% end %>
-        <%= button_to t(".disconnect"), enrollment_path(@enrollment), method: :delete, params: { repository_id: @apps.first.id }, class: "btn btn--danger",
-          form: { data: { turbo_confirm: t(".disconnect_confirm") } } %>
+        <div class="card__footer">
+          <%= button_to t(".disconnect"), enrollment_path(@enrollment), method: :delete, params: { repository_id: @apps.first.id }, class: "btn btn--danger",
+            form: { data: { turbo_confirm: t(".disconnect_confirm") } } %>
+        </div>
       </section>
 
       <% if @active %>
@@ -55,9 +57,9 @@
           <% if @matches.empty? %>
             <p><%= t(".next.waiting_lock") %></p>
           <% else %>
-            <ul class="stack">
+            <ul class="list-panel">
               <% @matches.each do |consumer| %>
-                <li class="cluster">
+                <li class="list-panel__item">
                   <%= link_to t(".next.verify", app: consumer.repository.full_name, lockfile: consumer.lockfile), consumer, class: "text-link" %>
                   <%= consumer_state_badge(consumer.state) %>
                 </li>

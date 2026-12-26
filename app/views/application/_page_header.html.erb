@@ -1,14 +1,22 @@
-<%# locals: (title:, eyebrow: nil, description: nil, back: nil, actions: nil) %>
+<%# locals: (title:, eyebrow: nil, description: nil, back: nil, status: nil, actions: nil) %>
 <header class="page-header">
-  <div>
-    <% if back %>
-      <%= link_to back.last, class: "page-header__back" do %>
-        <%= icon "arrow-left", "aria-hidden": true %>
-        <span><%= back.first %></span>
-      <% end %>
+  <div class="page-header__heading">
+    <% if back || eyebrow %>
+      <div class="page-header__meta">
+        <% if back %>
+          <%= link_to back.last, class: "page-header__back" do %>
+            <%= icon "arrow-left", "aria-hidden": true %>
+            <span><%= back.first %></span>
+          <% end %>
+        <% end %>
+        <% if back && eyebrow %><span class="page-header__separator" aria-hidden="true">/</span><% end %>
+        <% if eyebrow %><p class="eyebrow"><%= eyebrow %></p><% end %>
+      </div>
     <% end %>
-    <% if eyebrow %><p class="eyebrow"><%= eyebrow %></p><% end %>
-    <h1 class="page-header__title"><%= title %></h1>
+    <div class="page-header__title-row">
+      <h1 class="page-header__title"><%= title %></h1>
+      <% if status %><div class="page-header__status"><%= status %></div><% end %>
+    </div>
     <% if description %><p class="page-header__description"><%= description %></p><% end %>
   </div>
   <% if actions %><div class="page-header__actions cluster"><%= actions %></div><% end %>

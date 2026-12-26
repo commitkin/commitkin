@@ -45,7 +45,7 @@
 
 		& figcaption {
 			padding: var(--space-s) var(--space-l);
-			border-block-end: 1px solid var(--border);
+			border-block-end: 1px solid var(--line);
 		}
 
 		& strong {
@@ -76,7 +76,7 @@
 			flex-wrap: wrap;
 			gap: var(--space-xs);
 			padding-block: var(--space-xs);
-			border-block-start: 1px solid var(--border);
+			border-block-start: 1px solid var(--line);
 		}
 
 		& dd {
@@ -106,7 +106,7 @@
 
 	.compatibility-home__section {
 		padding-block-start: var(--space-xl);
-		border-block-start: 1px solid var(--border);
+		border-block-start: 1px solid var(--line);
 
 		& > p {
 			max-width: 44rem;
@@ -124,7 +124,7 @@
 		align-items: center;
 		gap: var(--space-s);
 		padding-block-end: var(--space-s);
-		border-block-end: 1px solid var(--border);
+		border-block-end: 1px solid var(--line);
 	}
 
 	.replay__mark {
@@ -282,9 +282,9 @@
 		display: grid;
 		gap: var(--space-s);
 		padding: var(--space-m);
-		border: 1px solid var(--border);
+		border: 1px solid var(--line);
 		border-radius: var(--radius);
-		background-color: var(--surface-muted);
+		background-color: var(--surface-sunken);
 
 		@media (width >= 48rem) {
 			padding: var(--space-l);
@@ -324,8 +324,9 @@
 	.compatibility-home__guides a {
 		display: inline-flex;
 		padding: var(--space-2xs) var(--space-s);
-		border: 1px solid var(--border-strong);
+		border: 1px solid var(--border);
 		border-radius: var(--radius-round);
+		background-color: var(--surface-raised);
 		font-size: var(--font-size-small);
 		font-weight: 500;
 		transition:
@@ -335,7 +336,7 @@
 
 		&:hover {
 			border-color: var(--brand);
-			background-color: var(--surface-muted);
+			background-color: var(--surface-hover);
 			color: var(--brand-text);
 		}
 	}
@@ -343,8 +344,8 @@
 	/* Semantic tokens resolve dark inside the band in either page scheme. */
 	.compatibility-home__band {
 		padding-block: var(--space-3xl);
-		border-block: 1px solid var(--border);
-		background-color: var(--surface-raised);
+		border-block: 1px solid var(--line);
+		background-color: #161513;
 		color: var(--text);
 		color-scheme: dark;
 	}
@@ -356,7 +357,7 @@
 		& th,
 		& td {
 			padding-block: var(--space-s);
-			border-block-end: 1px solid var(--border);
+			border-block-end: 1px solid var(--line);
 		}
 
 		& :is(th, td):not(:first-child) {

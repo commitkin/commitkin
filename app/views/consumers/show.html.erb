@@ -4,13 +4,23 @@
 <% repository = @consumer.repository %>
 <div class="stack stack--loose">
   <% back = @consumer.enrollment ? [ t("navigation.enrollments"), enrollment_path(@consumer.enrollment) ] : [ @consumer.library.name, library_path(@consumer.library) ] %>
+  <% menu_items = capture do %>
+    <%= link_to t(".workflow.view"), github_workflow_file_url(repository), class: "overflow-menu__item" %>
+    <% if @admin && !@consumer.discovered? %>
+      <hr class="overflow-menu__divider">
+      <%= button_to t(".verify.disable"), consumer_verification_path(@consumer), method: :delete, class: "overflow-menu__item overflow-menu__item--danger",
+        form: { data: { turbo_confirm: t(".verify.disable_confirm") } } %>
+    <% end %>
+  <% end %>
+  <% header_actions = render("overflow_menu", id: "consumer-menu", items: menu_items) %>
   <%= render "page_header", title: @repository_name, eyebrow: t(".eyebrow", package: @consumer.library.name), back:,
-    description: t(@consumer.library.requires_minimum_version? ? ".go_required" : ".lockfile", lockfile: @consumer.lockfile, version: @consumer.locked_version), actions: consumer_state_badge(@consumer.state) %>
+    description: t(@consumer.library.requires_minimum_version? ? ".go_required" : ".lockfile", lockfile: @consumer.lockfile, version: @consumer.locked_version),
+    status: consumer_state_badge(@consumer.state), actions: header_actions %>
 
-  <section class="stack" aria-labelledby="environment">
-    <h2 id="environment"><%= t(".environment.heading") %></h2>
-    <div class="cluster">
-      <%= link_to runner_workflow_path, class: "btn btn--secondary", data: { turbo: false } do %>
+  <section class="card stack" aria-labelledby="environment">
+    <div class="cluster consumer-step__header">
+      <h2 id="environment"><%= t(".environment.heading") %></h2>
+      <%= link_to runner_workflow_path, class: "btn btn--secondary btn--compact", data: { turbo: false } do %>
         <%= icon "download", "aria-hidden": true %>
         <span><%= t(".environment.download") %></span>
       <% end %>
@@ -53,10 +63,6 @@
         <div class="form__actions">
           <%= form.submit t(".verify.submit"), disabled: @consumer.discovery_issue?, class: "btn btn--primary" %>
         </div>
-      <% end %>
-      <% unless @consumer.discovered? %>
-        <%= button_to t(".verify.disable"), consumer_verification_path(@consumer), method: :delete, class: "btn btn--danger",
-          form: { data: { turbo_confirm: t(".verify.disable_confirm") } } %>
       <% end %>
     </section>
   <% end %>

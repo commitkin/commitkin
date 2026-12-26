@@ -2,7 +2,7 @@
 <div class="stack stack--loose">
   <% header_actions = capture do %>
     <% if @installed %><%= link_to t(".register"), new_library_path, class: "btn btn--primary" %><% end %>
-    <%= github_app_link :manage_access, style: "secondary" %>
+    <%= render "overflow_menu", id: "packages-menu", items: github_app_link(:manage_access, class_name: "overflow-menu__item") %>
   <% end %>
   <%= render "page_header", title: t(".title"), description: t(".description"), actions: header_actions %>
 
@@ -28,7 +28,12 @@
       <tbody>
         <% @libraries.each do |library| %>
           <tr>
-            <td data-label="<%= t(".columns.package") %>"><%= link_to library.name, library, class: "text-link" %> <span class="meta"><%= t("package_ecosystems.#{library.ecosystem}") %></span></td>
+            <td data-label="<%= t(".columns.package") %>">
+              <span class="table-cell__primary">
+                <%= link_to library.name, library, class: "text-link" %>
+                <span class="meta"><%= t("package_ecosystems.#{library.ecosystem}") %></span>
+              </span>
+            </td>
             <td data-label="<%= t(".columns.repository") %>"><%= library.repository.full_name %></td>
             <td data-label="<%= t(".columns.coverage") %>">
               <%= t(".coverage", **@coverage.fetch(library.id, { verified: 0, found: 0 })) %>

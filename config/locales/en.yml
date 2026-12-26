@@ -39,6 +39,7 @@ en:
     open_source: open source
     hosted_cost_html: Commitkin is free and %{source}. Each app runs PR checks on its own GitHub Actions runners and uses its own Actions minutes.
     copy: Copy
+    more_actions: More actions
     install_agent_skill: Install the agent skill
     copy_investigation: Copy investigation command
     copy_prompt: Copy agent prompt

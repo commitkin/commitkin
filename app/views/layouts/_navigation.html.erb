@@ -33,6 +33,6 @@
 <% elsif authenticated? %>
   <%= render "layouts/account" %>
 <% elsif controller_path != "sessions" %>
-  <%= link_to t("navigation.sign_in"), app_link(new_session_path), class: "btn btn--primary",
+  <%= link_to t("navigation.sign_in"), app_link(new_session_path), class: "btn btn--secondary btn--compact",
         data: sign_in_data %>
 <% end %>

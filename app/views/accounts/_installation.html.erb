@@ -1,6 +1,6 @@
 <%# locals: (names:) -%>
-<p><%= t(".repositories", count: names.size) %></p>
-<ul>
+<p class="meta"><%= t(".repositories", count: names.size) %></p>
+<ul class="repo-list">
   <% names.each do |name| %>
     <li><code><%= name %></code></li>
   <% end %>

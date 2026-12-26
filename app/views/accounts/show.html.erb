@@ -20,7 +20,9 @@
       <%= render "installation", names: @repository_names.fetch(@personal.id) %>
     <% end %>
     <% if @verified %>
-      <%= button_to t(".delete"), erasures_path, params: { scope: "personal", target: @personal&.signed_id(purpose: :erase_installation) }, class: "btn btn--primary" %>
+      <div class="card__footer">
+        <%= button_to t(".delete"), erasures_path, params: { scope: "personal", target: @personal&.signed_id(purpose: :erase_installation) }, class: "btn btn--danger" %>
+      </div>
     <% end %>
   </section>
 
@@ -30,7 +32,9 @@
       <p><%= t(".organization_consequences") %></p>
       <%= render "installation", names: @repository_names.fetch(organization.id) %>
       <% if @verified %>
-        <%= button_to t(".uninstall", owner: organization.account.login), erasures_path, params: { scope: "organization", target: organization.signed_id(purpose: :erase_installation) }, class: "btn btn--primary" %>
+        <div class="card__footer">
+          <%= button_to t(".uninstall", owner: organization.account.login), erasures_path, params: { scope: "organization", target: organization.signed_id(purpose: :erase_installation) }, class: "btn btn--danger" %>
+        </div>
       <% end %>
     </section>
   <% end %>

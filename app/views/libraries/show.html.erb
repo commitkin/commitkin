@@ -60,9 +60,9 @@
   <% if @enrollments.any? %>
     <section class="stack" aria-labelledby="opted-in">
       <h2 id="opted-in"><%= t(".enrollments.heading") %></h2>
-      <ul class="stack">
+      <ul class="list-panel">
         <% @enrollments.each do |enrollment| %>
-          <li class="cluster">
+          <li class="list-panel__item">
             <%= link_to enrollment_app_label(enrollment), enrollment, class: "text-link" %>
             <%= enrollment_badge(@enrollment_statuses.fetch(enrollment)) %>
           </li>
@@ -76,13 +76,17 @@
     <% if @comparisons.empty? %>
       <p><%= t(".runs.empty", branch: repository.default_branch) %></p>
     <% else %>
-      <ul class="stack">
+      <ul class="list-panel">
         <% @comparisons.each do |comparison| %>
-          <li class="cluster">
-            <%= link_to t(".runs.label", number: comparison.number), comparison, class: "text-link" %>
-            <code class="sha"><%= comparison.head_sha.first(7) %></code>
-            <%= check_badge(@verdicts.fetch(comparison)) %>
-            <span class="meta"><%= local_time_ago(comparison.created_at) %></span>
+          <li class="list-panel__item">
+            <span class="list-panel__primary">
+              <%= link_to t(".runs.label", number: comparison.number), comparison, class: "text-link" %>
+              <code class="sha"><%= comparison.head_sha.first(7) %></code>
+            </span>
+            <span class="list-panel__meta">
+              <%= check_badge(@verdicts.fetch(comparison)) %>
+              <span class="meta"><%= local_time_ago(comparison.created_at) %></span>
+            </span>
           </li>
         <% end %>
       </ul>

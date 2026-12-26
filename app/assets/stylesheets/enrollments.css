@@ -1,6 +1,9 @@
 @layer pages {
 	.enrollment-list {
-		display: grid;
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+		background-color: var(--surface-raised);
+		overflow: hidden;
 	}
 
 	.enrollment-list__item {
@@ -9,7 +12,15 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--space-s);
-		padding-block: var(--space-s);
-		border-block-end: 1px solid var(--border);
+		padding: var(--space-s) var(--space-m);
+		transition: background-color var(--duration-fast) var(--ease-out);
+
+		& + & {
+			border-block-start: 1px solid var(--line);
+		}
+
+		&:hover {
+			background-color: var(--surface-hover);
+		}
 	}
 }

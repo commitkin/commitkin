@@ -1,0 +1,11 @@
+<%# locals: (id:, label: t("shared.more_actions"), items:) -%>
+<div class="overflow-menu" data-controller="menu" data-action="<%= menu_actions %>">
+  <button type="button" class="btn btn--ghost btn--icon overflow-menu__trigger"
+    aria-expanded="false" aria-controls="<%= id %>" aria-label="<%= label %>"
+    data-menu-target="button" data-action="menu#toggle">
+    <%= icon "ellipsis", "aria-hidden": true %>
+  </button>
+  <div id="<%= id %>" class="overflow-menu__panel" hidden data-menu-target="panel">
+    <%= items %>
+  </div>
+</div>

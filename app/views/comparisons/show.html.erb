@@ -4,7 +4,7 @@
 <% repository = @comparison.repository %>
 <div class="stack stack--loose">
   <%= render "page_header", title: t(".title", package: @comparison.library.name, number: @comparison.number), eyebrow: repository.full_name,
-    back: [ t("navigation.runs"), comparisons_path ], actions: (check_badge(@verdict) if @verdict) %>
+    back: [ t("navigation.runs"), comparisons_path ], status: (check_badge(@verdict) if @verdict) %>
 
   <dl class="summary-list">
     <div>
@@ -59,43 +59,53 @@
 
   <section class="stack" aria-labelledby="results">
     <h2 id="results"><%= t(".results") %></h2>
-    <% if @executions.empty? %><p><%= t(".empty") %></p><% end %>
-    <% @executions.each do |execution| %>
-      <% app = execution.consumer.repository %>
-      <article class="card stack">
-        <div class="cluster execution__header">
-          <h3><%= app.full_name %></h3>
-          <%= execution_badge(execution.status) %>
-        </div>
-        <p class="meta"><%= t(@comparison.library.requires_minimum_version? ? ".go_execution_meta_html" : ".execution_meta_html", version: execution.locked_version, command: tag.code(execution.command)) %></p>
-        <% if @comparison.library.requires_minimum_version? && (version = execution.selected_version) %>
-          <p class="meta"><%= t(".go_selected", version:) %></p>
-        <% end %>
-        <% %w[base candidate].each do |side| %>
-          <% attempts = execution.attempts(side) %>
-          <% retry_reason = execution.evidence.dig("retries", side) %>
-          <% if attempts.any? || retry_reason %>
-            <div class="stack">
-              <h4><%= t("checks.sides.#{side}") %></h4>
-              <% if @comparison.library.selects_version_per_side? && (version = execution.selected_version(side)) %>
-                <p class="meta"><%= t(".#{@comparison.library.ecosystem}_selected", version:) %></p>
-              <% end %>
-              <% if retry_reason %>
-                <p class="meta"><%= t(".retry", reason: t("reasons.#{retry_reason}")) %></p>
-              <% end %>
-              <% if attempts.any? %>
-                <ol class="cluster attempts">
-                  <% attempts.each do |attempt| %>
-                    <li><%= test_outcome_badge(attempt.fetch("status")) %></li>
-                  <% end %>
-                </ol>
-              <% end %>
-              <% execution.failures(side).each do |failure| %><%= render "code_block", code: failure %><% end %>
+    <% if @executions.empty? %>
+      <p><%= t(".empty") %></p>
+    <% else %>
+      <div class="execution-list">
+        <% @executions.each do |execution| %>
+          <% app = execution.consumer.repository %>
+          <% sides = %w[base candidate].filter_map do |side|
+               attempts = execution.attempts(side)
+               retry_reason = execution.evidence.dig("retries", side)
+               [ side, attempts, retry_reason ] if attempts.any? || retry_reason
+             end %>
+          <article class="execution-list__item stack">
+            <div class="cluster execution__header">
+              <h3><%= app.full_name %></h3>
+              <%= execution_badge(execution.status) %>
             </div>
-          <% end %>
+            <p class="meta"><%= t(@comparison.library.requires_minimum_version? ? ".go_execution_meta_html" : ".execution_meta_html", version: execution.locked_version, command: tag.code(execution.command)) %></p>
+            <% if @comparison.library.requires_minimum_version? && (version = execution.selected_version) %>
+              <p class="meta"><%= t(".go_selected", version:) %></p>
+            <% end %>
+            <% if sides.any? %>
+              <div class="execution__sides">
+                <% sides.each do |side, attempts, retry_reason| %>
+                  <div class="execution__side stack">
+                    <h4><%= t("checks.sides.#{side}") %></h4>
+                    <% if @comparison.library.selects_version_per_side? && (version = execution.selected_version(side)) %>
+                      <p class="meta"><%= t(".#{@comparison.library.ecosystem}_selected", version:) %></p>
+                    <% end %>
+                    <% if retry_reason %>
+                      <p class="meta"><%= t(".retry", reason: t("reasons.#{retry_reason}")) %></p>
+                    <% end %>
+                    <% if attempts.any? %>
+                      <ol class="cluster attempts">
+                        <% attempts.each do |attempt| %>
+                          <li><%= test_outcome_badge(attempt.fetch("status")) %></li>
+                        <% end %>
+                      </ol>
+                    <% end %>
+                    <% execution.failures(side).each do |failure| %><%= render "code_block", code: failure %><% end %>
+                  </div>
+                <% end %>
+              </div>
+            <% end %>
+            <%= render "execution_outcome", execution:, repository: app %>
+          </article>
         <% end %>
-        <%= render "execution_outcome", execution:, repository: app %>
-      </article>
+      </div>
     <% end %>
   </section>
 </div>

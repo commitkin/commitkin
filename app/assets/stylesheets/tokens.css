@@ -61,17 +61,26 @@
 
 		--surface: var(--color-paper);
 		--surface-raised: light-dark(#fff, var(--color-neutral-900));
-		--surface-sunken: light-dark(var(--color-neutral-100), var(--color-neutral-950));
+		--surface-elevated: light-dark(#fff, #22201c);
+		--surface-sunken: light-dark(var(--color-neutral-100), #0f0e0c);
 		--surface-muted: light-dark(var(--color-neutral-100), var(--color-neutral-800));
+		--surface-hover: light-dark(#efede7, #24221e);
 
 		--text: var(--color-ink);
 		--text-strong: var(--color-ink);
 		--text-secondary: light-dark(var(--color-neutral-600), var(--color-neutral-300));
 		--text-muted: light-dark(var(--color-neutral-500), var(--color-neutral-400));
 
-		--border: var(--color-rule);
-		--border-strong: light-dark(var(--color-neutral-300), var(--color-neutral-600));
-		--border-input: light-dark(var(--color-neutral-300), var(--color-neutral-600));
+		/* Four-tier border scale: hairlines -> resting edges -> recessed inputs -> hover/focus/hero frames */
+		--line: light-dark(#e8e5df, #262420);
+		--border: light-dark(#dad6cf, #322f2a);
+		--border-input: light-dark(#ccc8bf, #3b3731);
+		--border-strong: light-dark(#b8b3aa, #4d4942);
+
+		--shadow-popover: light-dark(
+			0 8px 24px -4px rgb(20 19 17 / 0.12),
+			0 12px 28px -4px rgb(0 0 0 / 0.5)
+		);
 
 		--accent: var(--color-ink);
 		--accent-hover: color-mix(in oklab, var(--color-ink) 80%, transparent);
@@ -79,14 +88,18 @@
 
 		--danger-fg: light-dark(#9a1d14, #fda29b);
 		--danger-soft: light-dark(#fdecea, #2c1513);
-		--danger-border: light-dark(#f5c2bd, #6b2620);
+		--danger-border: light-dark(#f2c2bd, #52231e);
 
 		--success-fg: light-dark(#24602f, #b9e6c4);
 		--success-soft: light-dark(#e9f5ec, #16291b);
-		--success-border: light-dark(#bfe0c7, #2c5a37);
+		--success-border: light-dark(#bfe0c7, #24472c);
 
 		--warning-fg: light-dark(#7a4700, #f6d58e);
 		--warning-soft: light-dark(#fdf3df, #2d220e);
-		--warning-border: light-dark(#f0d49a, #5c4413);
+		--warning-border: light-dark(#ebd094, #4d3a14);
+
+		--pending-fg: light-dark(#4e4a44, #d6d2c9);
+		--pending-soft: light-dark(#efede7, #24221e);
+		--pending-border: light-dark(#d4d0c7, #3d3933);
 	}
 }

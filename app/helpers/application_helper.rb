@@ -11,13 +11,13 @@ module ApplicationHelper
     { action: "click->acquisition#capture", acquisition_event: event } if @acquisition_page
   end
 
-  def github_app_link(label, style: "primary")
+  def github_app_link(label, style: "primary", class_name: nil)
     if count_analytics?
       event = label == :install ? "install_clicked" : "manage_access_clicked"
       data = { controller: "acquisition", acquisition_url_value: analytics_events_path,
         action: "click->acquisition#capture", acquisition_event: event }
     end
-    link_to t("github.#{label}"), github_app_install_url, class: "btn btn--#{style}", data:
+    link_to t("github.#{label}"), github_app_install_url, class: class_name || "btn btn--#{style}", data:
   end
 
   def app_link(path)

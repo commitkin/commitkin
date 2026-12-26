@@ -68,6 +68,31 @@ class NavigationTest < ApplicationSystemTestCase
     assert_button I18n.t("sessions.new.button")
   end
 
+  test "overflow menus open and dismiss on Escape and outside clicks" do
+    user = users(:one)
+    stub_github_access(user)
+    stub_github_organization_membership(user, github_installations(:one).account.login)
+    page.current_window.resize_to(1280, 800)
+    sign_in_via_github(user)
+
+    trigger = find("button[aria-controls=packages-menu]")
+    assert_equal "false", trigger["aria-expanded"]
+    assert_no_selector "#packages-menu"
+
+    trigger.click
+    assert_equal "true", trigger["aria-expanded"]
+    assert_selector "#packages-menu a", text: I18n.t("github.manage_access")
+
+    trigger.send_keys(:escape)
+    assert_selector "button[aria-controls=packages-menu][aria-expanded=false]:focus"
+    assert_no_selector "#packages-menu"
+
+    trigger.click
+    find("main h1").click
+    assert_equal "false", trigger["aria-expanded"]
+    assert_no_selector "#packages-menu"
+  end
+
   test "a visitor can open the essay directly from the mobile menu by keyboard" do
     visit root_path
     find("button[aria-controls=site-menu]").click

@@ -15,8 +15,28 @@
 	}
 
 	.findings__languages {
-		column-gap: var(--space-l);
-		font-weight: 600;
+		gap: var(--space-xs);
+
+		& a {
+			padding: var(--space-2xs) var(--space-s);
+			border: 1px solid var(--border);
+			border-radius: var(--radius-round);
+			background-color: var(--surface-raised);
+			font-size: var(--font-size-small);
+			font-weight: 500;
+			color: var(--text-secondary);
+			text-decoration: none;
+			transition:
+				background-color var(--duration-fast) var(--ease-out),
+				border-color var(--duration-fast) var(--ease-out),
+				color var(--duration-fast) var(--ease-out);
+
+			&:hover {
+				border-color: var(--border-strong);
+				background-color: var(--surface-hover);
+				color: var(--text-strong);
+			}
+		}
 	}
 
 	.findings__index {
@@ -26,7 +46,7 @@
 
 		& h2 {
 			padding-block-end: var(--space-m);
-			border-block-end: 1px solid var(--border-strong);
+			border-block-end: 1px solid var(--border);
 		}
 
 		& h2,
@@ -42,7 +62,7 @@
 		overflow-wrap: anywhere;
 
 		& + & {
-			border-block-start: 1px solid var(--border);
+			border-block-start: 1px solid var(--line);
 		}
 
 		@media (width >= 40rem) {
@@ -86,7 +106,7 @@
 
 		& footer {
 			padding-block-start: var(--space-l);
-			border-block-start: 1px solid var(--border);
+			border-block-start: 1px solid var(--line);
 		}
 
 		& .summary-list dd {
@@ -106,12 +126,12 @@
 	}
 
 	.finding__investigation {
-		border-block-start: 1px solid var(--border);
+		border-block-start: 1px solid var(--line);
 		padding-block-start: var(--space-l);
 		scroll-margin-block-start: var(--space-3xl);
 
 		& .disclosure {
-			border-block-start: 1px solid var(--border);
+			border-block-start: 1px solid var(--line);
 			padding-block: var(--space-xs);
 		}
 
@@ -138,7 +158,7 @@
 		}
 
 		& > div + div {
-			border-block-start: 1px solid var(--border);
+			border-block-start: 1px solid var(--line);
 		}
 
 		& dt {
@@ -153,11 +173,13 @@
 		}
 	}
 
+	/* Keep terminal excerpts dark in both light and dark color schemes. */
 	.finding__output {
 		padding: var(--space-m);
-		background: var(--accent);
-		color: var(--on-accent);
+		border: 1px solid light-dark(transparent, var(--border));
 		border-radius: var(--radius);
+		background: light-dark(var(--color-neutral-900), var(--surface-sunken));
+		color: light-dark(var(--color-neutral-50), var(--text));
 		white-space: pre-wrap;
 		overflow-wrap: anywhere;
 		font-size: var(--font-size-small);

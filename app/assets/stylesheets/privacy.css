@@ -9,18 +9,18 @@
 
 		& + & {
 			padding-block-start: var(--space-m);
-			border-block-start: 1px solid var(--border);
+			border-block-start: 1px solid var(--line);
 		}
 
 		& .disclosure {
 			margin-block-start: var(--space-xs);
 			font-size: var(--font-size-small);
 		}
+	}
 
-		& .field {
-			flex: 1 1 20rem;
-			min-width: 0;
-		}
+	.mcp-connection__row {
+		justify-content: space-between;
+		align-items: flex-start;
 	}
 
 	.mcp-connection__info {
@@ -33,13 +33,31 @@
 			color: var(--text-secondary);
 		}
 	}
+
+	.repo-list {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-xs);
+
+		& li {
+			padding: 0.125rem var(--space-xs);
+			border: 1px solid var(--line);
+			border-radius: var(--radius);
+			background-color: var(--surface-sunken);
+		}
+	}
+
+	.consumer-step__header {
+		justify-content: space-between;
+	}
 }
 
 @layer components {
 	.analytics-preferences {
 		padding: var(--space-m) var(--space-l);
 		background: var(--surface-sunken);
-		border-block: 1px solid var(--border);
+		border: 1px solid var(--line);
+		border-radius: var(--radius);
 	}
 
 	.analytics-preferences h2 {

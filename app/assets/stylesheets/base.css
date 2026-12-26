@@ -61,15 +61,36 @@
 
 	:where(input:not([type]), input[type="text"], input[type="search"], input[type="url"], input[type="email"], input[type="number"], select, textarea) {
 		width: 100%;
+		min-height: 2.375rem;
 		padding: var(--space-xs) var(--space-s);
 		border: 1px solid var(--border-input);
 		border-radius: var(--radius);
 		background-color: var(--surface-raised);
 		color: var(--text-strong);
+		transition:
+			border-color var(--duration-fast) var(--ease-out),
+			background-color var(--duration-fast) var(--ease-out);
+
+		&::placeholder {
+			color: var(--text-muted);
+		}
+
+		&:hover:not(:disabled):not(:focus) {
+			border-color: var(--border-strong);
+		}
+
+		&:focus-visible {
+			border-color: var(--border-strong);
+		}
 
 		&[aria-invalid="true"] {
 			border-color: var(--danger-fg);
 		}
+	}
+
+	/* Recess controls inside raised cards and dialogs without overriding native select indicators. */
+	:is(.card, dialog) :where(input:not([type]), input[type="text"], input[type="search"], input[type="url"], input[type="email"], input[type="number"], select, textarea) {
+		background-color: var(--surface-sunken);
 	}
 
 	input[type="checkbox"] {
