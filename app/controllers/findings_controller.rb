@@ -10,6 +10,10 @@ class FindingsController < ApplicationController
     @groups = catalog.groups
   end
 
+  def cobra_boa
+    measure_page "finding"
+  end
+
   def show
     catalog = FindingCatalog.new
     @finding = catalog.find(params.expect(:id))

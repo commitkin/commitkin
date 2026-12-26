@@ -1,6 +1,5 @@
 <% content_for :title, t(".title") %>
 <% content_for :description, t(".meta_description") %>
-<% investigation_url = marketing_link(finding_path("websocket-driver-actioncable", anchor: "investigation")) %>
 <div class="compatibility-home">
   <div class="container compatibility-home__overview">
     <header class="stack stack--loose">
@@ -9,17 +8,22 @@
       <p class="compatibility-home__lead"><%= t(".description") %></p>
       <div class="cluster">
         <%= link_to t(".setup"), app_link(new_session_path), class: "btn btn--primary", data: acquisition_click("get_started_clicked") %>
-        <%= link_to t(".example"), investigation_url, class: "btn btn--secondary", data: acquisition_click("homepage_example_clicked") %>
+        <%= link_to t(".example"), marketing_link(cobra_boa_path), class: "btn btn--secondary", data: acquisition_click("homepage_example_clicked") %>
       </div>
       <%= link_to t(".migrate"), app_link(cli_path(anchor: "migrate")), class: "text-link" %>
     </header>
 
-    <%= render "replay" %>
+    <%= render "cobra_feature", event: "homepage_example_clicked" %>
   </div>
 
   <section class="container compatibility-home__section stack stack--loose" aria-labelledby="outcomes">
-    <h2 id="outcomes"><%= t(".outcomes.heading") %></h2>
-    <p><%= t(".outcomes.description") %></p>
+    <div class="compatibility-home__split">
+      <div class="stack">
+        <h2 id="outcomes"><%= t(".outcomes.heading") %></h2>
+        <p><%= t(".outcomes.description") %></p>
+      </div>
+      <%= render "replay" %>
+    </div>
     <ul class="compatibility-home__examples" role="list">
       <% { php: "guzzle-psr7", rust: "chrono", rubygems: "puma" }.each do |ecosystem, finding| %>
         <% label = t("package_ecosystems.#{ecosystem}") %>
@@ -60,7 +64,7 @@
       <p><%= t(".investigation.cause") %></p>
       <p><%= t(".investigation.fix") %></p>
       <div class="cluster">
-        <%= link_to t(".investigation.evidence"), investigation_url, class: "text-link", data: acquisition_click("homepage_example_clicked") %>
+        <%= link_to t(".investigation.evidence"), marketing_link(finding_path("websocket-driver-actioncable", anchor: "investigation")), class: "text-link", data: acquisition_click("homepage_example_clicked") %>
         <%= link_to t(".findings"), marketing_link(findings_path), class: "text-link", data: acquisition_click("homepage_findings_clicked") %>
       </div>
     </div>

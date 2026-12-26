@@ -6,7 +6,7 @@ en:
         title: What would change in your app?
         body: Try an upgrade locally. Run your original tests and check a workflow you care about, such as the contents of an exported order. Compare the upgrade and a proposed fix in a private report.
         guide: Test a migration locally
-      description: Explore historical package changes that broke builds, tests and everyday workflows. See the original reports, failing checks and fixes.
+      description: See how Boa’s tests caught a Cobra regression before merge. Explore historical replays with the original reports, failing checks and fixes.
       scope:
         one: "%{count} historical replay"
         other: "%{count} historical replays"
