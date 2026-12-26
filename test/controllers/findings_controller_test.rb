@@ -39,11 +39,11 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
     assert_select "main header a[href=?]", finding_path("click-typer")
     assert_select "main header a[href=?]", mcp_guide_path(anchor: "public")
     assert_select "main header details p", text: I18n.t("findings.index.controls")
-    assert_select "main .eyebrow", "83 historical replays"
+    assert_select "main .eyebrow", "86 historical replays"
     assert_select "aside[aria-labelledby=migrations] a[href=?]", "https://app.commitkin.com/cli#migrate"
     groups = {
       "JavaScript" => %w[pierre-highlights dayjs jsdom jsdom-socialreins lezer-lr react-hook-form typescript-eslint undici vitest-stryker],
-      "Python" => %w[anthropic-pydantic-ai click-kedro click-typer cython docutils kubernetes-airflow opentelemetry-api-fastapi packaging packaging-markers pandas-index pydantic-expression pytest pytest-xdist-nodeid pytest-fixture-registry pytest-cheme starlette transformers],
+      "Python" => %w[anthropic-pydantic-ai click-kedro click-typer cython docutils kubernetes-airflow numpy-sklearn openai-agents opentelemetry-api-fastapi packaging packaging-markers pandas-index pillow-skimage pydantic-expression pytest pytest-xdist-nodeid pytest-fixture-registry pytest-cheme starlette transformers],
       "PHP" => %w[commonmark composer doctrine-orm guzzle-psr7 laravel-framework monolog php-parser phpdotenv phpstan-infinite phpunit symfony twig],
       "Go" => %w[banbot chalkos chi client-golang confighttp datadog-api-client-go flow-vault agentfox-workspace-api go-fabric go-fs go-gh go-unifi google-cloudtasks inference-gateway-sdk interpolate nsgo parse pflag pgx quic-go],
       "Rust" => %w[rust-bindgen chrono flate2 hickory-server-iroh rust-libc rust-object serde-json-cardano aws-smithy-types rust-url-deno],
@@ -71,6 +71,9 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
     assert_select "#hickory-server-iroh .badge--pass", "Verified locally"
     assert_select "#jsdom-socialreins .badge--pass", "Verified locally"
     assert_select "#serde-json-cardano .badge--pass", "Verified locally"
+    assert_select "#numpy-sklearn .badge--pass", "Verified locally"
+    assert_select "#openai-agents .badge--pass", "Verified locally"
+    assert_select "#pillow-skimage .badge--pass", "Verified locally"
     assert_select "#pytest-cheme .badge--caution", "Review required"
     assert_select "#minitest .badge--caution", "Review required"
     assert_select "#pytest-xdist-nodeid .badge--caution", "Installed package changed"
@@ -121,7 +124,10 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
         when "hickory-server-iroh" then "https://github.com/commitkin/demo-hickory-server/pull/1"
         when "jsdom-socialreins" then "https://github.com/commitkin/demo-jsdom-matchmedia/pull/1"
         when "kubernetes-airflow" then "https://github.com/commitkin/demo-kubernetes-python/pull/1"
+        when "numpy-sklearn" then "https://github.com/commitkin/demo-numpy/pull/1"
+        when "openai-agents" then "https://github.com/commitkin/demo-openai-python/pull/1"
         when "opentelemetry-api-fastapi" then "https://github.com/commitkin/demo-opentelemetry-api/pull/1"
+        when "pillow-skimage" then "https://github.com/commitkin/demo-pillow/pull/1"
         when "pytest-cheme" then "https://github.com/commitkin/demo-pytest-approx-nesting/pull/1"
         when "rust-url-deno" then "https://github.com/commitkin/demo-rust-url/pull/1"
         when "serde-json-cardano" then "https://github.com/commitkin/demo-serde-json/pull/1"
@@ -160,9 +166,12 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
       "click-kedro" => [ 2, 152946767271, "e016c3dce87995b3467bbb6f11017bf02a580d8b7d1d07bf3e89424431b2b3e4" ],
       "cython" => [ 4, 152947801022, "e66c676b3543fb7e8acfea95ef94bdd2036a417d2c4947b7705dbdb3a551bb7f" ],
       "docutils" => [ 2, 152946703628, "c73516662b4245987b6ada8472ab841f1b2ce4fca00f7df5a7d32737be409175" ],
+      "numpy-sklearn" => [ 1, 160408429837, "074cdf215949e3fdbae0c8bcea9875ca5b03b5611b855782a0e7984e8805e088" ],
+      "openai-agents" => [ 1, 160406844656, "35c7e30ada5898f7cf09549edb155c8a64f1638933f82f40a88f159b3662120e" ],
       "packaging" => [ 2, 152947845362, "58e912742d6238e4dce687a1ac45cd9f8e7a0a903e92728ee0ccc312e3406606" ],
       "packaging-markers" => [ 4, 152952277359, "e7503d30e63d4901a86bf962812b07b578bdef4eb3e79a79ff5eaaf2981759aa" ],
       "pandas-index" => [ 2, 152950134318, "4a814d99ba9258088b9f224009993bbe2d4214f739337c49b180196cf551e259" ],
+      "pillow-skimage" => [ 1, 160407132442, "2ff24fbc357ade7aa34ef87a60965e92796ca9fee247f2a496b9dc578dac1c8b" ],
       "pydantic-expression" => [ 2, 152948804169, "e1dc7b3ce445f76a38a69e34cb6414ec2409e4c128bd6e92cc643848d3788101" ],
       "pytest" => [ 2, 152949838217, "aed7d52cfdfe2f39e8a6edeb7b540ecf7f9cbe95f72d539ea09ab7d8b83a6736" ],
       "pytest-xdist-nodeid" => [ 2, 152950701420, "adbe53066b5b64688c280faf3f57fb3dba40cbbd02bcfdfdd7ecc8604e033d83" ],
@@ -219,6 +228,9 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
       assert_response :success
       repo = case id
       when "jsdom-socialreins" then "demo-jsdom-matchmedia"
+      when "numpy-sklearn" then "demo-numpy"
+      when "openai-agents" then "demo-openai-python"
+      when "pillow-skimage" then "demo-pillow"
       when "pytest-cheme" then "demo-pytest-approx-nesting"
       when "serde-json-cardano" then "demo-serde-json"
       when "vitest-stryker" then "demo-vitest"
@@ -229,7 +241,7 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
       command = "commitkin investigate --pr #{pr}"
       side = %w[dayjs jsdom lezer-lr react-hook-form typescript-eslint undici pytest rust-bindgen rust-libc i18n-discourse puma puma-excon rbs].include?(id) ? "producer" : "consumer"
       review = %w[jsdom click-kedro cython pandas-index packaging-markers pydantic-expression pytest-cheme php-parser inference-gateway-sdk pflag pgx flate2 aws-smithy-types fluentd minitest].include?(id)
-      custom_build = %w[cython pandas-index pytest-cheme doctrine-orm laravel-framework monolog rust-bindgen rust-libc rust-object].include?(id)
+      custom_build = %w[cython numpy-sklearn openai-agents pandas-index pillow-skimage pytest-cheme doctrine-orm laravel-framework monolog rust-bindgen rust-libc rust-object].include?(id)
 
       assert_select "section#investigation[aria-labelledby=investigation-title]" do
         assert_select "h2#investigation-title", "Investigation"
@@ -725,6 +737,26 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "Python consumer patches verify locally with a rebuilt image and no reported prepared file change" do
+    {
+      "numpy-sklearn" => %w[01a2b029-b107-73d0-8e3c-837c330371f6 01a2b029-b109-7549-8959-bad2435ad00c commitkin/demo-scikit-learn 3cfabf6cddd529ea3ad3c3888bc0d2bae9c96c2d],
+      "openai-agents" => %w[01a2b025-a933-7318-a698-44569c681ad6 01a2b025-a935-7aa0-a5dd-4291b96e87ee commitkin/demo-openai-agents-python 84ff3cbc13b23320baa28dff330fd0f34d5ea984],
+      "pillow-skimage" => %w[01a2b026-622d-7a3e-98a2-02e1d7ac32ec 01a2b026-6230-7c24-a91e-3643ccc3315b commitkin/demo-scikit-image 1cc850bdeb8e84eb0f9ff419bb989fc50dc01410]
+    }.each do |id, (run, execution, repository, revision)|
+      get finding_path(id)
+      assert_select "#investigation" do
+        assert_select ".badge--pass", "Verified locally"
+        assert_select "p", /base passed and the proposed merge failed once/
+        assert_select "details .meta", /verified_local.*patched test passed locally.*same platform, but its configuration differed from CI/
+        assert_select "p", text: /prepared files differed|prepared_image_changed|failed twice/, count: 0
+        assert_select "details .meta", "Patch target · #{repository}@#{revision}"
+        build = "commitkin investigate --run #{run} --execution #{execution} --build-image #{revision}"
+        assert_select "details code", "#{build} --reproduce"
+        assert_select "details code", "#{build} --consumer-patch #{id}.patch"
+      end
+    end
+  end
+
   test "ChemE reports one failure and a passing assertion change that still needs review" do
     get finding_path("pytest-cheme")
     assert_select ".finding__output", /does not support nested data structures.*at index 0/
@@ -744,7 +776,7 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "only findings with investigations serve the frozen patch as plain text" do
-    %w[jsdom-socialreins pytest-cheme serde-json-cardano].each do |id|
+    %w[jsdom-socialreins numpy-sklearn openai-agents pillow-skimage pytest-cheme serde-json-cardano].each do |id|
       get finding_path(id, format: :patch)
       assert_response :success
       assert_equal "text/plain", response.media_type

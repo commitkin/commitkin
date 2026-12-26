@@ -1,0 +1,13 @@
+diff --git a/src/_skimage2/io/_plugins/pil_plugin.py b/src/_skimage2/io/_plugins/pil_plugin.py
+index 60f7f81..fec6658 100644
+--- a/src/_skimage2/io/_plugins/pil_plugin.py
++++ b/src/_skimage2/io/_plugins/pil_plugin.py
+@@ -89,7 +89,7 @@ def pil_to_ndarray(image, dtype=None, img_num=None):
+             if grayscale:
+                 frame = image.convert('L')
+             else:
+-                if image.format == 'PNG' and 'transparency' in image.info:
++                if image.format == 'PNG' and image.has_transparency_data:
+                     frame = image.convert('RGBA')
+                 else:
+                     frame = image.convert('RGB')
