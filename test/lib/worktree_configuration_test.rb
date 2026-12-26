@@ -29,6 +29,12 @@ class WorktreeConfigurationTest < ActiveSupport::TestCase
         assert_predicate $?, :success?, output
         assert_equal expected, output.lines(chomp: true)
       end
+
+      %w[--port=4100 --environment=production].each do |option|
+        output = IO.popen([ environment, "bin/dev", option ], chdir: Rails.root, err: [ :child, :out ], &:read)
+        assert_not_predicate $?, :success?, output
+        assert_includes output, option.split("=").first
+      end
     end
   end
 end

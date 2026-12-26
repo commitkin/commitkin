@@ -106,8 +106,9 @@ server and workers together after upgrading.
 Use `config/railtree.yml` for worktree settings. Database cloning is disabled.
 
 Keep the database names in `config/database.yml` static. Railtree adds the checkout identity
-during development and test boot. Use `mise exec -- bin/worktree server` to start without setup
-or `mise exec -- bin/dev` to pass Rails server options. Both start Portless once.
+during development and test boot. `mise exec -- bin/dev` runs `bin/worktree server`
+without setup. For example, `mise exec -- bin/dev --binding 127.0.0.1` forwards the binding
+to Rails. Railtree keeps the server in development and Portless assigns the port.
 The first agent hook after upgrading may repeat setup because Railtree uses a new setup marker.
 
 **Existing worktrees.** Railtree 1.0 shortens the checkout slug from 12 to 8 characters.
