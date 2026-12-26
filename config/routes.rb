@@ -1,6 +1,7 @@
 Rails.application.routes.draw do
   get "up" => "rails/health#show", as: :rails_health_check
   root "home#show"
+  get "findings/cobra-boa", to: "findings#cobra_boa", as: :cobra_boa, format: false
   resources :findings, only: %i[index show]
   get "/mcp-server", to: "mcp_guide#show", as: :mcp_guide
   get "why", to: "why#show"

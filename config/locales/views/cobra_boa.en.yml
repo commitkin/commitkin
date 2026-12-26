@@ -1,0 +1,40 @@
+en:
+  application:
+    cobra_feature:
+      context: "Pre-merge case study · Go"
+      heading: Cobra’s tests passed. Seven Boa tests failed.
+      summary_html: "We ran Boa’s tests locally with Commitkin on Cobra PR #2263. A command read <code>--db</code> but left the Go field empty. The PR author pushed a one-line fix."
+      read: Read the Cobra and Boa case study →
+    cobra_results:
+      label: Boa test results from the local Commitkin runner
+      base:
+        label: Before the PR
+        result: 829 passed
+      original:
+        label: Original PR
+        result: 822 passed · 7 failed
+      fixed:
+        label: Author’s fix
+        result: 829 passed
+  findings:
+    cobra_boa:
+      title: How Commitkin caught a Cobra regression before merge
+      description: Seven Boa tests failed on a Cobra pull request. See the missing flag value, the original report and the one-line fix the PR author pushed.
+      context: Pre-merge case study · Go · Cobra → Boa
+      pr: "Cobra PR #2263"
+      test: Boa’s existing test
+      lead_html: The original change in %{pr} passed all 415 Cobra tests locally. When we ran %{test} with Commitkin, the command read <code>--db</code> correctly but left <code>params.DB</code> empty.
+      report: Original report
+      response: Author’s reply
+      commit: Fix and regression test
+      results: Boa’s test results
+      runs_html: We ran <code>go test ./pkg/boa</code> twice on the original PR. The local Commitkin runner found the same seven failures both times. We reran the package after the author pushed the fix.
+      symptom: Where did the flag value go?
+      issue: "issue #2251"
+      issue_html: The PR aimed to let a boolean flag come before its subcommand (%{issue}). Boa maps Cobra flags to Go struct fields. Its test caught a change to a string flag after two subcommands.
+      cause_html: The <code>leaf</code> command read <code>after</code>. Boa checks <code>Flags().Changed</code> on the root command that declared <code>--db</code>. Cobra’s new lookup used a temporary flag set, so the root no longer reported the change. Boa skipped the assignment.
+      fix: One line made the flag visible again
+      control_html: We tried adding <code>c.mergePersistentFlags()</code> back in <code>stripFlags</code>. That kept the new lookup and restored the flag on the root command. The runner counted 829 passes in Boa. All 415 Cobra tests still passed locally.
+      author_html: After our report, the PR author reproduced the failure and pushed the fix in <code>7d4ca71</code>. The new Cobra regression test <code>TestPersistentFlagChangedVisibleOnDeclaringCommand</code> covers flags before and after subcommands. We verified that both cases failed on the original code. With the fix, all 417 Cobra tests passed locally.
+      method: How we tested
+      scope_html: We chose the public projects by hand and prepared Boa’s module requirements and checksums locally. We kept Boa’s tests at <code>4271de7</code> and pflag at <code>v1.0.10</code> across the base %{base}, original PR %{original} and pushed fix. No hosted Commitkin check ran on the PR.

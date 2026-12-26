@@ -1,0 +1,9 @@
+<%# locals: () %>
+<dl class="cobra-results" aria-label="<%= t(".label") %>">
+  <% { base: :pass, original: :fail, fixed: :pass }.each do |stage, outcome| %>
+    <div>
+      <dt><%= t(".#{stage}.label") %></dt>
+      <dd><%= render "badge", tone: outcome, label: t(".#{stage}.result") %></dd>
+    </div>
+  <% end %>
+</dl>

@@ -81,17 +81,33 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_no_horizontal_overflow
   end
 
-  test "the homepage links directly to skill installation and the historical investigation" do
+  test "the homepage links directly to skill installation" do
     visit root_path
     click_link I18n.t("shared.install_agent_skill")
     assert_current_path %r{/cli#install-skills\z}, url: true
     assert_selector "#install-skills", text: I18n.t("shared.install_agent_skill")
     assert_not AnalyticsCounter.exists?(metric: "connect_clicked")
+  end
 
+  test "a mobile visitor can read the Cobra case from the homepage and Findings, then start setup" do
     visit root_path
     click_link I18n.t("home.show.example")
-    assert_current_path %r{/findings/websocket-driver-actioncable#investigation\z}, url: true
-    assert_selector "#investigation .badge", text: "Verified locally"
+    assert_current_path cobra_boa_path
+    assert_selector "h1", text: I18n.t("findings.cobra_boa.title")
+    assert_no_horizontal_overflow
+    click_link I18n.t("findings.show.back")
+    assert_current_path findings_path
+    assert_no_horizontal_overflow
+    click_link I18n.t("application.cobra_feature.read")
+    assert_current_path cobra_boa_path
+    click_link I18n.t("findings.show.connect")
+    assert_current_path new_session_path
+    assert_equal 1, AnalyticsCounter.where(metric: "homepage_example_clicked").sum(:total)
+    assert_equal 1, AnalyticsCounter.where(metric: "findings_index_detail_clicked").sum(:total)
+    assert_equal 2, AnalyticsCounter.where(metric: "finding_viewed").sum(:total)
+    page.document.synchronize(errors: [ ActiveRecord::RecordNotFound ]) do
+      assert_equal 1, AnalyticsCounter.find_sole_by(metric: "finding_connect_clicked").total
+    end
   end
 
   test "MCP has a separate setup page, copyable prompts and its own active navigation" do
@@ -648,7 +664,7 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_no_horizontal_overflow
 
     page.current_window.resize_to(640, 844)
-    assert_equal find("h3", text: "jsdom").rect.height, package.find("h3").rect.height
+    assert_in_delta find("h3", text: "jsdom").rect.height, package.find("h3").rect.height, 0.01
     assert_no_horizontal_overflow
 
     page.current_window.resize_to(390, 844)

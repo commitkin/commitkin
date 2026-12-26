@@ -28,6 +28,43 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
     https!
   end
 
+  test "the pre-merge case links the local comparison to the original PR and the author's fix" do
+    get findings_path
+    assert_select ".cobra-feature a[href=?][data-acquisition-event=findings_index_detail_clicked]", cobra_boa_path
+    assert_select ".findings__index a[href=?]", cobra_boa_path, count: 0
+
+    get "/findings/cobra-boa"
+    assert_response :success
+    permalink = "https://www.commitkin.com/findings/cobra-boa"
+    title = "How Commitkin caught a Cobra regression before merge"
+    assert_select "title", "#{title} · Commitkin"
+    assert_select "link[rel=canonical][href=?]", permalink
+    assert_select "meta[property='og:url'][content=?]", permalink
+    assert_select "meta[property='og:title'][content=?]", "#{title} · Commitkin"
+    assert_select "meta[property='og:description'][content=?]", I18n.t("findings.cobra_boa.description")
+    assert_select ".site-nav a[aria-current=page][href=?]", findings_path, count: 2
+    assert_select "article" do
+      assert_select "h1", title
+      assert_select ".cobra-results .badge" do |badges|
+        assert_equal [ "829 passed", "822 passed · 7 failed", "829 passed" ], badges.map(&:text)
+      end
+      assert_select "pre code", /middle leaf --db after\s+params.DB = "", want "after"/
+      assert_select "code", "c.mergePersistentFlags()"
+      assert_select "code", "TestPersistentFlagChangedVisibleOnDeclaringCommand"
+      assert_select "a[href=?]", "https://github.com/GiGurra/boa/blob/4271de766d63b9ecdbc594368b8e22fcda7ab0a0/pkg/boa/persistent_test.go#L15-L56"
+      %w[issues/2251 pull/2263 pull/2263#issuecomment-8093776189 pull/2263#issuecomment-8094660410
+         commit/7e347144575b042e329f09a3d14110197f6d293a commit/004b00810e4a9f8c6d9e0a9cffa2bfadde548f89
+         commit/7d4ca71f9419576ef02285324bd332b8cbccf162].each do |path|
+        assert_select "a[href=?]", "https://github.com/spf13/cobra/#{path}"
+      end
+      assert_select "a[href=?][data-acquisition-event=finding_connect_clicked]", "https://app.commitkin.com/session/new"
+      assert_select "#investigation, [data-acquisition-event=finding_check_clicked]", count: 0
+    end
+
+    get "/findings/cobra-boa.patch"
+    assert_response :not_found
+  end
+
   test "marketing visitors can read every replay and follow its public evidence" do
     get root_path
     assert_select "section[aria-labelledby=investigate] a[href=?]", findings_path

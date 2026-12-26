@@ -85,6 +85,66 @@
 		}
 	}
 
+	:is(.cobra-feature, .cobra-study) p code {
+		display: inline-block;
+		max-width: 100%;
+	}
+
+	.cobra-feature {
+		display: grid;
+		gap: var(--space-m);
+		justify-items: start;
+		border-color: var(--border-strong);
+
+		@media (width >= 52rem) {
+			.findings & {
+				grid-template-columns: 3fr 2fr;
+				column-gap: var(--space-2xl);
+				align-items: center;
+			}
+
+			.findings & .cobra-results {
+				grid-column: 2;
+				grid-row: 1 / 3;
+			}
+		}
+	}
+
+	.cobra-results {
+		width: 100%;
+		font-size: var(--font-size-small);
+		font-variant-numeric: tabular-nums;
+
+		& > div {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			gap: var(--space-2xs) var(--space-s);
+			padding-block: var(--space-s);
+			border-block-start: 1px solid var(--line);
+		}
+
+		& dt {
+			font-weight: 600;
+		}
+
+		& dd {
+			margin-inline-start: auto;
+		}
+	}
+
+	.cobra-study {
+		& h1 {
+			font-size: var(--font-size-essay-title);
+		}
+
+		& a:not(.btn) {
+			text-decoration: underline;
+			text-decoration-color: var(--brand);
+			text-underline-offset: 0.18em;
+		}
+	}
+
 	.finding-page {
 		container-type: inline-size;
 	}

@@ -1,0 +1,10 @@
+<%# locals: (event:) %>
+<article class="card cobra-feature" aria-labelledby="cobra-boa">
+  <div class="stack">
+    <p class="eyebrow"><%= t(".context") %></p>
+    <h2 id="cobra-boa"><%= t(".heading") %></h2>
+    <p><%= t(".summary_html") %></p>
+  </div>
+  <%= render "cobra_results" %>
+  <%= link_to t(".read"), marketing_link(cobra_boa_path), class: "text-link", data: acquisition_click(event) %>
+</article>

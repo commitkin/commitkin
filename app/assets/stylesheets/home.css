@@ -26,7 +26,7 @@
 			container-type: inline-size;
 		}
 
-		& .replay {
+		& .cobra-feature {
 			box-shadow: var(--shadow-offset);
 		}
 	}

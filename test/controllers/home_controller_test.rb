@@ -1,7 +1,7 @@
 require "test_helper"
 
 class HomeControllerTest < ActionDispatch::IntegrationTest
-  test "visitors can start setup, download the CLI, and see the historical replay" do
+  test "visitors can start setup, download the CLI and compare a pre-merge case with historical replays" do
     get root_path
 
     assert_response :success
@@ -14,9 +14,9 @@ class HomeControllerTest < ActionDispatch::IntegrationTest
       assert_select "a[href=?]", cli_path(anchor: "migrate"), text: I18n.t("home.show.migrate")
       assert_select ".compatibility-home__lead", /existing tests with and without your change/
       assert_select "a.btn--primary[href=?]", new_session_path, text: I18n.t("home.show.setup")
-      assert_select ".replay"
+      assert_select ".cobra-feature a[href=?][data-acquisition-event=homepage_example_clicked]", cobra_boa_path
       assert_select ".agent-example", count: 0
-      assert_select "a[href=?]", finding_path("websocket-driver-actioncable", anchor: "investigation"), text: I18n.t("home.show.example")
+      assert_select "a[href=?][data-acquisition-event=homepage_example_clicked]", cobra_boa_path, text: I18n.t("home.show.example")
     end
     assert_select "section[aria-labelledby=local]" do
       assert_select "a[href=?]", cli_path(anchor: "agent-setup"), text: I18n.t("home.show.cli_guide")
