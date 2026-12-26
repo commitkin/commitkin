@@ -3,5 +3,5 @@ name = "commitkin"
 
 [setup]
 script = '''
-bin/worktree --skip-server
+bin/worktree setup
 '''

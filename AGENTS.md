@@ -185,9 +185,9 @@ Use `Minitest::Mock` with `stub` when the test needs to inspect arguments.
 - On macOS, install system deps with `brew bundle install` (see [Brewfile](Brewfile)).
 - Keep development and test database names static. Railtree isolates them during boot.
 - Linked worktrees get their own databases, session cookie, and Portless URL; see [Worktrees](README.md#worktrees). Do not point a worktree at another checkout's database.
-- Before removing an older linked checkout, run `mise exec -- bin/worktree --skip-server`
-  there with the upgraded gem on its original PostgreSQL cluster. Preserve Git's
-  worktree registry and instance markers. Never fabricate a registration.
+- Check `mise exec -- bin/worktree info` before starting an older checkout. Railtree 1.0
+  can change its identity. Run `mise exec -- bin/worktree setup` on its original cluster
+  to register the discovered roles. Preserve ownership records and review old databases manually.
 - Stop the checkout's server, workers and clients before `mise exec -- bin/worktree archive`
   inside the linked checkout. If Orca skips the hook, the next linked setup prunes
   verified orphans automatically. For immediate recovery, run `mise exec -- bin/worktree prune`

@@ -1,8 +1,0 @@
-name: commitkin
-portless: true
-# Both bin/dev and bin/worktree launch this command through Portless.
-server_command: [bin/rails, server]
-prune: true
-databases: [queue, cable]
-notes:
-  - "Linked worktrees start Rails only. Run bin/jobs in another terminal if you need background jobs."

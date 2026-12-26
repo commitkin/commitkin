@@ -99,20 +99,33 @@ Run `mise exec -- bin/worktree` in a linked checkout to set it up and start Rail
 
 **Background jobs** run automatically with `bin/dev` in the main checkout. Linked worktrees start the web server alone so idle previews don't keep polling PostgreSQL. Jobs stay queued until you run `mise exec -- bin/jobs` in another terminal in the same checkout. Stop it when finished. To start the web server and workers together, use `SOLID_QUEUE_IN_PUMA=1 mise exec -- bin/dev` instead. Restart existing previews after updating to pick up this change.
 
-Database cloning is disabled. Before cloning the primary database, upgrade every checkout
-that runs cleanup to Railtree 0.2.0 or newer.
-Older versions can stop pruning when they encounter a cloned worktree registration.
+Railtree prefixes Active Job queues by checkout and environment. Development workers
+listen to all queues in their own checkout’s isolated queue database. Restart the web
+server and workers together after upgrading.
+
+Use `config/railtree.yml` for worktree settings. Database cloning is disabled.
 
 Keep the database names in `config/database.yml` static. Railtree adds the checkout identity
-during development and test boot. Use `mise exec -- bin/worktree --server` to start without setup
-or `mise exec -- bin/dev` to pass Rails server options. Both start Portless once.
+during development and test boot. `mise exec -- bin/dev` runs `bin/worktree server`
+without setup. For example, `mise exec -- bin/dev --binding 127.0.0.1` forwards the binding
+to Rails. Railtree keeps the server in development and Portless assigns the port.
 The first agent hook after upgrading may repeat setup because Railtree uses a new setup marker.
 
-**Existing worktrees** need one setup run with the upgraded gem and `prune: true` before removal. Run `mise exec -- bin/worktree --skip-server` in each linked checkout against its original cluster. This records the cluster and roles without starting the server. Running `bin/setup` directly or repeating a completed agent hook skips registration.
+**Existing worktrees.** Railtree 1.0 shortens the checkout slug from 12 to 8 characters.
+Database names, URLs and cookie names may change. Before starting an upgraded checkout,
+stop its server and workers, run `mise exec -- bin/worktree info` and compare the reported
+identity and database names with your existing data. Use a fresh path if ownership is
+unclear. Railtree does not migrate old databases or registrations.
+
+Run `mise exec -- bin/worktree setup` in the linked checkout against its original local
+PostgreSQL cluster to record ownership. Railtree discovers development roles from
+`config/database.yml`. Check isolation with `mise exec -- bin/worktree doctor` and preview
+cleanup with `mise exec -- bin/worktree prune --dry-run`. Preserve the Git registry and
+checkout markers. Review unregistered databases manually.
 
 - **Planned removal** — Stop the checkout’s server, workers and database clients. Orca’s archive hook runs `bin/worktree archive`. For manual removal, run `mise exec -- bin/worktree archive` inside the linked checkout first. It drops the checkout’s databases, including parallel test databases, and leaves the files in place.
 - **Skipped archive hook** — The next linked worktree setup automatically prunes registered databases once the old checkout is absent from both Git and disk. To clean up immediately, run `mise exec -- bin/worktree prune` from any checkout of the same clone.
-- **Recovery** — Check `git worktree list --porcelain`, close open connections and verify the original cluster before retrying. Preserve `commitkin-worktrees.json` and the `commitkin-instance` markers in Git’s directories. Databases without a verified registration need manual review, including checkouts removed before setup recorded their cluster.
+- **Recovery** — Check `git worktree list --porcelain`, close open connections and verify the original cluster before retrying. Databases without a verified registration need manual review, including checkouts removed before setup recorded their cluster.
 
 ## AppSignal monitoring
 

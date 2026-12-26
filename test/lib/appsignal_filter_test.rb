@@ -150,7 +150,8 @@ class AppsignalFilterTest < ActionDispatch::IntegrationTest
       task = tasks.fetch(key)
       assert_equal job.name, task.fetch(:class)
       assert_equal schedule, task.fetch(:schedule)
-      assert_equal queue, task.fetch(:queue, job.new.queue_name)
+      assert_not task.key?(:queue)
+      assert_equal Railtree.queue_name(queue), job.new.queue_name
     end
   end
 

@@ -1,0 +1,13 @@
+name: commitkin
+
+server:
+  portless: true
+  command: [bin/rails, server]
+
+database:
+  strategy: fresh
+  prune: true
+
+setup:
+  notes:
+    - "Linked worktrees start Rails only. Run bin/jobs in another terminal if you need background jobs."
