@@ -73,6 +73,9 @@ en:
       reconstructed_image_outcome: >-
         CLI result · %{outcome}. The patched test passed locally.
         The rebuilt image configuration and prepared files differed from CI.
+      reconstructed_image_only_outcome: >-
+        CLI result · %{outcome}. The patched test passed locally.
+        Docker rebuilt the image for the same platform, but its configuration differed from CI.
       prepared_image_outcome: >-
         CLI result · %{outcome}. Only prepared_image_changed differed from local
         container preparation; the base image configuration, platform, built artifacts,
@@ -452,6 +455,39 @@ en:
             url: https://github.com/commitkin/demo-skfolio/blob/92bebe84e7b7e6b9d0aae007887be60c269a177a/replay/Dockerfile#L1-L8
           - label: Follow-up review rule
             url: https://github.com/commitkin/commitkin/blob/dd8f1e21b8362f74bdd11fca377c5a5aca4e15f8/runner/verification.go#L126-L176
+      pandas-xarray:
+        pr: https://github.com/commitkin/demo-pandas-structured-index/pull/1
+        check_id: 160393534965
+        selector: commitkin investigate --run 01a2b002-5622-762e-8c82-666be54acf68 --execution 01a2b002-5627-7aa4-a648-1649c1f2154d
+        side: consumer
+        outcome: verified_local
+        single_attempt: true
+        reconstructed_image:
+          repository: commitkin/demo-xarray
+          consumer: 3f570194a918f9ef0bbdb258514a002cf9b9310e
+        repair: https://github.com/pydata/xarray/commit/c753f1ed366d3b97cf67abea4dee5f3d0eb20be3
+        comparison: single_attempt
+        impact: Structured coordinates trigger a warning in xarray
+        diagnosis: >-
+          The test uses a NumPy record for each participant’s name and height.
+          When safe_cast_to_index passed these records to pandas.Index, pandas attributed its new deprecation warning to the xarray call.
+          The error:::xarray.* filter raised it as an exception before the two arrays could be subtracted.
+        result: >-
+          Local reproduction (299.964 seconds, exit 0) and patch verification (319.541 seconds, exit 0) each ran the original test once per side.
+          The base passed and the candidate failed. Both commands matched the hosted wheel hashes, unrelated dependencies and failure fingerprint.
+          Converting records to tuples with astype(object) passed the unchanged test with the same candidate wheel and strict warning policy.
+          Both replays used linux/amd64. Docker rebuilt the pinned image with a different configuration digest from CI, so full environment parity is unconfirmed.
+        sources:
+          - label: Index constructor
+            url: https://github.com/commitkin/demo-pandas-structured-index/blob/20a0b01bd87be0136985330cd1bec723fe58ed2a/pandas/core/indexes/base.py#L534-L540
+          - label: Deprecation warning
+            url: https://github.com/commitkin/demo-pandas-structured-index/blob/20a0b01bd87be0136985330cd1bec723fe58ed2a/pandas/core/construction.py#L583-L593
+          - label: Coordinate conversion
+            url: https://github.com/commitkin/demo-xarray/blob/3f570194a918f9ef0bbdb258514a002cf9b9310e/xarray/core/indexes.py#L542-L551
+          - label: Warning policy
+            url: https://github.com/commitkin/demo-xarray/blob/3f570194a918f9ef0bbdb258514a002cf9b9310e/pyproject.toml#L372-L373
+          - label: Structured-coordinate test
+            url: https://github.com/commitkin/demo-xarray/blob/3f570194a918f9ef0bbdb258514a002cf9b9310e/xarray/tests/test_dataarray.py#L208-L228
       pydantic-expression:
         pr: https://github.com/commitkin/demo-pydantic-expression/pull/2
         check_id: 152948804169
@@ -591,6 +627,7 @@ en:
         outcome: review_required
         single_attempt: true
         reconstructed_image:
+          prepared_files_changed: true
           repository: commitkin/demo-cheme-core
           consumer: 75e3dbca659b13cce83bf8f7c512e53f8d4c48f5
         repair: https://github.com/ChemE-as-Code/core/commit/ce5d9fb24af7b261636f3805c73733f2b06a6bdb
@@ -1030,6 +1067,37 @@ en:
             url: https://github.com/commitkin/demo-shopware-twig/blob/880239a47e0a6a7c06d2a94da9831af7bbdcccd5/src/Core/Framework/Adapter/Twig/Extension/TwigFeaturesWithInheritanceExtension.php#L118
           - label: Expected text
             url: https://github.com/commitkin/demo-shopware-twig/blob/880239a47e0a6a7c06d2a94da9831af7bbdcccd5/tests/unit/Core/Framework/Adapter/Twig/Extension/TwigFeaturesWithInheritanceExtensionTest.php#L41
+      twig-symfony:
+        pr: https://github.com/commitkin/demo-twig-unwrap/pull/1
+        check_id: 160391845898
+        selector: DOCKER_DEFAULT_PLATFORM=linux/amd64 commitkin investigate --run 01a2affd-e811-7c36-bba4-360b78889881 --execution 01a2affd-e827-79a6-ab07-ba8b7c6001fb
+        side: producer
+        outcome: verified_local
+        single_attempt: true
+        reconstructed_image:
+          prepared_files_changed: true
+          repository: commitkin/demo-symfony-twigbridge
+          consumer: 402833bb5a41d3984450166cfd9d997357388451
+        target: commitkin/demo-twig-unwrap@e6533834f5deb9f8a213c8ea3fa9b989eae551be
+        repair: https://github.com/twigphp/Twig/commit/bfbe89e3a3dbef475f8813cdfa3dc4c33f86c3b5
+        comparison: single_attempt
+        impact: Form theme rendering stops before the HTML assertion
+        diagnosis: >-
+          Twig checks that a template wrapper belongs to the environment using it.
+          Symfony’s renderer calls unwrap() with no arguments to read the theme’s blocks.
+          PHP rejects that call before Symfony can render the email field.
+        result: >-
+          Local reproduction (168.516 seconds, exit 0) and patch verification (38.853 seconds, exit 0) each matched the hosted base and candidate ZIPs, unrelated dependencies and failure fingerprint.
+          Applying just the unwrap() fallback from Twig PR 4936 rebuilt the candidate ZIP and restored the passing test with one assertion and no skips.
+          The consumer and its test stayed unchanged. The deprecation was nonfatal.
+          Docker rebuilt the image for linux/amd64. The image configurations and prepared files differed from CI, so full environment parity is unconfirmed.
+        sources:
+          - label: Required environment
+            url: https://github.com/commitkin/demo-twig-unwrap/blob/2c328b38ec0bab246a275ef0b17d17c66b1bfc79/src/TemplateWrapper.php#L107-L117
+          - label: Renderer call
+            url: https://github.com/commitkin/demo-symfony-twigbridge/blob/402833bb5a41d3984450166cfd9d997357388451/Form/TwigRendererEngine.php#L141-L145
+          - label: Email field assertion
+            url: https://github.com/commitkin/demo-symfony-twigbridge/blob/402833bb5a41d3984450166cfd9d997357388451/Tests/Extension/FormExtensionDivLayoutTest.php#L27-L40
       actionview-rspec-rails:
         pr: https://github.com/commitkin/demo-actionview-rspec-rails/pull/2
         check_id: 152718819017

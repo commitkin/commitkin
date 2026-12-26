@@ -586,6 +586,39 @@ en:
           output: https://github.com/commitkin/demo-skfolio/tree/2b39f92f14f052cfe83f53462ac53ced162987e6/replay/evidence/production
           control: https://github.com/commitkin/demo-skfolio/blob/2b39f92f14f052cfe83f53462ac53ced162987e6/replay/evidence/production/control.txt
           report: https://github.com/skfolio/skfolio/pull/457#issuecomment-6342580704
+      - id: pandas-xarray
+        language: Python
+        package: pandas
+        downstream: xarray
+        headline: A new pandas warning breaks xarray’s structured-coordinate test
+        impact: The test stopped while xarray built the first DataArray, before it could subtract one set of weights from another.
+        change: >-
+          In pandas PR 71337, Index started issuing Pandas4Warning for NumPy arrays with named fields.
+          xarray passed a structured array of participant names and heights to pandas.Index. The warning pointed back to xarray, whose test suite treats warnings attributed to its code as errors.
+        observations:
+          base: The structured-coordinate test passed
+          candidate: Pandas4Warning stopped the test at the first DataArray
+          control: The test passed locally after xarray converted the records to tuples
+        excerpt: |-
+          E       pandas.errors.Pandas4Warning: Constructing a pandas object from an ndarray with a compound (structured) dtype is deprecated and will raise in a future version. Use pd.DataFrame(arr) for one column per field, or arr.astype(object) for tuples.
+        revisions: 218f59ccd175 → 20a0b01bd87b
+        environment: CPython 3.13.18, NumPy 2.5.4 and pytest 9.2.0 on x86-64 Linux
+        test: python -m pytest xarray/tests/test_dataarray.py::TestDataArray::test_struct_array_dims
+        scope: >-
+          Commitkin ran one unchanged xarray test at 47515467ef60 once per side with no retries.
+          The demo uses a reconstructed hashed wheel set and runs xarray from the checkout to avoid installing a second copy.
+          We supplied development versions for the pandas source archives (4ad60042753e and 5b30baccb8b8, demo merge 306f1acc317e) and built both offline with Meson.
+          Each build replaced the locked pandas 3.1.0. Unrelated dependency fingerprints matched.
+          The failure tells us nothing about the numerical result of subtraction.
+        fix: >-
+          In xarray PR 11825, safe_cast_to_index converted arrays with named fields to an object array of tuples before calling pandas.Index.
+          Applying only the three added lines in xarray/core/indexes.py restored the pass with the identical candidate wheel, original test and unchanged warning filters.
+        links:
+          demo: https://github.com/commitkin/demo-pandas-structured-index/pull/1
+          check: https://github.com/commitkin/demo-pandas-structured-index/pull/1/checks?check_run_id=160393534965
+          output: https://github.com/commitkin/demo-xarray/blob/4423caec4e4af15db4b2ae6a4817b5f5d63bbf39/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-xarray/blob/4423caec4e4af15db4b2ae6a4817b5f5d63bbf39/demo/evidence/candidate-with-fix.log
+          report: https://github.com/pydata/xarray/pull/11825
       - id: pydantic-expression
         language: Python
         package: Pydantic
@@ -1126,6 +1159,37 @@ en:
           output: https://github.com/commitkin/demo-shopware-twig/blob/1a4564fd01170a3d2ec17888a1ac7d9273cf5866/demo/evidence/commitkin.log
           control: https://github.com/commitkin/demo-shopware-twig/blob/1a4564fd01170a3d2ec17888a1ac7d9273cf5866/demo/evidence/candidate-with-fix.log
           report: https://github.com/shopware/shopware/issues/18028
+      - id: twig-symfony
+        language: PHP
+        package: Twig
+        downstream: Symfony TwigBridge
+        headline: Twig’s new environment argument stops Symfony from rendering a themed email field
+        impact: Symfony’s form theme test expected an email input with rel="theme". Rendering stopped before the test could check the HTML.
+        change: Twig began requiring the environment that created a template wrapper when calling unwrap(). Symfony’s TwigBridge called unwrap() without arguments while loading the blocks in a form theme.
+        observations:
+          base: The email field rendered with the theme’s rel attribute
+          candidate: PHP raised ArgumentCountError at TwigRendererEngine.php line 144
+          control: The original assertion passed with Twig’s compatibility fallback
+        excerpt: |-
+          ArgumentCountError: Too few arguments to function Twig\TemplateWrapper::unwrap(), 0 passed in /work/Form/TwigRendererEngine.php on line 144 and exactly 1 expected
+
+          /work/vendor/twig/twig/src/TemplateWrapper.php:110
+          /work/Form/TwigRendererEngine.php:144
+        revisions: f02adc8dea4a → 2c328b38ec0b
+        environment: PHP 8.5.14 with intl, DOM and ZIP, Composer 2.11.4 and PHPUnit 9.6.39 on x86-64 Linux
+        test: vendor/bin/phpunit --filter testThemeBlockInheritanceUsingUse Tests/Extension/FormExtensionDivLayoutTest.php in commitkin/demo-symfony-twigbridge (402833bb5a41)
+        scope: >-
+          Commitkin ran one unchanged test once per side without retries. We took TwigBridge from Symfony 6.4 at 3003e26fd858 before Symfony PR 66043 and reconstructed a standalone Composer lock with 52 other packages held fixed.
+          Twig builds 0f5c902d85e8 and dea0483027a1 both reported 3.29.0-DEV under the locked v3.32.1 label. This comparison covers development revisions only.
+        fix: >-
+          Symfony PR 66043 switched to Twig’s BlockChain when available. Our separate local control instead rebuilt the candidate with just the unwrap() change from Twig PR 4936.
+          It allowed the missing argument with a deprecation. The same test passed without any changes to Symfony.
+        links:
+          demo: https://github.com/commitkin/demo-twig-unwrap/pull/1
+          check: https://github.com/commitkin/demo-twig-unwrap/pull/1/checks?check_run_id=160391845898
+          output: https://github.com/commitkin/demo-symfony-twigbridge/blob/3352eec9f376224082ab552cb7ad5303172ce756/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-symfony-twigbridge/blob/3352eec9f376224082ab552cb7ad5303172ce756/demo/evidence/candidate-with-fix.log
+          report: https://github.com/symfony/symfony/pull/66043
       - id: banbot
         language: Go
         package: Banbot
