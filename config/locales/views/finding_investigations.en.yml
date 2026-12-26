@@ -73,6 +73,9 @@ en:
       reconstructed_image_outcome: >-
         CLI result · %{outcome}. The patched test passed locally.
         The rebuilt image configuration and prepared files differed from CI.
+      reconstructed_image_only_outcome: >-
+        CLI result · %{outcome}. The patched test passed locally.
+        Docker rebuilt the image for the same platform, but its configuration differed from CI.
       prepared_image_outcome: >-
         CLI result · %{outcome}. Only prepared_image_changed differed from local
         container preparation; the base image configuration, platform, built artifacts,
@@ -278,6 +281,66 @@ en:
             url: https://github.com/commitkin/demo-sphinx-doctest/blob/7a1e04c9c96341e96685c91ae3495d9d08ec3bd2/sphinx/transforms/__init__.py#L327-L334
           - label: Language assertion
             url: https://github.com/commitkin/demo-sphinx-doctest/blob/7a1e04c9c96341e96685c91ae3495d9d08ec3bd2/tests/test_extensions/test_ext_doctest.py#L34-L38
+      numpy-sklearn:
+        pr: https://github.com/commitkin/demo-numpy/pull/1
+        check_id: 160408429837
+        selector: commitkin investigate --run 01a2b029-b107-73d0-8e3c-837c330371f6 --execution 01a2b029-b109-7549-8959-bad2435ad00c
+        side: consumer
+        outcome: verified_local
+        single_attempt: true
+        reconstructed_image:
+          repository: commitkin/demo-scikit-learn
+          consumer: 3cfabf6cddd529ea3ad3c3888bc0d2bae9c96c2d
+        repair: https://github.com/scikit-learn/scikit-learn/commit/8136d4b5c6d403243ce805d477424720fedd7a0b
+        comparison: single_attempt
+        impact: Gradient boosting input validation
+        diagnosis: >-
+          Both cases reached predict_stages with a dense Fortran-ordered array.
+          NumPy warned before returning the flag, so scikit-learn’s warnings-as-errors setting interrupted the expected ValueError.
+          Reading X.flags.fnc directly keeps the same check without calling the deprecated function.
+        result: >-
+          Local reproduction (472.341 seconds, exit 0) and patch verification (493.190 seconds, exit 0) each passed both cases on the base and reproduced both candidate failures.
+          The wheel hashes, unrelated dependency fingerprint and failure fingerprint matched CI.
+          Rebuilding the Cython extension with the one-line consumer fix restored both passes with the same candidate wheel and unchanged tests.
+          Docker rebuilt the linux/amd64 image. Its configuration differed from CI. Neither run reported a separate prepared image change.
+        sources:
+          - label: NumPy warning
+            url: https://github.com/commitkin/demo-numpy/blob/5caf5aae8c7704e4d1e0ed4140f7d2536d02cf12/numpy/_core/numeric.py#L610-L617
+          - label: Compiled input check
+            url: https://github.com/commitkin/demo-scikit-learn/blob/3cfabf6cddd529ea3ad3c3888bc0d2bae9c96c2d/sklearn/ensemble/_gradient_boosting.pyx#L184-L190
+          - label: Input test
+            url: https://github.com/commitkin/demo-scikit-learn/blob/3cfabf6cddd529ea3ad3c3888bc0d2bae9c96c2d/sklearn/ensemble/tests/test_gradient_boosting.py#L296-L310
+          - label: Warning policy
+            url: https://github.com/commitkin/demo-scikit-learn/blob/3cfabf6cddd529ea3ad3c3888bc0d2bae9c96c2d/sklearn/conftest.py#L457-L470
+      openai-agents:
+        pr: https://github.com/commitkin/demo-openai-python/pull/1
+        check_id: 160406844656
+        selector: commitkin investigate --run 01a2b025-a933-7318-a698-44569c681ad6 --execution 01a2b025-a935-7aa0-a5dd-4291b96e87ee
+        side: consumer
+        outcome: verified_local
+        single_attempt: true
+        reconstructed_image:
+          repository: commitkin/demo-openai-agents-python
+          consumer: 84ff3cbc13b23320baa28dff330fd0f34d5ea984
+        repair: https://github.com/openai/openai-agents-python/commit/8724b1b9baf8495f35efc4c2a767a5d1ca6f84cc
+        comparison: single_attempt
+        impact: Usage() fails before the empty-list assertion
+        diagnosis: >-
+          The Agents SDK initialized the count of tokens read from the cache to zero.
+          OpenAI Python 2.45.0 also required a count of tokens written to the cache.
+          The default factory omitted that count, so Pydantic rejected InputTokensDetails.
+        result: >-
+          Local reproduction (77.677 seconds, exit 0) and patch verification (89.810 seconds, exit 0) each ran the original test once per side.
+          Both matched the hosted wheel hashes, unrelated dependencies and failure fingerprint.
+          Applying only the Agents SDK usage module from PR 3773 supplied both counts and passed the unchanged test with the same candidate wheel.
+          Docker rebuilt the image for linux/amd64. Its configuration differed from CI, so full environment parity is unconfirmed.
+        sources:
+          - label: Required cache-write count
+            url: https://github.com/commitkin/demo-openai-python/blob/cbfeb598d3046f81bce15ff2a872a0338b7cf611/src/openai/types/responses/response_usage.py#L8-L15
+          - label: Usage default factory
+            url: https://github.com/commitkin/demo-openai-agents-python/blob/84ff3cbc13b23320baa28dff330fd0f34d5ea984/src/agents/usage.py#L110-L113
+          - label: Empty request entries test
+            url: https://github.com/commitkin/demo-openai-agents-python/blob/84ff3cbc13b23320baa28dff330fd0f34d5ea984/tests/test_usage.py#L282-L285
       packaging:
         pr: https://github.com/commitkin/demo-packaging/pull/2
         check_id: 152947845362
@@ -452,6 +515,36 @@ en:
             url: https://github.com/commitkin/demo-skfolio/blob/92bebe84e7b7e6b9d0aae007887be60c269a177a/replay/Dockerfile#L1-L8
           - label: Follow-up review rule
             url: https://github.com/commitkin/commitkin/blob/dd8f1e21b8362f74bdd11fca377c5a5aca4e15f8/runner/verification.go#L126-L176
+      pillow-skimage:
+        pr: https://github.com/commitkin/demo-pillow/pull/1
+        check_id: 160407132442
+        selector: commitkin investigate --run 01a2b026-622d-7a3e-98a2-02e1d7ac32ec --execution 01a2b026-6230-7c24-a91e-3643ccc3315b
+        side: consumer
+        outcome: verified_local
+        single_attempt: true
+        reconstructed_image:
+          repository: commitkin/demo-scikit-image
+          consumer: 1cc850bdeb8e84eb0f9ff419bb989fc50dc01410
+        repair: https://github.com/scikit-image/scikit-image/commit/0f3bfe83c2859e269d8620b060ff78fbe017ebc3
+        comparison: single_attempt
+        impact: The indexed PNG loses its alpha channel
+        diagnosis: >-
+          Pillow kept the transparency values in the RGBA palette.
+          The scikit-image plugin looked for a transparency key in image.info and chose RGB when the key was absent.
+          The test compared a three-channel image with a four-channel array.
+        result: >-
+          Local reproduction (106.034 seconds, exit 0) and patch verification (174.587 seconds, exit 0) each ran the original test once per side with zero skips.
+          The base passed and the candidate matched the hosted failure fingerprint.
+          Using image.has_transparency_data restored the expected pixels with the identical candidate wheel and unchanged test.
+          Both commands matched the hosted wheel hashes and unrelated dependencies.
+          Docker rebuilt the linux/amd64 image. The image configuration differed from CI, so full environment parity is unconfirmed.
+        sources:
+          - label: Pillow palette decoding
+            url: https://github.com/commitkin/demo-pillow/blob/3b4e5827856d9b99431e80517ecd0d289b70d44b/src/PIL/PngImagePlugin.py#L535-L550
+          - label: scikit-image channel selection
+            url: https://github.com/commitkin/demo-scikit-image/blob/1cc850bdeb8e84eb0f9ff419bb989fc50dc01410/src/_skimage2/io/_plugins/pil_plugin.py#L85-L96
+          - label: Indexed PNG test
+            url: https://github.com/commitkin/demo-scikit-image/blob/1cc850bdeb8e84eb0f9ff419bb989fc50dc01410/tests/skimage2/io/test_pil.py#L104-L134
       pydantic-expression:
         pr: https://github.com/commitkin/demo-pydantic-expression/pull/2
         check_id: 152948804169
@@ -591,6 +684,7 @@ en:
         outcome: review_required
         single_attempt: true
         reconstructed_image:
+          prepared_files_changed: true
           repository: commitkin/demo-cheme-core
           consumer: 75e3dbca659b13cce83bf8f7c512e53f8d4c48f5
         repair: https://github.com/ChemE-as-Code/core/commit/ce5d9fb24af7b261636f3805c73733f2b06a6bdb

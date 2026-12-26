@@ -83,10 +83,10 @@ class NavigationTest < ApplicationSystemTestCase
     assert_header_order [ *PUBLIC_LINKS, "Sign in" ]
     find_link("more examples").send_keys(:enter)
     assert_current_path findings_path
-    assert_selector ".eyebrow", text: /83 historical replays/i
+    assert_selector ".eyebrow", text: /86 historical replays/i
     within(".findings__languages") do
       assert_link "JavaScript (9)", href: "#language-javascript"
-      assert_link "Python (17)", href: "#language-python"
+      assert_link "Python (20)", href: "#language-python"
       assert_link "Rust (9)", href: "#language-rust"
     end
   end

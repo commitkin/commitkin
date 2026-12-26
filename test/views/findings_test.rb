@@ -41,7 +41,10 @@ class FindingsTest < ActionView::TestCase
     render template: "findings/index"
 
     assert_select ".eyebrow", "3 historical replays"
-    assert_select "#puma .badge--pass", "Verified locally"
+    assert_select "#puma .findings__investigation" do
+      assert_select "a[href=?][aria-label=?]", finding_path("puma", anchor: "investigation"), "Investigation for Shutdown change", text: "Investigation"
+      assert_select ".badge--pass", "Verified locally"
+    end
     assert_select "#puma-second .badge--caution", "Review required"
     assert_select "#puma-second .findings__investigation a[href=?]", finding_path("puma-second", anchor: "investigation"), text: "Investigation"
     assert_select "#puma-third .findings__investigation", count: 0

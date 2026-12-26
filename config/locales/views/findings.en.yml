@@ -474,6 +474,73 @@ en:
           output: https://github.com/commitkin/demo-airflow-kubernetes/blob/e0691dc3f9669ecd1b508a8d031508876f8f66dc/demo/evidence/commitkin.log
           control: https://github.com/commitkin/demo-airflow-kubernetes/blob/e0691dc3f9669ecd1b508a8d031508876f8f66dc/demo/evidence/candidate-with-fix.log
           report: https://github.com/apache/airflow/pull/77523
+      - id: numpy-sklearn
+        language: Python
+        package: NumPy
+        downstream: scikit-learn
+        headline: NumPy’s isfortran warning interrupts scikit-learn’s gradient boosting input test
+        impact: Both test cases expected a ValueError for a Fortran-ordered array. With warnings treated as errors, the new DeprecationWarning stopped the input check first.
+        change: >-
+          NumPy PR 32722 deprecated np.isfortran. scikit-learn’s compiled predict_stages function called it to reject arrays stored in Fortran order.
+          NumPy still returned the same flag under ordinary warning settings, but scikit-learn’s development CI treated the warning as an exception.
+        observations:
+          base: Both the csc_matrix and csc_array cases passed
+          candidate: Both failed with the new DeprecationWarning
+          control: Both passed locally with the same candidate wheel after rebuilding the extension with X.flags.fnc
+        excerpt: |-
+          E       DeprecationWarning: numpy.isfortran is deprecated. Use a.flags.fnc instead.
+        revisions: df669c323570 → 5caf5aae8c77
+        environment: CPython 3.12.16, pytest 9.0.3, Cython 3.2.5 and GCC 12 on x86-64 Linux with SKLEARN_WARNINGS_AS_ERRORS=1
+        test: python -m pytest sklearn/ensemble/tests/test_gradient_boosting.py::test_check_inputs_predict_stages
+        scope: >-
+          Commitkin ran both cases once per side with no retries against scikit-learn a6c118dd5d32 (demo 3cfabf6cddd5).
+          The unchanged test generates 100 observations locally. It checks sparse input first, then a dense Fortran-ordered array.
+          We reconstructed a hashed requirements.txt and replaced NumPy 2.4.4 with each 2.6.0.dev0 source wheel (d2877ae6bf8a and f2821ffbc2b2, demo merge 57351501f5d6).
+          Both builds used the same seven pinned submodules and portable CPU settings. Unrelated dependency fingerprints matched.
+          This comparison covers one test with strict warnings.
+        fix: >-
+          scikit-learn PR 35304 replaced np.isfortran(X) with X.flags.fnc.
+          We applied only the change to sklearn/ensemble/_gradient_boosting.pyx and rebuilt that extension from the checkout.
+          Both cases passed with the identical candidate wheel and unchanged assertions. The control excluded the two test file edits.
+        links:
+          demo: https://github.com/commitkin/demo-numpy/pull/1
+          check: https://github.com/commitkin/demo-numpy/pull/1/checks?check_run_id=160408429837
+          output: https://github.com/commitkin/demo-scikit-learn/blob/d716b1bee1f8dae7946a9fc8f09b7920281c4111/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-scikit-learn/blob/d716b1bee1f8dae7946a9fc8f09b7920281c4111/demo/evidence/candidate-with-fix.log
+          report: https://github.com/scikit-learn/scikit-learn/issues/35289
+      - id: openai-agents
+        language: Python
+        package: openai
+        downstream: OpenAI Agents SDK
+        headline: OpenAI Python 2.45.0 stops the Agents SDK from creating an empty usage record
+        impact: The Agents SDK test called Usage() and raised a validation error before it could check that the list of request entries was empty.
+        change: >-
+          OpenAI Python PR 3478 added cache_write_tokens as a required field on InputTokensDetails.
+          The Agents SDK 0.18.0 default factory supplied only cached_tokens=0, so Pydantic rejected the new record.
+        observations:
+          base: The usage defaults test passed with OpenAI Python 2.44.0
+          candidate: OpenAI Python 2.45.0 required cache_write_tokens
+          control: The unchanged test passed locally with the same candidate wheel and the Agents SDK fix
+        excerpt: |-
+          E   pydantic_core._pydantic_core.ValidationError: 1 validation error for InputTokensDetails
+          E   cache_write_tokens
+          E     Field required [type=missing, input_value={'cached_tokens': 0}, input_type=dict]
+        revisions: 259b2c0c6665 → cbfeb598d304
+        environment: CPython 3.12.16, Pydantic 2.12.3 and pytest 8.4.1 on x86-64 Linux
+        test: python -m pytest tests/test_usage.py::test_usage_request_usage_entries_default_empty
+        scope: >-
+          Commitkin ran one unchanged offline test from openai/openai-agents-python 70c447e14ffa once per side with no retries. The test made no API calls.
+          We replaced the uv workspace with a hashed pip selection and loaded the SDK from source. The openai pin moved from 2.36.0 to 2.44.0. The other 44 wheels match the original lock.
+          Each OpenAI Python build (6d9262d5c666 and f16fbbd2bd25, demo merge bf6c5df06b02) replaced the pin. Unrelated dependency fingerprints matched.
+        fix: >-
+          Agents SDK PR 3773 initialized both cache counters to zero.
+          Applying only src/agents/usage.py from 8724b1b9baf8 restored the pass with the identical candidate wheel. We left the test and fixtures unchanged.
+        links:
+          demo: https://github.com/commitkin/demo-openai-python/pull/1
+          check: https://github.com/commitkin/demo-openai-python/pull/1/checks?check_run_id=160406844656
+          output: https://github.com/commitkin/demo-openai-agents-python/blob/8818dc3bb2e9fa8ab934e34301a228ea7620c5b0/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-openai-agents-python/blob/8818dc3bb2e9fa8ab934e34301a228ea7620c5b0/demo/evidence/candidate-with-fix.log
+          report: https://github.com/openai/openai-agents-python/issues/3772
       - id: opentelemetry-api-fastapi
         language: Python
         package: opentelemetry-api
@@ -586,6 +653,42 @@ en:
           output: https://github.com/commitkin/demo-skfolio/tree/2b39f92f14f052cfe83f53462ac53ced162987e6/replay/evidence/production
           control: https://github.com/commitkin/demo-skfolio/blob/2b39f92f14f052cfe83f53462ac53ced162987e6/replay/evidence/production/control.txt
           report: https://github.com/skfolio/skfolio/pull/457#issuecomment-6342580704
+      - id: pillow-skimage
+        language: Python
+        package: Pillow
+        downstream: scikit-image
+        headline: scikit-image drops the alpha channel when Pillow stores transparency in the PNG palette
+        impact: The scikit-image PIL plugin returned three color channels for an indexed PNG. The five transparent pixels in the middle row lost their alpha values.
+        change: >-
+          Pillow PR 10727 moved per-entry alpha values from the transparency key in image.info into an RGBA palette.
+          The scikit-image plugin checked only that key when choosing how to convert a color palette.
+          With the key missing, it asked Pillow for RGB and discarded the alpha channel.
+        observations:
+          base: The original test read a 3 × 5 image with four channels and matched every pixel
+          candidate: The test received three channels and failed the array comparison
+          control: The same test passed locally with the one-line scikit-image fix and the identical candidate wheel
+        excerpt: |-
+          E       AssertionError:
+          E       Arrays are not equal
+          E
+          E       (shapes (3, 5, 3), (3, 5, 4) mismatch)
+        revisions: 3df91533636d → 3b4e5827856d
+        environment: CPython 3.12.16, pytest 9.2.0, NumPy 2.5.5 and SciPy 1.18.1 on x86-64 Linux
+        test: python -m pytest tests/skimage2/io/test_pil.py::test_imread_index_png_with_alpha
+        scope: >-
+          Commitkin ran one unchanged scikit-image test from 3f61816d6b81 once per side with no retries or skips.
+          The demo stages four Meson extensions alongside the source and reads the committed 116-byte PNG offline.
+          Both Pillow builds (6b0de449d0e2 and 257bcce70bb6, demo merge deb1bf9afd21) declared 13.1.0.dev0 and replaced Pillow 13.0.0 in a standalone hashed requirements.txt.
+          Unrelated dependency fingerprints matched. This covers the PIL plugin and this indexed PNG only.
+        fix: >-
+          scikit-image PR 8472 switched the PNG check to image.has_transparency_data, which also detects alpha in the palette.
+          Applying just that line from 0f3bfe83c285 restored all four channels and the expected pixel values in a separate local Docker run.
+        links:
+          demo: https://github.com/commitkin/demo-pillow/pull/1
+          check: https://github.com/commitkin/demo-pillow/pull/1/checks?check_run_id=160407132442
+          output: https://github.com/commitkin/demo-scikit-image/blob/acfc0eaed959f1965435cb7294d578445169a4e9/demo/evidence/commitkin.log
+          control: https://github.com/commitkin/demo-scikit-image/blob/acfc0eaed959f1965435cb7294d578445169a4e9/demo/evidence/candidate-with-fix.log
+          report: https://github.com/scikit-image/scikit-image/pull/8472
       - id: pydantic-expression
         language: Python
         package: Pydantic

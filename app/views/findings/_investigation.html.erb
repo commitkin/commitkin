@@ -9,7 +9,8 @@
 <% python_build = investigation[:python_build] %>
 <% outcome = investigation.fetch(:outcome) %>
 <% php_build = investigation[:php_build] %>
-<% consumer_build = php_build || investigation[:reconstructed_image] %>
+<% reconstructed_image = investigation[:reconstructed_image] %>
+<% consumer_build = php_build || reconstructed_image %>
 <% side = investigation.fetch(:side) %>
 <% target = investigation.fetch(:patch_label) { side == "producer" ? finding[:package] : finding[:downstream] } %>
 
@@ -109,8 +110,9 @@
       <p class="meta"><%= t(".rust_patch_result", outcome:) %></p>
     <% elsif investigation[:dependency_fingerprint] %>
       <p class="meta"><%= t(".fingerprint_outcome", outcome:) %></p>
-    <% elsif investigation[:reconstructed_image] %>
-      <p class="meta"><%= t(".reconstructed_image_outcome", outcome:) %></p>
+    <% elsif reconstructed_image %>
+      <% outcome_key = reconstructed_image[:prepared_files_changed] ? ".reconstructed_image_outcome" : ".reconstructed_image_only_outcome" %>
+      <p class="meta"><%= t(outcome_key, outcome:) %></p>
     <% elsif investigation[:prepared_image_changed] %>
       <p class="meta"><%= t(".prepared_image_outcome", outcome:) %></p>
     <% else %>

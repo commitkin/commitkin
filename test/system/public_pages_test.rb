@@ -795,6 +795,9 @@ class PublicPagesTest < ApplicationSystemTestCase
   test "mobile investigation links keep their status and open the correct patch" do
     {
       "jsdom-socialreins" => [ "Verified locally", "vi.stubGlobal" ],
+      "numpy-sklearn" => [ "Verified locally", "X.flags.fnc" ],
+      "openai-agents" => [ "Verified locally", "field(default_factory=_make_input_tokens_details)" ],
+      "pillow-skimage" => [ "Verified locally", "image.has_transparency_data" ],
       "pytest-cheme" => [ "Review required", "pytest.approx(want)" ],
       "serde-json-cardano" => [ "Verified locally", ".parse::<Number>()" ]
     }.each do |id, (label, change)|
