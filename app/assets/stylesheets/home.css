@@ -108,7 +108,8 @@
 		padding-block-start: var(--space-xl);
 		border-block-start: 1px solid var(--line);
 
-		& > p {
+		& > p,
+		& > .compatibility-home__split > .stack > p {
 			max-width: 44rem;
 			color: var(--text-secondary);
 		}

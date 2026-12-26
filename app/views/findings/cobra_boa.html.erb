@@ -7,26 +7,33 @@
   <meta property="og:type" content="article">
 <% end %>
 
+<% fix_commit_url = "https://github.com/spf13/cobra/commit/7d4ca71f9419576ef02285324bd332b8cbccf162" %>
 <div class="container page finding-page">
   <article class="finding cobra-study stack stack--loose">
-    <%= link_to t("findings.show.back"), marketing_link(findings_path), class: "text-link" %>
     <header class="stack">
-      <p class="eyebrow"><%= t(".context") %></p>
+      <div class="page-header__meta">
+        <%= link_to marketing_link(findings_path), class: "page-header__back" do %>
+          <%= icon "arrow-left", "aria-hidden": true %>
+          <span><%= t("findings.show.back") %></span>
+        <% end %>
+        <span class="page-header__separator" aria-hidden="true">/</span>
+        <p class="eyebrow"><%= t(".context") %></p>
+      </div>
       <h1><%= t(".title") %></h1>
       <p class="finding__impact"><%= t(".lead_html",
         pr: link_to(t(".pr"), "https://github.com/spf13/cobra/pull/2263"),
         test: link_to(t(".test"), "https://github.com/GiGurra/boa/blob/4271de766d63b9ecdbc594368b8e22fcda7ab0a0/pkg/boa/persistent_test.go#L15-L56")) %></p>
-      <div class="cluster">
+      <div class="cluster cobra-study__sources">
         <%= link_to t(".report"), "https://github.com/spf13/cobra/pull/2263#issuecomment-8093776189" %>
         <%= link_to t(".response"), "https://github.com/spf13/cobra/pull/2263#issuecomment-8094660410" %>
-        <%= link_to t(".commit"), "https://github.com/spf13/cobra/commit/7d4ca71f9419576ef02285324bd332b8cbccf162" %>
+        <%= link_to t(".commit"), fix_commit_url %>
       </div>
     </header>
 
     <section class="card stack">
       <h2><%= t(".results") %></h2>
       <%= render "cobra_results" %>
-      <p><%= t(".runs_html") %></p>
+      <p class="meta"><%= t(".runs_html") %></p>
     </section>
 
     <section class="stack">
@@ -40,18 +47,37 @@ params.DB = "", want "after"</code></pre>
     <section class="stack">
       <h2><%= t(".fix") %></h2>
       <p><%= t(".control_html") %></p>
-      <p><%= t(".author_html") %></p>
+      <p><%= t(".author_html", fix_commit: link_to(tag.code("7d4ca71"), fix_commit_url)) %></p>
     </section>
 
     <section class="stack">
       <h2><%= t(".method") %></h2>
-      <p><%= t(".scope_html",
-        base: link_to("7e34714", "https://github.com/spf13/cobra/commit/7e347144575b042e329f09a3d14110197f6d293a"),
-        original: link_to("004b008", "https://github.com/spf13/cobra/commit/004b00810e4a9f8c6d9e0a9cffa2bfadde548f89")) %></p>
+      <dl class="summary-list">
+        <div>
+          <dt><%= t(".revisions_label") %></dt>
+          <dd><%= t(".revisions_html",
+            base: link_to(tag.code("7e34714"), "https://github.com/spf13/cobra/commit/7e347144575b042e329f09a3d14110197f6d293a"),
+            original: link_to(tag.code("004b008"), "https://github.com/spf13/cobra/commit/004b00810e4a9f8c6d9e0a9cffa2bfadde548f89"),
+            fixed: link_to(tag.code("7d4ca71"), fix_commit_url)) %></dd>
+        </div>
+        <div>
+          <dt><%= t(".downstream_label") %></dt>
+          <dd><%= t(".downstream_html") %></dd>
+        </div>
+        <div>
+          <dt><%= t(".command_label") %></dt>
+          <dd><code>go test ./pkg/boa</code></dd>
+        </div>
+        <div>
+          <dt><%= t(".scope_label") %></dt>
+          <dd><%= t(".scope") %></dd>
+        </div>
+      </dl>
     </section>
 
-    <footer>
+    <footer class="cluster">
       <%= link_to t("findings.show.connect"), app_link(new_session_path), class: "btn btn--primary", data: acquisition_click("finding_connect_clicked") %>
+      <%= link_to t(".try_cli"), app_link(cli_path), class: "btn btn--secondary" %>
     </footer>
   </article>
 </div>

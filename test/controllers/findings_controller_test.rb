@@ -58,6 +58,8 @@ class FindingsControllerTest < ActionDispatch::IntegrationTest
         assert_select "a[href=?]", "https://github.com/spf13/cobra/#{path}"
       end
       assert_select "a[href=?][data-acquisition-event=finding_connect_clicked]", "https://app.commitkin.com/session/new"
+      assert_select "a[href=?]", "https://app.commitkin.com/cli", text: I18n.t("findings.cobra_boa.try_cli")
+      assert_select "dl.summary-list > div", count: 4
       assert_select "#investigation, [data-acquisition-event=finding_check_clicked]", count: 0
     end
 

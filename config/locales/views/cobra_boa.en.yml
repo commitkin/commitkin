@@ -35,6 +35,13 @@ en:
       cause_html: The <code>leaf</code> command read <code>after</code>. Boa checks <code>Flags().Changed</code> on the root command that declared <code>--db</code>. Cobra’s new lookup used a temporary flag set, so the root no longer reported the change. Boa skipped the assignment.
       fix: One line made the flag visible again
       control_html: We tried adding <code>c.mergePersistentFlags()</code> back in <code>stripFlags</code>. That kept the new lookup and restored the flag on the root command. The runner counted 829 passes in Boa. All 415 Cobra tests still passed locally.
-      author_html: After our report, the PR author reproduced the failure and pushed the fix in <code>7d4ca71</code>. The new Cobra regression test <code>TestPersistentFlagChangedVisibleOnDeclaringCommand</code> covers flags before and after subcommands. We verified that both cases failed on the original code. With the fix, all 417 Cobra tests passed locally.
+      author_html: After our report, the PR author reproduced the failure and pushed the fix in %{fix_commit}. The new Cobra regression test <code>TestPersistentFlagChangedVisibleOnDeclaringCommand</code> covers flags before and after subcommands. We verified that both cases failed on the original code. With the fix, all 417 Cobra tests passed locally.
       method: How we tested
-      scope_html: We chose the public projects by hand and prepared Boa’s module requirements and checksums locally. We kept Boa’s tests at <code>4271de7</code> and pflag at <code>v1.0.10</code> across the base %{base}, original PR %{original} and pushed fix. No hosted Commitkin check ran on the PR.
+      revisions_label: Cobra revisions
+      revisions_html: "Base %{base}, original PR %{original} and author’s fix %{fixed}"
+      downstream_label: Downstream
+      downstream_html: "Boa at <code>4271de7</code> with pflag <code>v1.0.10</code>"
+      command_label: Test command
+      scope_label: Scope
+      scope: We chose the public projects by hand and prepared Boa’s module requirements and checksums locally. No hosted Commitkin check ran on the PR.
+      try_cli: Try the CLI locally

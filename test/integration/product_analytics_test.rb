@@ -39,7 +39,7 @@ class ProductAnalyticsTest < ActionDispatch::IntegrationTest
 
   test "only the shared outreach tag overrides the broad source on measured pages" do
     headers = { "Referer" => "https://github.com/private/repo?secret=hidden" }
-    { root_path => "homepage", findings_path => "findings_index", finding_path("puma") => "finding", cli_path => "cli" }.each do |path, page|
+    { root_path => "homepage", findings_path => "findings_index", cobra_boa_path => "finding", finding_path("puma") => "finding", cli_path => "cli" }.each do |path, page|
       get path, params: { ref: "github-outreach", extra: "ignored" }, headers: headers
       assert_select "body[data-acquisition-view-value=?][data-acquisition-referrer-value=github-outreach]", "#{page}_viewed"
       assert_select "header a[data-acquisition-event=?]", "#{page}_sign_in_clicked"
