@@ -845,6 +845,8 @@ class PublicPagesTest < ApplicationSystemTestCase
     assert_selector ".finding__output", text: "Use `cache` instead."
     assert_no_horizontal_overflow
     click_link "All findings"
+    assert_current_path findings_path
+    assert_no_selector "html[aria-busy='true'], html[data-turbo-preview]", visible: :all
     click_link href: "#language-python"
     assert_selector "h2:target", text: "Python"
     assert_link href: finding_path("transformers")
