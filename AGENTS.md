@@ -188,10 +188,12 @@ Use `Minitest::Mock` with `stub` when the test needs to inspect arguments.
 - Check `mise exec -- bin/worktree info` before starting an older checkout. Railtree 1.0
   can change its identity. Run `mise exec -- bin/worktree setup` on its original cluster
   to register the discovered roles. Preserve ownership records and review old databases manually.
-- Stop the checkout's server, workers and clients before `mise exec -- bin/worktree archive`
-  inside the linked checkout. If Orca skips the hook, the next linked setup prunes
-  verified orphans automatically. For immediate recovery, run `mise exec -- bin/worktree prune`
-  from the same clone. Investigate verification failures before retrying.
+- Orca's archive hook runs `bin/worktree archive --force` inside the linked checkout to
+  disconnect active sessions on verified databases after safety checks pass. For manual
+  removal, stop the checkout's server, workers and clients and run `mise exec -- bin/worktree archive`
+  (or pass `--force`). If Orca skips the hook, the next linked setup prunes verified orphans
+  automatically. For immediate recovery, run `mise exec -- bin/worktree prune` from the same
+  clone. Investigate verification failures before retrying.
 - Use `mise exec -- bin/kamal query` whenever you need to inspect the production database,
   including during planning, debugging, and deployment verification. It runs `bin/rails query`
   in the live application container inside a read-only Postgres transaction. That guards
