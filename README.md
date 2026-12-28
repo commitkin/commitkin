@@ -123,7 +123,7 @@ PostgreSQL cluster to record ownership. Railtree discovers development roles fro
 cleanup with `mise exec -- bin/worktree prune --dry-run`. Preserve the Git registry and
 checkout markers. Review unregistered databases manually.
 
-- **Planned removal** — Stop the checkout’s server, workers and database clients. Orca’s archive hook runs `bin/worktree archive`. For manual removal, run `mise exec -- bin/worktree archive` inside the linked checkout first. It drops the checkout’s databases, including parallel test databases, and leaves the files in place.
+- **Planned removal** — Orca’s archive hook runs `bin/worktree archive --force` to disconnect active sessions on verified databases after safety checks pass. For manual removal, stop the checkout’s server, workers and database clients and run `mise exec -- bin/worktree archive` inside the linked checkout first (or pass `--force` if a client is still connected). It drops the checkout’s databases, including parallel test databases, and leaves the files in place.
 - **Skipped archive hook** — The next linked worktree setup automatically prunes registered databases once the old checkout is absent from both Git and disk. To clean up immediately, run `mise exec -- bin/worktree prune` from any checkout of the same clone.
 - **Recovery** — Check `git worktree list --porcelain`, close open connections and verify the original cluster before retrying. Databases without a verified registration need manual review, including checkouts removed before setup recorded their cluster.
 

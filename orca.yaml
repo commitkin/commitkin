@@ -4,5 +4,5 @@ scripts:
     bin/worktree setup
   archive: |
     #!/usr/bin/env bash
-    bin/worktree archive
+    bin/worktree archive --force
 setupAgentStartupPolicy: wait-for-setup
