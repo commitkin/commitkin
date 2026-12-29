@@ -141,6 +141,16 @@ class User < ApplicationRecord
     github_access_token.present?
   end
 
+  def refresh_github_token_if_needed
+    return unless github_token_refresh_due?
+
+    with_lock do
+      return unless github_token_refresh_due?
+
+      perform_github_token_refresh
+    end
+  end
+
   def access(fresh: false)
     return User::Access.new(self, fresh: true) if fresh && !demo?
 
@@ -171,9 +181,7 @@ class User < ApplicationRecord
     Rails.env.development? && github_id == DEMO_GITHUB_ID
   end
 
-  def refresh_github_token_if_needed
-    return unless github_token_refresh_due?
-
+  def perform_github_token_refresh
     response = GitHub::API::OAuthClient.new.refresh_access_token(github_refresh_token)
 
     if response.error.present?

@@ -1,9 +1,13 @@
 class LibrariesController < ApplicationController
   def index
     @libraries = Library.where(repository: access.repositories).includes(repository: { github_installation: :account }).order(:name).to_a
-    @installed = access.installations.any?
+    @installed = @libraries.any? || access.installations.any?
     @coverage = Library.coverage(@libraries)
-    @latest_verdicts = Comparison.verdicts(Comparison.where(library: @libraries).latest_per_library.to_a).transform_keys(&:library_id)
+    @latest_verdicts = if @libraries.any?
+      Comparison.verdicts(Comparison.where(library: @libraries).latest_per_library.to_a).transform_keys(&:library_id)
+    else
+      {}
+    end
   end
 
   def show

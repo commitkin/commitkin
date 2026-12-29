@@ -44,6 +44,94 @@ class User::AccessTest < ActiveSupport::TestCase
     end
   end
 
+  test "stale membership reads enqueue one refresh including suspended organizations but only active repositories" do
+    with_memory_cache do
+      suspended = github_installations(:two)
+      stub_github_organization_membership(@user, suspended.account.login, role: "admin")
+      assert @user.access.organization_owner?(suspended)
+
+      travel User::Access::TTL + 1.second do
+        stub_github_organization_membership(@user, suspended.account.login, role: "member")
+        assert_enqueued_jobs 1, only: UserAccessRefreshJob do
+          2.times { assert User::Access.new(@user).organization_owner?(suspended) }
+        end
+        assert_requested :get, "https://api.github.com/orgs/#{suspended.account.login}/memberships/#{@user.login}", times: 1
+
+        stub_github_access(@user, installations: [ suspended ])
+        stub_github_organization_membership(@user, @installation.account.login, role: "admin")
+        perform_enqueued_jobs only: UserAccessRefreshJob
+
+        assert_not User::Access.new(@user).organization_owner?(suspended)
+        assert_not_requested :get, "https://api.github.com/user/installations/#{suspended.github_id}/repositories?per_page=100"
+        assert_equal [ @repository ], User::Access.new(@user).repositories.to_a
+        assert User::Access.new(@user).administrator?(@installation)
+        assert_requested :get, "https://api.github.com/orgs/#{@installation.account.login}/memberships/#{@user.login}", times: 1
+      end
+    end
+  end
+
+  test "installation and repository access refetch synchronously after TTL" do
+    with_memory_cache do
+      stub_github_access(@user)
+      assert_equal [ @repository ], User::Access.new(@user).repositories.to_a
+
+      travel User::Access::TTL + 1.second do
+        stub_github_access(@user, repositories: [])
+        assert_no_enqueued_jobs only: UserAccessRefreshJob do
+          access = User::Access.new(@user)
+          assert_empty access.installations
+          assert_empty access.repositories
+        end
+      end
+    end
+  end
+
+  test "membership reads past STALE_TTL refetch synchronously from GitHub" do
+    with_memory_cache do
+      stub_github_organization_membership(@user, @installation.account.login, role: "admin")
+      assert @user.access.organization_owner?(@installation)
+
+      travel User::Access::STALE_TTL + 1.second do
+        stub_github_organization_membership(@user, @installation.account.login, role: "member")
+        assert_no_enqueued_jobs only: UserAccessRefreshJob do
+          assert_not User::Access.new(@user).organization_owner?(@installation)
+        end
+      end
+    end
+  end
+
+  test "an expired token refreshes before computing cache keys so installations stay cached" do
+    with_memory_cache do
+      @user.update!(github_access_token: "gho_expired", github_refresh_token: "ghr_test", github_token_expires_at: 1.hour.ago)
+      stub_github_token_refresh(refresh_token: "ghr_test", access_token: "gho_refreshed", new_refresh_token: "ghr_new")
+      stub_request(:get, "https://api.github.com/user/installations")
+        .with(query: { per_page: "100" }, headers: { "Authorization" => "token gho_refreshed" })
+        .to_return_json(body: { total_count: 1, installations: [ { id: @installation.github_id, app_id: Rails.configuration.x.github_app.id } ] })
+      stub_request(:get, "https://api.github.com/user/installations/#{@installation.github_id}/repositories")
+        .with(query: { per_page: "100" }, headers: { "Authorization" => "token gho_refreshed" })
+        .to_return_json(body: { repositories: [ { id: @repository.github_id } ] })
+
+      assert_equal [ @repository ], User::Access.new(@user).repositories.to_a
+      assert_equal [ @repository ], User::Access.new(@user.reload).repositories.to_a
+
+      assert_requested :get, "https://api.github.com/user/installations?per_page=100", times: 1
+    end
+  end
+
+  test "administrator? and organization_owner? share one cached membership lookup" do
+    with_memory_cache do
+      stub_github_access(@user)
+      stub_github_organization_membership(@user, @installation.account.login, role: "admin")
+
+      assert User::Access.new(@user).administrator?(@installation)
+      assert User::Access.new(@user).organization_owner?(@installation)
+      assert_requested :get, "https://api.github.com/orgs/#{@installation.account.login}/memberships/#{@user.login}", times: 1
+
+      assert User::Access.new(@user).organization_owner?(@installation, fresh: true)
+      assert_requested :get, "https://api.github.com/orgs/#{@installation.account.login}/memberships/#{@user.login}", times: 2
+    end
+  end
+
   test "fresh access rechecks GitHub even when the user already loaded repositories" do
     with_memory_cache do
       stub_github_access(@user)

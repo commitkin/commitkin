@@ -66,4 +66,19 @@ class ComparisonsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :not_found
   end
+
+  test "a private run is hidden on the first request after repository access expires" do
+    @producer.update!(private: true)
+    comparison = create(:comparison, library: @library)
+    with_memory_cache do
+      get comparison_path(comparison)
+      assert_response :success
+
+      stub_github_access(@user, repositories: [], installations: [ @producer.github_installation ])
+      travel User::Access::TTL + 1.second do
+        get comparison_path(comparison)
+        assert_response :not_found
+      end
+    end
+  end
 end

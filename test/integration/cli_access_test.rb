@@ -30,6 +30,21 @@ class CLIAccessTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
+  test "discovery drops a private app as soon as cached repository access expires" do
+    @app.update!(private: true)
+    with_memory_cache do
+      discover
+      assert_equal @app.full_name, response.parsed_body.fetch("consumers").sole.fetch("repository")
+
+      stub_github_access(@user, repositories: [ @producer ])
+      travel User::Access::TTL + 1.second do
+        discover
+        assert_response :success
+        assert_empty response.parsed_body.fetch("consumers")
+      end
+    end
+  end
+
   test "npm discovery returns the package identity and the visible verified test framework" do
     library = @producer.library.becomes!(Library::Npm)
     library.update!(name: "@acme/tool", manifest_path: "package.json")

@@ -73,4 +73,50 @@ class EnrollmentsControllerTest < ActionDispatch::IntegrationTest
     assert enrollment.reload.producer_approved?
     assert_equal @user, enrollment.producer_approved_by
   end
+
+  test "cached admin status can display producer approval but cannot authorize it after demotion" do
+    create(:library, repository: @producer)
+    enrollment = create(:enrollment, producer: @producer, app: create(:repository, private: true), producer_approved_at: nil)
+
+    with_demoted_admin do
+      get enrollment_path(enrollment)
+      assert_select "form[action=?]", enrollment_producer_approval_path(enrollment)
+
+      post enrollment_producer_approval_path(enrollment)
+      assert_response :not_found
+      assert_not enrollment.reload.producer_approved?
+    end
+  end
+
+  test "cached admin status cannot authorize disconnection after demotion" do
+    enrollment = create(:enrollment, producer: @producer)
+
+    with_demoted_admin do
+      assert_no_difference "Enrollment.count" do
+        delete enrollment_path(enrollment), params: { side: "producer" }
+      end
+      assert_response :not_found
+    end
+  end
+
+  test "cached admin status cannot authorize app consent after demotion" do
+    enrollment = create(:enrollment, :invitation, consumer_account: @producer.github_installation.account)
+
+    with_demoted_admin do
+      patch enrollment_consent_path(enrollment), params: { repository_id: @producer.id, lockfile: "Gemfile.lock", allow_forks: "0" }
+
+      assert_response :not_found
+      assert_not enrollment.reload.consumer_approved?
+    end
+  end
+
+  private
+
+  def with_demoted_admin
+    with_memory_cache do
+      assert @user.access.administrator?(@producer.github_installation)
+      stub_github_organization_membership(@user, @producer.owner, role: "member")
+      yield
+    end
+  end
 end

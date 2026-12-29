@@ -153,4 +153,16 @@ class UserTest < ActiveSupport::TestCase
       assert_equal "gho_legacy", client.access_token
     end
   end
+
+  test "refresh_github_token_if_needed skips refresh when another process already rotated the token" do
+    user = users(:one)
+    user.update!(github_access_token: "gho_expired", github_refresh_token: "ghr_old", github_token_expires_at: 1.hour.ago)
+    stale_instance = User.find(user.id)
+    user.update!(github_access_token: "gho_fresh", github_refresh_token: "ghr_fresh", github_token_expires_at: 8.hours.from_now)
+
+    stale_instance.refresh_github_token_if_needed
+
+    assert_not_requested :post, "https://github.com/login/oauth/access_token"
+    assert_equal "gho_fresh", stale_instance.github_access_token
+  end
 end

@@ -46,8 +46,10 @@ class Comparison < ApplicationRecord
 
   # Verdicts for a list without loading each comparison's executions.
   def self.verdicts(comparisons)
+    return {} if comparisons.empty?
+
     running = comparisons.select(&:running?)
-    statuses = Execution.internal.where(comparison: running).distinct.pluck(:comparison_id, :status).group_by(&:first)
+    statuses = running.any? ? Execution.internal.where(comparison: running).distinct.pluck(:comparison_id, :status).group_by(&:first) : {}
     comparisons.index_with { it.verdict(statuses.fetch(it.id, []).map(&:last)) }
   end
 

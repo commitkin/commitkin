@@ -6,17 +6,18 @@ module EnrollmentScoped
 
   private
 
-  def set_enrollment(id)
+  def set_enrollment(id, fresh:)
     @enrollment = Enrollment.preload(:producer_account, consumer_account: :installation,
       producer: [ :library, { github_installation: :account } ], app: { github_installation: :account }).find(id)
     producer = @enrollment.producer
-    if producer && access.repositories.exists?(producer.id) && @enrollment.producer_repository?(producer) && access.administrator?(producer.github_installation)
+    if producer && access.repositories.exists?(producer.id) && @enrollment.producer_repository?(producer) &&
+        access.administrator?(producer.github_installation, fresh:)
       @producer = producer
     end
     @apps = access.repositories.where(github_installation: @enrollment.consumer_account.installation)
     @apps = @apps.where(github_id: @enrollment.consumer_github_id) if @enrollment.consumer_github_id
     @apps = @apps.preload(github_installation: :account).order(:name, :id).to_a
-    @apps = [] if @apps.any? && !access.administrator?(@apps.first.github_installation)
+    @apps = [] if @apps.any? && !access.administrator?(@apps.first.github_installation, fresh:)
   end
 
   def load_enrollment_page

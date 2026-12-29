@@ -196,7 +196,7 @@ class GitHub::Webhooks::RepositoryHandlerTest < ActiveSupport::TestCase
     assert_equal "commitkin-dev/commitkin", @repository.full_name
   end
 
-  test "ignores unrelated repository actions" do
+  test "ignores unrelated repository actions without expiring cached access" do
     payload = {
       action: "created",
       installation: { id: @installation.github_id },
@@ -206,7 +206,54 @@ class GitHub::Webhooks::RepositoryHandlerTest < ActiveSupport::TestCase
       }
     }
 
-    assert_no_changes -> { @repository.reload.updated_at } do
+    assert_not_called(User::Access, :expire_all) do
+      assert_no_changes -> { @repository.reload.updated_at } do
+        GitHub::Webhooks::RepositoryHandler.handle(payload)
+      end
+    end
+  end
+
+  test "renamed and non-visibility edited webhooks do not expire cached access" do
+    rename_payload = {
+      action: "renamed",
+      installation: { id: @installation.github_id },
+      repository: { id: @repository.github_id, name: "renamed", private: @repository.private, default_branch: "main" }
+    }
+    edit_payload = {
+      action: "edited",
+      installation: { id: @installation.github_id },
+      repository: { id: @repository.github_id, name: "renamed", private: @repository.private, default_branch: "develop" }
+    }
+
+    assert_not_called(User::Access, :expire_all) do
+      GitHub::Webhooks::RepositoryHandler.handle(rename_payload)
+      GitHub::Webhooks::RepositoryHandler.handle(edit_payload)
+    end
+  end
+
+  test "editing an internal repository to private expires cached access" do
+    payload = {
+      action: "edited",
+      installation: { id: @installation.github_id },
+      repository: { id: @repository.github_id, name: @repository.name, visibility: "internal", default_branch: "main" }
+    }
+    Repository.upsert_from_payload!(payload[:repository], @installation)
+    assert @repository.reload.private?
+
+    payload[:repository][:visibility] = "private"
+    assert_called(User::Access, :expire_all) do
+      GitHub::Webhooks::RepositoryHandler.handle(payload)
+    end
+  end
+
+  test "visibility and archival webhooks expire cached access" do
+    payload = {
+      action: "edited",
+      installation: { id: @installation.github_id },
+      repository: { id: @repository.github_id, name: @repository.name, private: !@repository.private, default_branch: "main" }
+    }
+
+    assert_called(User::Access, :expire_all) do
       GitHub::Webhooks::RepositoryHandler.handle(payload)
     end
   end

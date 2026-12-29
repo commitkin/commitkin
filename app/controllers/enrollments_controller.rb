@@ -38,12 +38,12 @@ class EnrollmentsController < ApplicationController
   end
 
   def show
-    set_enrollment(params[:id])
+    set_enrollment(params[:id], fresh: false)
     load_enrollment_page
   end
 
   def destroy
-    set_enrollment(params[:id])
+    set_enrollment(params[:id], fresh: true)
     repository = params[:side] == "producer" ? @producer : @apps.find { it.id == params[:repository_id] }
     raise ActiveRecord::RecordNotFound unless repository
 

@@ -37,6 +37,8 @@ class Library < ApplicationRecord
 
   # Verified and discovered consumer counts for each library, in one query.
   def self.coverage(libraries)
+    return {} if libraries.empty?
+
     Consumer.where(library: libraries).group(:library_id)
       .pluck(:library_id, Arel.sql("COUNT(*) FILTER (WHERE consumers.state = 'enabled')"), Arel.sql("COUNT(*)"))
       .to_h { |id, verified, found| [ id, { verified:, found: } ] }
