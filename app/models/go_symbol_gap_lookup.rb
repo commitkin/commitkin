@@ -197,6 +197,7 @@ class GoSymbolGapLookup
         saved << record
       end
     end
+    @library.broadcast_refresh_later if saved.any?
     saved
   end
 end

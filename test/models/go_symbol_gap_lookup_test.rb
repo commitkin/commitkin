@@ -22,7 +22,12 @@ class GoSymbolGapLookupTest < ActiveSupport::TestCase
       .to_return_json(body: { full_name: "acme/cli-tool", stargazers_count: 420, private: false, archived: false, fork: false })
 
     with_memory_cache do
-      first = GoSymbolGapLookup.new(@library).lookup!([ "github.com/spf13/cobra.Command.ExecuteContext" ])
+      first = nil
+      assert_turbo_stream_broadcasts(@library) do
+        perform_enqueued_jobs do
+          first = GoSymbolGapLookup.new(@library).lookup!([ "github.com/spf13/cobra.Command.ExecuteContext" ])
+        end
+      end
       assert_equal 1, first.size
       assert_equal "acme/cli-tool", first.first.repository_full_name
       assert first.first.symbol_gap?

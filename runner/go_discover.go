@@ -22,6 +22,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"golang.org/x/mod/modfile"
 )
 
 const (
@@ -41,6 +43,7 @@ type goPublicCandidate struct {
 	Version           string           `json:"version,omitempty"`
 	Stars             int              `json:"stars"`
 	Dependents        int              `json:"dependents"`
+	Scorecard         float64          `json:"scorecard,omitempty"`
 	Requires          int              `json:"requires"`
 	LinkedTests       int              `json:"linked_tests"`
 	TestNames         []string         `json:"test_names,omitempty"`
@@ -423,6 +426,9 @@ func selectDiversePublicGoConsumers(candidates []goPublicCandidate, limit int, t
 				symGain += w / math.Pow(1.0+float64(cnt), goDiminishingAlpha)
 			}
 			popMult := 1.0 + 0.15*math.Log2(1.0+float64(max(0, c.Stars))) + 0.08*math.Log2(1.0+float64(max(0, c.Dependents)))
+			if c.Scorecard > 0 {
+				popMult *= 1.0 + 0.03*min(10.0, c.Scorecard)
+			}
 			testBonus := 1.0 + 0.10*math.Log2(1.0+float64(max(0, c.LinkedTests)))
 			costMult := goDepCostWeight(c.Requires)
 			score := (symGain + 0.25) * popMult * testBonus * costMult
@@ -481,8 +487,11 @@ func buildCandidateReasons(c goPublicCandidate, targetSet map[string]bool) []str
 	if c.Stars > 0 {
 		reasons = append(reasons, fmt.Sprintf("%d GitHub stars", c.Stars))
 	}
+	if c.Scorecard > 0 {
+		reasons = append(reasons, fmt.Sprintf("OpenSSF Scorecard %.1f/10 via deps.dev", c.Scorecard))
+	}
 	if c.Dependents > 0 {
-		reasons = append(reasons, fmt.Sprintf("%d dependents on deps.dev", c.Dependents))
+		reasons = append(reasons, fmt.Sprintf("%d dependents", c.Dependents))
 	}
 	return reasons
 }
@@ -510,64 +519,114 @@ func fetchProxyLatestVersion(ctx context.Context, modPath string, cfg goDiscover
 	return payload.Version, nil
 }
 
-type depsDevSampleDependent struct {
-	Module  string
-	Version string
+type depsDevMetadata struct {
+	SourceRepo     string
+	StarsCount     int
+	ForksCount     int
+	ScorecardScore float64
 }
 
-type depsDevDependentsInfo struct {
-	DependentCount         int
-	DirectDependentCount   int
-	IndirectDependentCount int
-	SampleDependents       []depsDevSampleDependent
-}
-
-// fetchDepsDevDependents queries deps.dev v3 API for dependent counts (and sample dependents
-// when provided) of a Go module version.
-func fetchDepsDevDependents(ctx context.Context, modPath, ver string, cfg goDiscoveryHTTPConfig) depsDevDependentsInfo {
+// fetchDepsDevMetadata queries the supported deps.dev v3 package-version and project APIs
+// for a Go module's authoritative SOURCE_REPO relation, stars count, and OpenSSF Scorecard score.
+func fetchDepsDevMetadata(ctx context.Context, modPath, ver string, cfg goDiscoveryHTTPConfig) depsDevMetadata {
 	cfg = cfg.withDefaults()
 	if modPath == "" || ver == "" {
-		return depsDevDependentsInfo{}
+		return depsDevMetadata{}
 	}
-	u := fmt.Sprintf("%s/v3/systems/go/packages/%s/versions/%s:dependents",
+	verURL := fmt.Sprintf("%s/v3/systems/go/packages/%s/versions/%s",
 		strings.TrimRight(cfg.DepsDevBase, "/"),
 		url.PathEscape(modPath),
 		url.PathEscape(ver),
 	)
-	st, _, body, _, err := cfg.doAllowedRequest(ctx, http.MethodGet, u, nil, 1<<20)
+	st, _, body, _, err := cfg.doAllowedRequest(ctx, http.MethodGet, verURL, nil, 512<<10)
 	if err != nil || st != http.StatusOK {
-		return depsDevDependentsInfo{}
+		return depsDevMetadata{}
 	}
-	var payload struct {
-		DependentCount         int `json:"dependentCount"`
-		DirectDependentCount   int `json:"directDependentCount"`
-		IndirectDependentCount int `json:"indirectDependentCount"`
-		SampleDependents       []struct {
-			VersionKey struct {
-				System  string `json:"system"`
-				Name    string `json:"name"`
-				Version string `json:"version"`
-			} `json:"versionKey"`
-		} `json:"sampleDependents"`
+	var verPayload struct {
+		RelatedProjects []struct {
+			ProjectKey struct {
+				ID string `json:"id"`
+			} `json:"projectKey"`
+			RelationType string `json:"relationType"`
+		} `json:"relatedProjects"`
 	}
-	if json.Unmarshal(body, &payload) != nil {
-		return depsDevDependentsInfo{}
+	if json.Unmarshal(body, &verPayload) != nil {
+		return depsDevMetadata{}
 	}
-	samples := make([]depsDevSampleDependent, 0, len(payload.SampleDependents))
-	for _, s := range payload.SampleDependents {
-		if s.VersionKey.Name != "" && s.VersionKey.Version != "" {
-			samples = append(samples, depsDevSampleDependent{
-				Module:  s.VersionKey.Name,
-				Version: s.VersionKey.Version,
-			})
+	var projectID string
+	for _, rp := range verPayload.RelatedProjects {
+		if rp.RelationType == "SOURCE_REPO" && rp.ProjectKey.ID != "" {
+			projectID = rp.ProjectKey.ID
+			break
 		}
 	}
-	return depsDevDependentsInfo{
-		DependentCount:         payload.DependentCount,
-		DirectDependentCount:   payload.DirectDependentCount,
-		IndirectDependentCount: payload.IndirectDependentCount,
-		SampleDependents:       samples,
+	if projectID == "" {
+		return depsDevMetadata{}
 	}
+	out := depsDevMetadata{}
+	if m := githubPathRegexp.FindStringSubmatch(projectID); len(m) == 2 {
+		out.SourceRepo = strings.ToLower(m[1])
+	}
+	projURL := fmt.Sprintf("%s/v3/projects/%s",
+		strings.TrimRight(cfg.DepsDevBase, "/"),
+		url.PathEscape(projectID),
+	)
+	st, _, pbody, _, err := cfg.doAllowedRequest(ctx, http.MethodGet, projURL, nil, 512<<10)
+	if err != nil || st != http.StatusOK {
+		return out
+	}
+	var projPayload struct {
+		StarsCount int `json:"starsCount"`
+		ForksCount int `json:"forksCount"`
+		Scorecard  *struct {
+			OverallScore float64 `json:"overallScore"`
+		} `json:"scorecard"`
+	}
+	if json.Unmarshal(pbody, &projPayload) == nil {
+		out.StarsCount = projPayload.StarsCount
+		out.ForksCount = projPayload.ForksCount
+		if projPayload.Scorecard != nil && projPayload.Scorecard.OverallScore > 0 {
+			out.ScorecardScore = projPayload.Scorecard.OverallScore
+		}
+	}
+	return out
+}
+
+// fetchGitHubGoModModule reads the matched go.mod file from a public GitHub repository
+// to obtain its exact declared module path (preserving /v2+ suffixes, nested module paths,
+// vanity paths, and case) and confirm it requires producerModule.
+func fetchGitHubGoModModule(ctx context.Context, repo, manifestPath, producerModule string, cfg goDiscoveryHTTPConfig) (string, bool) {
+	cfg = cfg.withDefaults()
+	if !validRepo(repo) || manifestPath == "" {
+		return "", false
+	}
+	cleanPath := path.Clean(strings.TrimPrefix(manifestPath, "/"))
+	if cleanPath == "." || strings.HasPrefix(cleanPath, "..") || path.Base(cleanPath) != "go.mod" {
+		return "", false
+	}
+	segments := strings.Split(cleanPath, "/")
+	for i, s := range segments {
+		segments[i] = url.PathEscape(s)
+	}
+	u := fmt.Sprintf("%s/repos/%s/contents/%s", strings.TrimRight(cfg.GitHubBase, "/"), repo, strings.Join(segments, "/"))
+	headers := githubSearchHeaders(cfg.GitHubToken)
+	headers["Accept"] = "application/vnd.github.raw+json"
+	st, _, body, _, err := cfg.doAllowedRequest(ctx, http.MethodGet, u, headers, goDiscoverySingleFileCap)
+	if err != nil || st != http.StatusOK {
+		return "", false
+	}
+	mf, err := modfile.Parse(cleanPath, body, nil)
+	if err != nil || mf.Module == nil || mf.Module.Mod.Path == "" {
+		return "", false
+	}
+	requiresProducer := false
+	for _, req := range mf.Require {
+		if req.Mod.Path == producerModule {
+			requiresProducer = true
+			break
+		}
+	}
+	return mf.Module.Mod.Path, requiresProducer
 }
 
 type goSymbolLookupCacheEntry struct {
@@ -965,38 +1024,20 @@ func discoverPublicGoConsumers(ctx context.Context, producerModule, producerOwne
 		}
 	}
 
-	// Best-effort: fetch producer latest version, deps.dev sample dependents, and producer source.
+	// Best-effort: fetch producer latest version and source for full go/types resolution.
 	var producerSrc *goModuleSource
-	var producerDeps depsDevDependentsInfo
 	if ver, err := fetchProxyLatestVersion(ctx, producerModule, cfg); err == nil {
 		report.ProducerVersion = ver
-		producerDeps = fetchDepsDevDependents(ctx, producerModule, ver, cfg)
 		if src, _, err := fetchGoModuleSourcesRange(ctx, producerModule, ver, cfg); err == nil {
 			producerSrc = src
 		}
 	}
 
-	type seedCandidate struct {
-		repo    string
-		modPath string
-		version string
-	}
-	var seeds []seedCandidate
-	for _, s := range producerDeps.SampleDependents {
-		seeds = append(seeds, seedCandidate{modPath: s.Module, version: s.Version})
-	}
-
-	// Step 1: Also discover candidate public Go repos mentioning producerModule in go.mod via GitHub search.
+	// Step 1: Discover candidate public Go repos mentioning producerModule in go.mod via GitHub search.
 	q := fmt.Sprintf(`"%s" filename:go.mod`, producerModule)
 	cache := newGoSymbolLookupCache("", defaultSymbolCacheTTL)
 	searchHits, _, searchErr := searchGitHubCode(ctx, q, producerOwner, cfg, cache)
-	for _, hit := range searchHits {
-		seeds = append(seeds, seedCandidate{
-			repo:    hit.Repository,
-			modPath: "github.com/" + strings.ToLower(hit.Repository),
-		})
-	}
-	if len(seeds) == 0 && searchErr != nil {
+	if len(searchHits) == 0 && searchErr != nil {
 		report.Error = searchErr.Error()
 		return report
 	}
@@ -1006,42 +1047,11 @@ func discoverPublicGoConsumers(ctx context.Context, producerModule, producerOwne
 	var rawCandidates []goPublicCandidate
 	budget := max(limit*3, 20)
 
-	for _, seed := range seeds {
+	for _, hit := range searchHits {
 		if len(rawCandidates) >= budget || ctx.Err() != nil {
 			break
 		}
-		modPath := strings.TrimSpace(seed.modPath)
-		if modPath == "" || isProducerModuleCopy(modPath, producerModule) {
-			continue
-		}
-		modKey := strings.ToLower(modPath)
-		if seenMods[modKey] {
-			continue
-		}
-		seenMods[modKey] = true
-
-		ver := seed.version
-		if ver == "" {
-			var err error
-			ver, err = fetchProxyLatestVersion(ctx, modPath, cfg)
-			if err != nil {
-				continue
-			}
-		}
-
-		repoName := seed.repo
-		vanitySrc := ""
-		if repoName == "" {
-			resolvedRepo, srcKind, _ := resolveGoVanityRepo(ctx, modPath, ver, cfg)
-			if resolvedRepo == "" {
-				continue
-			}
-			repoName = resolvedRepo
-			vanitySrc = srcKind
-		} else {
-			_, vanitySrc, _ = resolveGoVanityRepo(ctx, modPath, ver, cfg)
-		}
-
+		repoName := strings.TrimSpace(hit.Repository)
 		owner, _, _ := strings.Cut(repoName, "/")
 		if producerOwner != "" && strings.EqualFold(owner, producerOwner) {
 			continue
@@ -1050,7 +1060,27 @@ func discoverPublicGoConsumers(ctx context.Context, producerModule, producerOwne
 		if seenRepos[repoKey] {
 			continue
 		}
+
+		// Read the matched go.mod file to get its exact declared module path (preserving
+		// /v2+ major suffixes, nested module paths, vanity domains, and case).
+		modPath, requiresProducer := fetchGitHubGoModModule(ctx, repoName, hit.Path, producerModule, cfg)
+		if modPath == "" {
+			continue
+		}
+		if !requiresProducer || isProducerModuleCopy(modPath, producerModule) {
+			continue
+		}
+		modKey := strings.ToLower(modPath)
+		if seenMods[modKey] {
+			continue
+		}
+		seenMods[modKey] = true
 		seenRepos[repoKey] = true
+
+		ver, err := fetchProxyLatestVersion(ctx, modPath, cfg)
+		if err != nil {
+			continue
+		}
 
 		meta, err := fetchGitHubRepoMeta(ctx, repoName, cfg)
 		if err != nil || meta == nil || meta.Archived || meta.Fork || meta.Private {
@@ -1058,6 +1088,12 @@ func discoverPublicGoConsumers(ctx context.Context, producerModule, producerOwne
 		}
 		if meta.FullName != "" {
 			repoName = meta.FullName
+		}
+
+		_, vanitySrc, _ := resolveGoVanityRepo(ctx, modPath, ver, cfg)
+		depsMeta := fetchDepsDevMetadata(ctx, modPath, ver, cfg)
+		if vanitySrc == "" && depsMeta.SourceRepo != "" {
+			vanitySrc = "deps_dev_source"
 		}
 
 		src, rstats, err := fetchGoModuleSourcesRange(ctx, modPath, ver, cfg)
@@ -1068,14 +1104,14 @@ func discoverPublicGoConsumers(ctx context.Context, producerModule, producerOwne
 		if usage.SelfCopy || len(usage.Symbols) == 0 {
 			continue
 		}
-		deps := fetchDepsDevDependents(ctx, src.Module, ver, cfg)
+		stars := max(meta.Stars, depsMeta.StarsCount)
 		statsCopy := rstats
 		rawCandidates = append(rawCandidates, goPublicCandidate{
 			Repository:      repoName,
 			CanonicalModule: usage.CanonicalModule,
 			Version:         ver,
-			Stars:           meta.Stars,
-			Dependents:      deps.DependentCount,
+			Stars:           stars,
+			Scorecard:       depsMeta.ScorecardScore,
 			Requires:        usage.Requires,
 			LinkedTests:     usage.LinkedTests,
 			TestNames:       usage.TestNames,
@@ -1135,6 +1171,7 @@ type analyzeGoStdinCandidate struct {
 	Version      string            `json:"version,omitempty"`
 	Stars        int               `json:"stars"`
 	Dependents   int               `json:"dependents"`
+	Scorecard    float64           `json:"scorecard,omitempty"`
 	VanitySource string            `json:"vanity_source,omitempty"`
 	GoMod        string            `json:"go_mod"`
 	Files        map[string]string `json:"files"`
@@ -1212,6 +1249,7 @@ func analyzeGoDiscoveryFromStdin(r io.Reader) goPublicDiscoveryReport {
 			Version:         cand.Version,
 			Stars:           cand.Stars,
 			Dependents:      cand.Dependents,
+			Scorecard:       cand.Scorecard,
 			Requires:        usage.Requires,
 			LinkedTests:     usage.LinkedTests,
 			TestNames:       usage.TestNames,

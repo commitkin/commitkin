@@ -590,8 +590,9 @@ func TestGoDiscoverEndToEndWithDepsDevRangeZipAndGapFill(t *testing.T) {
 		"go.mod": []byte("module example.org/mylib\n\ngo 1.24\n"),
 		"lib.go": []byte("package mylib\nfunc Alpha() {}\nfunc RareFeature() {}\n"),
 	})
-	consumerZip := buildTestGoZip(t, "vanity.example/app@v0.5.0/", map[string][]byte{
-		"go.mod":       []byte("module vanity.example/app\n\ngo 1.24\n\nrequire example.org/mylib v1.0.0\n"),
+	consumerGoMod := "module vanity.example/App/v2\n\ngo 1.24\n\nrequire example.org/mylib v1.0.0\n"
+	consumerZip := buildTestGoZip(t, "vanity.example/App/v2@v2.5.0/", map[string][]byte{
+		"go.mod":       []byte(consumerGoMod),
 		"main.go":      []byte("package main\nimport \"example.org/mylib\"\nfunc Run() { mylib.Alpha() }\n"),
 		"main_test.go": []byte("package main\nimport \"testing\"\nfunc TestRun(t *testing.T) { Run() }\n"),
 	})
@@ -602,12 +603,14 @@ func TestGoDiscoverEndToEndWithDepsDevRangeZipAndGapFill(t *testing.T) {
 			_ = json.NewEncoder(w).Encode(map[string]string{"Version": "v1.0.0"})
 		case "/example.org/mylib/@v/v1.0.0.zip":
 			serveBytesWithRange(producerZip, nil)(w, r)
-		case "/vanity.example/app/@v/v0.5.0.info":
+		case "/vanity.example/!app/v2/@latest":
+			_ = json.NewEncoder(w).Encode(map[string]string{"Version": "v2.5.0"})
+		case "/vanity.example/!app/v2/@v/v2.5.0.info":
 			_ = json.NewEncoder(w).Encode(map[string]any{
-				"Version": "v0.5.0",
+				"Version": "v2.5.0",
 				"Origin":  map[string]any{"URL": "https://github.com/acme/vanity-app"},
 			})
-		case "/vanity.example/app/@v/v0.5.0.zip":
+		case "/vanity.example/!app/v2/@v/v2.5.0.zip":
 			serveBytesWithRange(consumerZip, nil)(w, r)
 		default:
 			http.NotFound(w, r)
@@ -616,16 +619,23 @@ func TestGoDiscoverEndToEndWithDepsDevRangeZipAndGapFill(t *testing.T) {
 	defer proxySrv.Close()
 
 	depsSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.Contains(r.URL.RawPath+r.URL.Path, "example.org") {
+		raw := r.URL.EscapedPath()
+		switch {
+		case strings.Contains(raw, "/v3/systems/go/packages/") && strings.Contains(raw, "/versions/v2.5.0"):
 			_ = json.NewEncoder(w).Encode(map[string]any{
-				"dependentCount": 12,
-				"sampleDependents": []map[string]any{
-					{"versionKey": map[string]any{"system": "GO", "name": "vanity.example/app", "version": "v0.5.0"}},
+				"relatedProjects": []map[string]any{
+					{"projectKey": map[string]string{"id": "github.com/acme/vanity-app"}, "relationType": "SOURCE_REPO"},
 				},
 			})
-			return
+		case strings.Contains(raw, "/v3/projects/"):
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"starsCount": 320,
+				"forksCount": 40,
+				"scorecard":  map[string]any{"overallScore": 7.4},
+			})
+		default:
+			http.NotFound(w, r)
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"dependentCount": 7})
 	}))
 	defer depsSrv.Close()
 
@@ -641,7 +651,13 @@ func TestGoDiscoverEndToEndWithDepsDevRangeZipAndGapFill(t *testing.T) {
 				})
 				return
 			}
-			_ = json.NewEncoder(w).Encode(map[string]any{"items": []any{}})
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"items": []map[string]any{
+					{"path": "v2/go.mod", "repository": map[string]any{"full_name": "acme/vanity-app", "fork": false, "private": false}},
+				},
+			})
+		case "/repos/acme/vanity-app/contents/v2/go.mod":
+			_, _ = w.Write([]byte(consumerGoMod))
 		case "/repos/acme/vanity-app":
 			_ = json.NewEncoder(w).Encode(map[string]any{"full_name": "acme/vanity-app", "stargazers_count": 320, "default_branch": "main"})
 		case "/repos/niche/rare-caller":
@@ -671,10 +687,10 @@ func TestGoDiscoverEndToEndWithDepsDevRangeZipAndGapFill(t *testing.T) {
 		t.Fatalf("unexpected report error: %s", report.Error)
 	}
 	if len(report.Selected) != 1 || report.Selected[0].Repository != "acme/vanity-app" {
-		t.Fatalf("expected acme/vanity-app selected via vanity proxy_origin, got %+v", report.Selected)
+		t.Fatalf("expected acme/vanity-app selected via matched v2/go.mod module path, got %+v", report.Selected)
 	}
-	if report.Selected[0].VanitySource != "proxy_origin" || report.Selected[0].Dependents != 7 {
-		t.Fatalf("expected proxy_origin and deps.dev dependents=7, got %+v", report.Selected[0])
+	if report.Selected[0].CanonicalModule != "vanity.example/App/v2" || report.Selected[0].VanitySource != "proxy_origin" || report.Selected[0].Scorecard != 7.4 {
+		t.Fatalf("expected canonical module vanity.example/App/v2, proxy_origin, and scorecard=7.4, got %+v", report.Selected[0])
 	}
 	if len(report.GapSuggestions) != 1 || report.GapSuggestions[0].Repository != "niche/rare-caller" {
 		t.Fatalf("expected gap suggestion niche/rare-caller for uncovered RareFeature, got %+v", report.GapSuggestions)

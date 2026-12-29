@@ -31,7 +31,7 @@ class GoPublicDiscovery
     module_path = @library.name
     producer_version = @proxy_client.latest_version(module_path)
     producer_sources = fetch_producer_sources(module_path, producer_version)
-    seeds = collect_seeds(module_path, producer_version)
+    seeds = collect_seeds(module_path)
     excluded = excluded_repositories
 
     inspected = inspect_candidates(module_path, seeds, excluded)
@@ -61,33 +61,22 @@ class GoPublicDiscovery
     nil
   end
 
-  def collect_seeds(module_path, producer_version)
-    seeds = []
-    if producer_version.present?
-      deps_info = @deps_dev_client.dependents(module_path, producer_version)
-      deps_info.sample_dependents.each do |sample|
-        seeds << { module_path: sample[:module], version: sample[:version], repository: nil }
-      end
-    end
-
-    search_github_go_mod(module_path).each do |repo|
-      seeds << { module_path: "github.com/#{repo.downcase}", version: nil, repository: repo }
-    end
-
-    seeds
-  end
-
-  def search_github_go_mod(module_path)
+  def collect_seeds(module_path)
     owner = @library.repository.owner.downcase
     @library.repository.github_installation.with_rest_client do |api|
       result = api.search_code(%("#{module_path}" filename:go.mod), per_page: 30)
+      seen = Set.new
       Array(result.items).filter_map do |item|
         repo = item.repository
         next unless repo && !repo.fork && !repo.private
         next if repo.full_name.blank? || repo.full_name.split("/", 2).first.downcase == owner
 
-        repo.full_name
-      end.uniq(&:downcase)
+        manifest_path = item.path.to_s
+        next unless File.basename(manifest_path) == "go.mod" && !manifest_path.include?("vendor/")
+        next unless seen.add?([ repo.full_name.downcase, manifest_path ])
+
+        { repository: repo.full_name, manifest_path: }
+      end
     end
   rescue Octokit::Error, Faraday::Error
     []
@@ -115,22 +104,26 @@ class GoPublicDiscovery
       seeds.each do |seed|
         break if candidates.size >= MAX_CANDIDATE_INSPECTIONS
 
-        mod = seed[:module_path].to_s.strip
-        next if mod.blank? || producer_module_copy?(mod, producer_module)
-        next unless seen_modules.add?(mod.downcase)
-
-        version = seed[:version].presence || @proxy_client.latest_version(mod)
-        next if version.blank?
-
-        resolved = @proxy_client.resolve_vanity_repo(mod, version)
-        repo_name = seed[:repository].presence || resolved&.dig(:repository)
+        repo_name = seed[:repository].to_s.strip
         next if repo_name.blank?
 
         repo_key = repo_name.downcase
-        next if repo_key.split("/", 2).first == producer_owner || excluded.include?(repo_key) || !seen_repos.add?(repo_key)
+        next if repo_key.split("/", 2).first == producer_owner || excluded.include?(repo_key) || seen_repos.include?(repo_key)
+
+        mod = read_declared_module(api, repo_name, seed[:manifest_path], producer_module)
+        next if mod.blank? || producer_module_copy?(mod, producer_module)
+        next unless seen_modules.add?(mod.downcase)
+
+        seen_repos.add(repo_key)
+        version = @proxy_client.latest_version(mod)
+        next if version.blank?
 
         meta = fetch_public_repo_metadata(api, repo_name)
         next unless meta
+
+        resolved = @proxy_client.resolve_vanity_repo(mod, version)
+        deps_meta = @deps_dev_client.module_metadata(mod, version)
+        vanity_source = resolved&.dig(:source).presence || (deps_meta.source_repo.present? ? "deps_dev_source" : "")
 
         sources = begin
           @proxy_client.fetch_module_sources(mod, version)
@@ -138,13 +131,13 @@ class GoPublicDiscovery
           next
         end
 
-        dependents = @deps_dev_client.dependents(mod, version).dependent_count
         candidates << {
           "repository" => meta[:full_name],
           "version" => version,
-          "stars" => meta[:stars],
-          "dependents" => dependents,
-          "vanity_source" => resolved&.dig(:source).to_s,
+          "stars" => [ meta[:stars], deps_meta.stars_count ].max,
+          "dependents" => 0,
+          "scorecard" => deps_meta.scorecard_score,
+          "vanity_source" => vanity_source,
           "go_mod" => sources.go_mod,
           "files" => sources.files
         }
@@ -152,6 +145,22 @@ class GoPublicDiscovery
     end
 
     candidates
+  end
+
+  # Reads the exact matched go.mod file from GitHub so /v2+ suffixes, nested modules,
+  # vanity domains, and case-sensitive paths are preserved when querying proxy.golang.org.
+  def read_declared_module(api, repo_name, manifest_path, producer_module)
+    return nil if manifest_path.blank?
+
+    file = GitHub::API.unless_denied { api.contents(repo_name, path: manifest_path) }
+    return nil unless file && file.type == "file" && file.content.present?
+
+    manifest = GoManifest.parse(GitHub::API.decode_text(file.content))
+    return nil unless manifest && manifest.name.present? && manifest.match(producer_module)
+
+    manifest.name
+  rescue Octokit::Error, Faraday::Error
+    nil
   end
 
   def fetch_public_repo_metadata(api, repo_name)
@@ -217,6 +226,7 @@ class GoPublicDiscovery
         "version" => cand["version"],
         "stars" => cand["stars"].to_i,
         "dependents" => cand["dependents"].to_i,
+        "scorecard" => cand["scorecard"].to_f,
         "requires" => cand["go_mod"].to_s.scan(/^\s*(?:require\s+)?[a-z0-9.-]+\.[a-z0-9-]+\S+\s+v\d/i).size,
         "linked_tests" => extracted[:linked_tests],
         "test_names" => extracted[:test_names],
@@ -320,6 +330,7 @@ class GoPublicDiscovery
         end
 
         pop_mult = 1.0 + 0.15 * Math.log2(1.0 + [ cand["stars"].to_i, 0 ].max) + 0.08 * Math.log2(1.0 + [ cand["dependents"].to_i, 0 ].max)
+        pop_mult *= 1.0 + 0.03 * [ cand["scorecard"].to_f, 10.0 ].min if cand["scorecard"].to_f.positive?
         test_bonus = 1.0 + 0.10 * Math.log2(1.0 + [ cand["linked_tests"].to_i, 0 ].max)
         cost_mult = 1.0 / (1.0 + [ cand["requires"].to_i - 50, 0 ].max / 100.0)
         score = (sym_gain + 0.25) * pop_mult * test_bonus * cost_mult
@@ -352,7 +363,8 @@ class GoPublicDiscovery
     end
     reasons << "#{cand["linked_tests"]} test(s) statically reach module APIs" if cand["linked_tests"].to_i.positive?
     reasons << "#{cand["stars"]} GitHub stars" if cand["stars"].to_i.positive?
-    reasons << "#{cand["dependents"]} dependents on deps.dev" if cand["dependents"].to_i.positive?
+    reasons << format("OpenSSF Scorecard %.1f/10 via deps.dev", cand["scorecard"].to_f) if cand["scorecard"].to_f.positive?
+    reasons << "#{cand["dependents"]} dependents" if cand["dependents"].to_i.positive?
     reasons
   end
 
