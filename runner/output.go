@@ -17,6 +17,30 @@ func printRetries(retries map[string]string) {
 	}
 }
 
+func printStaticRisk(risk *goStaticRisk) {
+	if risk == nil {
+		return
+	}
+	var details []string
+	if risk.PriorityRank > 0 {
+		details = append(details, fmt.Sprintf("rank #%d", risk.PriorityRank))
+	}
+	if risk.Score > 0 {
+		details = append(details, fmt.Sprintf("score %.2f", risk.Score))
+	}
+	if len(risk.MatchedChanges) > 0 {
+		details = append(details, "matched "+strings.Join(risk.MatchedChanges, ", "))
+	}
+	if risk.DedupReason != "" {
+		details = append(details, "demoted "+risk.DedupReason)
+	}
+	suffix := ""
+	if len(details) > 0 {
+		suffix = " (" + strings.Join(details, "; ") + ")"
+	}
+	fmt.Printf("  Static risk: %s%s\n", risk.Level, suffix)
+}
+
 type quietOutput struct{}
 
 func localOutput(ctx context.Context, verbose bool) context.Context {

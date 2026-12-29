@@ -32,6 +32,7 @@ class CLIInvestigationsTest < ActionDispatch::IntegrationTest
       app.fetch("environment").values_at("prepared_image", "prepared_config", "prepared_platform")
     assert_equal [ "sha256:" + "1" * 64, "sha256:" + "2" * 64 ],
       app.fetch("environment").values_at("prepared_files_v1", "prepared_runtime_v1")
+    assert_equal "high", app.dig("static_risk", "level")
     assert_not_includes response.body, "ignored"
     [ { number: @run.number }, { head: @run.head_sha } ].each do |selector|
       investigate(producer: @producer.full_name, **selector)
@@ -145,7 +146,9 @@ class CLIInvestigationsTest < ActionDispatch::IntegrationTest
       base_sha: @run.base_sha, consumer_sha: generate(:git_sha))
     pass = { "status" => "pass", "artifact" => "a" * 64, "installed" => "a" * 64, "dependencies" => "b" * 64, "dependency_schema" => "rubygems-v2" }
     failure = pass.merge("status" => "fail", "failure" => "sensitive")
-    execution.report!("base" => [ pass ], "candidate" => [ failure ], "retries" => { "base" => "test_timeout" }, "environment" => {
+    execution.report!("base" => [ pass ], "candidate" => [ failure ], "retries" => { "base" => "test_timeout" },
+      "static_risk" => { "level" => "high", "score" => 10.0, "matched_changes" => [ "example.com/lib.Screen.SetPointerShape" ] },
+      "environment" => {
       "platform" => "linux/amd64", "ignored" => "ignored", "image" => "sha256:" + "c" * 64, "image_config" => "sha256:" + "a" * 64,
       "prepared_image" => "sha256:" + "e" * 64, "prepared_config" => "sha256:" + "f" * 64, "prepared_platform" => "linux/amd64",
       "prepared_files_v1" => "sha256:" + "1" * 64, "prepared_runtime_v1" => "sha256:" + "2" * 64,

@@ -1,0 +1,1400 @@
+package main
+
+import (
+	"archive/tar"
+	"bufio"
+	"bytes"
+	"compress/gzip"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"go/ast"
+	"go/build/constraint"
+	"go/format"
+	"go/parser"
+	"go/token"
+	"go/types"
+	"io"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"sort"
+	"strings"
+
+	"golang.org/x/mod/modfile"
+)
+
+const (
+	maxGoSourceFileBytes  = 2 << 20
+	maxGoModuleTotalBytes = 32 << 20
+	maxGoArchiveEntries   = 200_000
+)
+
+type goModuleSource struct {
+	Module   string
+	Requires int
+	Files    map[string]string
+}
+
+type goFunctionInfo struct {
+	Name       string
+	File       string
+	Package    string
+	Exported   bool
+	Test       bool
+	TestFile   bool
+	Init       bool
+	BodyDigest string
+	Calls      []string
+	Types      []string
+	Positional []string
+	Keyed      []string
+	EmptyLits  []string
+}
+
+type goModuleAnalysis struct {
+	Module    string
+	Functions []goFunctionInfo
+	Imports   map[string][]string
+	TestNames []string
+	Packages  map[string]*types.Package
+	Errors    int
+	Skipped   int
+}
+
+type goAPIChange struct {
+	Package  string `json:"package"`
+	Owner    string `json:"owner,omitempty"`
+	Name     string `json:"name"`
+	Symbol   string `json:"symbol"`
+	Kind     string `json:"kind"`
+	Action   string `json:"action"`
+	Breaking bool   `json:"breaking,omitempty"`
+	Via      string `json:"via,omitempty"`
+}
+
+type goAPISummary struct {
+	Module          string        `json:"module"`
+	ChangedPackages []string      `json:"changed_packages,omitempty"`
+	Changes         []goAPIChange `json:"changes,omitempty"`
+}
+
+type goAPIDiff struct {
+	Module          string
+	ChangedPackages []string
+	Changes         []goAPIChange
+	base            *goModuleSource
+	candidate       *goModuleSource
+}
+
+func (d *goAPIDiff) summary() *goAPISummary {
+	if d == nil {
+		return nil
+	}
+	return &goAPISummary{
+		Module:          d.Module,
+		ChangedPackages: d.ChangedPackages,
+		Changes:         d.Changes,
+	}
+}
+
+// readGoModuleArchive reads a Go module's go.mod and .go sources from a .tar or .tar.gz archive
+// relative to manifestPath (e.g. "go.mod" or "sub/go.mod"), skipping vendor, testdata, dot/underscore
+// directories, and nested modules.
+func readGoModuleArchive(archivePath, manifestPath string) (*goModuleSource, error) {
+	f, err := os.Open(archivePath)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+
+	br := bufio.NewReader(f)
+	header, err := br.Peek(2)
+	if err != nil && !errors.Is(err, io.EOF) {
+		return nil, err
+	}
+	var reader io.Reader = br
+	if len(header) == 2 && header[0] == 0x1f && header[1] == 0x8b {
+		gz, err := gzip.NewReader(br)
+		if err != nil {
+			return nil, err
+		}
+		defer gz.Close()
+		reader = gz
+	}
+
+	manifestRel := path.Clean(filepath.ToSlash(manifestPath))
+	if manifestRel == "" || manifestRel == "." {
+		manifestRel = "go.mod"
+	}
+	modDir := path.Dir(manifestRel)
+
+	var modData []byte
+	rawFiles := map[string]string{}
+	nestedMods := map[string]bool{}
+	var totalBytes int64
+
+	tr := tar.NewReader(reader)
+	entries := 0
+	for {
+		hdr, err := tr.Next()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return nil, err
+		}
+		entries++
+		if entries > maxGoArchiveEntries {
+			return nil, errors.New("archive exceeds entry limit")
+		}
+		if hdr.Typeflag != tar.TypeReg && hdr.Typeflag != tar.TypeRegA {
+			continue
+		}
+		rel := stripArchivePrefix(hdr.Name)
+		if rel == "" {
+			continue
+		}
+		var inMod string
+		if modDir == "." {
+			inMod = rel
+		} else if trimmed, ok := strings.CutPrefix(rel, modDir+"/"); ok {
+			inMod = trimmed
+		} else {
+			continue
+		}
+		inMod = path.Clean(inMod)
+		if inMod == "." || inMod == ".." || strings.HasPrefix(inMod, "../") || strings.HasPrefix(inMod, "/") {
+			continue
+		}
+		if inMod == "go.mod" {
+			if hdr.Size > maxGoSourceFileBytes {
+				return nil, errors.New("go.mod exceeds size limit")
+			}
+			modData, err = io.ReadAll(io.LimitReader(tr, maxGoSourceFileBytes+1))
+			if err != nil {
+				return nil, err
+			}
+			continue
+		}
+		if path.Base(inMod) == "go.mod" {
+			nestedMods[path.Dir(inMod)] = true
+			continue
+		}
+		if !strings.HasSuffix(inMod, ".go") || shouldSkipGoPath(inMod) {
+			continue
+		}
+		if hdr.Size < 0 || hdr.Size > maxGoSourceFileBytes {
+			continue
+		}
+		if totalBytes+hdr.Size > maxGoModuleTotalBytes {
+			continue
+		}
+		data, err := io.ReadAll(io.LimitReader(tr, maxGoSourceFileBytes+1))
+		if err != nil {
+			return nil, err
+		}
+		if int64(len(data)) > maxGoSourceFileBytes || totalBytes+int64(len(data)) > maxGoModuleTotalBytes {
+			continue
+		}
+		totalBytes += int64(len(data))
+		rawFiles[inMod] = string(data)
+	}
+
+	if len(modData) == 0 {
+		return nil, fmt.Errorf("missing %s in archive", manifestRel)
+	}
+	mf, err := modfile.Parse("go.mod", modData, nil)
+	if err != nil || mf.Module == nil || mf.Module.Mod.Path == "" {
+		return nil, fmt.Errorf("invalid go.mod in archive: %w", err)
+	}
+
+	files := make(map[string]string, len(rawFiles))
+	for name, src := range rawFiles {
+		if inNestedModule(name, nestedMods) {
+			continue
+		}
+		files[name] = src
+	}
+
+	return &goModuleSource{
+		Module:   mf.Module.Mod.Path,
+		Requires: len(mf.Require),
+		Files:    files,
+	}, nil
+}
+
+func stripArchivePrefix(name string) string {
+	clean := strings.TrimPrefix(filepath.ToSlash(name), "./")
+	clean = strings.TrimPrefix(clean, "/")
+	if _, rest, ok := strings.Cut(clean, "/"); ok {
+		return rest
+	}
+	return ""
+}
+
+func shouldSkipGoPath(rel string) bool {
+	parts := strings.Split(rel, "/")
+	for _, seg := range parts[:len(parts)-1] {
+		if seg == "" || seg == "vendor" || seg == "testdata" || strings.HasPrefix(seg, ".") || strings.HasPrefix(seg, "_") {
+			return true
+		}
+	}
+	base := parts[len(parts)-1]
+	return strings.HasPrefix(base, ".") || strings.HasPrefix(base, "_")
+}
+
+func inNestedModule(rel string, nestedMods map[string]bool) bool {
+	for dir := path.Dir(rel); dir != "." && dir != ""; dir = path.Dir(dir) {
+		if nestedMods[dir] {
+			return true
+		}
+	}
+	return false
+}
+
+func isInternalGoPackage(rel string) bool {
+	for _, seg := range strings.Split(path.Dir(rel), "/") {
+		if seg == "internal" {
+			return true
+		}
+	}
+	return false
+}
+
+func isIgnoredGoBuild(src string) bool {
+	for _, line := range strings.Split(src, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" {
+			continue
+		}
+		if strings.HasPrefix(trimmed, "package ") {
+			return false
+		}
+		if expr, err := constraint.Parse(trimmed); err == nil {
+			// Skip files explicitly marked `//go:build ignore` (scripts/generators).
+			if !expr.Eval(func(tag string) bool { return tag != "ignore" }) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+var nonLinuxGOOS = map[string]bool{
+	"aix": true, "android": true, "darwin": true, "dragonfly": true, "freebsd": true,
+	"hurd": true, "illumos": true, "ios": true, "js": true, "netbsd": true,
+	"openbsd": true, "plan9": true, "solaris": true, "wasip1": true, "windows": true, "zos": true,
+}
+
+var nonAMD64GOARCH = map[string]bool{
+	"386": true, "arm": true, "arm64": true, "loong64": true, "mips": true,
+	"mips64": true, "mips64le": true, "mipsle": true, "ppc64": true, "ppc64le": true,
+	"riscv64": true, "s390x": true, "wasm": true,
+}
+
+// matchesTypeCheckPlatform filters platform-specific Go files to a single consistent target
+// (linux/amd64 plus any caller-specified build tags) so go/types avoids duplicate declarations
+// across *_unix.go / *_win.go / *_plan9.go variants while keeping custom-tagged files active.
+func matchesTypeCheckPlatform(filename, src string, extraTags map[string]bool) bool {
+	if isIgnoredGoBuild(src) {
+		return false
+	}
+	base := strings.TrimSuffix(path.Base(filename), ".go")
+	base = strings.TrimSuffix(base, "_test")
+	parts := strings.Split(base, "_")
+	if len(parts) >= 2 {
+		last := parts[len(parts)-1]
+		if nonLinuxGOOS[last] || nonAMD64GOARCH[last] {
+			return false
+		}
+		if len(parts) >= 3 && nonLinuxGOOS[parts[len(parts)-2]] {
+			return false
+		}
+	}
+	hasGoBuild := false
+	var plusBuild []constraint.Expr
+	for _, line := range strings.Split(src, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" {
+			continue
+		}
+		if strings.HasPrefix(trimmed, "package ") {
+			break
+		}
+		if !strings.HasPrefix(trimmed, "//") {
+			continue
+		}
+		if constraint.IsGoBuild(trimmed) {
+			hasGoBuild = true
+			if expr, err := constraint.Parse(trimmed); err == nil {
+				return evalTypeCheckTag(expr, extraTags)
+			}
+		} else if !hasGoBuild && constraint.IsPlusBuild(trimmed) {
+			if expr, err := constraint.Parse(trimmed); err == nil {
+				plusBuild = append(plusBuild, expr)
+			}
+		}
+	}
+	for _, expr := range plusBuild {
+		if !evalTypeCheckTag(expr, extraTags) {
+			return false
+		}
+	}
+	return true
+}
+
+func evalTypeCheckTag(expr constraint.Expr, extraTags map[string]bool) bool {
+	return expr.Eval(func(tag string) bool {
+		switch tag {
+		case "linux", "unix", "amd64", "gc", "go1.1", "go1.18", "go1.19", "go1.20",
+			"go1.21", "go1.22", "go1.23", "go1.24", "go1.25", "go1.26", "go1.27":
+			return true
+		case "ignore", "cgo":
+			return false
+		}
+		if nonLinuxGOOS[tag] || nonAMD64GOARCH[tag] {
+			return false
+		}
+		if extraTags[tag] {
+			return true
+		}
+		return false
+	})
+}
+
+type goTypeResolver map[string]*types.Package
+
+func (r goTypeResolver) Import(pkg string) (*types.Package, error) {
+	if p := r[pkg]; p != nil {
+		return p, nil
+	}
+	name := path.Base(pkg)
+	if !token.IsIdentifier(name) {
+		name = "unknown"
+	}
+	p := types.NewPackage(pkg, name)
+	p.MarkComplete()
+	r[pkg] = p
+	return p, nil
+}
+
+// topoSortGoPackages sorts intra-module packages so dependencies are type-checked
+// before dependents, keeping non-_test packages before _test packages.
+func topoSortGoPackages(groups map[string][]*ast.File) []string {
+	pkgs := make([]string, 0, len(groups))
+	for pkg := range groups {
+		pkgs = append(pkgs, pkg)
+	}
+	sort.Strings(pkgs)
+	present := make(map[string]bool, len(pkgs))
+	for _, p := range pkgs {
+		present[p] = true
+	}
+
+	inDeg := make(map[string]int, len(pkgs))
+	adj := make(map[string][]string, len(pkgs))
+	seenEdge := map[[2]string]bool{}
+	addEdge := func(dep, user string) {
+		if dep == user || !present[dep] || !present[user] {
+			return
+		}
+		edge := [2]string{dep, user}
+		if seenEdge[edge] {
+			return
+		}
+		seenEdge[edge] = true
+		adj[dep] = append(adj[dep], user)
+		inDeg[user]++
+	}
+
+	for _, pkg := range pkgs {
+		if strings.HasSuffix(pkg, "_test") {
+			addEdge(strings.TrimSuffix(pkg, "_test"), pkg)
+		}
+		for _, f := range groups[pkg] {
+			for _, imp := range f.Imports {
+				target := strings.Trim(imp.Path.Value, "\"`")
+				addEdge(target, pkg)
+			}
+		}
+	}
+
+	var ready []string
+	for _, p := range pkgs {
+		if inDeg[p] == 0 {
+			ready = append(ready, p)
+		}
+	}
+	sortOrder := func(list []string) {
+		sort.Slice(list, func(i, j int) bool {
+			ti := strings.HasSuffix(list[i], "_test")
+			tj := strings.HasSuffix(list[j], "_test")
+			if ti != tj {
+				return !ti
+			}
+			return list[i] < list[j]
+		})
+	}
+	sortOrder(ready)
+
+	ordered := make([]string, 0, len(pkgs))
+	visited := make(map[string]bool, len(pkgs))
+	for len(ready) > 0 {
+		cur := ready[0]
+		ready = ready[1:]
+		if visited[cur] {
+			continue
+		}
+		visited[cur] = true
+		ordered = append(ordered, cur)
+		for _, nxt := range adj[cur] {
+			inDeg[nxt]--
+			if inDeg[nxt] == 0 {
+				ready = append(ready, nxt)
+			}
+		}
+		sortOrder(ready)
+	}
+
+	var rem []string
+	for _, p := range pkgs {
+		if !visited[p] {
+			rem = append(rem, p)
+		}
+	}
+	sortOrder(rem)
+	return append(ordered, rem...)
+}
+
+func namedGoTypeName(typ types.Type) string {
+	if typ == nil {
+		return ""
+	}
+	if p, ok := typ.(*types.Pointer); ok {
+		typ = p.Elem()
+	}
+	if n, ok := typ.(*types.Named); ok && n.Obj() != nil {
+		return n.Obj().Name()
+	}
+	if a, ok := typ.(*types.Alias); ok && a.Obj() != nil {
+		return a.Obj().Name()
+	}
+	return ""
+}
+
+func qualifyGoFunc(fn *types.Func) string {
+	if fn == nil || fn.Pkg() == nil {
+		return ""
+	}
+	prefix := fn.Pkg().Path()
+	if sig, ok := fn.Type().(*types.Signature); ok && sig.Recv() != nil {
+		if recv := namedGoTypeName(sig.Recv().Type()); recv != "" {
+			prefix += "." + recv
+		}
+	}
+	return prefix + "." + fn.Name()
+}
+
+func qualifyGoSelection(sel *types.Selection) (callRef, typeRef string) {
+	if sel == nil || sel.Obj() == nil {
+		return "", ""
+	}
+	recv := sel.Recv()
+	if p, ok := recv.(*types.Pointer); ok {
+		recv = p.Elem()
+	}
+	var recvPkg, recvName string
+	switch r := recv.(type) {
+	case *types.Named:
+		if r.Obj() != nil {
+			recvName = r.Obj().Name()
+			if r.Obj().Pkg() != nil {
+				recvPkg = r.Obj().Pkg().Path()
+			}
+		}
+	case *types.Alias:
+		if r.Obj() != nil {
+			recvName = r.Obj().Name()
+			if r.Obj().Pkg() != nil {
+				recvPkg = r.Obj().Pkg().Path()
+			}
+		}
+	}
+	switch obj := sel.Obj().(type) {
+	case *types.Func:
+		if ref := qualifyGoFunc(obj); ref != "" {
+			callRef = ref
+		}
+		if recvPkg != "" && recvName != "" && obj.Exported() {
+			alt := recvPkg + "." + recvName + "." + obj.Name()
+			if callRef == "" {
+				callRef = alt
+			} else if alt != callRef {
+				typeRef = alt
+			}
+		}
+	case *types.Var:
+		if recvPkg != "" && recvName != "" && obj.Exported() {
+			typeRef = recvPkg + "." + recvName + "." + obj.Name()
+		}
+	}
+	return callRef, typeRef
+}
+
+func qualifyGoObject(obj types.Object) string {
+	if obj == nil || obj.Pkg() == nil || !obj.Exported() {
+		return ""
+	}
+	if obj.Parent() != obj.Pkg().Scope() {
+		return ""
+	}
+	return obj.Pkg().Path() + "." + obj.Name()
+}
+
+func collectGoRefs(node ast.Node, info *types.Info, calls, typeRefs, positional, keyed, emptyLits map[string]bool) {
+	if node == nil {
+		return
+	}
+	ast.Inspect(node, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.CompositeLit:
+			if tv, ok := info.Types[x]; ok && tv.Type != nil {
+				t := tv.Type
+				if p, ok := t.(*types.Pointer); ok {
+					t = p.Elem()
+				}
+				var pkgPath, typeName string
+				switch nt := t.(type) {
+				case *types.Named:
+					if nt.Obj() != nil && nt.Obj().Pkg() != nil {
+						pkgPath, typeName = nt.Obj().Pkg().Path(), nt.Obj().Name()
+					}
+				case *types.Alias:
+					if nt.Obj() != nil && nt.Obj().Pkg() != nil {
+						pkgPath, typeName = nt.Obj().Pkg().Path(), nt.Obj().Name()
+					}
+				}
+				if pkgPath != "" && typeName != "" {
+					base := pkgPath + "." + typeName
+					typeRefs[base] = true
+					if len(x.Elts) == 0 {
+						if emptyLits != nil {
+							emptyLits[base] = true
+						}
+					} else {
+						for _, elt := range x.Elts {
+							if kv, ok := elt.(*ast.KeyValueExpr); ok {
+								if id, ok := kv.Key.(*ast.Ident); ok && id.IsExported() {
+									fieldRef := base + "." + id.Name
+									typeRefs[fieldRef] = true
+									if keyed != nil {
+										keyed[fieldRef] = true
+									}
+								}
+							} else if positional != nil {
+								positional[base] = true
+							}
+						}
+					}
+				}
+			}
+		case *ast.SelectorExpr:
+			if sel, ok := info.Selections[x]; ok {
+				cRef, tRef := qualifyGoSelection(sel)
+				if cRef != "" {
+					calls[cRef] = true
+				}
+				if tRef != "" {
+					typeRefs[tRef] = true
+				}
+			}
+		case *ast.Ident:
+			obj := info.Uses[x]
+			if obj == nil {
+				return true
+			}
+			switch u := obj.(type) {
+			case *types.Func:
+				if ref := qualifyGoFunc(u); ref != "" {
+					calls[ref] = true
+				}
+			case *types.TypeName, *types.Const, *types.Var:
+				if ref := qualifyGoObject(u); ref != "" {
+					typeRefs[ref] = true
+				}
+			}
+		}
+		return true
+	})
+}
+
+func sortedMapKeys[V any](m map[string]V) []string {
+	if len(m) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func astDigest(node ast.Node) string {
+	if node == nil {
+		return ""
+	}
+	var buf bytes.Buffer
+	if err := format.Node(&buf, token.NewFileSet(), node); err != nil {
+		return ""
+	}
+	sum := sha256.Sum256(buf.Bytes())
+	return hex.EncodeToString(sum[:])
+}
+
+// inspectGoModule type-checks a Go module's packages in topological order using res
+// (which may already contain producer packages) and extracts function/init call and type references.
+func inspectGoModule(res goTypeResolver, source *goModuleSource, declarationsOnly, includeTests bool, extraTags map[string]bool) *goModuleAnalysis {
+	set := token.NewFileSet()
+	groups := map[string][]*ast.File{}
+	locations := map[*ast.File]string{}
+	report := &goModuleAnalysis{
+		Module:   source.Module,
+		Imports:  map[string][]string{},
+		Packages: map[string]*types.Package{},
+	}
+
+	names := make([]string, 0, len(source.Files))
+	for name := range source.Files {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+
+	for _, name := range names {
+		isTestFile := strings.HasSuffix(name, "_test.go")
+		if isTestFile && (!includeTests || declarationsOnly) {
+			continue
+		}
+		src := source.Files[name]
+		if !matchesTypeCheckPlatform(name, src, extraTags) {
+			continue
+		}
+		file, err := parser.ParseFile(set, name, src, parser.SkipObjectResolution)
+		if err != nil {
+			report.Skipped++
+			continue
+		}
+		dir := path.Dir(name)
+		pkg := source.Module
+		if dir != "." && dir != "" {
+			pkg = path.Join(source.Module, dir)
+		}
+		if strings.HasSuffix(file.Name.Name, "_test") {
+			pkg += "_test"
+		}
+		groups[pkg] = append(groups[pkg], file)
+		locations[file] = name
+		for _, imp := range file.Imports {
+			report.Imports[name] = append(report.Imports[name], strings.Trim(imp.Path.Value, "\"`"))
+		}
+	}
+
+	packages := topoSortGoPackages(groups)
+	testSet := map[string]bool{}
+
+	for _, pkg := range packages {
+		info := &types.Info{
+			Types:      map[ast.Expr]types.TypeAndValue{},
+			Uses:       map[*ast.Ident]types.Object{},
+			Defs:       map[*ast.Ident]types.Object{},
+			Selections: map[*ast.SelectorExpr]*types.Selection{},
+		}
+		cfg := types.Config{
+			Importer:         res,
+			IgnoreFuncBodies: declarationsOnly,
+			Error:            func(error) { report.Errors++ },
+		}
+		checked, _ := cfg.Check(pkg, set, groups[pkg], info)
+		if checked != nil {
+			res[pkg] = checked
+			report.Packages[pkg] = checked
+		}
+		if declarationsOnly {
+			continue
+		}
+
+		for _, f := range groups[pkg] {
+			loc := locations[f]
+			isTestFile := strings.HasSuffix(loc, "_test.go")
+			initCalls := map[string]bool{}
+			initTypes := map[string]bool{}
+			initPos := map[string]bool{}
+			initKeyed := map[string]bool{}
+			initEmpty := map[string]bool{}
+			var initDigests []string
+			hasPkgInit := false
+
+			for _, decl := range f.Decls {
+				switch d := decl.(type) {
+				case *ast.GenDecl:
+					if d.Tok == token.VAR || d.Tok == token.TYPE || d.Tok == token.CONST {
+						before := len(initCalls) + len(initTypes) + len(initPos) + len(initKeyed) + len(initEmpty)
+						collectGoRefs(d, info, initCalls, initTypes, initPos, initKeyed, initEmpty)
+						if len(initCalls)+len(initTypes)+len(initPos)+len(initKeyed)+len(initEmpty) > before {
+							hasPkgInit = true
+							initDigests = append(initDigests, astDigest(d))
+						}
+					}
+				case *ast.FuncDecl:
+					if d.Body == nil {
+						continue
+					}
+					if d.Recv == nil && d.Name.Name == "init" {
+						hasPkgInit = true
+						collectGoRefs(d.Body, info, initCalls, initTypes, initPos, initKeyed, initEmpty)
+						initDigests = append(initDigests, astDigest(d.Body))
+						continue
+					}
+					obj, _ := info.Defs[d.Name].(*types.Func)
+					name := qualifyGoFunc(obj)
+					if name == "" {
+						continue
+					}
+					isTest := isTestFile && d.Recv == nil && strings.HasPrefix(d.Name.Name, "Test") && d.Type != nil && d.Type.Params.NumFields() == 1
+					if isTest {
+						testSet[d.Name.Name] = true
+					}
+					calls := map[string]bool{}
+					typeRefs := map[string]bool{}
+					positional := map[string]bool{}
+					keyed := map[string]bool{}
+					emptyLits := map[string]bool{}
+					if d.Recv != nil {
+						collectGoRefs(d.Recv, info, calls, typeRefs, positional, keyed, emptyLits)
+					}
+					if d.Type != nil {
+						collectGoRefs(d.Type, info, calls, typeRefs, positional, keyed, emptyLits)
+					}
+					collectGoRefs(d.Body, info, calls, typeRefs, positional, keyed, emptyLits)
+					report.Functions = append(report.Functions, goFunctionInfo{
+						Name:       name,
+						File:       loc,
+						Package:    pkg,
+						Exported:   d.Name.IsExported() && (d.Recv == nil || ast.IsExported(receiverTypeName(d.Recv))),
+						Test:       isTest,
+						TestFile:   isTestFile,
+						BodyDigest: astDigest(d.Body),
+						Calls:      sortedMapKeys(calls),
+						Types:      sortedMapKeys(typeRefs),
+						Positional: sortedMapKeys(positional),
+						Keyed:      sortedMapKeys(keyed),
+						EmptyLits:  sortedMapKeys(emptyLits),
+					})
+				}
+			}
+
+			if hasPkgInit && (len(initCalls) > 0 || len(initTypes) > 0 || len(initPos) > 0 || len(initKeyed) > 0 || len(initEmpty) > 0) {
+				sort.Strings(initDigests)
+				sum := sha256.Sum256([]byte(strings.Join(initDigests, "\n")))
+				report.Functions = append(report.Functions, goFunctionInfo{
+					Name:       pkg + ".$init",
+					File:       loc,
+					Package:    pkg,
+					TestFile:   isTestFile,
+					Init:       true,
+					BodyDigest: hex.EncodeToString(sum[:]),
+					Calls:      sortedMapKeys(initCalls),
+					Types:      sortedMapKeys(initTypes),
+					Positional: sortedMapKeys(initPos),
+					Keyed:      sortedMapKeys(initKeyed),
+					EmptyLits:  sortedMapKeys(initEmpty),
+				})
+			}
+		}
+	}
+
+	report.TestNames = sortedMapKeys(testSet)
+	return report
+}
+
+func formatExpr(x ast.Node) string {
+	if x == nil {
+		return ""
+	}
+	var buf bytes.Buffer
+	if err := format.Node(&buf, token.NewFileSet(), x); err != nil {
+		return ""
+	}
+	return strings.ReplaceAll(buf.String(), "interface{}", "any")
+}
+
+func formatTypeParams(fl *ast.FieldList) string {
+	if fl == nil || len(fl.List) == 0 {
+		return ""
+	}
+	var parts []string
+	for _, f := range fl.List {
+		constraint := formatExpr(f.Type)
+		for range max(1, len(f.Names)) {
+			parts = append(parts, constraint)
+		}
+	}
+	return "[" + strings.Join(parts, ",") + "]"
+}
+
+func formatFields(fl *ast.FieldList) string {
+	if fl == nil {
+		return ""
+	}
+	var parts []string
+	for _, f := range fl.List {
+		typ := formatExpr(f.Type)
+		for range max(1, len(f.Names)) {
+			parts = append(parts, typ)
+		}
+	}
+	return strings.Join(parts, ",")
+}
+
+func formatFuncSig(t *ast.FuncType) string {
+	if t == nil {
+		return "()()"
+	}
+	return formatTypeParams(t.TypeParams) + "(" + formatFields(t.Params) + ")(" + formatFields(t.Results) + ")"
+}
+
+func receiverTypeName(recv *ast.FieldList) string {
+	if recv == nil || len(recv.List) == 0 {
+		return ""
+	}
+	t := strings.TrimPrefix(formatExpr(recv.List[0].Type), "*")
+	name, _, _ := strings.Cut(t, "[")
+	return name
+}
+
+func embeddedFieldName(expr ast.Expr) string {
+	t := strings.TrimPrefix(formatExpr(expr), "*")
+	t, _, _ = strings.Cut(t, "[")
+	if idx := strings.LastIndexByte(t, '.'); idx >= 0 {
+		return t[idx+1:]
+	}
+	return t
+}
+
+type apiItemKey struct {
+	pkg   string
+	owner string
+	name  string
+}
+
+type apiItemEntry struct {
+	kind  string
+	forms []string
+}
+
+type apiSurface struct {
+	packages map[string]bool
+	items    map[apiItemKey]apiItemEntry
+}
+
+func extractGoAPISurface(source *goModuleSource, checked map[string]*types.Package) apiSurface {
+	surface := apiSurface{
+		packages: map[string]bool{},
+		items:    map[apiItemKey]apiItemEntry{},
+	}
+	formSets := map[apiItemKey]map[string]bool{}
+	kinds := map[apiItemKey]string{}
+
+	add := func(pkg, kind, owner, name, form string) {
+		k := apiItemKey{pkg: pkg, owner: owner, name: name}
+		if formSets[k] == nil {
+			formSets[k] = map[string]bool{}
+		}
+		formSets[k][kind+":"+form] = true
+		if kinds[k] == "" {
+			kinds[k] = kind
+		}
+	}
+
+	names := make([]string, 0, len(source.Files))
+	for name := range source.Files {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+
+	for _, rel := range names {
+		if strings.HasSuffix(rel, "_test.go") || isInternalGoPackage(rel) {
+			continue
+		}
+		src := source.Files[rel]
+		if isIgnoredGoBuild(src) {
+			continue
+		}
+		f, err := parser.ParseFile(token.NewFileSet(), rel, src, parser.SkipObjectResolution)
+		if err != nil || f.Name == nil || f.Name.Name == "main" {
+			continue
+		}
+		dir := path.Dir(rel)
+		pkg := source.Module
+		if dir != "." && dir != "" {
+			pkg = path.Join(source.Module, dir)
+		}
+		surface.packages[pkg] = true
+		var pkgScope *types.Scope
+		if cp := checked[pkg]; cp != nil {
+			pkgScope = cp.Scope()
+		}
+
+		for _, decl := range f.Decls {
+			switch d := decl.(type) {
+			case *ast.FuncDecl:
+				if !d.Name.IsExported() {
+					continue
+				}
+				owner := ""
+				kind := "function"
+				recvPrefix := ""
+				if d.Recv != nil && len(d.Recv.List) > 0 {
+					raw := formatExpr(d.Recv.List[0].Type)
+					if strings.HasPrefix(raw, "*") {
+						recvPrefix = "*"
+					}
+					owner = receiverTypeName(d.Recv)
+					if !ast.IsExported(owner) {
+						continue
+					}
+					kind = "method"
+				}
+				add(pkg, kind, owner, d.Name.Name, recvPrefix+formatFuncSig(d.Type))
+			case *ast.GenDecl:
+				for _, spec := range d.Specs {
+					switch s := spec.(type) {
+					case *ast.TypeSpec:
+						if !s.Name.IsExported() {
+							continue
+						}
+						name := s.Name.Name
+						tparams := formatTypeParams(s.TypeParams)
+						switch v := s.Type.(type) {
+						case *ast.InterfaceType:
+							add(pkg, "interface", "", name, "interface"+tparams)
+							if v.Methods != nil {
+								for _, m := range v.Methods.List {
+									if len(m.Names) == 0 {
+										add(pkg, "embedded", name, formatExpr(m.Type), formatExpr(m.Type))
+										continue
+									}
+									if ft, ok := m.Type.(*ast.FuncType); ok {
+										add(pkg, "requirement", name, m.Names[0].Name, formatFuncSig(ft))
+									}
+								}
+							}
+						case *ast.StructType:
+							add(pkg, "struct", "", name, "struct"+tparams)
+							if v.Fields != nil {
+								for _, m := range v.Fields.List {
+									ft := formatExpr(m.Type)
+									if len(m.Names) == 0 {
+										add(pkg, "field", name, embeddedFieldName(m.Type), "embedded:"+ft)
+										continue
+									}
+									for _, fn := range m.Names {
+										add(pkg, "field", name, fn.Name, ft)
+									}
+								}
+							}
+						case *ast.FuncType:
+							alias := ""
+							if s.Assign.IsValid() {
+								alias = "="
+							}
+							add(pkg, "type", "", name, alias+tparams+formatFuncSig(v))
+						default:
+							alias := ""
+							if s.Assign.IsValid() {
+								alias = "="
+							}
+							add(pkg, "type", "", name, alias+tparams+formatExpr(v))
+						}
+					case *ast.ValueSpec:
+						for i, ident := range s.Names {
+							if !ident.IsExported() {
+								continue
+							}
+							typStr := formatExpr(s.Type)
+							valStr := ""
+							if d.Tok == token.CONST && pkgScope != nil {
+								if c, ok := pkgScope.Lookup(ident.Name).(*types.Const); ok && c.Val() != nil {
+									valStr = c.Val().ExactString()
+								}
+							}
+							if valStr == "" && i < len(s.Values) {
+								valStr = formatExpr(s.Values[i])
+							}
+							add(pkg, d.Tok.String(), "", ident.Name, typStr+"="+valStr)
+						}
+					}
+				}
+			}
+		}
+	}
+
+	for k, set := range formSets {
+		surface.items[k] = apiItemEntry{
+			kind:  kinds[k],
+			forms: sortedMapKeys(set),
+		}
+	}
+	return surface
+}
+
+func normalizedFileDigest(name, src string) string {
+	f, err := parser.ParseFile(token.NewFileSet(), name, src, parser.SkipObjectResolution)
+	if err != nil {
+		sum := sha256.Sum256([]byte(strings.TrimSpace(src)))
+		return "raw:" + hex.EncodeToString(sum[:])
+	}
+	return astDigest(f)
+}
+
+func changedProductionFiles(base, candidate *goModuleSource) (map[string]bool, map[string]bool) {
+	files := map[string]bool{}
+	pkgs := map[string]bool{}
+	all := map[string]bool{}
+	for name := range base.Files {
+		all[name] = true
+	}
+	for name := range candidate.Files {
+		all[name] = true
+	}
+	for name := range all {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		bSrc, inBase := base.Files[name]
+		cSrc, inCand := candidate.Files[name]
+		if (!inBase || isIgnoredGoBuild(bSrc)) && (!inCand || isIgnoredGoBuild(cSrc)) {
+			continue
+		}
+		if inBase && inCand && normalizedFileDigest(name, bSrc) == normalizedFileDigest(name, cSrc) {
+			continue
+		}
+		files[name] = true
+		if !isInternalGoPackage(name) {
+			dir := path.Dir(name)
+			pkg := base.Module
+			if dir != "." && dir != "" {
+				pkg = path.Join(base.Module, dir)
+			}
+			pkgs[pkg] = true
+		}
+	}
+	return files, pkgs
+}
+
+func formatSymbol(pkg, owner, name string) string {
+	if owner == "" {
+		return pkg + "." + name
+	}
+	return pkg + "." + owner + "." + name
+}
+
+// compareGoPublicAPI deterministically compares the exported Go API surface and reachable
+// production implementations between base and candidate module archives.
+func compareGoPublicAPI(baseArchive, candidateArchive, expectedModule, manifestPath string) (*goAPIDiff, error) {
+	base, err := readGoModuleArchive(baseArchive, manifestPath)
+	if err != nil {
+		return nil, err
+	}
+	candidate, err := readGoModuleArchive(candidateArchive, manifestPath)
+	if err != nil {
+		return nil, err
+	}
+	if expectedModule != "" && (base.Module != expectedModule || candidate.Module != expectedModule) {
+		return nil, fmt.Errorf("producer module mismatch: expected %s, got base=%s candidate=%s", expectedModule, base.Module, candidate.Module)
+	}
+	if base.Module != candidate.Module {
+		return nil, fmt.Errorf("producer module path changed from %s to %s", base.Module, candidate.Module)
+	}
+	return diffGoModules(base, candidate), nil
+}
+
+func diffGoModules(base, candidate *goModuleSource) *goAPIDiff {
+	diff := &goAPIDiff{
+		Module:    base.Module,
+		base:      base,
+		candidate: candidate,
+	}
+	changedFiles, changedPkgs := changedProductionFiles(base, candidate)
+	if len(changedFiles) == 0 {
+		return diff
+	}
+
+	baseRes := goTypeResolver{}
+	baseAnalysis := inspectGoModule(baseRes, base, false, false, nil)
+	candRes := goTypeResolver{}
+	candAnalysis := inspectGoModule(candRes, candidate, false, false, nil)
+
+	baseSurface := extractGoAPISurface(base, baseAnalysis.Packages)
+	candSurface := extractGoAPISurface(candidate, candAnalysis.Packages)
+
+	removedPkgs := map[string]bool{}
+	var changes []goAPIChange
+	structuralSymbols := map[string]bool{}
+
+	for pkg := range baseSurface.packages {
+		if !candSurface.packages[pkg] {
+			removedPkgs[pkg] = true
+			changedPkgs[pkg] = true
+			changes = append(changes, goAPIChange{
+				Package:  pkg,
+				Name:     path.Base(pkg),
+				Symbol:   pkg,
+				Kind:     "package",
+				Action:   "removed",
+				Breaking: true,
+			})
+		}
+	}
+
+	allKeys := map[apiItemKey]bool{}
+	for k := range baseSurface.items {
+		allKeys[k] = true
+	}
+	for k := range candSurface.items {
+		allKeys[k] = true
+	}
+
+	sortedKeys := make([]apiItemKey, 0, len(allKeys))
+	for k := range allKeys {
+		sortedKeys = append(sortedKeys, k)
+	}
+	sort.Slice(sortedKeys, func(i, j int) bool {
+		if sortedKeys[i].pkg != sortedKeys[j].pkg {
+			return sortedKeys[i].pkg < sortedKeys[j].pkg
+		}
+		if sortedKeys[i].owner != sortedKeys[j].owner {
+			return sortedKeys[i].owner < sortedKeys[j].owner
+		}
+		return sortedKeys[i].name < sortedKeys[j].name
+	})
+
+	for _, k := range sortedKeys {
+		if removedPkgs[k.pkg] {
+			continue
+		}
+		oldItem, inBase := baseSurface.items[k]
+		newItem, inCand := candSurface.items[k]
+		if inBase && inCand && oldItem.kind == newItem.kind && slices.Equal(oldItem.forms, newItem.forms) {
+			continue
+		}
+
+		var kind, action string
+		var breaking bool
+		switch {
+		case inBase && !inCand:
+			// Suppress member removals when the owning type itself was removed.
+			if k.owner != "" {
+				if _, ownerRemains := candSurface.items[apiItemKey{pkg: k.pkg, name: k.owner}]; !ownerRemains {
+					continue
+				}
+			}
+			kind = oldItem.kind
+			action = "removed"
+			breaking = kind != "field" || ast.IsExported(k.name)
+		case !inBase && inCand:
+			kind = newItem.kind
+			action = "added"
+			if k.owner != "" {
+				if _, ownerExisted := baseSurface.items[apiItemKey{pkg: k.pkg, name: k.owner}]; !ownerExisted {
+					// Members of a brand-new type are covered by the type itself.
+					continue
+				}
+				if kind == "requirement" || kind == "embedded" || kind == "field" {
+					breaking = true
+				}
+			}
+		default:
+			kind = newItem.kind
+			action = "changed"
+			if kind == "field" && !ast.IsExported(k.name) {
+				continue
+			}
+			breaking = true
+		}
+
+		sym := formatSymbol(k.pkg, k.owner, k.name)
+		structuralSymbols[sym] = true
+		changedPkgs[k.pkg] = true
+		changes = append(changes, goAPIChange{
+			Package:  k.pkg,
+			Owner:    k.owner,
+			Name:     k.name,
+			Symbol:   sym,
+			Kind:     kind,
+			Action:   action,
+			Breaking: breaking,
+		})
+	}
+
+	// Detect changed production function bodies and walk the intra-module reverse call graph
+	// so unexported/internal changes reachable from exported APIs are surfaced accurately.
+	behaviorChanges := reachableBehaviorChanges(base.Module, baseAnalysis, candAnalysis, structuralSymbols)
+	for _, bc := range behaviorChanges {
+		changedPkgs[bc.Package] = true
+		changes = append(changes, bc)
+	}
+
+	sort.Slice(changes, func(i, j int) bool {
+		if changes[i].Breaking != changes[j].Breaking {
+			return changes[i].Breaking
+		}
+		if changes[i].Symbol != changes[j].Symbol {
+			return changes[i].Symbol < changes[j].Symbol
+		}
+		if changes[i].Action != changes[j].Action {
+			return changes[i].Action < changes[j].Action
+		}
+		return changes[i].Kind < changes[j].Kind
+	})
+
+	diff.ChangedPackages = sortedMapKeys(changedPkgs)
+	diff.Changes = changes
+	return diff
+}
+
+func reachableBehaviorChanges(module string, baseAnalysis, candAnalysis *goModuleAnalysis, structural map[string]bool) []goAPIChange {
+	baseDigests := map[string]string{}
+	candDigests := map[string]string{}
+	exportedInfo := map[string]goFunctionInfo{}
+	reverseCallers := map[string]map[string]bool{}
+
+	recordGraph := func(analysis *goModuleAnalysis, digests map[string]string) {
+		for _, fn := range analysis.Functions {
+			key := fn.Name
+			if fn.Init {
+				key = fn.Name + "#" + fn.File
+			}
+			digests[key] = fn.BodyDigest
+			if fn.Exported && !isInternalGoPackage(fn.File) {
+				exportedInfo[key] = fn
+			}
+			for _, callee := range fn.Calls {
+				if callee == key {
+					continue
+				}
+				if strings.HasPrefix(callee, module+".") || strings.HasPrefix(callee, module+"/") {
+					if reverseCallers[callee] == nil {
+						reverseCallers[callee] = map[string]bool{}
+					}
+					reverseCallers[callee][key] = true
+				}
+			}
+		}
+	}
+	recordGraph(baseAnalysis, baseDigests)
+	recordGraph(candAnalysis, candDigests)
+
+	changedImpls := map[string]bool{}
+	for name, bDig := range baseDigests {
+		if cDig, ok := candDigests[name]; !ok || bDig != cDig {
+			changedImpls[name] = true
+		}
+	}
+	for name := range candDigests {
+		if _, ok := baseDigests[name]; !ok {
+			changedImpls[name] = true
+		}
+	}
+
+	if len(changedImpls) == 0 {
+		return nil
+	}
+
+	// Track exported packages whose package-level init() / var initializers changed.
+	changedInitPkgs := map[string]bool{}
+	for _, analysis := range []*goModuleAnalysis{baseAnalysis, candAnalysis} {
+		for _, fn := range analysis.Functions {
+			if fn.Init && !isInternalGoPackage(fn.File) && changedImpls[fn.Name+"#"+fn.File] {
+				changedInitPkgs[fn.Package] = true
+			}
+		}
+	}
+
+	// Reverse BFS from every changed implementation node to all reachable exported APIs.
+	reachedVia := map[string]string{}
+	changedSorted := sortedMapKeys(changedImpls)
+	for _, start := range changedSorted {
+		if fn, ok := exportedInfo[start]; ok {
+			if _, exists := reachedVia[fn.Name]; !exists {
+				reachedVia[fn.Name] = ""
+			}
+		}
+		visited := map[string]bool{start: true}
+		queue := []string{start}
+		for len(queue) > 0 {
+			cur := queue[0]
+			queue = queue[1:]
+			callers := sortedMapKeys(reverseCallers[cur])
+			for _, caller := range callers {
+				if visited[caller] {
+					continue
+				}
+				visited[caller] = true
+				if fn, ok := exportedInfo[caller]; ok {
+					viaName := start
+					if idx := strings.IndexByte(viaName, '#'); idx >= 0 {
+						viaName = viaName[:idx]
+					}
+					if prev, exists := reachedVia[fn.Name]; !exists || prev > viaName {
+						reachedVia[fn.Name] = viaName
+					}
+				}
+				queue = append(queue, caller)
+			}
+		}
+	}
+
+	var out []goAPIChange
+	for _, sym := range sortedMapKeys(reachedVia) {
+		if structural[sym] {
+			continue
+		}
+		fn := exportedInfo[sym]
+		short := strings.TrimPrefix(sym, fn.Package+".")
+		owner, name := "", short
+		kind := "function"
+		if o, n, ok := strings.Cut(short, "."); ok {
+			owner, name, kind = o, n, "method"
+		}
+		via := reachedVia[sym]
+		if via == sym {
+			via = ""
+		}
+		out = append(out, goAPIChange{
+			Package: fn.Package,
+			Owner:   owner,
+			Name:    name,
+			Symbol:  sym,
+			Kind:    kind,
+			Action:  "behavior_changed",
+			Via:     via,
+		})
+	}
+	for _, pkg := range sortedMapKeys(changedInitPkgs) {
+		if structural[pkg] {
+			continue
+		}
+		out = append(out, goAPIChange{
+			Package: pkg,
+			Name:    path.Base(pkg),
+			Symbol:  pkg,
+			Kind:    "package",
+			Action:  "behavior_changed",
+		})
+	}
+	return out
+}

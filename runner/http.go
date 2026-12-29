@@ -245,6 +245,7 @@ func runCI(ctx context.Context, s ciSession, interval time.Duration) error {
 
 // Preserve the verdict and the digest of each complete failure within the runner endpoint's limit.
 func boundedReport(e evidence) map[string]any {
+	e.StaticRisk = compactStaticRisk(e.StaticRisk)
 	body := map[string]any{"report": e}
 	data, _ := json.Marshal(body)
 	if len(data) <= 32<<10 {
@@ -264,5 +265,10 @@ func boundedReport(e evidence) map[string]any {
 	}
 	e.Detail = string([]rune(e.Detail)[:min(256, len([]rune(e.Detail)))])
 	body["report"] = e
+	data, _ = json.Marshal(body)
+	if len(data) > 32<<10 {
+		e.StaticRisk = nil
+		body["report"] = e
+	}
 	return body
 }

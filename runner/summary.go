@@ -60,7 +60,7 @@ func (d investigation) summary(o investigationOptions) any {
 }
 
 func (e evidence) summary() evidence {
-	return evidence{Base: summarizeAttempts(e.Base), Candidate: summarizeAttempts(e.Candidate), Patched: summarizeAttempts(e.Patched), Retries: e.Retries}
+	return evidence{Base: summarizeAttempts(e.Base), Candidate: summarizeAttempts(e.Candidate), Patched: summarizeAttempts(e.Patched), Retries: e.Retries, StaticRisk: e.StaticRisk}
 }
 
 func summarizeAttempts(runs []attempt) []attempt {

@@ -113,6 +113,10 @@ class Library < ApplicationRecord
     fork ? authorized.select { it.enrollment&.allow_forks? } : authorized
   end
 
+  def dispatch_order(eligible)
+    eligible
+  end
+
   def cli_discovery(repositories, consumer_name:, include_gaps:, fresh: false)
     result = { **runner_package, default_branch: repository.default_branch, consumers: [] }
     result[:gaps] = [] if include_gaps

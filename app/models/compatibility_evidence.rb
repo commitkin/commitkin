@@ -4,6 +4,7 @@ class CompatibilityEvidence
   RUNNER_ERRORS = %w[image_unavailable prepare_failed build_failed setup_failed package_unverified unrecognized_output
     output_limit test_timeout archive_unavailable invalid_settings invalid_inputs database_unavailable timed_out runner_error]
   RETRY_REASONS = %w[test_timeout database_unavailable missing_result]
+  STATIC_RISK_LEVELS = %w[high medium low none]
 
   attr_reader :attempts
 
@@ -29,6 +30,10 @@ class CompatibilityEvidence
     if (environment = @payload["environment"]).is_a?(Hash)
       settings = environment_details(environment)
       evidence["environment"] = settings if settings.any?
+    end
+    if (static_risk = @payload["static_risk"]).is_a?(Hash)
+      risk = static_risk_details(static_risk)
+      evidence["static_risk"] = risk if risk
     end
     seconds = @payload["seconds"]
     evidence["seconds"] = seconds if seconds.is_a?(Integer) && seconds.between?(0, 7200)
@@ -90,5 +95,29 @@ class CompatibilityEvidence
 
   def stable?(runs)
     runs.pluck("status", "failure").uniq.one?
+  end
+
+  def static_risk_details(static_risk)
+    level = static_risk["level"]
+    return unless level.is_a?(String) && STATIC_RISK_LEVELS.include?(level)
+
+    details = { "level" => level }
+    score = static_risk["score"]
+    details["score"] = score.to_f.round(2) if score.is_a?(Numeric) && score.to_f.finite? && score >= 0
+    rank = static_risk["priority_rank"]
+    details["priority_rank"] = rank if rank.is_a?(Integer) && rank.between?(1, 10_000)
+
+    { "matched_changes" => 10, "matched_packages" => 10, "prioritized_packages" => 10, "reasons" => 5 }.each do |key, limit|
+      values = static_risk[key]
+      next unless values.is_a?(Array)
+
+      cleaned = values.select { it.is_a?(String) && it.present? && it.bytesize <= 200 }.first(limit)
+      details[key] = cleaned if cleaned.any?
+    end
+    %w[dedup_reason canonical_module].each do |key|
+      value = static_risk[key]
+      details[key] = value if value.is_a?(String) && value.present? && value.bytesize <= 200
+    end
+    details
   end
 end

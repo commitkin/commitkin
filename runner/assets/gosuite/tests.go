@@ -18,9 +18,9 @@ import (
 )
 
 type selection struct {
-	tests, build, packages []string
-	base                   baseline
-	targetDir              string
+	tests, build, packages, priorityPackages []string
+	base                                     baseline
+	targetDir                                string
 }
 
 var packagePattern = regexp.MustCompile(`^(\.|\./[\w./~-]+|[\w][\w./~-]*)$`)
@@ -371,10 +371,53 @@ func (s selection) compilerFailure(root string, p pkg, lines []string) (string, 
 	return "Downstream build failed · " + owner + " · " + strings.Join(messages, " | "), nil
 }
 
+// orderedPackages places static-risk prioritized packages ahead of other matched
+// packages while preserving every package matched by the original selection.
+func (s selection) orderedPackages(eligible coverage) []string {
+	if eligible.removed != nil || len(s.priorityPackages) == 0 {
+		return s.packages
+	}
+	matched := map[string]bool{}
+	for id, p := range eligible.packages {
+		if len(p.Match) > 0 && !p.DepOnly && p.Module != nil && p.Module.Main && p.ForTest == "" {
+			matched[id] = true
+		}
+	}
+	if len(matched) <= 1 {
+		return s.packages
+	}
+	ordered := make([]string, 0, len(matched))
+	seen := make(map[string]bool, len(matched))
+	for _, pkg := range s.priorityPackages {
+		if matched[pkg] && !seen[pkg] {
+			seen[pkg] = true
+			ordered = append(ordered, pkg)
+		}
+	}
+	if len(ordered) == 0 {
+		return s.packages
+	}
+	var roots, rest []string
+	for id := range matched {
+		if seen[id] {
+			continue
+		}
+		if eligible.roots[id] {
+			roots = append(roots, id)
+		} else {
+			rest = append(rest, id)
+		}
+	}
+	sort.Strings(roots)
+	sort.Strings(rest)
+	ordered = append(ordered, roots...)
+	return append(ordered, rest...)
+}
+
 func (s selection) run(eligible coverage) (results, error) {
 	args := append([]string{"test", "-mod=readonly", "-json", "-count=1"}, s.tests...)
 	base := eligible.baseline(s.targetDir)
-	cmd := exec.Command("go", append(args, s.packages...)...)
+	cmd := exec.Command("go", append(args, s.orderedPackages(eligible)...)...)
 	cmd.Stderr = os.Stderr
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
@@ -531,6 +574,12 @@ func execute() (int, error) {
 		s, err := testSelection(args)
 		if err != nil {
 			return 2, err
+		}
+		if rawPriority := os.Getenv("COMMITKIN_GO_PRIORITY_PACKAGES"); rawPriority != "" {
+			var prioritized []string
+			if json.Unmarshal([]byte(rawPriority), &prioritized) == nil {
+				s.priorityPackages = prioritized
+			}
 		}
 		record, err := install(target)
 		if err != nil {

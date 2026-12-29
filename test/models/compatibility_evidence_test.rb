@@ -61,4 +61,37 @@ class CompatibilityEvidenceTest < ActiveSupport::TestCase
       assert_equal [ example.fetch("verdict"), example.fetch("reason").presence ], CompatibilityEvidence.new(payload).verdict, example.fetch("name")
     end
   end
+
+  test "static risk metadata is sanitized and never alters the execution verdict" do
+    pass = JSON.parse(file_fixture("runner-verdicts.json").read).fetch("attempts").fetch("pass")
+    changes = (1..12).map { "github.com/gdamore/tcell/v3.Sym#{it}" }
+    report = CompatibilityEvidence.new(
+      "base" => [ pass ],
+      "candidate" => [ pass ],
+      "static_risk" => {
+        "level" => "high",
+        "score" => 12.345,
+        "priority_rank" => 1,
+        "matched_changes" => [ "", *changes, "x" * 201 ],
+        "matched_packages" => [ "github.com/eugenioenko/ttt/internal/term" ],
+        "prioritized_packages" => [ "github.com/eugenioenko/ttt/internal/term" ],
+        "reasons" => [ "interface Screen added SetPointerShape" ],
+        "canonical_module" => "github.com/eugenioenko/ttt",
+        "extra" => "ignored"
+      }
+    )
+
+    assert_equal [ "pass", nil ], report.verdict
+    risk = report.to_h.fetch("static_risk")
+    assert_equal "high", risk["level"]
+    assert_equal 12.35, risk["score"]
+    assert_equal 1, risk["priority_rank"]
+    assert_equal changes.first(10), risk["matched_changes"]
+    assert_equal [ "github.com/eugenioenko/ttt/internal/term" ], risk["prioritized_packages"]
+    assert_not risk.key?("extra")
+
+    malformed = CompatibilityEvidence.new("base" => [ pass ], "candidate" => [ pass ], "static_risk" => { "level" => "critical" })
+    assert_equal [ "pass", nil ], malformed.verdict
+    assert_not malformed.to_h.key?("static_risk")
+  end
 end

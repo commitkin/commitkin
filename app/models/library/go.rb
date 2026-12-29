@@ -47,4 +47,11 @@ class Library::Go < Library
   def requires_minimum_version?
     true
   end
+
+  # Dispatch direct Go consumers ahead of indirect ones while keeping every eligible consumer.
+  def dispatch_order(eligible)
+    eligible.sort_by do |consumer|
+      [ consumer.direct? ? 0 : 1, consumer.enrollment_id? ? 1 : 0, consumer.repository.name.downcase, consumer.repository_id, consumer.lockfile ]
+    end
+  end
 end
