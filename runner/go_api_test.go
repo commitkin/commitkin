@@ -146,6 +146,71 @@ func internalStep(v int) string { return core.Step(v) }
 			}
 		}
 	})
+
+	t.Run("preserves negated platform build constraints while skipping ignore files", func(t *testing.T) {
+		base := sourceArchive(t, map[string]string{
+			"go.mod": "module example.com/lib\n\ngo 1.26\n",
+			"unix.go": `//go:build !windows && !cgo
+
+package lib
+
+func Open(path string) error { return nil }
+`,
+			"gen.go": `//go:build ignore
+
+package main
+
+func main() {}
+`,
+		})
+		cand := sourceArchive(t, map[string]string{
+			"go.mod": "module example.com/lib\n\ngo 1.26\n",
+			"unix.go": `//go:build !windows && !cgo
+
+package lib
+
+func Open(path string, mode int) error { return nil }
+`,
+			"gen.go": `//go:build ignore
+
+package main
+
+func main() { println("changed") }
+`,
+		})
+		diff, err := compareGoPublicAPI(base, cand, "example.com/lib", "go.mod")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(diff.Changes) != 1 || diff.Changes[0].Symbol != "example.com/lib.Open" || diff.Changes[0].Action != "changed" || !diff.Changes[0].Breaking {
+			t.Fatalf("expected breaking signature change in !windows && !cgo file, got %+v", diff.Changes)
+		}
+		consumer := &goModuleSource{
+			Module: "example.com/app",
+			Files: map[string]string{
+				"app.go": `//go:build !windows
+
+package app
+
+import "example.com/lib"
+
+func Run() error { return lib.Open("x") }
+`,
+				"app_test.go": `//go:build !cgo
+
+package app
+
+import "testing"
+
+func TestRun(t *testing.T) { _ = Run() }
+`,
+			},
+		}
+		match := matchGoConsumerSource(diff, consumer, []string{"go", "test", "."})
+		if match.Risk.Level != "high" || !slices.Contains(match.Risk.MatchedChanges, "example.com/lib.Open") || match.LinkedTests != 1 {
+			t.Fatalf("expected negated-constraint consumer files to match example.com/lib.Open, got %+v", match)
+		}
+	})
 }
 
 func TestTopologicalResolutionSelectionsTypesAndInit(t *testing.T) {

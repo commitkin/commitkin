@@ -264,20 +264,49 @@ func isInternalGoPackage(rel string) bool {
 	return false
 }
 
+func requiresIgnoreTag(expr constraint.Expr) bool {
+	switch e := expr.(type) {
+	case *constraint.TagExpr:
+		return e.Tag == "ignore"
+	case *constraint.AndExpr:
+		return requiresIgnoreTag(e.X) || requiresIgnoreTag(e.Y)
+	case *constraint.OrExpr:
+		return requiresIgnoreTag(e.X) && requiresIgnoreTag(e.Y)
+	default:
+		return false
+	}
+}
+
 func isIgnoredGoBuild(src string) bool {
+	hasGoBuild := false
+	var plusBuild []constraint.Expr
 	for _, line := range strings.Split(src, "\n") {
 		trimmed := strings.TrimSpace(line)
 		if trimmed == "" {
 			continue
 		}
 		if strings.HasPrefix(trimmed, "package ") {
+			break
+		}
+		if !strings.HasPrefix(trimmed, "//") {
+			continue
+		}
+		if constraint.IsGoBuild(trimmed) {
+			hasGoBuild = true
+			if expr, err := constraint.Parse(trimmed); err == nil {
+				return requiresIgnoreTag(expr)
+			}
 			return false
 		}
-		if expr, err := constraint.Parse(trimmed); err == nil {
-			// Skip files explicitly marked `//go:build ignore` (scripts/generators).
-			if !expr.Eval(func(tag string) bool { return tag != "ignore" }) {
-				return true
+		if !hasGoBuild && constraint.IsPlusBuild(trimmed) {
+			if expr, err := constraint.Parse(trimmed); err == nil {
+				plusBuild = append(plusBuild, expr)
 			}
+		}
+	}
+	for _, expr := range plusBuild {
+		if requiresIgnoreTag(expr) {
+			return true
 		}
 	}
 	return false
