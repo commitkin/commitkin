@@ -20,6 +20,16 @@ class LibrariesController < ApplicationController
       []
     end
     @enrollment_statuses = Enrollment.statuses(@enrollments)
+    @public_suggestions = if @library.public_discovery_supported?
+      enrolled_names = @library.repository.producer_enrollments.includes(app: { github_installation: :account })
+        .filter_map { it.app&.full_name&.downcase }.to_set
+      consumer_names = @library.consumers.includes(repository: { github_installation: :account })
+        .map { it.repository.full_name.downcase }.to_set
+      excluded = enrolled_names | consumer_names
+      @library.public_consumer_suggestions.active.reject { excluded.include?(it.repository_full_name.downcase) }
+    else
+      []
+    end
     @comparisons = @library.comparisons.order(created_at: :desc).limit(10).to_a
     @verdicts = Comparison.verdicts(@comparisons)
     @checklist = @library.setup_checklist

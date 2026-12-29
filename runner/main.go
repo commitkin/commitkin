@@ -51,15 +51,16 @@ type finding struct {
 }
 
 type result struct {
-	Gaps       []setupGap    `json:"gaps"`
-	Untested   []consumer    `json:"untested,omitempty"`
-	APIChanges *goAPISummary `json:"api_changes,omitempty"`
-	Version    int           `json:"version"`
-	Producer   string        `json:"producer,omitempty"`
-	Base       string        `json:"base,omitempty"`
-	Candidate  string        `json:"candidate_tree,omitempty"`
-	Consumers  []finding     `json:"consumers"`
-	Error      string        `json:"error,omitempty"`
+	Gaps               []setupGap              `json:"gaps"`
+	Untested           []consumer              `json:"untested,omitempty"`
+	APIChanges         *goAPISummary           `json:"api_changes,omitempty"`
+	SuggestedConsumers []goSymbolGapSuggestion `json:"suggested_consumers,omitempty"`
+	Version            int                     `json:"version"`
+	Producer           string                  `json:"producer,omitempty"`
+	Base               string                  `json:"base,omitempty"`
+	Candidate          string                  `json:"candidate_tree,omitempty"`
+	Consumers          []finding               `json:"consumers"`
+	Error              string                  `json:"error,omitempty"`
 }
 
 func (r result) exitCode() int {
@@ -128,6 +129,10 @@ func (d *discovery) load(ctx context.Context, client *http.Client, selection str
 }
 
 func check(ctx context.Context, d discovery, r *result) error {
+	return checkWithOptions(ctx, d, r, false)
+}
+
+func checkWithOptions(ctx context.Context, d discovery, r *result, discoverGaps bool) error {
 	r.Gaps = d.Gaps
 	r.Untested = d.Consumers
 	if len(d.Consumers) == 0 {
@@ -201,6 +206,18 @@ func check(ctx context.Context, d discovery, r *result) error {
 			}
 			consumers = reordered
 			r.Untested = consumers
+			if discoverGaps {
+				uncovered := collectUncoveredModifiedGoSymbols(apiDiff, precomputedRisks)
+				if len(uncovered) > 0 {
+					exclude := map[string]bool{}
+					for _, c := range consumers {
+						exclude[strings.ToLower(c.Repository)] = true
+					}
+					producerOwner, _, _ := strings.Cut(d.producer, "/")
+					cfg := goDiscoveryHTTPConfig{GitHubToken: os.Getenv("GITHUB_TOKEN")}
+					r.SuggestedConsumers = lookupGoSymbolGapCallers(ctx, d.Package, producerOwner, uncovered, exclude, maxGapFillResults, cfg, nil)
+				}
+			}
 		}
 	}
 
@@ -268,6 +285,7 @@ const usage = `Usage:
   commitkin login           Sign in or check your login with commitkin login status
   commitkin logout          Revoke this device's saved login
   commitkin consumers       List downstream apps and setup gaps without running tests
+  commitkin discover        Discover diverse public Go consumers via static API analysis
   commitkin check           Discover apps and test local changes in Docker
   commitkin investigate     Read evidence from a hosted check
   commitkin migrate         Verify an npm, Python, PHP, Go, Rust or Ruby application upgrade locally
@@ -275,7 +293,7 @@ const usage = `Usage:
   commitkin ci
   commitkin version
 
-Add --help to login, consumers, check, investigate, migrate or skills for options.`
+Add --help to login, consumers, discover, check, investigate, migrate or skills for options.`
 
 // version is set at build time from runner/VERSION.
 var version = "dev"
@@ -315,6 +333,8 @@ func run(ctx context.Context, args []string, client *http.Client) int {
 			return 2
 		}
 		return 0
+	case "discover":
+		return runDiscover(ctx, client, args[1:])
 	case "investigate":
 		return investigate(ctx, client, args[1:])
 	case "migrate":
@@ -325,10 +345,12 @@ func run(ctx context.Context, args []string, client *http.Client) int {
 		filter := fs.String("consumer", "", "select one owner/repo")
 		human := fs.Bool("human", false, "show a readable summary instead of the default versioned JSON document")
 		var verbose bool
+		var discoverGaps bool
 		if !listConsumers {
 			fs.BoolVar(&verbose, "verbose", false, "stream full local logs to stderr")
+			fs.BoolVar(&discoverGaps, "discover-gaps", false, "suggest public Go consumers for modified exported symbols with 0 enrolled hits")
 			fs.Usage = func() {
-				fmt.Fprintln(fs.Output(), "Usage: commitkin check [--consumer owner/repo] [--human] [--verbose]")
+				fmt.Fprintln(fs.Output(), "Usage: commitkin check [--consumer owner/repo] [--human] [--verbose] [--discover-gaps]")
 				fmt.Fprintln(fs.Output(), "Discover downstream apps and run their tests locally against the base and your changes in Docker.")
 				fs.PrintDefaults()
 			}
@@ -358,7 +380,7 @@ func run(ctx context.Context, args []string, client *http.Client) int {
 		r := result{Version: 1, Producer: d.producer, Consumers: []finding{}}
 		if err == nil {
 			if _, err = d.consumerScope(*filter); err == nil {
-				err = check(ctx, d, &r)
+				err = checkWithOptions(ctx, d, &r, discoverGaps)
 			}
 		}
 		if err != nil {
@@ -381,6 +403,12 @@ func run(ctx context.Context, args []string, client *http.Client) int {
 			}
 			for _, c := range r.Untested {
 				fmt.Printf("%s (%s): untested\n", c.Repository, c.Lockfile)
+			}
+			if len(r.SuggestedConsumers) > 0 {
+				fmt.Println("\nSuggested public Go consumers for uncovered API changes (static signal only):")
+				for _, s := range r.SuggestedConsumers {
+					fmt.Printf("  %s (%d stars) — %s\n", s.Repository, s.Stars, s.Reason)
+				}
 			}
 			if err == nil || r.Gaps != nil {
 				printGaps(r.Gaps)

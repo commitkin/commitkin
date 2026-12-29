@@ -1,0 +1,37 @@
+@layer pages {
+	.suggestion-header {
+		align-items: flex-start;
+		justify-content: space-between;
+	}
+
+	.suggestion-header__copy {
+		--stack-space: var(--space-2xs);
+		max-width: 48rem;
+	}
+
+	.suggestion-cell {
+		display: grid;
+		gap: var(--space-2xs);
+	}
+
+	.suggestion-symbols {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2xs);
+	}
+
+	.suggestion-reasons {
+		display: grid;
+		gap: var(--space-2xs);
+		color: var(--text-secondary);
+	}
+
+	.suggestion-actions {
+		gap: var(--space-2xs);
+	}
+
+	.suggestion-gap-form {
+		margin-block-start: var(--space-s);
+		max-width: none;
+	}
+}

@@ -150,6 +150,25 @@ class LibraryTest < ActiveSupport::TestCase
     assert_equal "COMMITKIN_PYTHON_IMAGE", build(:library, ecosystem: "python").workflow_variable("COMMITKIN_IMAGE")
   end
 
+  test "discovering a public Go library enqueues automatic public Go consumer discovery" do
+    @library.destroy!
+    go_library = create(:library, repository: repositories(:one), ecosystem: "go", name: "example.org/prices", manifest_path: "go.mod")
+
+    assert_enqueued_with(job: PublicGoDiscoveryJob, args: [ go_library ]) do
+      go_library.discover
+    end
+  end
+
+  test "discovering a private Go library does not enqueue public Go consumer discovery" do
+    @library.destroy!
+    repositories(:one).update!(private: true)
+    go_library = create(:library, repository: repositories(:one), ecosystem: "go", name: "example.org/prices", manifest_path: "go.mod")
+
+    assert_no_enqueued_jobs(only: PublicGoDiscoveryJob) do
+      go_library.discover
+    end
+  end
+
   private
 
   # A nil body stubs a file that does not exist.

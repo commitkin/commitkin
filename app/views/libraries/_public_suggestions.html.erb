@@ -1,0 +1,123 @@
+<%# locals: (library:, suggestions:, admin:) %>
+<section class="stack" aria-labelledby="public-suggestions">
+  <div class="cluster suggestion-header">
+    <div class="stack suggestion-header__copy">
+      <h2 id="public-suggestions"><%= t("libraries.show.public_suggestions.heading") %></h2>
+      <p class="meta">
+        <%= t("libraries.show.public_suggestions.disclaimer") %>
+        <% if library.public_discovery_refreshed_at? %>
+          · <%= t("libraries.show.public_suggestions.refreshed_html", time: local_time_ago(library.public_discovery_refreshed_at)) %>
+        <% end %>
+      </p>
+    </div>
+    <% if admin %>
+      <%= button_to t("libraries.show.public_suggestions.refresh"), library_public_discovery_path(library),
+        class: "btn btn--secondary btn--compact" %>
+    <% end %>
+  </div>
+
+  <% if suggestions.empty? %>
+    <p class="meta">
+      <%= t(library.public_discovery_refreshed_at? ? "libraries.show.public_suggestions.empty" : "libraries.show.public_suggestions.pending", module_path: library.name) %>
+    </p>
+  <% else %>
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th scope="col"><%= t("libraries.show.public_suggestions.columns.repository") %></th>
+          <th scope="col"><%= t("libraries.show.public_suggestions.columns.coverage") %></th>
+          <th scope="col"><%= t("libraries.show.public_suggestions.columns.signals") %></th>
+          <th scope="col"><%= t("libraries.show.public_suggestions.columns.reasons") %></th>
+          <% if admin %>
+            <th scope="col"><%= t("libraries.show.public_suggestions.columns.actions") %></th>
+          <% end %>
+        </tr>
+      </thead>
+      <tbody>
+        <% suggestions.each do |suggestion| %>
+          <tr>
+            <td data-label="<%= t("libraries.show.public_suggestions.columns.repository") %>">
+              <div class="suggestion-cell">
+                <span class="table-cell__primary">
+                  <%= link_to suggestion.repository_full_name, suggestion.github_url, class: "text-link", target: "_blank", rel: "noopener noreferrer" %>
+                  <% if suggestion.symbol_gap? %>
+                    <%= render "badge", tone: "caution", label: t("libraries.show.public_suggestions.gap_badge") %>
+                  <% else %>
+                    <%= render "badge", tone: "muted", label: t("libraries.show.public_suggestions.static_badge") %>
+                  <% end %>
+                </span>
+                <span class="meta">
+                  <code><%= suggestion.canonical_module %></code>
+                  <% if suggestion.module_version.present? %>
+                    · <code><%= suggestion.module_version %></code>
+                  <% end %>
+                </span>
+              </div>
+            </td>
+            <td data-label="<%= t("libraries.show.public_suggestions.columns.coverage") %>">
+              <div class="suggestion-cell">
+                <span>
+                  <%= t("libraries.show.public_suggestions.symbol_count", count: suggestion.symbols.size) %>
+                  <% if suggestion.new_symbols_count.positive? %>
+                    <span class="meta">(<%= t("libraries.show.public_suggestions.new_symbols", count: suggestion.new_symbols_count) %>)</span>
+                  <% end %>
+                </span>
+                <% displayed = (suggestion.matched_gap_symbols.presence || suggestion.symbols).first(3) %>
+                <% if displayed.any? %>
+                  <span class="meta suggestion-symbols">
+                    <% displayed.each do |sym| %>
+                      <code><%= sym.delete_prefix("#{library.name}.").delete_prefix("#{library.name}/") %></code>
+                    <% end %>
+                  </span>
+                <% end %>
+              </div>
+            </td>
+            <td data-label="<%= t("libraries.show.public_suggestions.columns.signals") %>">
+              <div class="suggestion-cell">
+                <span><%= t("libraries.show.public_suggestions.stars", count: number_with_delimiter(suggestion.stars)) %></span>
+                <% if suggestion.dependents_count.positive? %>
+                  <span class="meta"><%= t("libraries.show.public_suggestions.dependents", count: number_with_delimiter(suggestion.dependents_count)) %></span>
+                <% end %>
+                <% if suggestion.linked_tests_count.positive? %>
+                  <span class="meta"><%= t("libraries.show.public_suggestions.linked_tests", count: suggestion.linked_tests_count) %></span>
+                <% end %>
+              </div>
+            </td>
+            <td data-label="<%= t("libraries.show.public_suggestions.columns.reasons") %>">
+              <ul class="suggestion-reasons">
+                <% suggestion.reasons.first(3).each do |reason| %>
+                  <li><%= reason %></li>
+                <% end %>
+              </ul>
+            </td>
+            <% if admin %>
+              <td data-label="<%= t("libraries.show.public_suggestions.columns.actions") %>">
+                <div class="cluster suggestion-actions">
+                  <%= link_to t("libraries.show.public_suggestions.invite"), new_enrollment_path(library_id: library.id, target: suggestion.repository_full_name),
+                    class: "btn btn--secondary btn--compact" %>
+                  <%= button_to t("libraries.show.public_suggestions.dismiss"), library_public_consumer_suggestion_path(library, suggestion),
+                    method: :delete, class: "btn btn--ghost btn--compact" %>
+                </div>
+              </td>
+            <% end %>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  <% end %>
+
+  <% if admin %>
+    <details class="disclosure">
+      <summary><%= t("libraries.show.public_suggestions.gap_lookup.summary") %></summary>
+      <%= form_with url: library_public_discovery_path(library), class: "form form--inline suggestion-gap-form" do |form| %>
+        <div class="field">
+          <%= form.label :symbols, t("libraries.show.public_suggestions.gap_lookup.label"), class: "field__label" %>
+          <%= form.text_field :symbols, placeholder: t("libraries.show.public_suggestions.gap_lookup.placeholder", module_path: library.name),
+            required: true, autocomplete: "off", spellcheck: false %>
+          <span class="field__hint"><%= t("libraries.show.public_suggestions.gap_lookup.hint") %></span>
+        </div>
+        <%= form.submit t("libraries.show.public_suggestions.gap_lookup.submit"), class: "btn btn--secondary" %>
+      <% end %>
+    </details>
+  <% end %>
+</section>
