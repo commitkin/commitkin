@@ -31,7 +31,7 @@ func TestGoTestEvidence(t *testing.T) {
 	writeFixture(t, "consumer_test.go", `//go:build payments
 
 package app_test
-import ("math/rand"; "testing"; lib "example.org/upstream/v2")
+import ("log"; "math/rand"; "testing"; "time"; lib "example.org/upstream/v2")
 func TestPass(t *testing.T){ if lib.Value != 1 { t.Fatal("price changed") } }
 func TestFail(t *testing.T){ t.Fatal("invalid total") }
 func TestSkip(t *testing.T){ t.Run("pending", func(t *testing.T){t.Skip("pending")}) }
@@ -43,6 +43,13 @@ func TestPanic(t *testing.T){
 }
 //go:noinline
 func explode(total *[64]byte){ panic("nil total") }
+func TestTimestampedFailure(t *testing.T){
+	start := time.Now()
+	time.Sleep(time.Duration(2+rand.Intn(5)) * time.Millisecond)
+	now := time.Now()
+	log.Printf("GET /payments status=500 at %s (%s)", now.UTC().Format(time.RFC3339Nano), time.Since(start))
+	t.Fatalf("expected status 200, got 500 at %s", now.String())
+}
 `)
 	writeFixture(t, "other/other_test.go", `package other
 import "testing"
@@ -102,6 +109,27 @@ func TestPass(t *testing.T){}
 		}
 		if signatures[0] != signatures[1] || signatures[1] != signatures[2] {
 			t.Fatalf("the same panic produced different signatures:\n%s\n%s\n%s", signatures[0], signatures[1], signatures[2])
+		}
+	})
+	t.Run("repeated timestamped failure", func(t *testing.T) {
+		s, err := testSelection([]string{"go", "test", "-run", "^TestTimestampedFailure$", "-tags=payments", "."})
+		if err != nil {
+			t.Fatal(err)
+		}
+		c, err := s.eligible(target)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var signatures []string
+		for range 3 {
+			r, err := s.run(c)
+			if err != nil || len(r.Failures) != 1 || !strings.Contains(r.Failures[0], "expected status 200, got 500") || !strings.Contains(r.Failures[0], "consumer_test.go:") {
+				t.Fatalf("report %+v, err %v", r, err)
+			}
+			signatures = append(signatures, r.Failures[0])
+		}
+		if signatures[0] != signatures[1] || signatures[1] != signatures[2] {
+			t.Fatalf("the same timestamped failure produced different signatures:\n%s\n%s\n%s", signatures[0], signatures[1], signatures[2])
 		}
 	})
 	s, _ := testSelection([]string{"go", "test", "-tags=payments", "."})
@@ -376,4 +404,205 @@ func TestPinnedDependency(t *testing.T) {
 	writeFixture(t, "other/other_test.go", "package other\nimport \"testing\"\nfunc TestOther(t *testing.T){}\n")
 	s.packages = []string{"./..."}
 	expectInconclusive(t, s)
+}
+
+func TestStableOutput(t *testing.T) {
+	t.Run("normalizes dynamic timestamps and durations identically", func(t *testing.T) {
+		cases := []struct {
+			name, a, b, want string
+		}{
+			{
+				name: "RFC3339 Z and fractional seconds",
+				a:    `client_test.go:42: response={"created_on":"2026-12-28T20:15:01Z","status":500}`,
+				b:    `client_test.go:42: response={"created_on":"2026-12-28T20:15:09.123456789Z","status":500}`,
+				want: `client_test.go:42: response={"created_on":"<timestamp>","status":500}`,
+			},
+			{
+				name: "RFC3339 with timezone offsets",
+				a:    `time=2026-12-28T20:15:01.123-04:00 level=ERROR msg="request failed"`,
+				b:    `time=2026-12-28T21:15:02.987+02:00 level=ERROR msg="request failed"`,
+				want: `time=<timestamp> level=ERROR msg="request failed"`,
+			},
+			{
+				name: "ISO-8601 compact offset",
+				a:    "2026-12-28T20:15:01.123-0400\tERROR\tclient.go:19\tfailed",
+				b:    "2026-12-28T20:15:09.987+0000\tERROR\tclient.go:19\tfailed",
+				want: "<timestamp>\tERROR\tclient.go:19\tfailed",
+			},
+			{
+				name: "space-separated timestamps with and without fractional seconds",
+				a:    `query failed at 2026-12-28 20:15:01: expected 1 row`,
+				b:    `query failed at 2026-12-28 20:15:09.456789: expected 1 row`,
+				want: `query failed at <timestamp>: expected 1 row`,
+			},
+			{
+				name: "Go log timestamps",
+				a:    `2026/12/28 20:15:01 client.go:42: unexpected status 500`,
+				b:    `2026/12/28 20:15:09.654321 client.go:42: unexpected status 500`,
+				want: `<timestamp> client.go:42: unexpected status 500`,
+			},
+			{
+				name: "Go time.Time.String with monotonic clock",
+				a:    `expected: 2026-12-28 20:15:01.123456789 +0000 UTC m=+0.001234567, actual: 2026-12-28 20:15:01.234567890 -0400 EDT m=-0.009876543`,
+				b:    `expected: 2026-12-28 20:15:09.999999999 +0000 UTC m=+1.234567890, actual: 2026-12-28 20:15:10.000000001 +0000 Local m=+2.345678901`,
+				want: `expected: <timestamp>, actual: <timestamp>`,
+			},
+			{
+				name: "Go time.Time.String without monotonic clock",
+				a:    `ProcessedOn: 2026-12-28 20:15:01.123 +0000 UTC`,
+				b:    `ProcessedOn: 2026-12-28 20:15:09.987 +0000 +0000`,
+				want: `ProcessedOn: <timestamp>`,
+			},
+			{
+				name: "Go time.Time.String in local timezone without monotonic clock",
+				a:    `ProcessedOn: 2026-12-28 20:15:01.123 -0400 EDT`,
+				b:    `ProcessedOn: 2026-12-28 20:15:09.987 -0400 EDT`,
+				want: `ProcessedOn: <timestamp> EDT`,
+			},
+			{
+				name: "standalone 9-digit monotonic reading",
+				a:    `monotonic= m=+0.001234567`,
+				b:    `monotonic= m=-12.987654321`,
+				want: `monotonic= m=?`,
+			},
+			{
+				name: "HTTP RFC1123 Date header",
+				a:    `Date: Mon, 28 Dec 2026 20:15:01 GMT`,
+				b:    `Date: Tue, 29 Dec 2026 03:04:05 +0000`,
+				want: `Date: <timestamp>`,
+			},
+			{
+				name: "key-labeled epoch ms us ns and fractional seconds",
+				a:    `{"timestamp":1735416901123,"ts":1735416901.123456} unix_nano=1735416901123456789 Timestamp: (int64) 1735416901123456`,
+				b:    `{"timestamp":1735416999999,"ts":1735416999.987654} unix_nano=1735416999987654321 Timestamp: (int64) 1735416999987654`,
+				want: `{"timestamp":<timestamp>,"ts":<timestamp>} unix_nano=<timestamp> Timestamp: (int64) <timestamp>`,
+			},
+			{
+				name: "quoted key-labeled epoch ms",
+				a:    `"timestamp": "1735416901123"`,
+				b:    `"timestamp": "1735416999999"`,
+				want: `"timestamp": "<timestamp>"`,
+			},
+			{
+				name: "parenthesized and bare Go durations",
+				a:    `request failed (0.12s) retry (123ms) wait (2s) took 12.34ms, 1.234s, 456µs, 789μs, 321us, 99ns, 1m2.345s, 1h2m3s, diff=-0.005s.`,
+				b:    `request failed (0.98s) retry (456ms) wait (5s) took 98.76ms, 9.876s, 123µs, 456μs, 654us, 12ns, 2m9.876s, 3h4m5s, diff=-1.234s.`,
+				want: `request failed (<duration>) retry (<duration>) wait (<duration>) took <duration>, <duration>, <duration>, <duration>, <duration>, <duration>, <duration>, <duration>, diff=<duration>.`,
+			},
+			{
+				name: "adjacent comma-separated durations",
+				a:    `timings=12.34ms,56.78ms`,
+				b:    `timings=99.01ms,0.12s`,
+				want: `timings=<duration>,<duration>`,
+			},
+			{
+				name: "Go time.Time.String pointer in spew output",
+				a:    `(*time.Time)(0xc0001a2000)(2026-12-28 20:15:01.123456789 +0000 UTC m=+0.001234567)`,
+				b:    `(*time.Time)(0xc0009f4080)(2026-12-28 20:15:09.987654321 +0000 UTC m=+1.234567890)`,
+				want: `(*time.Time)(0x?)(<timestamp>)`,
+			},
+			{
+				name: "space-separated timestamp followed by 5-digit negative number",
+				a:    `2026-12-28 20:15:01 -12345`,
+				b:    `2026-12-28 20:15:09 -12345`,
+				want: `<timestamp> -12345`,
+			},
+			{
+				name: "panic goroutine IDs wait durations and addresses",
+				a:    `goroutine 42 [chan receive, 2 minutes]: created by pkg.run in goroutine 19 at 0xc000123400`,
+				b:    `goroutine 99 [chan receive, 5 minutes]: created by pkg.run in goroutine 77 at 0xc000999999`,
+				want: `goroutine [chan receive]: created by pkg.run in goroutine at 0x?`,
+			},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				gotA := stableOutput(tc.a)
+				gotB := stableOutput(tc.b)
+				if gotA != tc.want {
+					t.Fatalf("stableOutput(%q) =\n  %q\nwant:\n  %q", tc.a, gotA, tc.want)
+				}
+				if gotA != gotB {
+					t.Fatalf("inputs did not normalize identically:\n  a: %q\n  b: %q", gotA, gotB)
+				}
+			})
+		}
+	})
+
+	t.Run("preserves distinct failures and non-dynamic tokens", func(t *testing.T) {
+		distinct := []struct {
+			name, a, b string
+			unchanged  bool
+		}{
+			{
+				name:      "different assertion values",
+				a:         `expected: 200, actual: 500`,
+				b:         `expected: 200, actual: 404`,
+				unchanged: true,
+			},
+			{
+				name: "different error messages",
+				a:    `2026-12-28T20:15:01Z connection refused`,
+				b:    `2026-12-28T20:15:01Z unexpected EOF`,
+			},
+			{
+				name:      "different line numbers",
+				a:         `client_test.go:42: expected status 200`,
+				b:         `client_test.go:43: expected status 200`,
+				unchanged: true,
+			},
+			{
+				name: "different log levels after offset timestamp",
+				a:    `2026-12-28 20:15:01 +0000 ERROR request failed`,
+				b:    `2026-12-28 20:15:01 +0000 WARN request failed`,
+			},
+			{
+				name:      "semantic version numbers and dotted tokens",
+				a:         `expected v1.2.3, go1.27.5, 1.2.3s, v1.2s`,
+				b:         `expected v1.2.4, go1.27.6, 1.2.4s, v1.3s`,
+				unchanged: true,
+			},
+			{
+				name:      "bare integer seconds HTTP status plurals and decades",
+				a:         `retries on 500s since 1990s with timeout 5s`,
+				b:         `retries on 400s since 2000s with timeout 10s`,
+				unchanged: true,
+			},
+			{
+				name:      "filenames identifiers and hyphenated labels containing duration units",
+				a:         `123ms.go:10 foo123ms foo-123ms 100ms-bucket 10ms-20ms`,
+				b:         `456ms.go:10 foo456ms foo-456ms 200ms-bucket 30ms-40ms`,
+				unchanged: true,
+			},
+			{
+				name:      "bare dates without time",
+				a:         `"expiry_date":"2026-12-28"`,
+				b:         `"expiry_date":"2026-12-29"`,
+				unchanged: true,
+			},
+			{
+				name:      "unlabeled epoch-sized numbers and Snowflake IDs",
+				a:         `expected 1735416901123 id=1735416901123456789 counts=1735416901123`,
+				b:         `expected 1735416901999 id=1735416901999999999 counts=1735416901999`,
+				unchanged: true,
+			},
+			{
+				name:      "small or non-epoch timestamp values and dotted non-timestamps",
+				a:         `timestamp=42 ts=1735416901.123.456 m=+1.5`,
+				b:         `timestamp=43 ts=1735416901.123.789 m=+2.5`,
+				unchanged: true,
+			},
+		}
+		for _, tc := range distinct {
+			t.Run(tc.name, func(t *testing.T) {
+				gotA := stableOutput(tc.a)
+				gotB := stableOutput(tc.b)
+				if tc.unchanged && (gotA != tc.a || gotB != tc.b) {
+					t.Fatalf("non-dynamic tokens were modified:\n  a: %q -> %q\n  b: %q -> %q", tc.a, gotA, tc.b, gotB)
+				}
+				if gotA == gotB {
+					t.Fatalf("distinct failures collapsed to %q:\n  a: %q\n  b: %q", gotA, tc.a, tc.b)
+				}
+			})
+		}
+	})
 }

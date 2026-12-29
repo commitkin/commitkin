@@ -191,18 +191,108 @@ type results struct {
 
 var diagnostic = regexp.MustCompile(`^(.+\.go):[0-9]+:[0-9]+: .+$`)
 
-// Panic traces carry goroutine IDs, wait durations, and addresses that differ between runs of
-// the same failure. Files, lines, functions, and the panic message stay in the signature.
+// Failure output can carry per-run goroutine IDs, wait durations, heap addresses, wall-clock
+// timestamps, and measured durations. Normalize those dynamic tokens conservatively so repeat
+// runs of the same failure match while assertion values, files, lines, and messages stay distinct.
 var (
 	goroutineID = regexp.MustCompile(`\bgoroutine [0-9]+( \[[^,\]]+)(, [^\]]+)?\]`)
 	creatorID   = regexp.MustCompile(`\bin goroutine [0-9]+\b`)
 	address     = regexp.MustCompile(`\b0x[0-9a-f]+\??`)
+
+	// Go time.Time.String() with a monotonic suffix (e.g. "2026-12-28 20:15:01.123 +0000 UTC m=+0.001234567").
+	goTimeMonotonic = regexp.MustCompile(`\b[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01]) (?:[01][0-9]|2[0-3]):[0-5][0-9]:(?:[0-5][0-9]|60)(?:\.[0-9]+)? [+-](?:[01][0-9]|2[0-3])[0-5][0-9] [^\s]+ m=[+-][0-9]+\.[0-9]+\b`)
+	// RFC3339 / ISO-8601 and space-separated YYYY-MM-DD HH:MM:SS(.fff...) timestamps.
+	// Only consume unambiguous trailing zone names (UTC, GMT, Local, or numeric fixed offsets) so
+	// log levels like ERROR or WARN after an offset stay intact.
+	isoTimestamp = regexp.MustCompile(`\b[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])[Tt ](?:[01][0-9]|2[0-3]):[0-5][0-9]:(?:[0-5][0-9]|60)(?:\.[0-9]+)?(?:[Zz]| ?[+-](?:[01][0-9]|2[0-3]):?[0-5][0-9](?: (?:UTC|GMT|Local|[+-][0-9]{4}))?)?\b`)
+	// Standard Go log timestamps (YYYY/MM/DD HH:MM:SS(.ffffff)).
+	goLogTimestamp = regexp.MustCompile(`\b[0-9]{4}/(?:0[1-9]|1[0-2])/(?:0[1-9]|[12][0-9]|3[01]) (?:[01][0-9]|2[0-3]):[0-5][0-9]:(?:[0-5][0-9]|60)(?:\.[0-9]+)?\b`)
+	// HTTP Date / RFC1123 timestamps (e.g. "Mon, 28 Dec 2026 20:15:01 GMT").
+	rfc1123Timestamp = regexp.MustCompile(`\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), (?:0[1-9]|[12][0-9]|3[01]) (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) [0-9]{4} (?:[01][0-9]|2[0-3]):[0-5][0-9]:(?:[0-5][0-9]|60) (?:GMT|UTC|[+-](?:[01][0-9]|2[0-3])[0-5][0-9])\b`)
+	// Standalone Go monotonic clock readings always emit 9 fractional digits.
+	monotonicReading = regexp.MustCompile(`\bm=[+-][0-9]+\.[0-9]{9}\b`)
+	// Epoch ms/us/ns (13/16/19 digits) and fractional Unix seconds (~2017-2065) are only
+	// normalized when bound to an explicit timestamp key so bare numeric assertions, Snowflake
+	// IDs, phone numbers, and amounts are never collapsed.
+	labeledEpoch = regexp.MustCompile(`(?i)(\b(?:ts|timestamp|epoch(?:_?(?:ms|ns|us|milli|micro|nano))?|unix(?:_?(?:ms|ns|us|milli|micro|nano))?)["']?\s*[:=]\s*(?:\((?:u?int64|float64)\)\s*)?["']?)(?:1[5-9][0-9]{17}|2[0-9]{18}|1[5-9][0-9]{14}|2[0-9]{15}|1[5-9][0-9]{11}|2[0-9]{12}|1[5-9][0-9]{8}\.[0-9]+|2[0-9]{9}\.[0-9]+)\b`)
+	// Measured Go durations: compound (1m2.34s), sub-second (123ms, 456µs, 789ns), and fractional
+	// seconds (0.12s, 1.234s). Bare integer seconds like 500s or 1990s stay untouched except when
+	// parenthesized as a timing suffix like (2s).
+	duration     = regexp.MustCompile(`-?(?:(?:[0-9]+h)?[0-9]+m[0-9]+(?:\.[0-9]+)?s|[0-9]+(?:\.[0-9]+)?(?:ns|µs|μs|us|ms)|[0-9]+\.[0-9]+s)`)
+	parenSeconds = regexp.MustCompile(`(^|\s)\(-?[0-9]+s\)`)
 )
+
+func isIdentifierByte(b byte) bool {
+	return b >= '0' && b <= '9' || b >= 'A' && b <= 'Z' || b >= 'a' && b <= 'z' || b == '_'
+}
+
+func replaceLabeledEpoch(line string) string {
+	matches := labeledEpoch.FindAllStringSubmatchIndex(line, -1)
+	if len(matches) == 0 {
+		return line
+	}
+	var b strings.Builder
+	last := 0
+	for _, m := range matches {
+		end, prefixEnd := m[1], m[3]
+		if end < len(line) && line[end] == '.' && end+1 < len(line) && isIdentifierByte(line[end+1]) {
+			continue
+		}
+		b.WriteString(line[last:prefixEnd])
+		b.WriteString("<timestamp>")
+		last = end
+	}
+	if last == 0 {
+		return line
+	}
+	b.WriteString(line[last:])
+	return b.String()
+}
+
+func replaceDurations(line string) string {
+	matches := duration.FindAllStringIndex(line, -1)
+	if len(matches) == 0 {
+		return line
+	}
+	var b strings.Builder
+	last := 0
+	for _, m := range matches {
+		start, end := m[0], m[1]
+		if start > 0 {
+			prev := line[start-1]
+			if isIdentifierByte(prev) || prev == '.' || prev == '-' {
+				continue
+			}
+		}
+		if end < len(line) {
+			next := line[end]
+			if isIdentifierByte(next) || (next == '.' || next == '-') && end+1 < len(line) && isIdentifierByte(line[end+1]) {
+				continue
+			}
+		}
+		b.WriteString(line[last:start])
+		b.WriteString("<duration>")
+		last = end
+	}
+	if last == 0 {
+		return line
+	}
+	b.WriteString(line[last:])
+	return b.String()
+}
 
 func stableOutput(line string) string {
 	line = goroutineID.ReplaceAllString(line, "goroutine$1]")
 	line = creatorID.ReplaceAllString(line, "in goroutine")
-	return address.ReplaceAllString(line, "0x?")
+	line = address.ReplaceAllString(line, "0x?")
+	line = goTimeMonotonic.ReplaceAllString(line, "<timestamp>")
+	line = isoTimestamp.ReplaceAllString(line, "<timestamp>")
+	line = goLogTimestamp.ReplaceAllString(line, "<timestamp>")
+	line = rfc1123Timestamp.ReplaceAllString(line, "<timestamp>")
+	line = monotonicReading.ReplaceAllString(line, "m=?")
+	line = replaceLabeledEpoch(line)
+	line = replaceDurations(line)
+	return parenSeconds.ReplaceAllString(line, "$1(<duration>)")
 }
 
 //go:embed compiler.sh
