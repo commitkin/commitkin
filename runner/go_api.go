@@ -1270,6 +1270,10 @@ func compareGoPublicAPI(baseArchive, candidateArchive, expectedModule, manifestP
 }
 
 func diffGoModules(base, candidate *goModuleSource) *goAPIDiff {
+	return diffGoModulesWithTags(base, candidate, nil)
+}
+
+func diffGoModulesWithTags(base, candidate *goModuleSource, extraTags map[string]bool) *goAPIDiff {
 	diff := &goAPIDiff{
 		Module:    base.Module,
 		base:      base,
@@ -1281,9 +1285,9 @@ func diffGoModules(base, candidate *goModuleSource) *goAPIDiff {
 	}
 
 	baseRes := goTypeResolver{}
-	baseAnalysis := inspectGoModule(baseRes, base, false, false, nil)
+	baseAnalysis := inspectGoModule(baseRes, base, false, false, extraTags)
 	candRes := goTypeResolver{}
-	candAnalysis := inspectGoModule(candRes, candidate, false, false, nil)
+	candAnalysis := inspectGoModule(candRes, candidate, false, false, extraTags)
 
 	baseSurface := extractGoAPISurface(base, baseAnalysis.Packages)
 	candSurface := extractGoAPISurface(candidate, candAnalysis.Packages)
@@ -1417,6 +1421,7 @@ func reachableBehaviorChanges(module string, baseAnalysis, candAnalysis *goModul
 	baseDigests := map[string]string{}
 	candDigests := map[string]string{}
 	exportedInfo := map[string]goFunctionInfo{}
+	initPkgByKey := map[string]string{}
 	reverseCallers := map[string]map[string]bool{}
 
 	recordGraph := func(analysis *goModuleAnalysis, digests map[string]string) {
@@ -1424,6 +1429,9 @@ func reachableBehaviorChanges(module string, baseAnalysis, candAnalysis *goModul
 			key := fn.Name
 			if fn.Init {
 				key = fn.Name + "#" + fn.File
+				if !isInternalGoPackage(fn.File) {
+					initPkgByKey[key] = fn.Package
+				}
 			}
 			digests[key] = fn.BodyDigest
 			if fn.Exported && !isInternalGoPackage(fn.File) {
@@ -1461,20 +1469,17 @@ func reachableBehaviorChanges(module string, baseAnalysis, candAnalysis *goModul
 		return nil
 	}
 
-	// Track exported packages whose package-level init() / var initializers changed.
+	// Track exported packages whose package-level init() / var initializers changed
+	// directly or call a changed internal/unexported helper.
 	changedInitPkgs := map[string]bool{}
-	for _, analysis := range []*goModuleAnalysis{baseAnalysis, candAnalysis} {
-		for _, fn := range analysis.Functions {
-			if fn.Init && !isInternalGoPackage(fn.File) && changedImpls[fn.Name+"#"+fn.File] {
-				changedInitPkgs[fn.Package] = true
-			}
-		}
-	}
 
-	// Reverse BFS from every changed implementation node to all reachable exported APIs.
+	// Reverse BFS from every changed implementation node to all reachable exported APIs and inits.
 	reachedVia := map[string]string{}
 	changedSorted := sortedMapKeys(changedImpls)
 	for _, start := range changedSorted {
+		if pkg, ok := initPkgByKey[start]; ok {
+			changedInitPkgs[pkg] = true
+		}
 		if fn, ok := exportedInfo[start]; ok {
 			if _, exists := reachedVia[fn.Name]; !exists {
 				reachedVia[fn.Name] = ""
@@ -1491,6 +1496,9 @@ func reachableBehaviorChanges(module string, baseAnalysis, candAnalysis *goModul
 					continue
 				}
 				visited[caller] = true
+				if pkg, ok := initPkgByKey[caller]; ok {
+					changedInitPkgs[pkg] = true
+				}
 				if fn, ok := exportedInfo[caller]; ok {
 					viaName := start
 					if idx := strings.IndexByte(viaName, '#'); idx >= 0 {

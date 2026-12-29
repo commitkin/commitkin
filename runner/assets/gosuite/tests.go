@@ -379,7 +379,7 @@ func (s selection) orderedPackages(eligible coverage) []string {
 	}
 	matched := map[string]bool{}
 	for id, p := range eligible.packages {
-		if len(p.Match) > 0 && !p.DepOnly && p.Module != nil && p.Module.Main && p.ForTest == "" {
+		if len(p.Match) > 0 && !p.DepOnly && p.ForTest == "" {
 			matched[id] = true
 		}
 	}

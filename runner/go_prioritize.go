@@ -146,6 +146,9 @@ func matchGoConsumer(diff *goAPIDiff, consumerArchive, lockfile string, command 
 
 func matchGoConsumerSource(diff *goAPIDiff, consumerSrc *goModuleSource, command []string) *goConsumerMatch {
 	patterns, extraTags := parseGoCommand(command)
+	if len(extraTags) > 0 && diff != nil && diff.base != nil && diff.candidate != nil {
+		diff = diffGoModulesWithTags(diff.base, diff.candidate, extraTags)
+	}
 	res := goTypeResolver{}
 	if diff != nil && diff.base != nil {
 		inspectGoModule(res, diff.base, true, false, extraTags)

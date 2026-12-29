@@ -642,4 +642,20 @@ func TestOrderedPackagesPreservesCoverage(t *testing.T) {
 	if err != nil || r.Passed != 2 || len(r.Failures) != 0 {
 		t.Fatalf("expected all eligible packages to run and pass, got %+v err=%v", r, err)
 	}
+
+	// Explicitly selected packages outside the main module must also be preserved.
+	sWithStd, err := testSelection([]string{"go", "test", "./...", "errors"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sWithStd.priorityPackages = []string{"example.org/app/z_high"}
+	cWithStd, err := sWithStd.eligible(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	orderedWithStd := sWithStd.orderedPackages(cWithStd)
+	wantWithStd := []string{"example.org/app/z_high", "example.org/app/a_low", "errors", "example.org/app/m_mid"}
+	if strings.Join(orderedWithStd, ",") != strings.Join(wantWithStd, ",") {
+		t.Fatalf("expected external package errors to be preserved:\n got: %v\nwant: %v", orderedWithStd, wantWithStd)
+	}
 }

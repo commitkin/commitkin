@@ -393,6 +393,46 @@ func TestCall(t *testing.T) { Call() }
 			t.Fatalf("expected consumer with -tags=customtag to resolve and match TaggedAPI, got %+v", match.Risk)
 		}
 	})
+
+	t.Run("propagates internal helper changes into package init and analyzes tagged producer bodies", func(t *testing.T) {
+		base := sourceArchive(t, map[string]string{
+			"go.mod":                "module example.com/lib\n\ngo 1.26\n",
+			"internal/core/core.go": "package core\nfunc Compute() int { return 1 }\n",
+			"init.go":               "package lib\nimport \"example.com/lib/internal/core\"\nvar cached = core.Compute()\nfunc Cached() int { return cached }\n",
+			"tagged.go":             "//go:build customtag\n\npackage lib\nfunc TaggedBody() int { return 1 }\n",
+		})
+		cand := sourceArchive(t, map[string]string{
+			"go.mod":                "module example.com/lib\n\ngo 1.26\n",
+			"internal/core/core.go": "package core\nfunc Compute() int { return 2 }\n",
+			"init.go":               "package lib\nimport \"example.com/lib/internal/core\"\nvar cached = core.Compute()\nfunc Cached() int { return cached }\n",
+			"tagged.go":             "//go:build customtag\n\npackage lib\nfunc TaggedBody() int { return 2 }\n",
+		})
+		diff, err := compareGoPublicAPI(base, cand, "example.com/lib", "go.mod")
+		if err != nil {
+			t.Fatal(err)
+		}
+		foundInit := false
+		for _, ch := range diff.Changes {
+			if ch.Kind == "package" && ch.Action == "behavior_changed" && ch.Package == "example.com/lib" {
+				foundInit = true
+			}
+		}
+		if !foundInit {
+			t.Fatalf("expected internal helper change called by var init to emit package behavior_changed, got %+v", diff.Changes)
+		}
+
+		consumer := &goModuleSource{
+			Module: "example.com/app",
+			Files: map[string]string{
+				"app.go":      "//go:build customtag\n\npackage app\nimport \"example.com/lib\"\nfunc Run() int { return lib.TaggedBody() }\n",
+				"app_test.go": "//go:build customtag\n\npackage app\nimport \"testing\"\nfunc TestRun(t *testing.T) { _ = Run() }\n",
+			},
+		}
+		match := matchGoConsumerSource(diff, consumer, []string{"go", "test", "-tags=customtag", "."})
+		if match.Risk.Level != "medium" || !slices.Contains(match.Risk.MatchedChanges, "example.com/lib.TaggedBody") {
+			t.Fatalf("expected consumer with -tags=customtag to match tagged producer body change, got %+v", match.Risk)
+		}
+	})
 }
 
 func TestConsumerScoreScopedToSelectedPackageClosure(t *testing.T) {
