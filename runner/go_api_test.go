@@ -466,6 +466,51 @@ func TestCall(t *testing.T) { Call() }
 			t.Fatalf("expected aliased import path switch to flag NewDep as breaking signature change, got %+v", diff.Changes)
 		}
 	})
+
+	t.Run("detects underlying internal type changes through public aliases and embedded asset content edits", func(t *testing.T) {
+		base := sourceArchive(t, map[string]string{
+			"go.mod":                "module example.com/lib\n\ngo 1.26\n",
+			"internal/core/core.go": "package core\ntype Config struct{ Value int }\n",
+			"alias.go":              "package lib\nimport \"example.com/lib/internal/core\"\ntype Config = core.Config\n",
+			"data.txt":              "v1\n",
+			"embed.go":              "package lib\nimport _ \"embed\"\n//go:embed data.txt\nvar Data string\n",
+		})
+		cand := sourceArchive(t, map[string]string{
+			"go.mod":                "module example.com/lib\n\ngo 1.26\n",
+			"internal/core/core.go": "package core\ntype Config struct{ Value string }\n",
+			"alias.go":              "package lib\nimport \"example.com/lib/internal/core\"\ntype Config = core.Config\n",
+			"data.txt":              "v2\n",
+			"embed.go":              "package lib\nimport _ \"embed\"\n//go:embed data.txt\nvar Data string\n",
+		})
+		diff, err := compareGoPublicAPI(base, cand, "example.com/lib", "go.mod")
+		if err != nil {
+			t.Fatal(err)
+		}
+		byKey := map[string]goAPIChange{}
+		for _, ch := range diff.Changes {
+			byKey[ch.Action+":"+ch.Kind+":"+ch.Symbol] = ch
+		}
+		if ch, ok := byKey["changed:type:example.com/lib.Config"]; !ok || !ch.Breaking {
+			t.Fatalf("expected public alias to internal type change to emit breaking type change, got %+v", diff.Changes)
+		}
+		if ch, ok := byKey["changed:var:example.com/lib.Data"]; !ok || !ch.Breaking {
+			t.Fatalf("expected embedded asset content edit to emit changed var Data, got %+v", diff.Changes)
+		}
+
+		consumer := &goModuleSource{
+			Module: "example.com/app",
+			Files: map[string]string{
+				"app.go":      "package app\nimport \"example.com/lib\"\nfunc Read() (lib.Config, string) { return lib.Config{Value: 1}, lib.Data }\n",
+				"app_test.go": "package app\nimport \"testing\"\nfunc TestRead(t *testing.T) { _, _ = Read() }\n",
+			},
+		}
+		match := matchGoConsumerSource(diff, consumer, []string{"go", "test", "."})
+		if match.Risk.Level != "high" ||
+			!slices.Contains(match.Risk.MatchedChanges, "example.com/lib.Config") ||
+			!slices.Contains(match.Risk.MatchedChanges, "example.com/lib.Data") {
+			t.Fatalf("expected consumer to match aliased Config and embedded Data, got %+v", match.Risk)
+		}
+	})
 }
 
 func TestConsumerScoreScopedToSelectedPackageClosure(t *testing.T) {

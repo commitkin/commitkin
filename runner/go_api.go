@@ -33,9 +33,10 @@ const (
 )
 
 type goModuleSource struct {
-	Module   string
-	Requires int
-	Files    map[string]string
+	Module       string
+	Requires     int
+	Files        map[string]string
+	AssetDigests map[string]string
 }
 
 type goFunctionInfo struct {
@@ -135,8 +136,10 @@ func readGoModuleArchive(archivePath, manifestPath string) (*goModuleSource, err
 
 	var modData []byte
 	rawFiles := map[string]string{}
+	rawAssets := map[string]string{}
 	nestedMods := map[string]bool{}
 	var totalBytes int64
+	var totalAssetBytes int64
 
 	tr := tar.NewReader(reader)
 	entries := 0
@@ -185,7 +188,20 @@ func readGoModuleArchive(archivePath, manifestPath string) (*goModuleSource, err
 			nestedMods[path.Dir(inMod)] = true
 			continue
 		}
-		if !strings.HasSuffix(inMod, ".go") || shouldSkipGoPath(inMod) {
+		if !strings.HasSuffix(inMod, ".go") {
+			if inMod == "go.sum" || shouldSkipAssetPath(inMod) || hdr.Size < 0 || hdr.Size > maxGoSourceFileBytes || totalAssetBytes+hdr.Size > maxGoModuleTotalBytes {
+				continue
+			}
+			h := sha256.New()
+			n, err := io.Copy(h, io.LimitReader(tr, maxGoSourceFileBytes+1))
+			if err != nil || n > maxGoSourceFileBytes || totalAssetBytes+n > maxGoModuleTotalBytes {
+				continue
+			}
+			totalAssetBytes += n
+			rawAssets[inMod] = hex.EncodeToString(h.Sum(nil))
+			continue
+		}
+		if shouldSkipGoPath(inMod) {
 			continue
 		}
 		if hdr.Size < 0 || hdr.Size > maxGoSourceFileBytes {
@@ -220,12 +236,30 @@ func readGoModuleArchive(archivePath, manifestPath string) (*goModuleSource, err
 		}
 		files[name] = src
 	}
+	assets := make(map[string]string, len(rawAssets))
+	for name, sum := range rawAssets {
+		if inNestedModule(name, nestedMods) {
+			continue
+		}
+		assets[name] = sum
+	}
 
 	return &goModuleSource{
-		Module:   mf.Module.Mod.Path,
-		Requires: len(mf.Require),
-		Files:    files,
+		Module:       mf.Module.Mod.Path,
+		Requires:     len(mf.Require),
+		Files:        files,
+		AssetDigests: assets,
 	}, nil
+}
+
+func shouldSkipAssetPath(rel string) bool {
+	parts := strings.Split(rel, "/")
+	for _, seg := range parts[:len(parts)-1] {
+		if seg == "" || seg == "vendor" || seg == "testdata" || seg == ".git" {
+			return true
+		}
+	}
+	return false
 }
 
 func stripArchivePrefix(name string) string {
@@ -827,6 +861,15 @@ func inspectGoModule(res goTypeResolver, source *goModuleSource, declarationsOnl
 									if i < len(vs.Values) {
 										valKey += "|" + formatExpr(vs.Values[i])
 									}
+									if d.Tok == token.VAR {
+										line := set.PositionFor(vs.Pos(), false).Line
+										if !d.Lparen.IsValid() {
+											line = set.PositionFor(d.Pos(), false).Line
+										}
+										if embeds := embedDigestAboveLine(loc, source.Files[loc], line, source.AssetDigests); embeds != "" {
+											valKey += "|embed:" + embeds
+										}
+									}
 									report.Values[sym] = valKey
 								}
 							}
@@ -1227,16 +1270,20 @@ func extractGoAPISurface(source *goModuleSource, checked map[string]*types.Packa
 							add(pkg, "struct_layout", name, "$layout", strings.Join(layout, ";"))
 						case *ast.FuncType:
 							alias := ""
+							extra := ""
 							if s.Assign.IsValid() {
 								alias = "="
+								extra = aliasUnderlyingForm(pkgScope, name)
 							}
-							add(pkg, "type", "", name, alias+tparams+formatFuncSigQualified(v, aliases))
+							add(pkg, "type", "", name, alias+tparams+formatFuncSigQualified(v, aliases)+extra)
 						default:
 							alias := ""
+							extra := ""
 							if s.Assign.IsValid() {
 								alias = "="
+								extra = aliasUnderlyingForm(pkgScope, name)
 							}
-							add(pkg, "type", "", name, alias+tparams+formatQualifiedType(v, aliases))
+							add(pkg, "type", "", name, alias+tparams+formatQualifiedType(v, aliases)+extra)
 						}
 					case *ast.ValueSpec:
 						for i, ident := range s.Names {
@@ -1254,13 +1301,7 @@ func extractGoAPISurface(source *goModuleSource, checked map[string]*types.Packa
 								valStr = formatExpr(s.Values[i])
 							}
 							if d.Tok == token.VAR {
-								var embeds string
-								if s.Doc != nil {
-									embeds = embedDirectives(s.Doc)
-								} else if !d.Lparen.IsValid() {
-									embeds = embedDirectives(d.Doc)
-								}
-								if embeds != "" {
+								if embeds := specEmbedDigest(rel, s, d, source.AssetDigests); embeds != "" {
 									valStr += "|embed:" + embeds
 								}
 							}
@@ -1316,38 +1357,182 @@ func normalizedBuildConstraints(src string) string {
 	return "+build:" + strings.Join(plus, "\n")
 }
 
-func embedDirectives(groups ...*ast.CommentGroup) string {
-	var parts []string
-	for _, g := range groups {
-		if g == nil {
-			continue
+func aliasUnderlyingForm(pkgScope *types.Scope, name string) string {
+	if pkgScope == nil {
+		return ""
+	}
+	tn, ok := pkgScope.Lookup(name).(*types.TypeName)
+	if !ok || tn.Type() == nil {
+		return ""
+	}
+	underlying := tn.Type().Underlying()
+	if underlying == nil {
+		return ""
+	}
+	var methods []string
+	mset := types.NewMethodSet(types.NewPointer(tn.Type()))
+	for i := range mset.Len() {
+		sel := mset.At(i)
+		if fn, ok := sel.Obj().(*types.Func); ok && fn.Exported() {
+			methods = append(methods, fn.Name()+":"+types.TypeString(fn.Type(), nil))
 		}
-		for _, c := range g.List {
-			if strings.HasPrefix(c.Text, "//go:embed ") || strings.HasPrefix(c.Text, "//go:embed\t") {
-				parts = append(parts, strings.Join(strings.Fields(c.Text), " "))
+	}
+	sort.Strings(methods)
+	form := "|underlying:" + types.TypeString(underlying, nil)
+	if len(methods) > 0 {
+		form += "|methods:" + strings.Join(methods, ";")
+	}
+	return form
+}
+
+func parseEmbedPatterns(text string) []string {
+	rest := strings.TrimPrefix(text, "//go:embed")
+	if rest == text || len(rest) == 0 || (rest[0] != ' ' && rest[0] != '\t') {
+		return nil
+	}
+	var patterns []string
+	rest = strings.TrimSpace(rest)
+	for len(rest) > 0 {
+		if rest[0] == '"' || rest[0] == '`' {
+			quote := rest[0]
+			end := 1
+			for end < len(rest) && rest[end] != quote {
+				if quote == '"' && rest[end] == '\\' && end+1 < len(rest) {
+					end += 2
+					continue
+				}
+				end++
+			}
+			if end < len(rest) {
+				patterns = append(patterns, rest[1:end])
+				rest = strings.TrimSpace(rest[end+1:])
+				continue
 			}
 		}
+		idx := strings.IndexAny(rest, " \t")
+		if idx < 0 {
+			patterns = append(patterns, rest)
+			break
+		}
+		patterns = append(patterns, rest[:idx])
+		rest = strings.TrimSpace(rest[idx+1:])
 	}
-	return strings.Join(parts, ";")
+	return patterns
 }
 
-func normalizedSemanticDirectives(src string) string {
-	buildTag := normalizedBuildConstraints(src)
-	var embeds []string
-	for _, line := range strings.Split(src, "\n") {
-		trimmed := strings.TrimSpace(line)
-		if strings.HasPrefix(trimmed, "//go:embed ") || strings.HasPrefix(trimmed, "//go:embed\t") {
-			embeds = append(embeds, strings.Join(strings.Fields(trimmed), " "))
+func embedPatternsDigest(filePath string, patterns []string, assets map[string]string) string {
+	if len(patterns) == 0 {
+		return ""
+	}
+	dir := path.Dir(filePath)
+	var entries []string
+	for _, raw := range patterns {
+		includeHidden := strings.HasPrefix(raw, "all:")
+		pat := strings.TrimPrefix(raw, "all:")
+		pat = strings.TrimPrefix(path.Clean(pat), "./")
+		var matched []string
+		for assetPath, sum := range assets {
+			rel := assetPath
+			if dir != "." && dir != "" {
+				var ok bool
+				rel, ok = strings.CutPrefix(assetPath, dir+"/")
+				if !ok {
+					continue
+				}
+			}
+			if !includeHidden && hasHiddenEmbedSegment(rel) {
+				continue
+			}
+			if matchesEmbedPattern(rel, pat) {
+				matched = append(matched, rel+"="+sum)
+			}
+		}
+		sort.Strings(matched)
+		entries = append(entries, raw+":"+strings.Join(matched, ","))
+	}
+	return strings.Join(entries, ";")
+}
+
+func hasHiddenEmbedSegment(rel string) bool {
+	for _, seg := range strings.Split(rel, "/") {
+		if strings.HasPrefix(seg, ".") || strings.HasPrefix(seg, "_") {
+			return true
 		}
 	}
-	if len(embeds) == 0 {
-		return buildTag
-	}
-	return buildTag + "\x00embed:" + strings.Join(embeds, ";")
+	return false
 }
 
-func normalizedFileDigest(name, src string) string {
-	directives := normalizedSemanticDirectives(src)
+func matchesEmbedPattern(rel, pat string) bool {
+	if rel == pat || strings.HasPrefix(rel, pat+"/") {
+		return true
+	}
+	if ok, err := path.Match(pat, rel); err == nil && ok {
+		return true
+	}
+	// Pattern may match an ancestor directory (e.g. "templates/*").
+	for cur := path.Dir(rel); cur != "." && cur != ""; cur = path.Dir(cur) {
+		if ok, err := path.Match(pat, cur); err == nil && ok {
+			return true
+		}
+	}
+	return false
+}
+
+func embedDigestAboveLine(filePath, src string, line int, assets map[string]string) string {
+	if line <= 1 || len(assets) == 0 {
+		return ""
+	}
+	lines := strings.Split(src, "\n")
+	if line-1 > len(lines) {
+		return ""
+	}
+	var patterns []string
+	for i := line - 2; i >= 0; i-- {
+		trimmed := strings.TrimSpace(lines[i])
+		if trimmed == "" || !strings.HasPrefix(trimmed, "//") {
+			break
+		}
+		patterns = append(patterns, parseEmbedPatterns(trimmed)...)
+	}
+	if len(patterns) == 0 {
+		return ""
+	}
+	slices.Reverse(patterns)
+	return embedPatternsDigest(filePath, patterns, assets)
+}
+
+func specEmbedDigest(filePath string, spec *ast.ValueSpec, decl *ast.GenDecl, assets map[string]string) string {
+	var group *ast.CommentGroup
+	if spec.Doc != nil {
+		group = spec.Doc
+	} else if !decl.Lparen.IsValid() {
+		group = decl.Doc
+	}
+	if group == nil {
+		return ""
+	}
+	var patterns []string
+	for _, c := range group.List {
+		patterns = append(patterns, parseEmbedPatterns(c.Text)...)
+	}
+	return embedPatternsDigest(filePath, patterns, assets)
+}
+
+func normalizedSemanticDirectives(filePath, src string, assets map[string]string) string {
+	buildTag := normalizedBuildConstraints(src)
+	var patterns []string
+	for _, line := range strings.Split(src, "\n") {
+		trimmed := strings.TrimSpace(line)
+		patterns = append(patterns, parseEmbedPatterns(trimmed)...)
+	}
+	if len(patterns) == 0 {
+		return buildTag
+	}
+	return buildTag + "\x00embed:" + embedPatternsDigest(filePath, patterns, assets)
+}
+
+func normalizedFileDigest(name, src string, assets map[string]string) string {
+	directives := normalizedSemanticDirectives(name, src, assets)
 	f, err := parser.ParseFile(token.NewFileSet(), name, src, parser.SkipObjectResolution)
 	if err != nil {
 		sum := sha256.Sum256([]byte(directives + "\x00" + strings.TrimSpace(src)))
@@ -1375,7 +1560,7 @@ func changedProductionFiles(base, candidate *goModuleSource) (map[string]bool, m
 		if (!inBase || isIgnoredGoBuild(bSrc)) && (!inCand || isIgnoredGoBuild(cSrc)) {
 			continue
 		}
-		if inBase && inCand && normalizedFileDigest(name, bSrc) == normalizedFileDigest(name, cSrc) {
+		if inBase && inCand && normalizedFileDigest(name, bSrc, base.AssetDigests) == normalizedFileDigest(name, cSrc, candidate.AssetDigests) {
 			continue
 		}
 		files[name] = true
