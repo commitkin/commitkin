@@ -344,6 +344,16 @@ func matchGoConsumerSource(diff *goAPIDiff, consumerSrc *goModuleSource, command
 				recordPkgHit(bp, change.Symbol, 10.0, 3, reason)
 				markReachableTests(fn)
 			}
+		case "struct_layout":
+			ownerSym := change.Package + "." + change.Owner
+			for _, fn := range analysis.Functions {
+				bp := baseImportPath(fn.Package)
+				if !slices.Contains(fn.Positional, ownerSym) {
+					continue
+				}
+				recordPkgHit(bp, ownerSym, 8.0, 3, fmt.Sprintf("positional literal for struct %s with changed field order", ownerSym))
+				markReachableTests(fn)
+			}
 		case "field":
 			ownerSym := change.Package + "." + change.Owner
 			for _, fn := range analysis.Functions {

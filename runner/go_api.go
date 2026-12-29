@@ -964,7 +964,7 @@ func extractGoAPISurface(source *goModuleSource, checked map[string]*types.Packa
 		if isIgnoredGoBuild(src) {
 			continue
 		}
-		f, err := parser.ParseFile(token.NewFileSet(), rel, src, parser.SkipObjectResolution)
+		f, err := parser.ParseFile(token.NewFileSet(), rel, src, parser.SkipObjectResolution|parser.ParseComments)
 		if err != nil || f.Name == nil || f.Name.Name == "main" {
 			continue
 		}
@@ -1025,18 +1025,23 @@ func extractGoAPISurface(source *goModuleSource, checked map[string]*types.Packa
 							}
 						case *ast.StructType:
 							add(pkg, "struct", "", name, "struct"+tparams)
+							var layout []string
 							if v.Fields != nil {
 								for _, m := range v.Fields.List {
 									ft := formatExpr(m.Type)
 									if len(m.Names) == 0 {
-										add(pkg, "field", name, embeddedFieldName(m.Type), "embedded:"+ft)
+										fn := embeddedFieldName(m.Type)
+										add(pkg, "field", name, fn, "embedded:"+ft)
+										layout = append(layout, "embedded:"+fn+":"+ft)
 										continue
 									}
 									for _, fn := range m.Names {
 										add(pkg, "field", name, fn.Name, ft)
+										layout = append(layout, fn.Name+":"+ft)
 									}
 								}
 							}
+							add(pkg, "struct_layout", name, "$layout", strings.Join(layout, ";"))
 						case *ast.FuncType:
 							alias := ""
 							if s.Assign.IsValid() {
@@ -1064,6 +1069,17 @@ func extractGoAPISurface(source *goModuleSource, checked map[string]*types.Packa
 							}
 							if valStr == "" && i < len(s.Values) {
 								valStr = formatExpr(s.Values[i])
+							}
+							if d.Tok == token.VAR {
+								var embeds string
+								if s.Doc != nil {
+									embeds = embedDirectives(s.Doc)
+								} else if !d.Lparen.IsValid() {
+									embeds = embedDirectives(d.Doc)
+								}
+								if embeds != "" {
+									valStr += "|embed:" + embeds
+								}
 							}
 							add(pkg, d.Tok.String(), "", ident.Name, typStr+"="+valStr)
 						}
@@ -1117,14 +1133,44 @@ func normalizedBuildConstraints(src string) string {
 	return "+build:" + strings.Join(plus, "\n")
 }
 
-func normalizedFileDigest(name, src string) string {
+func embedDirectives(groups ...*ast.CommentGroup) string {
+	var parts []string
+	for _, g := range groups {
+		if g == nil {
+			continue
+		}
+		for _, c := range g.List {
+			if strings.HasPrefix(c.Text, "//go:embed ") || strings.HasPrefix(c.Text, "//go:embed\t") {
+				parts = append(parts, strings.Join(strings.Fields(c.Text), " "))
+			}
+		}
+	}
+	return strings.Join(parts, ";")
+}
+
+func normalizedSemanticDirectives(src string) string {
 	buildTag := normalizedBuildConstraints(src)
+	var embeds []string
+	for _, line := range strings.Split(src, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "//go:embed ") || strings.HasPrefix(trimmed, "//go:embed\t") {
+			embeds = append(embeds, strings.Join(strings.Fields(trimmed), " "))
+		}
+	}
+	if len(embeds) == 0 {
+		return buildTag
+	}
+	return buildTag + "\x00embed:" + strings.Join(embeds, ";")
+}
+
+func normalizedFileDigest(name, src string) string {
+	directives := normalizedSemanticDirectives(src)
 	f, err := parser.ParseFile(token.NewFileSet(), name, src, parser.SkipObjectResolution)
 	if err != nil {
-		sum := sha256.Sum256([]byte(buildTag + "\x00" + strings.TrimSpace(src)))
+		sum := sha256.Sum256([]byte(directives + "\x00" + strings.TrimSpace(src)))
 		return "raw:" + hex.EncodeToString(sum[:])
 	}
-	return buildTag + "\x00" + astDigest(f)
+	return directives + "\x00" + astDigest(f)
 }
 
 func changedProductionFiles(base, candidate *goModuleSource) (map[string]bool, map[string]bool) {

@@ -246,6 +246,80 @@ func Value() int { return value }
 			t.Fatalf("expected private-state init() change to emit package behavior_changed, got %+v", diff.Changes)
 		}
 	})
+
+	t.Run("detects reordered struct fields and go:embed directive edits", func(t *testing.T) {
+		base := sourceArchive(t, map[string]string{
+			"go.mod": "module example.com/lib\n\ngo 1.26\n",
+			"config.go": `package lib
+import _ "embed"
+
+type Config struct {
+	Name  string
+	Count int
+}
+
+//go:embed old.txt
+var Template string
+`,
+		})
+		cand := sourceArchive(t, map[string]string{
+			"go.mod": "module example.com/lib\n\ngo 1.26\n",
+			"config.go": `package lib
+import _ "embed"
+
+type Config struct {
+	Count int
+	Name  string
+}
+
+//go:embed new.txt
+var Template string
+`,
+		})
+		diff, err := compareGoPublicAPI(base, cand, "example.com/lib", "go.mod")
+		if err != nil {
+			t.Fatal(err)
+		}
+		byKey := map[string]goAPIChange{}
+		for _, ch := range diff.Changes {
+			byKey[ch.Action+":"+ch.Kind+":"+ch.Symbol] = ch
+		}
+		if ch, ok := byKey["changed:struct_layout:example.com/lib.Config.$layout"]; !ok || !ch.Breaking {
+			t.Fatalf("expected breaking struct_layout change on reordered fields, got %+v", diff.Changes)
+		}
+		if ch, ok := byKey["changed:var:example.com/lib.Template"]; !ok || !ch.Breaking {
+			t.Fatalf("expected changed var on //go:embed directive edit, got %+v", diff.Changes)
+		}
+
+		positionalConsumer := &goModuleSource{
+			Module: "example.com/app",
+			Files: map[string]string{
+				"app.go":      "package app\nimport \"example.com/lib\"\nfunc Make() lib.Config { return lib.Config{\"x\", 1} }\n",
+				"app_test.go": "package app\nimport \"testing\"\nfunc TestMake(t *testing.T) { _ = Make() }\n",
+			},
+		}
+		match := matchGoConsumerSource(diff, positionalConsumer, []string{"go", "test", "."})
+		if match.Risk.Level != "high" || !slices.Contains(match.Risk.MatchedChanges, "example.com/lib.Config") {
+			t.Fatalf("expected positional literal consumer to match reordered struct as high risk, got %+v", match.Risk)
+		}
+
+		// Also verify private //go:embed-only edits still trigger changed package detection.
+		embedBase := sourceArchive(t, map[string]string{
+			"go.mod":   "module example.com/lib\n\ngo 1.26\n",
+			"embed.go": "package lib\nimport _ \"embed\"\n//go:embed a.txt\nvar data string\nfunc Data() string { return data }\n",
+		})
+		embedCand := sourceArchive(t, map[string]string{
+			"go.mod":   "module example.com/lib\n\ngo 1.26\n",
+			"embed.go": "package lib\nimport _ \"embed\"\n//go:embed b.txt\nvar data string\nfunc Data() string { return data }\n",
+		})
+		embedDiff, err := compareGoPublicAPI(embedBase, embedCand, "example.com/lib", "go.mod")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Contains(embedDiff.ChangedPackages, "example.com/lib") {
+			t.Fatalf("expected private //go:embed edit to mark package changed, got %+v", embedDiff)
+		}
+	})
 }
 
 func TestConsumerScoreScopedToSelectedPackageClosure(t *testing.T) {
