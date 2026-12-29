@@ -91,6 +91,7 @@ type runtime struct {
 	retries                            map[string]string
 	expectedFailure                    string
 	dockerEnv                          []string
+	goPriorityPackages                 []string
 	goBaseline                         bool
 	work, suite, image, dbImage, label string
 	platform                           string
@@ -102,7 +103,15 @@ func compare(ctx context.Context, c inputs, s settings, src sources) (e evidence
 	return compareWithPatch(ctx, c, s, src, patch{})
 }
 
+func compareWithRisk(ctx context.Context, c inputs, s settings, src sources, risk *goStaticRisk) (e evidence, err error) {
+	return compareWithOptions(ctx, c, s, src, patch{}, risk)
+}
+
 func compareWithPatch(ctx context.Context, c inputs, s settings, src sources, fix patch) (e evidence, err error) {
+	return compareWithOptions(ctx, c, s, src, fix, nil)
+}
+
+func compareWithOptions(ctx context.Context, c inputs, s settings, src sources, fix patch, precomputedRisk *goStaticRisk) (e evidence, err error) {
 	start := time.Now()
 	defer func() { e.Seconds = int(time.Since(start).Round(time.Second).Seconds()) }()
 	eco, ok := ecosystems[c.Ecosystem]
@@ -128,6 +137,16 @@ func compareWithPatch(ctx context.Context, c inputs, s settings, src sources, fi
 	defer os.RemoveAll(work)
 	e.Retries = make(map[string]string)
 	r := runtime{work: work, label: randomName(), config: c, settings: s, retries: e.Retries}
+	if c.Ecosystem == "go" && !c.Verify {
+		if precomputedRisk != nil {
+			e.StaticRisk = precomputedRisk
+		} else if _, match, err := analyzeGoComparison(src.Base, src.Candidate, src.Consumer, c.Package, c.Manifest, c.Lockfile, c.Command); err == nil && match != nil {
+			e.StaticRisk = match.Risk
+		}
+		if e.StaticRisk != nil && len(e.StaticRisk.PrioritizedPackages) > 0 {
+			r.goPriorityPackages = e.StaticRisk.PrioritizedPackages
+		}
+	}
 	if r.suite, err = eco.installSuite(work); err != nil {
 		return e, err
 	}
@@ -400,6 +419,11 @@ func (r runtime) test(ctx context.Context, artifact, digest, consumer string) (r
 	}
 	if r.goBaseline {
 		args = append(args, "-v", filepath.Join(filepath.Dir(artifact), "removed.json")+":/inputs/removed.json:ro")
+	}
+	if len(r.goPriorityPackages) > 0 {
+		if encoded, err := json.Marshal(r.goPriorityPackages); err == nil {
+			args = append(args, "-e", "COMMITKIN_GO_PRIORITY_PACKAGES="+string(encoded))
+		}
 	}
 	args = append(args, "-e", "COMMITKIN_FRAMEWORK="+r.config.Framework)
 	args = append(args, "-v", consumer+":/inputs/source.tar:ro", "-v", artifact+":/inputs/"+eco.artifact+":ro", "-e", "COMMITKIN_COMMAND="+string(command), "-e", "COMMITKIN_SETUP="+r.settings.Setup, "--entrypoint", eco.interpreter, r.image, eco.script, "test", r.config.Lockfile, r.config.Package)

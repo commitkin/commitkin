@@ -37,6 +37,29 @@ class ComparisonTest < ActiveSupport::TestCase
     assert_equal [ consumer, "comparison", "m" * 40, consumer.locked_version ], [ execution.consumer, execution.kind, execution.candidate_sha, execution.locked_version ]
   end
 
+  test "a Go PR dispatches direct consumers ahead of indirect ones while keeping full coverage" do
+    go_repo = create(:repository, github_installation: @repository.github_installation, default_branch: "main")
+    go_library = create(:library, ecosystem: "go", name: "example.com/lib", manifest_path: "go.mod", repository: go_repo)
+    indirect = create(:consumer, :enabled, library: go_library, lockfile: "go.mod", command: "go test ./...", direct: false,
+      repository: create(:repository, name: "aaa-indirect", github_installation: @repository.github_installation))
+    direct = create(:consumer, :enabled, library: go_library, lockfile: "go.mod", command: "go test ./...", direct: true,
+      repository: create(:repository, name: "zzz-direct", github_installation: @repository.github_installation))
+    payload = { state: "open", draft: false, mergeable: true, merge_commit_sha: "m" * 40,
+      base: { ref: "main", sha: "a" * 40, repo: { id: go_repo.github_id } },
+      head: { sha: "b" * 40, repo: { id: go_repo.github_id } } }
+    stub_request(:get, "https://api.github.com/repos/#{go_repo.full_name}/pulls/31").to_return_json(body: payload)
+    stub_request(:get, "https://api.github.com/repos/#{go_repo.full_name}/commits/#{"m" * 40}")
+      .to_return_json(body: { parents: [ { sha: "a" * 40 }, { sha: "b" * 40 } ] })
+
+    Comparison.refresh(go_library, 31)
+
+    enqueued = enqueued_jobs.select { it["job_class"] == "DispatchJob" || it[:job] == DispatchJob }.map do |job|
+      arg = (job[:args] || job["arguments"]).sole
+      arg.is_a?(Hash) ? GlobalID::Locator.locate(arg["_aj_globalid"]) : arg
+    end
+    assert_equal [ direct.id, indirect.id ], enqueued.map(&:consumer_id)
+  end
+
   test "a fork PR waits for approval and approval records who approved the exact revision" do
     enrollment = create(:enrollment, producer: @repository, allow_forks: true)
     create(:consumer, :enabled, library: @library, repository: enrollment.app, enrollment:)

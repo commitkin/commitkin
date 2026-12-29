@@ -248,6 +248,9 @@ func (d investigation) print() {
 		if len(a.Command) > 0 {
 			fmt.Printf("Command %q\n", a.Command)
 		}
+		if a.StaticRisk != nil {
+			printStaticRisk(a.StaticRisk)
+		}
 		for _, side := range []struct {
 			name     string
 			attempts []attempt

@@ -606,3 +606,56 @@ func TestStableOutput(t *testing.T) {
 		}
 	})
 }
+
+func TestOrderedPackagesPreservesCoverage(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("GOTOOLCHAIN", "local")
+	t.Setenv("GOPROXY", "off")
+	t.Setenv("GOWORK", "off")
+
+	const target = "example.org/upstream/v2"
+	writeFixture(t, "go.mod", "module example.org/app\ngo 1.26\nrequire "+target+" v2.0.0\nreplace "+target+" => ./lib\n")
+	writeFixture(t, "lib/go.mod", "module "+target+"\ngo 1.26\n")
+	writeFixture(t, "lib/lib.go", "package lib\nconst Value = 1\n")
+	writeFixture(t, "a_low/low.go", "package low\nimport lib \""+target+"\"\nfunc Low() int { return lib.Value }\n")
+	writeFixture(t, "a_low/low_test.go", "package low\nimport \"testing\"\nfunc TestLow(t *testing.T) { if Low() != 1 { t.Fail() } }\n")
+	writeFixture(t, "m_mid/mid.go", "package mid\nfunc Mid() int { return 2 }\n")
+	writeFixture(t, "m_mid/mid_test.go", "package mid\nimport \"testing\"\nfunc TestMid(t *testing.T) { if Mid() != 2 { t.Fail() } }\n")
+	writeFixture(t, "z_high/high.go", "package high\nimport lib \""+target+"\"\nfunc High() int { return lib.Value }\n")
+	writeFixture(t, "z_high/high_test.go", "package high\nimport \"testing\"\nfunc TestHigh(t *testing.T) { if High() != 1 { t.Fail() } }\n")
+
+	s, err := testSelection([]string{"go", "test", "./..."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.priorityPackages = []string{"example.org/app/z_high"}
+	c, err := s.eligible(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ordered := s.orderedPackages(c)
+	want := []string{"example.org/app/z_high", "example.org/app/a_low", "example.org/app/m_mid"}
+	if strings.Join(ordered, ",") != strings.Join(want, ",") {
+		t.Fatalf("unexpected package priority order:\n got: %v\nwant: %v", ordered, want)
+	}
+	r, err := s.run(c)
+	if err != nil || r.Passed != 2 || len(r.Failures) != 0 {
+		t.Fatalf("expected all eligible packages to run and pass, got %+v err=%v", r, err)
+	}
+
+	// Explicitly selected packages outside the main module must also be preserved.
+	sWithStd, err := testSelection([]string{"go", "test", "./...", "errors"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sWithStd.priorityPackages = []string{"example.org/app/z_high"}
+	cWithStd, err := sWithStd.eligible(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	orderedWithStd := sWithStd.orderedPackages(cWithStd)
+	wantWithStd := []string{"example.org/app/z_high", "example.org/app/a_low", "errors", "example.org/app/m_mid"}
+	if strings.Join(orderedWithStd, ",") != strings.Join(wantWithStd, ",") {
+		t.Fatalf("expected external package errors to be preserved:\n got: %v\nwant: %v", orderedWithStd, wantWithStd)
+	}
+}

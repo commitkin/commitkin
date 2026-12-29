@@ -39,6 +39,7 @@ type finding struct {
 	Candidate       []string          `json:"candidate,omitempty"`
 	Retries         map[string]string `json:"retries,omitempty"`
 	Locations       []string          `json:"locations,omitempty"`
+	StaticRisk      *goStaticRisk     `json:"static_risk,omitempty"`
 	BaseFailure     string            `json:"base_failure,omitempty"`
 	SelectedVersion string            `json:"selected_version,omitempty"`
 	Repository      string            `json:"repository"`
@@ -50,14 +51,15 @@ type finding struct {
 }
 
 type result struct {
-	Gaps      []setupGap `json:"gaps"`
-	Untested  []consumer `json:"untested,omitempty"`
-	Version   int        `json:"version"`
-	Producer  string     `json:"producer,omitempty"`
-	Base      string     `json:"base,omitempty"`
-	Candidate string     `json:"candidate_tree,omitempty"`
-	Consumers []finding  `json:"consumers"`
-	Error     string     `json:"error,omitempty"`
+	Gaps       []setupGap    `json:"gaps"`
+	Untested   []consumer    `json:"untested,omitempty"`
+	APIChanges *goAPISummary `json:"api_changes,omitempty"`
+	Version    int           `json:"version"`
+	Producer   string        `json:"producer,omitempty"`
+	Base       string        `json:"base,omitempty"`
+	Candidate  string        `json:"candidate_tree,omitempty"`
+	Consumers  []finding     `json:"consumers"`
+	Error      string        `json:"error,omitempty"`
 }
 
 func (r result) exitCode() int {
@@ -148,30 +150,79 @@ func check(ctx context.Context, d discovery, r *result) error {
 		err               error
 	}
 	fetched := map[string]snapshot{}
-	for _, c := range d.Consumers {
+	loadSnapshot := func(c consumer) (snapshot, error) {
+		snap, ok := fetched[c.Repository]
+		if ok {
+			return snap, nil
+		}
+		dir, err := os.MkdirTemp(work, "consumer-")
+		if err != nil {
+			return snap, err
+		}
+		var workflow []byte
+		snap.revision, snap.archive, workflow, snap.err = fetchConsumer(ctx, dir, c.Repository, c.Branch, d.ssh)
+		if snap.err == nil {
+			snap.settings, snap.err = workflowSettings(workflow, d.Ecosystem)
+		}
+		fetched[c.Repository] = snap
+		return snap, nil
+	}
+
+	consumers := append([]consumer(nil), d.Consumers...)
+	var precomputedRisks []*goStaticRisk
+	if d.Ecosystem == "go" {
+		if apiDiff, apiErr := compareGoPublicAPI(src.Base, src.Candidate, d.Package, d.Manifest); apiErr == nil && apiDiff != nil {
+			r.APIChanges = apiDiff.summary()
+			candidates := make([]goConsumerCandidate, len(consumers))
+			for i, c := range consumers {
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
+				snap, err := loadSnapshot(c)
+				if err != nil {
+					return err
+				}
+				cand := goConsumerCandidate{Index: i, Repository: c.Repository, Lockfile: c.Lockfile}
+				if snap.archive != "" {
+					if match, err := matchGoConsumer(apiDiff, snap.archive, c.Lockfile, c.Command); err == nil {
+						cand.Match = match
+					}
+				}
+				candidates[i] = cand
+			}
+			ordered := prioritizeGoConsumers(candidates)
+			reordered := make([]consumer, len(ordered))
+			precomputedRisks = make([]*goStaticRisk, len(ordered))
+			for i, item := range ordered {
+				reordered[i] = consumers[item.Index]
+				if item.Match != nil {
+					precomputedRisks[i] = item.Match.Risk
+				}
+			}
+			consumers = reordered
+			r.Untested = consumers
+		}
+	}
+
+	for i, c := range consumers {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		snap, ok := fetched[c.Repository]
-		if !ok {
-			dir, err := os.MkdirTemp(work, "consumer-")
-			if err != nil {
-				return err
-			}
-			var workflow []byte
-			snap.revision, snap.archive, workflow, snap.err = fetchConsumer(ctx, dir, c.Repository, c.Branch, d.ssh)
-			if snap.err == nil {
-				snap.settings, snap.err = workflowSettings(workflow, d.Ecosystem)
-			}
-			fetched[c.Repository] = snap
+		snap, err := loadSnapshot(c)
+		if err != nil {
+			return err
 		}
-		f := finding{Repository: c.Repository, Lockfile: c.Lockfile, Revision: snap.revision}
+		var risk *goStaticRisk
+		if i < len(precomputedRisks) {
+			risk = precomputedRisks[i]
+		}
+		f := finding{Repository: c.Repository, Lockfile: c.Lockfile, Revision: snap.revision, StaticRisk: risk}
 		if snap.err != nil {
 			f.Verdict = "ci_only"
 			f.Reason = snap.err.Error()
 		} else {
 			src.Consumer = snap.archive
-			e, err := compare(ctx, inputs{packageFields: d.packageFields, Framework: c.Framework, Lockfile: c.Lockfile, Command: c.Command}, snap.settings, src)
+			e, err := compareWithRisk(ctx, inputs{packageFields: d.packageFields, Framework: c.Framework, Lockfile: c.Lockfile, Command: c.Command}, snap.settings, src, risk)
 			f.record(e, err)
 		}
 		r.Consumers = append(r.Consumers, f)
@@ -182,6 +233,9 @@ func check(ctx context.Context, d discovery, r *result) error {
 
 func (f *finding) record(e evidence, err error) {
 	f.Retries = e.Retries
+	if e.StaticRisk != nil {
+		f.StaticRisk = e.StaticRisk
+	}
 	for _, a := range e.Base {
 		f.Base = append(f.Base, a.Status)
 	}
@@ -311,8 +365,15 @@ func run(ctx context.Context, args []string, client *http.Client) int {
 			r.Error = err.Error()
 		}
 		if *human {
+			if r.APIChanges != nil {
+				fmt.Printf("Static Go API diff (%s): %d change(s) across %d package(s) (prioritization signal only, not a failure verdict)\n",
+					r.APIChanges.Module, len(r.APIChanges.Changes), len(r.APIChanges.ChangedPackages))
+			}
 			for _, f := range r.Consumers {
 				fmt.Printf("%s (%s): %s %s\n", f.Repository, f.Lockfile, f.Verdict, strings.TrimSpace(f.Reason+" "+f.Failure))
+				if f.StaticRisk != nil {
+					printStaticRisk(f.StaticRisk)
+				}
 				if f.BaseFailure != "" {
 					fmt.Printf("  Baseline: %s\n", f.BaseFailure)
 				}

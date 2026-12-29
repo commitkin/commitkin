@@ -123,7 +123,7 @@ class Comparison < ApplicationRecord
   end
 
   def dispatch(consumers)
-    consumers.each do |consumer|
+    library.dispatch_order(consumers).each do |consumer|
       execution = executions.find_or_initialize_by(consumer:)
       next if execution.persisted?
 

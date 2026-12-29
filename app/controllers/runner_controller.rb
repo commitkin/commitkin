@@ -31,7 +31,7 @@ class RunnerController < ActionController::API
   def result
     return head :content_too_large if request.raw_post.bytesize > 32.kilobytes
 
-    @execution.report!(params.expect(report: {}).to_h.slice("base", "candidate", "seconds", "error", "detail", "environment", "retries"))
+    @execution.report!(params.expect(report: {}).to_h.slice("base", "candidate", "seconds", "error", "detail", "environment", "retries", "static_risk"))
     head :no_content
   end
 

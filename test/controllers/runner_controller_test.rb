@@ -43,6 +43,22 @@ class RunnerControllerTest < ActionDispatch::IntegrationTest
     assert_equal "pull access denied", @execution.evidence["detail"]
   end
 
+  test "a passing run preserves static risk metadata separately from verdict" do
+    pass = { artifact: "a" * 64, installed: "a" * 64, dependencies: "b" * 64, status: "pass" }
+    risk = { level: "high", score: 11.5, matched_changes: [ "github.com/gdamore/tcell/v3.Screen.SetPointerShape" ] }
+
+    as_runner do
+      post "/runner/#{@execution.id}/result",
+        params: { report: { base: [ pass ], candidate: [ pass ], static_risk: risk } },
+        headers: auth, as: :json
+    end
+
+    assert_response :no_content
+    assert_equal "pass", @execution.reload.status
+    assert_equal "high", @execution.static_risk["level"]
+    assert_equal [ "github.com/gdamore/tcell/v3.Screen.SetPointerShape" ], @execution.static_risk["matched_changes"]
+  end
+
   test "an oversized report is rejected" do
     as_runner { post "/runner/#{@execution.id}/result", params: { report: { detail: "x" * 40.kilobytes } }, headers: auth, as: :json }
 

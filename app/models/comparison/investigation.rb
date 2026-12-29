@@ -171,7 +171,8 @@ class Comparison::Investigation
     result[:command] = Shellwords.split(execution.command) if inputs
     unless public_only
       result.merge!(locked_version: execution.locked_version, detail: evidence["detail"], runner: execution.runner_version,
-        environment: evidence["environment"], retries: evidence["retries"], seconds: execution.runner_seconds)
+        environment: evidence["environment"], retries: evidence["retries"], static_risk: evidence["static_risk"],
+        seconds: execution.runner_seconds)
       result[:package_inputs] = inputs.slice("ecosystem", "package", "manifest") if inputs
       if inputs && execution.regression? && !@comparison.superseded?
         result[:reproduce] = "commitkin investigate --run #{@comparison.id} --execution #{execution.id} --reproduce"

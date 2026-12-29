@@ -47,6 +47,10 @@ class Execution < ApplicationRecord
     attempts(side).first&.fetch("selected_version", nil)
   end
 
+  def static_risk
+    evidence["static_risk"]
+  end
+
   def failures(side)
     attempts(side).pluck("failure").compact.uniq
   end
