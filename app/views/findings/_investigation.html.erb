@@ -94,10 +94,10 @@
               root: link_to(t(".rust_root", side:), investigation.fetch(:patch_root), class: "text-link")) %></p>
     <% elsif investigation[:test_command] %>
       <p class="meta"><%= t(".go_patch_html", consumer: link_to(t(".consumer"), investigation.fetch(:consumer), class: "text-link")) %></p>
-    <% elsif consumer_build %>
-      <p class="meta"><%= t(".target", revision: "#{consumer_build.fetch(:repository)}@#{consumer_build.fetch(:consumer)}") %></p>
     <% elsif investigation[:target] %>
       <p class="meta"><%= t(".target", revision: investigation[:target]) %></p>
+    <% elsif consumer_build %>
+      <p class="meta"><%= t(".target", revision: "#{consumer_build.fetch(:repository)}@#{consumer_build.fetch(:consumer)}") %></p>
     <% elsif investigation[:composer_image] %>
       <p class="meta"><%= t(".composer_image") %></p>
     <% end %>
