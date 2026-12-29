@@ -771,10 +771,44 @@ func inspectGoModule(res goTypeResolver, source *goModuleSource, declarationsOnl
 				switch d := decl.(type) {
 				case *ast.GenDecl:
 					if d.Tok == token.VAR || d.Tok == token.TYPE || d.Tok == token.CONST {
-						before := len(initCalls) + len(initTypes) + len(initPos) + len(initKeyed) + len(initEmpty)
-						collectGoRefs(d, info, initCalls, initTypes, initPos, initKeyed, initEmpty)
-						if len(initCalls)+len(initTypes)+len(initPos)+len(initKeyed)+len(initEmpty) > before {
+						declCalls := map[string]bool{}
+						declTypes := map[string]bool{}
+						declPos := map[string]bool{}
+						declKeyed := map[string]bool{}
+						declEmpty := map[string]bool{}
+						collectGoRefs(d, info, declCalls, declTypes, declPos, declKeyed, declEmpty)
+						hasVarInit := false
+						if d.Tok == token.VAR {
+							for _, spec := range d.Specs {
+								if vs, ok := spec.(*ast.ValueSpec); ok && len(vs.Values) > 0 {
+									hasVarInit = true
+									break
+								}
+							}
+						}
+						hasRefs := len(declCalls)+len(declTypes)+len(declPos)+len(declKeyed)+len(declEmpty) > 0
+						if hasRefs {
+							for k := range declCalls {
+								initCalls[k] = true
+							}
+							for k := range declTypes {
+								initTypes[k] = true
+							}
+							for k := range declPos {
+								initPos[k] = true
+							}
+							for k := range declKeyed {
+								initKeyed[k] = true
+							}
+							for k := range declEmpty {
+								initEmpty[k] = true
+							}
+						}
+						if hasRefs || hasVarInit {
 							hasPkgInit = true
+							if hasVarInit {
+								hasExplicitInit = true
+							}
 							initDigests = append(initDigests, astDigest(d))
 						}
 					}

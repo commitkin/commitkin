@@ -320,6 +320,79 @@ var Template string
 			t.Fatalf("expected private //go:embed edit to mark package changed, got %+v", embedDiff)
 		}
 	})
+
+	t.Run("digests repeated var initializers and propagates custom build tags to producer declarations", func(t *testing.T) {
+		base := sourceArchive(t, map[string]string{
+			"go.mod": "module example.com/lib\n\ngo 1.26\n",
+			"vars.go": `package lib
+func helper(v int) int { return v }
+var a = helper(1)
+var b = helper(2)
+func B() int { return b }
+`,
+			"tagged.go": `//go:build customtag
+
+package lib
+
+func TaggedAPI() {}
+`,
+		})
+		cand := sourceArchive(t, map[string]string{
+			"go.mod": "module example.com/lib\n\ngo 1.26\n",
+			"vars.go": `package lib
+func helper(v int) int { return v }
+var a = helper(1)
+var b = helper(3)
+func B() int { return b }
+`,
+			"tagged.go": `//go:build customtag
+
+package lib
+
+func TaggedAPI(x int) {}
+`,
+		})
+		diff, err := compareGoPublicAPI(base, cand, "example.com/lib", "go.mod")
+		if err != nil {
+			t.Fatal(err)
+		}
+		byKey := map[string]goAPIChange{}
+		for _, ch := range diff.Changes {
+			byKey[ch.Action+":"+ch.Kind+":"+ch.Symbol] = ch
+		}
+		if _, ok := byKey["behavior_changed:package:example.com/lib"]; !ok {
+			t.Fatalf("expected second var initializer change to emit package behavior_changed, got %+v", diff.Changes)
+		}
+		if ch, ok := byKey["changed:function:example.com/lib.TaggedAPI"]; !ok || !ch.Breaking {
+			t.Fatalf("expected TaggedAPI signature change, got %+v", diff.Changes)
+		}
+
+		consumer := &goModuleSource{
+			Module: "example.com/app",
+			Files: map[string]string{
+				"app.go": `//go:build customtag
+
+package app
+
+import "example.com/lib"
+
+func Call() { lib.TaggedAPI() }
+`,
+				"app_test.go": `//go:build customtag
+
+package app
+
+import "testing"
+
+func TestCall(t *testing.T) { Call() }
+`,
+			},
+		}
+		match := matchGoConsumerSource(diff, consumer, []string{"go", "test", "-tags=customtag", "."})
+		if match.Risk.Level != "high" || !slices.Contains(match.Risk.MatchedChanges, "example.com/lib.TaggedAPI") {
+			t.Fatalf("expected consumer with -tags=customtag to resolve and match TaggedAPI, got %+v", match.Risk)
+		}
+	})
 }
 
 func TestConsumerScoreScopedToSelectedPackageClosure(t *testing.T) {

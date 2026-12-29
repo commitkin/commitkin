@@ -148,13 +148,13 @@ func matchGoConsumerSource(diff *goAPIDiff, consumerSrc *goModuleSource, command
 	patterns, extraTags := parseGoCommand(command)
 	res := goTypeResolver{}
 	if diff != nil && diff.base != nil {
-		inspectGoModule(res, diff.base, true, false, nil)
+		inspectGoModule(res, diff.base, true, false, extraTags)
 	}
 	if diff != nil && diff.candidate != nil {
 		// Load any newly introduced packages/declarations without overwriting base types
 		// so consumer code written against base still resolves removed/changed symbols.
 		candRes := goTypeResolver{}
-		inspectGoModule(candRes, diff.candidate, true, false, nil)
+		inspectGoModule(candRes, diff.candidate, true, false, extraTags)
 		for pkgPath, pkgObj := range candRes {
 			if _, exists := res[pkgPath]; !exists {
 				res[pkgPath] = pkgObj
