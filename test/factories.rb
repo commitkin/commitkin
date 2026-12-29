@@ -47,6 +47,24 @@ FactoryBot.define do
     end
   end
 
+  factory :public_consumer_suggestion do
+    association :library, ecosystem: "go", name: "example.org/prices", manifest_path: "go.mod"
+    sequence(:repository_full_name) { |n| "public-org/app-#{n}" }
+    canonical_module { "github.com/#{repository_full_name}" }
+    module_version { "v1.2.0" }
+    discovery_source { "automatic" }
+    stars { 250 }
+    dependents_count { 12 }
+    requires_count { 18 }
+    linked_tests_count { 4 }
+    sequence(:admission_rank)
+    diversity_score { 8.45 }
+    new_symbols_count { 3 }
+    symbols { [ "#{library.name}.New", "#{library.name}.Client.Do" ] }
+    reasons { [ "Covers 3 new exported symbol(s) (2 total)", "250 GitHub stars" ] }
+    discovered_at { Time.current }
+  end
+
   factory :enrollment do
     association :producer, factory: :repository
     association :app, factory: :repository

@@ -157,4 +157,35 @@ class LibrariesControllerTest < ActionDispatch::IntegrationTest
     assert_select "#runs + ul time[data-local=time-ago][datetime=?]", comparison.created_at.utc.iso8601, text: / UTC\z/
     assert_select "a[href=?]", new_enrollment_path(library_id: library.id), count: 0
   end
+
+  test "a public Go package page shows suggested public consumers with transparency and admin controls" do
+    stub_github_access(@user)
+    stub_github_organization_membership(@user, @producer.owner, role: "admin")
+    library = create(:library, repository: @producer, ecosystem: "go", name: "example.org/prices", manifest_path: "go.mod", public_discovery_refreshed_at: 5.minutes.ago)
+    suggestion = create(:public_consumer_suggestion, library:, repository_full_name: "acme/cli-app", stars: 1200,
+      symbols: [ "example.org/prices.Calculate", "example.org/prices.Format" ],
+      reasons: [ "Covers 2 new exported symbol(s) (2 total)", "1200 GitHub stars" ])
+
+    get library_path(library)
+
+    assert_response :success
+    assert_select "#public-suggestions", I18n.t("libraries.show.public_suggestions.heading")
+    assert_select "a[href='https://github.com/acme/cli-app']", "acme/cli-app"
+    assert_includes response.body, "Covers 2 new exported symbol(s)"
+    assert_select "a[href=?]", new_enrollment_path(library_id: library.id, target: suggestion.repository_full_name), text: I18n.t("libraries.show.public_suggestions.invite")
+    assert_select "form[action=?]", library_public_consumer_suggestion_path(library, suggestion)
+    assert_select "form[action=?]", library_public_discovery_path(library)
+  end
+
+  test "a private Go package page omits public consumer suggestions" do
+    @producer.update!(private: true)
+    stub_github_access(@user)
+    stub_github_organization_membership(@user, @producer.owner, role: "admin")
+    library = create(:library, repository: @producer, ecosystem: "go", name: "example.org/prices", manifest_path: "go.mod")
+
+    get library_path(library)
+
+    assert_response :success
+    assert_select "#public-suggestions", count: 0
+  end
 end

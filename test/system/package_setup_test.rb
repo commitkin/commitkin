@@ -172,4 +172,33 @@ class PackageSetupTest < ApplicationSystemTestCase
     assert_text I18n.t("reasons.build_failed")
     assert_text "gem build: exit 1"
   end
+
+  test "an admin reviews, invites, and dismisses suggested public Go consumers" do
+    library = create(:library, repository: @producer, ecosystem: "go", name: "example.org/prices", manifest_path: "go.mod", public_discovery_refreshed_at: 2.minutes.ago)
+    keep = create(:public_consumer_suggestion, library:, repository_full_name: "acme/cli-app", stars: 1_240,
+      symbols: [ "example.org/prices.Calculate", "example.org/prices.Format" ],
+      reasons: [ "Covers 2 new exported symbol(s) (2 total)", "1240 GitHub stars" ])
+    drop = create(:public_consumer_suggestion, library:, repository_full_name: "other/tool", stars: 95,
+      discovery_source: "symbol_gap", matched_gap_symbols: [ "example.org/prices.Rare" ],
+      reasons: [ "References 1 uncovered exported symbol(s) (example.org/prices.Rare) in Go test files" ])
+
+    sign_in_via_github(@user)
+    visit library_path(library)
+
+    assert_selector "#public-suggestions", text: I18n.t("libraries.show.public_suggestions.heading")
+    assert_text keep.repository_full_name
+    assert_text drop.repository_full_name
+    assert_text I18n.t("libraries.show.public_suggestions.gap_badge")
+
+    within("tr", text: drop.repository_full_name) do
+      click_button I18n.t("libraries.show.public_suggestions.dismiss")
+    end
+    assert_text I18n.t("libraries.public_consumer_suggestions.destroy.dismissed")
+    assert_no_text drop.repository_full_name
+
+    within("tr", text: keep.repository_full_name) do
+      click_link I18n.t("libraries.show.public_suggestions.invite")
+    end
+    assert_field I18n.t("enrollments.new.producer.target"), with: keep.repository_full_name
+  end
 end

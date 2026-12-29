@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_24_010000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_29_120000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -202,6 +202,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_24_010000) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.string "ecosystem", null: false
+    t.datetime "public_discovery_refreshed_at"
     t.index ["repository_id"], name: "index_libraries_on_repository_id", unique: true
   end
 
@@ -270,6 +271,33 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_24_010000) do
   end
 
   create_table "pending_first_check_counts", primary_key: "library_id", id: :uuid, default: nil, force: :cascade do |t|
+  end
+
+  create_table "public_consumer_suggestions", id: :uuid, default: -> { "uuidv7()" }, force: :cascade do |t|
+    t.uuid "library_id", null: false
+    t.string "repository_full_name", null: false
+    t.string "canonical_module", null: false
+    t.string "module_version"
+    t.string "discovery_source", default: "automatic", null: false
+    t.string "vanity_source"
+    t.integer "stars", default: 0, null: false
+    t.integer "dependents_count", default: 0, null: false
+    t.integer "requires_count", default: 0, null: false
+    t.integer "linked_tests_count", default: 0, null: false
+    t.integer "admission_rank", default: 1, null: false
+    t.float "diversity_score", default: 0.0, null: false
+    t.integer "new_symbols_count", default: 0, null: false
+    t.jsonb "symbols", default: [], null: false
+    t.jsonb "reasons", default: [], null: false
+    t.jsonb "matched_gap_symbols", default: [], null: false
+    t.datetime "discovered_at", null: false
+    t.datetime "dismissed_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["library_id", "admission_rank"], name: "idx_on_library_id_admission_rank_16a5518797"
+    t.index ["library_id", "repository_full_name"], name: "idx_on_library_id_repository_full_name_6d1d945d5f", unique: true
+    t.check_constraint "admission_rank > 0", name: "public_consumer_suggestions_positive_rank"
+    t.check_constraint "discovery_source::text = ANY (ARRAY['automatic'::character varying, 'symbol_gap'::character varying]::text[])", name: "public_consumer_suggestions_discovery_source"
   end
 
   create_table "repositories", id: :uuid, default: -> { "uuidv7()" }, force: :cascade do |t|
@@ -343,6 +371,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_24_010000) do
   add_foreign_key "oauth_access_tokens", "oauth_applications", column: "application_id", on_delete: :cascade
   add_foreign_key "oauth_access_tokens", "users", column: "resource_owner_id", on_delete: :cascade
   add_foreign_key "pending_first_check_counts", "libraries", on_delete: :cascade
+  add_foreign_key "public_consumer_suggestions", "libraries", on_delete: :cascade
   add_foreign_key "repositories", "github_installations"
   add_foreign_key "sessions", "users", on_delete: :cascade
 end

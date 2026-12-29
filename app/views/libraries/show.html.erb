@@ -1,4 +1,6 @@
 <% content_for :title, @library.name %>
+<% content_for :head, turbo_refreshes_with(method: :morph, scroll: :preserve) %>
+<%= turbo_stream_from @library %>
 <% repository = @library.repository %>
 <div class="stack stack--loose">
   <% header_actions = capture do %>
@@ -69,6 +71,10 @@
         <% end %>
       </ul>
     </section>
+  <% end %>
+
+  <% if @library.public_discovery_supported? %>
+    <%= render "libraries/public_suggestions", library: @library, suggestions: @public_suggestions, admin: @admin %>
   <% end %>
 
   <section class="stack" aria-labelledby="runs">

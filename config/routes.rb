@@ -27,7 +27,10 @@ Rails.application.routes.draw do
   end
   get "/auth/failure", to: "sessions#failure"
 
-  resources :libraries, path: "packages", only: %i[index show new create]
+  resources :libraries, path: "packages", only: %i[index show new create] do
+    resource :public_discovery, only: :create, module: :libraries
+    resources :public_consumer_suggestions, only: :destroy, module: :libraries
+  end
   resources :consumers, only: :show do
     resource :verification, only: %i[create destroy], module: :consumers
   end

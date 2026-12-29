@@ -11,6 +11,8 @@ class Library < ApplicationRecord
   has_one :pending_first_check_count
   has_many :consumers, dependent: :destroy
   has_many :comparisons, dependent: :destroy
+  has_many :public_consumer_suggestions, dependent: :destroy
+  broadcasts_refreshes
   validates :repository_id, uniqueness: true
   validates :ecosystem, inclusion: { in: ECOSYSTEMS }
 
@@ -105,6 +107,18 @@ class Library < ApplicationRecord
 
   def discover
     repository.github_installation.repositories.active.find_each { |repo| DiscoveryJob.perform_later(repo) }
+  end
+
+  def public_discovery_supported?
+    false
+  end
+
+  def refresh_public_consumers!(**)
+    []
+  end
+
+  def lookup_symbol_gaps!(_symbols)
+    []
   end
 
   # Enabled consumers whose authorization still holds; a fork PR runs only where the app allows forks.
@@ -212,13 +226,14 @@ end
 # Table name: libraries
 # Database name: primary
 #
-#  id            :uuid             not null, primary key
-#  ecosystem     :string           not null
-#  manifest_path :string           not null
-#  name          :string           not null
-#  created_at    :datetime         not null
-#  updated_at    :datetime         not null
-#  repository_id :uuid             not null
+#  id                            :uuid             not null, primary key
+#  ecosystem                     :string           not null
+#  manifest_path                 :string           not null
+#  name                          :string           not null
+#  public_discovery_refreshed_at :datetime
+#  created_at                    :datetime         not null
+#  updated_at                    :datetime         not null
+#  repository_id                 :uuid             not null
 #
 # Indexes
 #
