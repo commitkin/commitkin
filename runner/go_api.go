@@ -49,6 +49,7 @@ type goFunctionInfo struct {
 	BodyDigest string
 	Calls      []string
 	Types      []string
+	DataRefs   []string
 	Positional []string
 	Keyed      []string
 	EmptyLits  []string
@@ -58,6 +59,7 @@ type goModuleAnalysis struct {
 	Module    string
 	Functions []goFunctionInfo
 	Imports   map[string][]string
+	Values    map[string]string
 	TestNames []string
 	Packages  map[string]*types.Package
 	Errors    int
@@ -583,7 +585,14 @@ func qualifyGoObject(obj types.Object) string {
 	return obj.Pkg().Path() + "." + obj.Name()
 }
 
-func collectGoRefs(node ast.Node, info *types.Info, calls, typeRefs, positional, keyed, emptyLits map[string]bool) {
+func qualifyGoPackageValue(obj types.Object) string {
+	if obj == nil || obj.Pkg() == nil || obj.Parent() != obj.Pkg().Scope() {
+		return ""
+	}
+	return obj.Pkg().Path() + "." + obj.Name()
+}
+
+func collectGoRefs(node ast.Node, info *types.Info, calls, typeRefs, dataRefs, positional, keyed, emptyLits map[string]bool) {
 	if node == nil {
 		return
 	}
@@ -650,9 +659,18 @@ func collectGoRefs(node ast.Node, info *types.Info, calls, typeRefs, positional,
 				if ref := qualifyGoFunc(u); ref != "" {
 					calls[ref] = true
 				}
-			case *types.TypeName, *types.Const, *types.Var:
+			case *types.TypeName:
 				if ref := qualifyGoObject(u); ref != "" {
 					typeRefs[ref] = true
+				}
+			case *types.Const, *types.Var:
+				if ref := qualifyGoObject(u); ref != "" {
+					typeRefs[ref] = true
+				}
+				if dataRefs != nil {
+					if ref := qualifyGoPackageValue(u); ref != "" {
+						dataRefs[ref] = true
+					}
 				}
 			}
 		}
@@ -693,6 +711,7 @@ func inspectGoModule(res goTypeResolver, source *goModuleSource, declarationsOnl
 	report := &goModuleAnalysis{
 		Module:   source.Module,
 		Imports:  map[string][]string{},
+		Values:   map[string]string{},
 		Packages: map[string]*types.Package{},
 	}
 
@@ -755,11 +774,17 @@ func inspectGoModule(res goTypeResolver, source *goModuleSource, declarationsOnl
 			continue
 		}
 
+		var pkgScope *types.Scope
+		if checked != nil {
+			pkgScope = checked.Scope()
+		}
+
 		for _, f := range groups[pkg] {
 			loc := locations[f]
 			isTestFile := strings.HasSuffix(loc, "_test.go")
 			initCalls := map[string]bool{}
 			initTypes := map[string]bool{}
+			initDataRefs := map[string]bool{}
 			initPos := map[string]bool{}
 			initKeyed := map[string]bool{}
 			initEmpty := map[string]bool{}
@@ -773,26 +798,49 @@ func inspectGoModule(res goTypeResolver, source *goModuleSource, declarationsOnl
 					if d.Tok == token.VAR || d.Tok == token.TYPE || d.Tok == token.CONST {
 						declCalls := map[string]bool{}
 						declTypes := map[string]bool{}
+						declDataRefs := map[string]bool{}
 						declPos := map[string]bool{}
 						declKeyed := map[string]bool{}
 						declEmpty := map[string]bool{}
-						collectGoRefs(d, info, declCalls, declTypes, declPos, declKeyed, declEmpty)
+						collectGoRefs(d, info, declCalls, declTypes, declDataRefs, declPos, declKeyed, declEmpty)
 						hasVarInit := false
-						if d.Tok == token.VAR {
+						if d.Tok == token.VAR || d.Tok == token.CONST {
 							for _, spec := range d.Specs {
-								if vs, ok := spec.(*ast.ValueSpec); ok && len(vs.Values) > 0 {
+								vs, ok := spec.(*ast.ValueSpec)
+								if !ok {
+									continue
+								}
+								if d.Tok == token.VAR && len(vs.Values) > 0 {
 									hasVarInit = true
-									break
+								}
+								for i, ident := range vs.Names {
+									if ident.Name == "_" {
+										continue
+									}
+									sym := pkg + "." + ident.Name
+									valKey := d.Tok.String() + ":" + formatExpr(vs.Type) + "="
+									if d.Tok == token.CONST && pkgScope != nil {
+										if c, ok := pkgScope.Lookup(ident.Name).(*types.Const); ok && c.Val() != nil {
+											valKey += c.Val().ExactString()
+										}
+									}
+									if i < len(vs.Values) {
+										valKey += "|" + formatExpr(vs.Values[i])
+									}
+									report.Values[sym] = valKey
 								}
 							}
 						}
-						hasRefs := len(declCalls)+len(declTypes)+len(declPos)+len(declKeyed)+len(declEmpty) > 0
+						hasRefs := len(declCalls)+len(declTypes)+len(declDataRefs)+len(declPos)+len(declKeyed)+len(declEmpty) > 0
 						if hasRefs {
 							for k := range declCalls {
 								initCalls[k] = true
 							}
 							for k := range declTypes {
 								initTypes[k] = true
+							}
+							for k := range declDataRefs {
+								initDataRefs[k] = true
 							}
 							for k := range declPos {
 								initPos[k] = true
@@ -819,7 +867,7 @@ func inspectGoModule(res goTypeResolver, source *goModuleSource, declarationsOnl
 					if d.Recv == nil && d.Name.Name == "init" {
 						hasPkgInit = true
 						hasExplicitInit = true
-						collectGoRefs(d.Body, info, initCalls, initTypes, initPos, initKeyed, initEmpty)
+						collectGoRefs(d.Body, info, initCalls, initTypes, initDataRefs, initPos, initKeyed, initEmpty)
 						initDigests = append(initDigests, astDigest(d.Body))
 						continue
 					}
@@ -834,16 +882,17 @@ func inspectGoModule(res goTypeResolver, source *goModuleSource, declarationsOnl
 					}
 					calls := map[string]bool{}
 					typeRefs := map[string]bool{}
+					dataRefs := map[string]bool{}
 					positional := map[string]bool{}
 					keyed := map[string]bool{}
 					emptyLits := map[string]bool{}
 					if d.Recv != nil {
-						collectGoRefs(d.Recv, info, calls, typeRefs, positional, keyed, emptyLits)
+						collectGoRefs(d.Recv, info, calls, typeRefs, dataRefs, positional, keyed, emptyLits)
 					}
 					if d.Type != nil {
-						collectGoRefs(d.Type, info, calls, typeRefs, positional, keyed, emptyLits)
+						collectGoRefs(d.Type, info, calls, typeRefs, dataRefs, positional, keyed, emptyLits)
 					}
-					collectGoRefs(d.Body, info, calls, typeRefs, positional, keyed, emptyLits)
+					collectGoRefs(d.Body, info, calls, typeRefs, dataRefs, positional, keyed, emptyLits)
 					report.Functions = append(report.Functions, goFunctionInfo{
 						Name:       name,
 						File:       loc,
@@ -854,6 +903,7 @@ func inspectGoModule(res goTypeResolver, source *goModuleSource, declarationsOnl
 						BodyDigest: astDigest(d.Body),
 						Calls:      sortedMapKeys(calls),
 						Types:      sortedMapKeys(typeRefs),
+						DataRefs:   sortedMapKeys(dataRefs),
 						Positional: sortedMapKeys(positional),
 						Keyed:      sortedMapKeys(keyed),
 						EmptyLits:  sortedMapKeys(emptyLits),
@@ -861,7 +911,7 @@ func inspectGoModule(res goTypeResolver, source *goModuleSource, declarationsOnl
 				}
 			}
 
-			if hasExplicitInit || (hasPkgInit && (len(initCalls) > 0 || len(initTypes) > 0 || len(initPos) > 0 || len(initKeyed) > 0 || len(initEmpty) > 0)) {
+			if hasExplicitInit || (hasPkgInit && (len(initCalls) > 0 || len(initTypes) > 0 || len(initDataRefs) > 0 || len(initPos) > 0 || len(initKeyed) > 0 || len(initEmpty) > 0)) {
 				sort.Strings(initDigests)
 				sum := sha256.Sum256([]byte(strings.Join(initDigests, "\n")))
 				report.Functions = append(report.Functions, goFunctionInfo{
@@ -873,6 +923,7 @@ func inspectGoModule(res goTypeResolver, source *goModuleSource, declarationsOnl
 					BodyDigest: hex.EncodeToString(sum[:]),
 					Calls:      sortedMapKeys(initCalls),
 					Types:      sortedMapKeys(initTypes),
+					DataRefs:   sortedMapKeys(initDataRefs),
 					Positional: sortedMapKeys(initPos),
 					Keyed:      sortedMapKeys(initKeyed),
 					EmptyLits:  sortedMapKeys(initEmpty),
@@ -885,6 +936,137 @@ func inspectGoModule(res goTypeResolver, source *goModuleSource, declarationsOnl
 	return report
 }
 
+func fileImportAliases(f *ast.File, checked map[string]*types.Package) map[string]string {
+	aliases := map[string]string{}
+	for _, imp := range f.Imports {
+		importPath := strings.Trim(imp.Path.Value, "\"`")
+		if importPath == "" {
+			continue
+		}
+		if imp.Name != nil {
+			if imp.Name.Name != "_" && imp.Name.Name != "." {
+				aliases[imp.Name.Name] = importPath
+			}
+			continue
+		}
+		alias := ""
+		if p := checked[importPath]; p != nil && p.Name() != "" {
+			alias = p.Name()
+		} else {
+			base := path.Base(importPath)
+			if len(base) >= 2 && base[0] == 'v' && base[1] >= '2' && base[1] <= '9' {
+				parent := path.Dir(importPath)
+				if parent != "." && parent != "" {
+					base = path.Base(parent)
+				}
+			}
+			alias = base
+		}
+		if token.IsIdentifier(alias) {
+			aliases[alias] = importPath
+		}
+	}
+	return aliases
+}
+
+func formatQualifiedType(x ast.Expr, aliases map[string]string) string {
+	if x == nil {
+		return ""
+	}
+	switch t := x.(type) {
+	case *ast.Ident:
+		if t.Name == "interface{}" {
+			return "any"
+		}
+		return t.Name
+	case *ast.SelectorExpr:
+		if id, ok := t.X.(*ast.Ident); ok {
+			if pkgPath, found := aliases[id.Name]; found {
+				return pkgPath + "." + t.Sel.Name
+			}
+		}
+		return formatQualifiedType(t.X, aliases) + "." + t.Sel.Name
+	case *ast.StarExpr:
+		return "*" + formatQualifiedType(t.X, aliases)
+	case *ast.ArrayType:
+		if t.Len == nil {
+			return "[]" + formatQualifiedType(t.Elt, aliases)
+		}
+		return "[" + formatExpr(t.Len) + "]" + formatQualifiedType(t.Elt, aliases)
+	case *ast.MapType:
+		return "map[" + formatQualifiedType(t.Key, aliases) + "]" + formatQualifiedType(t.Value, aliases)
+	case *ast.ChanType:
+		switch t.Dir {
+		case ast.SEND:
+			return "chan<- " + formatQualifiedType(t.Value, aliases)
+		case ast.RECV:
+			return "<-chan " + formatQualifiedType(t.Value, aliases)
+		default:
+			return "chan " + formatQualifiedType(t.Value, aliases)
+		}
+	case *ast.Ellipsis:
+		return "..." + formatQualifiedType(t.Elt, aliases)
+	case *ast.ParenExpr:
+		return "(" + formatQualifiedType(t.X, aliases) + ")"
+	case *ast.IndexExpr:
+		return formatQualifiedType(t.X, aliases) + "[" + formatQualifiedType(t.Index, aliases) + "]"
+	case *ast.IndexListExpr:
+		parts := make([]string, len(t.Indices))
+		for i, idx := range t.Indices {
+			parts[i] = formatQualifiedType(idx, aliases)
+		}
+		return formatQualifiedType(t.X, aliases) + "[" + strings.Join(parts, ",") + "]"
+	case *ast.FuncType:
+		return "func" + formatFuncSigQualified(t, aliases)
+	case *ast.InterfaceType:
+		if t.Methods == nil || len(t.Methods.List) == 0 {
+			return "any"
+		}
+		return formatExpr(t)
+	case *ast.BinaryExpr:
+		return formatQualifiedType(t.X, aliases) + t.Op.String() + formatQualifiedType(t.Y, aliases)
+	case *ast.UnaryExpr:
+		return t.Op.String() + formatQualifiedType(t.X, aliases)
+	default:
+		return formatExpr(x)
+	}
+}
+
+func formatTypeParamsQualified(fl *ast.FieldList, aliases map[string]string) string {
+	if fl == nil || len(fl.List) == 0 {
+		return ""
+	}
+	var parts []string
+	for _, f := range fl.List {
+		constraint := formatQualifiedType(f.Type, aliases)
+		for range max(1, len(f.Names)) {
+			parts = append(parts, constraint)
+		}
+	}
+	return "[" + strings.Join(parts, ",") + "]"
+}
+
+func formatFieldsQualified(fl *ast.FieldList, aliases map[string]string) string {
+	if fl == nil {
+		return ""
+	}
+	var parts []string
+	for _, f := range fl.List {
+		typ := formatQualifiedType(f.Type, aliases)
+		for range max(1, len(f.Names)) {
+			parts = append(parts, typ)
+		}
+	}
+	return strings.Join(parts, ",")
+}
+
+func formatFuncSigQualified(t *ast.FuncType, aliases map[string]string) string {
+	if t == nil {
+		return "()()"
+	}
+	return formatTypeParamsQualified(t.TypeParams, aliases) + "(" + formatFieldsQualified(t.Params, aliases) + ")(" + formatFieldsQualified(t.Results, aliases) + ")"
+}
+
 func formatExpr(x ast.Node) string {
 	if x == nil {
 		return ""
@@ -894,41 +1076,6 @@ func formatExpr(x ast.Node) string {
 		return ""
 	}
 	return strings.ReplaceAll(buf.String(), "interface{}", "any")
-}
-
-func formatTypeParams(fl *ast.FieldList) string {
-	if fl == nil || len(fl.List) == 0 {
-		return ""
-	}
-	var parts []string
-	for _, f := range fl.List {
-		constraint := formatExpr(f.Type)
-		for range max(1, len(f.Names)) {
-			parts = append(parts, constraint)
-		}
-	}
-	return "[" + strings.Join(parts, ",") + "]"
-}
-
-func formatFields(fl *ast.FieldList) string {
-	if fl == nil {
-		return ""
-	}
-	var parts []string
-	for _, f := range fl.List {
-		typ := formatExpr(f.Type)
-		for range max(1, len(f.Names)) {
-			parts = append(parts, typ)
-		}
-	}
-	return strings.Join(parts, ",")
-}
-
-func formatFuncSig(t *ast.FuncType) string {
-	if t == nil {
-		return "()()"
-	}
-	return formatTypeParams(t.TypeParams) + "(" + formatFields(t.Params) + ")(" + formatFields(t.Results) + ")"
 }
 
 func receiverTypeName(recv *ast.FieldList) string {
@@ -1012,6 +1159,7 @@ func extractGoAPISurface(source *goModuleSource, checked map[string]*types.Packa
 		if cp := checked[pkg]; cp != nil {
 			pkgScope = cp.Scope()
 		}
+		aliases := fileImportAliases(f, checked)
 
 		for _, decl := range f.Decls {
 			switch d := decl.(type) {
@@ -1033,7 +1181,7 @@ func extractGoAPISurface(source *goModuleSource, checked map[string]*types.Packa
 					}
 					kind = "method"
 				}
-				add(pkg, kind, owner, d.Name.Name, recvPrefix+formatFuncSig(d.Type))
+				add(pkg, kind, owner, d.Name.Name, recvPrefix+formatFuncSigQualified(d.Type, aliases))
 			case *ast.GenDecl:
 				for _, spec := range d.Specs {
 					switch s := spec.(type) {
@@ -1042,18 +1190,19 @@ func extractGoAPISurface(source *goModuleSource, checked map[string]*types.Packa
 							continue
 						}
 						name := s.Name.Name
-						tparams := formatTypeParams(s.TypeParams)
+						tparams := formatTypeParamsQualified(s.TypeParams, aliases)
 						switch v := s.Type.(type) {
 						case *ast.InterfaceType:
 							add(pkg, "interface", "", name, "interface"+tparams)
 							if v.Methods != nil {
 								for _, m := range v.Methods.List {
 									if len(m.Names) == 0 {
-										add(pkg, "embedded", name, formatExpr(m.Type), formatExpr(m.Type))
+										qt := formatQualifiedType(m.Type, aliases)
+										add(pkg, "embedded", name, qt, qt)
 										continue
 									}
 									if ft, ok := m.Type.(*ast.FuncType); ok {
-										add(pkg, "requirement", name, m.Names[0].Name, formatFuncSig(ft))
+										add(pkg, "requirement", name, m.Names[0].Name, formatFuncSigQualified(ft, aliases))
 									}
 								}
 							}
@@ -1062,7 +1211,7 @@ func extractGoAPISurface(source *goModuleSource, checked map[string]*types.Packa
 							var layout []string
 							if v.Fields != nil {
 								for _, m := range v.Fields.List {
-									ft := formatExpr(m.Type)
+									ft := formatQualifiedType(m.Type, aliases)
 									if len(m.Names) == 0 {
 										fn := embeddedFieldName(m.Type)
 										add(pkg, "field", name, fn, "embedded:"+ft)
@@ -1081,20 +1230,20 @@ func extractGoAPISurface(source *goModuleSource, checked map[string]*types.Packa
 							if s.Assign.IsValid() {
 								alias = "="
 							}
-							add(pkg, "type", "", name, alias+tparams+formatFuncSig(v))
+							add(pkg, "type", "", name, alias+tparams+formatFuncSigQualified(v, aliases))
 						default:
 							alias := ""
 							if s.Assign.IsValid() {
 								alias = "="
 							}
-							add(pkg, "type", "", name, alias+tparams+formatExpr(v))
+							add(pkg, "type", "", name, alias+tparams+formatQualifiedType(v, aliases))
 						}
 					case *ast.ValueSpec:
 						for i, ident := range s.Names {
 							if !ident.IsExported() {
 								continue
 							}
-							typStr := formatExpr(s.Type)
+							typStr := formatQualifiedType(s.Type, aliases)
 							valStr := ""
 							if d.Tok == token.CONST && pkgScope != nil {
 								if c, ok := pkgScope.Lookup(ident.Name).(*types.Const); ok && c.Val() != nil {
@@ -1448,10 +1597,41 @@ func reachableBehaviorChanges(module string, baseAnalysis, candAnalysis *goModul
 					reverseCallers[callee][key] = true
 				}
 			}
+			for _, dataRef := range fn.DataRefs {
+				if strings.HasPrefix(dataRef, module+".") || strings.HasPrefix(dataRef, module+"/") {
+					if reverseCallers[dataRef] == nil {
+						reverseCallers[dataRef] = map[string]bool{}
+					}
+					reverseCallers[dataRef][key] = true
+				}
+			}
+		}
+		for sym, val := range analysis.Values {
+			digests["val:"+sym] = val
+			// Connect data symbol to its reverse callers so changed internal vars/consts propagate.
+			if reverseCallers[sym] != nil {
+				if reverseCallers["val:"+sym] == nil {
+					reverseCallers["val:"+sym] = map[string]bool{}
+				}
+				for caller := range reverseCallers[sym] {
+					reverseCallers["val:"+sym][caller] = true
+				}
+			}
 		}
 	}
 	recordGraph(baseAnalysis, baseDigests)
 	recordGraph(candAnalysis, candDigests)
+	// Ensure value-to-reader edges collected from either side attach to val:<sym>.
+	for _, analysis := range []*goModuleAnalysis{baseAnalysis, candAnalysis} {
+		for sym := range analysis.Values {
+			for caller := range reverseCallers[sym] {
+				if reverseCallers["val:"+sym] == nil {
+					reverseCallers["val:"+sym] = map[string]bool{}
+				}
+				reverseCallers["val:"+sym][caller] = true
+			}
+		}
+	}
 
 	changedImpls := map[string]bool{}
 	for name, bDig := range baseDigests {
@@ -1500,7 +1680,7 @@ func reachableBehaviorChanges(module string, baseAnalysis, candAnalysis *goModul
 					changedInitPkgs[pkg] = true
 				}
 				if fn, ok := exportedInfo[caller]; ok {
-					viaName := start
+					viaName := strings.TrimPrefix(start, "val:")
 					if idx := strings.IndexByte(viaName, '#'); idx >= 0 {
 						viaName = viaName[:idx]
 					}

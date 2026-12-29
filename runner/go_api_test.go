@@ -433,6 +433,39 @@ func TestCall(t *testing.T) { Call() }
 			t.Fatalf("expected consumer with -tags=customtag to match tagged producer body change, got %+v", match.Risk)
 		}
 	})
+
+	t.Run("propagates internal data changes to exported readers and qualifies aliased import types", func(t *testing.T) {
+		base := sourceArchive(t, map[string]string{
+			"go.mod":                "module example.com/lib\n\ngo 1.26\n",
+			"internal/core/core.go": "package core\nconst Value = 1\n",
+			"reader.go":             "package lib\nimport \"example.com/lib/internal/core\"\nfunc ReadValue() int { return core.Value }\n",
+			"v1/v1.go":              "package v1\ntype T struct{}\n",
+			"v2/v2.go":              "package v2\ntype T struct{}\n",
+			"alias.go":              "package lib\nimport dep \"example.com/lib/v1\"\nfunc NewDep() dep.T { return dep.T{} }\n",
+		})
+		cand := sourceArchive(t, map[string]string{
+			"go.mod":                "module example.com/lib\n\ngo 1.26\n",
+			"internal/core/core.go": "package core\nconst Value = 2\n",
+			"reader.go":             "package lib\nimport \"example.com/lib/internal/core\"\nfunc ReadValue() int { return core.Value }\n",
+			"v1/v1.go":              "package v1\ntype T struct{}\n",
+			"v2/v2.go":              "package v2\ntype T struct{}\n",
+			"alias.go":              "package lib\nimport dep \"example.com/lib/v2\"\nfunc NewDep() dep.T { return dep.T{} }\n",
+		})
+		diff, err := compareGoPublicAPI(base, cand, "example.com/lib", "go.mod")
+		if err != nil {
+			t.Fatal(err)
+		}
+		byKey := map[string]goAPIChange{}
+		for _, ch := range diff.Changes {
+			byKey[ch.Action+":"+ch.Kind+":"+ch.Symbol] = ch
+		}
+		if ch, ok := byKey["behavior_changed:function:example.com/lib.ReadValue"]; !ok || ch.Via != "example.com/lib/internal/core.Value" {
+			t.Fatalf("expected internal const change to propagate to ReadValue, got %+v", diff.Changes)
+		}
+		if ch, ok := byKey["changed:function:example.com/lib.NewDep"]; !ok || !ch.Breaking {
+			t.Fatalf("expected aliased import path switch to flag NewDep as breaking signature change, got %+v", diff.Changes)
+		}
+	})
 }
 
 func TestConsumerScoreScopedToSelectedPackageClosure(t *testing.T) {
