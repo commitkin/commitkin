@@ -32,3 +32,27 @@ Record investigation and verification times separately. Keep model and token usa
 For the first deployment of self-service deletion, create `/mnt/commitkin/rails_storage/erasures/` and `/var/backups/commitkin/erasures/` with the same owner and permissions as the Rails storage directory and create an empty `.initialized` file inside each directory. The application writes and syncs both copies before marking a receipt complete. Include the backup directory and marker in off-host backups. On a restore, recover that file with the current journal. Startup stops if the marker or a journal entry for a completed database receipt is missing.
 
 Keep the current `storage/erasures/` journal on persistent storage and retain its independent copy under `/var/backups/commitkin/erasures/`. Journal files contain keyed owner and installation fingerprints and local record IDs. Preserve the key material for the environment. Before restoring, stop web and job processes, recover the latest journal from outside the restore set, and restore the database. Never replace the current journal with an older snapshot. If its completeness cannot be verified, keep traffic and workers offline. Start the current release with its normal entrypoint, which migrates, reapplies completed erasures, and scrubs legacy deliveries and detached evidence before starting Rails. Restore the cache, queue and cable databases empty so stale access entries and jobs cannot be replayed.
+
+## Hetzner Cloud firewall
+
+Production (`commitkin-production`, server ID `178384677`, `128.140.123.211`) is protected by the `commitkin-production` Hetzner Cloud Firewall (`12525148`), which keeps SSH (`tcp/22`) and ICMP open while restricting HTTP (`tcp/80`) and HTTPS (`tcp/443`) exclusively to Cloudflare’s published IPv4 and IPv6 ranges (`https://www.cloudflare.com/ips-v4`, `https://www.cloudflare.com/ips-v6`).
+
+If Cloudflare publishes new edge IP ranges, refresh the firewall rules with `hcloud --context commitkin`:
+
+```sh
+python3 - <<'PY' > /tmp/commitkin-firewall-rules.json
+import json, urllib.request
+ips = []
+for url in ("https://www.cloudflare.com/ips-v4", "https://www.cloudflare.com/ips-v6"):
+    ips.extend(line.strip() for line in urllib.request.urlopen(url).read().decode().splitlines() if line.strip())
+rules = [
+    {"description": "SSH", "direction": "in", "protocol": "tcp", "port": "22", "source_ips": ["0.0.0.0/0", "::/0"]},
+    {"description": "ICMP", "direction": "in", "protocol": "icmp", "source_ips": ["0.0.0.0/0", "::/0"]},
+    {"description": "HTTP (Cloudflare)", "direction": "in", "protocol": "tcp", "port": "80", "source_ips": ips},
+    {"description": "HTTPS (Cloudflare)", "direction": "in", "protocol": "tcp", "port": "443", "source_ips": ips},
+]
+print(json.dumps(rules, indent=2))
+PY
+hcloud --context commitkin firewall replace-rules commitkin-production --rules-file /tmp/commitkin-firewall-rules.json
+rm -f /tmp/commitkin-firewall-rules.json
+```
