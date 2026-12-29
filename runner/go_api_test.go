@@ -211,6 +211,82 @@ func TestRun(t *testing.T) { _ = Run() }
 			t.Fatalf("expected negated-constraint consumer files to match example.com/lib.Open, got %+v", match)
 		}
 	})
+
+	t.Run("detects adding go:build ignore and private-state init changes", func(t *testing.T) {
+		base := sourceArchive(t, map[string]string{
+			"go.mod": "module example.com/lib\n\ngo 1.26\n",
+			"api.go": "package lib\nfunc Exported() {}\n",
+			"state.go": `package lib
+var value int
+func init() { value = 1 }
+func Value() int { return value }
+`,
+		})
+		cand := sourceArchive(t, map[string]string{
+			"go.mod": "module example.com/lib\n\ngo 1.26\n",
+			"api.go": "//go:build ignore\n\npackage lib\nfunc Exported() {}\n",
+			"state.go": `package lib
+var value int
+func init() { value = 2 }
+func Value() int { return value }
+`,
+		})
+		diff, err := compareGoPublicAPI(base, cand, "example.com/lib", "go.mod")
+		if err != nil {
+			t.Fatal(err)
+		}
+		byKey := map[string]goAPIChange{}
+		for _, ch := range diff.Changes {
+			byKey[ch.Action+":"+ch.Kind+":"+ch.Symbol] = ch
+		}
+		if ch, ok := byKey["removed:function:example.com/lib.Exported"]; !ok || !ch.Breaking {
+			t.Fatalf("expected adding //go:build ignore to report removed Exported, got %+v", diff.Changes)
+		}
+		if _, ok := byKey["behavior_changed:package:example.com/lib"]; !ok {
+			t.Fatalf("expected private-state init() change to emit package behavior_changed, got %+v", diff.Changes)
+		}
+	})
+}
+
+func TestConsumerScoreScopedToSelectedPackageClosure(t *testing.T) {
+	base := &goModuleSource{
+		Module: "example.com/lib",
+		Files: map[string]string{
+			"lib.go": "package lib\nfunc Break() {}\n",
+		},
+	}
+	cand := &goModuleSource{
+		Module: "example.com/lib",
+		Files: map[string]string{
+			"lib.go": "package lib\nfunc Break(x int) {}\n",
+		},
+	}
+	diff := diffGoModules(base, cand)
+
+	consumer := &goModuleSource{
+		Module: "example.com/app",
+		Files: map[string]string{
+			"selected/sel.go":      "package selected\nfunc Ok() int { return 1 }\n",
+			"selected/sel_test.go": "package selected\nimport \"testing\"\nfunc TestOk(t *testing.T) {}\n",
+			"helper/helper.go":     "package helper\nimport \"example.com/lib\"\nfunc Use() { lib.Break() }\n",
+			"via/via.go":           "package via\nimport \"example.com/app/helper\"\nfunc Run() { helper.Use() }\n",
+			"via/via_test.go":      "package via\nimport \"testing\"\nfunc TestVia(t *testing.T) { Run() }\n",
+			"unused/unused.go":     "package unused\nimport \"example.com/lib\"\nfunc Dead() { lib.Break() }\n",
+		},
+	}
+
+	// Selecting only ./selected must NOT inherit risk from unrelated ./unused or ./helper.
+	unrelated := matchGoConsumerSource(diff, consumer, []string{"go", "test", "./selected"})
+	if unrelated.Risk.Level != "none" || unrelated.Risk.Score != 0 || len(unrelated.Risk.MatchedChanges) != 0 {
+		t.Fatalf("unrelated package inflated selected consumer risk: %+v", unrelated.Risk)
+	}
+
+	// Selecting ./via MUST inherit risk from its transitive dependency ./helper.
+	transitive := matchGoConsumerSource(diff, consumer, []string{"go", "test", "./via"})
+	if transitive.Risk.Level != "high" || !slices.Contains(transitive.Risk.MatchedChanges, "example.com/lib.Break") ||
+		!slices.Contains(transitive.Risk.PrioritizedPackages, "example.com/app/via") {
+		t.Fatalf("expected transitive dependency ./helper to score ./via, got %+v", transitive.Risk)
+	}
 }
 
 func TestTopologicalResolutionSelectionsTypesAndInit(t *testing.T) {

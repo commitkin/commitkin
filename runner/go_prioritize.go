@@ -212,6 +212,10 @@ func matchGoConsumerSource(diff *goAPIDiff, consumerSrc *goModuleSource, command
 		}
 	}
 
+	// Restrict static-risk scoring to selected packages and their transitive intra-module
+	// dependencies so references in unrelated packages never inflate a consumer's priority.
+	activePkgs := selectedGoPackageClosure(selectedPkgs, pkgImports, consumerSrc.Module)
+
 	// Map each function/init to its direct matches on diff.Changes.
 	pkgScore := map[string]float64{}
 	pkgMatchedChanges := map[string]map[string]bool{}
@@ -221,6 +225,9 @@ func matchGoConsumerSource(diff *goAPIDiff, consumerSrc *goModuleSource, command
 	linkedTestsSet := map[string]bool{}
 
 	recordPkgHit := func(pkg, sym string, weight float64, level int, reason string) {
+		if len(activePkgs) > 0 && !activePkgs[pkg] {
+			return
+		}
 		if pkgMatchedChanges[pkg] == nil {
 			pkgMatchedChanges[pkg] = map[string]bool{}
 		}
@@ -265,13 +272,18 @@ func matchGoConsumerSource(diff *goAPIDiff, consumerSrc *goModuleSource, command
 
 	markReachableTests := func(start goFunctionInfo) {
 		bp := baseImportPath(start.Package)
-		if start.Test {
+		if len(activePkgs) > 0 && !activePkgs[bp] {
+			return
+		}
+		if start.Test && selectedPkgs[bp] {
 			linkedTestsSet[start.Name] = true
 		}
 		if start.Init {
 			// Package initialization runs for every test in this package and any importing package.
-			for _, t := range testFuncsByPkg[bp] {
-				linkedTestsSet[t] = true
+			if selectedPkgs[bp] {
+				for _, t := range testFuncsByPkg[bp] {
+					linkedTestsSet[t] = true
+				}
 			}
 			return
 		}
@@ -285,7 +297,7 @@ func matchGoConsumerSource(diff *goAPIDiff, consumerSrc *goModuleSource, command
 					continue
 				}
 				visited[caller] = true
-				if cf, ok := fnByName[caller]; ok && cf.Test {
+				if cf, ok := fnByName[caller]; ok && cf.Test && selectedPkgs[baseImportPath(cf.Package)] {
 					linkedTestsSet[cf.Name] = true
 				}
 				queue = append(queue, caller)
@@ -305,13 +317,18 @@ func matchGoConsumerSource(diff *goAPIDiff, consumerSrc *goModuleSource, command
 				if !imps[change.Package] {
 					continue
 				}
+				if len(activePkgs) > 0 && !activePkgs[pkg] {
+					continue
+				}
 				if change.Action == "removed" {
 					recordPkgHit(pkg, change.Symbol, 10.0, 3, "imports removed package "+change.Package)
 				} else {
 					recordPkgHit(pkg, change.Symbol, 3.0, 2, "imports package with changed init "+change.Package)
 				}
-				for _, t := range testFuncsByPkg[pkg] {
-					linkedTestsSet[t] = true
+				if selectedPkgs[pkg] {
+					for _, t := range testFuncsByPkg[pkg] {
+						linkedTestsSet[t] = true
+					}
 				}
 			}
 		case "requirement", "embedded":
@@ -406,7 +423,7 @@ func matchGoConsumerSource(diff *goAPIDiff, consumerSrc *goModuleSource, command
 			cur := queue[0]
 			queue = queue[1:]
 			for _, importer := range sortedMapKeys(pkgReverseImporters[cur.pkg]) {
-				if visited[importer] {
+				if visited[importer] || (len(activePkgs) > 0 && !activePkgs[importer]) {
 					continue
 				}
 				visited[importer] = true
@@ -414,8 +431,10 @@ func matchGoConsumerSource(diff *goAPIDiff, consumerSrc *goModuleSource, command
 				if damped > pkgScore[importer] {
 					pkgScore[importer] = damped
 				}
-				for _, t := range testFuncsByPkg[importer] {
-					linkedTestsSet[t] = true
+				if selectedPkgs[importer] {
+					for _, t := range testFuncsByPkg[importer] {
+						linkedTestsSet[t] = true
+					}
 				}
 				queue = append(queue, item{importer, cur.depth + 1})
 			}
@@ -469,6 +488,31 @@ func matchGoConsumerSource(diff *goAPIDiff, consumerSrc *goModuleSource, command
 	risk.PrioritizedPackages = prioritizedSelected
 	risk.Reasons = sortedMapKeys(reasonsSet)
 	return out
+}
+
+func selectedGoPackageClosure(selected map[string]bool, pkgImports map[string]map[string]bool, module string) map[string]bool {
+	if len(selected) == 0 {
+		return nil
+	}
+	closure := map[string]bool{}
+	queue := sortedMapKeys(selected)
+	for _, pkg := range queue {
+		closure[pkg] = true
+	}
+	for len(queue) > 0 {
+		cur := queue[0]
+		queue = queue[1:]
+		for _, imp := range sortedMapKeys(pkgImports[cur]) {
+			if imp != module && !strings.HasPrefix(imp, module+"/") {
+				continue
+			}
+			if !closure[imp] {
+				closure[imp] = true
+				queue = append(queue, imp)
+			}
+		}
+	}
+	return closure
 }
 
 func hasPrefixEntry(list []string, prefix string) bool {

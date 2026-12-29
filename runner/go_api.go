@@ -765,6 +765,7 @@ func inspectGoModule(res goTypeResolver, source *goModuleSource, declarationsOnl
 			initEmpty := map[string]bool{}
 			var initDigests []string
 			hasPkgInit := false
+			hasExplicitInit := false
 
 			for _, decl := range f.Decls {
 				switch d := decl.(type) {
@@ -783,6 +784,7 @@ func inspectGoModule(res goTypeResolver, source *goModuleSource, declarationsOnl
 					}
 					if d.Recv == nil && d.Name.Name == "init" {
 						hasPkgInit = true
+						hasExplicitInit = true
 						collectGoRefs(d.Body, info, initCalls, initTypes, initPos, initKeyed, initEmpty)
 						initDigests = append(initDigests, astDigest(d.Body))
 						continue
@@ -825,7 +827,7 @@ func inspectGoModule(res goTypeResolver, source *goModuleSource, declarationsOnl
 				}
 			}
 
-			if hasPkgInit && (len(initCalls) > 0 || len(initTypes) > 0 || len(initPos) > 0 || len(initKeyed) > 0 || len(initEmpty) > 0) {
+			if hasExplicitInit || (hasPkgInit && (len(initCalls) > 0 || len(initTypes) > 0 || len(initPos) > 0 || len(initKeyed) > 0 || len(initEmpty) > 0)) {
 				sort.Strings(initDigests)
 				sum := sha256.Sum256([]byte(strings.Join(initDigests, "\n")))
 				report.Functions = append(report.Functions, goFunctionInfo{
@@ -1080,13 +1082,49 @@ func extractGoAPISurface(source *goModuleSource, checked map[string]*types.Packa
 	return surface
 }
 
+func normalizedBuildConstraints(src string) string {
+	hasGoBuild := false
+	var plus []string
+	for _, line := range strings.Split(src, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" {
+			continue
+		}
+		if strings.HasPrefix(trimmed, "package ") {
+			break
+		}
+		if !strings.HasPrefix(trimmed, "//") {
+			continue
+		}
+		if constraint.IsGoBuild(trimmed) {
+			hasGoBuild = true
+			if expr, err := constraint.Parse(trimmed); err == nil {
+				return "go:build:" + expr.String()
+			}
+			return "go:build:raw:" + trimmed
+		}
+		if !hasGoBuild && constraint.IsPlusBuild(trimmed) {
+			if expr, err := constraint.Parse(trimmed); err == nil {
+				plus = append(plus, expr.String())
+			} else {
+				plus = append(plus, trimmed)
+			}
+		}
+	}
+	if len(plus) == 0 {
+		return ""
+	}
+	return "+build:" + strings.Join(plus, "\n")
+}
+
 func normalizedFileDigest(name, src string) string {
+	buildTag := normalizedBuildConstraints(src)
 	f, err := parser.ParseFile(token.NewFileSet(), name, src, parser.SkipObjectResolution)
 	if err != nil {
-		sum := sha256.Sum256([]byte(strings.TrimSpace(src)))
+		sum := sha256.Sum256([]byte(buildTag + "\x00" + strings.TrimSpace(src)))
 		return "raw:" + hex.EncodeToString(sum[:])
 	}
-	return astDigest(f)
+	return buildTag + "\x00" + astDigest(f)
 }
 
 func changedProductionFiles(base, candidate *goModuleSource) (map[string]bool, map[string]bool) {
