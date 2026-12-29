@@ -1,7 +1,8 @@
 module GitHub
   class WebhookJob < ApplicationJob
+    limits_concurrency key: ->(delivery) { delivery.id }
     retry_on Erasure::Pending, wait: :polynomially_longer
-    retry_on Octokit::TooManyRequests, Octokit::ServerError, wait: :polynomially_longer
+    retry_on(*Octokit::RATE_LIMITED_ERRORS, Octokit::ServerError, Faraday::ConnectionFailed, Faraday::TimeoutError, wait: :polynomially_longer)
 
     HANDLERS = {
       "installation" => Webhooks::InstallationHandler,

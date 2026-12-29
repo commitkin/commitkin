@@ -37,8 +37,8 @@ class InstallerTest(unittest.TestCase):
 while [ "$#" -gt 1 ]; do
   case "$1" in
     -o) out=$2; shift 2 ;;
-    -w|--proto|--proto-redir) shift 2 ;;
-    -fsSL) shift ;;
+    -w|--proto|--proto-redir|--retry|--connect-timeout|--max-time) shift 2 ;;
+    -fsSL|--retry-connrefused) shift ;;
     *) exit 1 ;;
   esac
 done

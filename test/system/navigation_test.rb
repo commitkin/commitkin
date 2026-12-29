@@ -117,10 +117,10 @@ class NavigationTest < ApplicationSystemTestCase
     end
   end
 
-  test "the footer repeats the public menu in order and adds GitHub and Privacy" do
+  test "the footer repeats the public menu in order and adds GitHub, Privacy and Terms" do
     visit root_path
     footer = all(".site-footer nav a")
-    assert_equal [ *PUBLIC_LINKS, "GitHub", "Privacy" ], footer.map(&:text)
+    assert_equal [ *PUBLIC_LINKS, "GitHub", "Privacy", "Terms" ], footer.map(&:text)
     destinations = footer.first(PUBLIC_LINKS.size).map { it[:href] }
 
     find("button[aria-controls=site-menu]").click

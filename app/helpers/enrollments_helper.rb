@@ -3,7 +3,7 @@ module EnrollmentsHelper
   # app only by its owner, and an unanswered invitation by the owner it was sent to.
   def enrollment_app_label(enrollment)
     owner = enrollment.consumer_account.login
-    if enrollment.consented_public? && enrollment.app then enrollment.app.full_name
+    if enrollment.consented_public? && enrollment.app && !enrollment.app.private? then enrollment.app.full_name
     elsif enrollment.consumer_approved? then t("enrollments.labels.private_app", owner:)
     else t("enrollments.labels.invited", owner:)
     end

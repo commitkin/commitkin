@@ -3,7 +3,8 @@ class EnrollmentsController < ApplicationController
 
   def index
     repositories = { github_installation: :account }
-    @producer_enrollments = Enrollment.where(producer: access.repositories)
+    administered_repos = access.repositories.where(github_installation: access.administered_installations)
+    @producer_enrollments = Enrollment.where(producer: administered_repos)
       .includes(:consumer_account, app: repositories, producer: repositories).order(:created_at).to_a
     owner_ids = access.administered_installations.map(&:account_id)
     @app_enrollments = Enrollment.where(app: access.repositories).or(Enrollment.where(consumer_github_id: nil, consumer_account_id: owner_ids))

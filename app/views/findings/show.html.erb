@@ -1,8 +1,10 @@
 <% content_for :title, @finding[:headline] %>
 <% content_for :description, @finding[:impact] %>
+<% content_for :canonical, "https://#{PublicHosts::MARKETING}#{finding_path(@finding[:id])}" %>
+<% content_for :og_type, "article" %>
 <div class="container page finding-page">
   <article class="finding stack stack--loose">
-    <%= link_to t(".back"), findings_path, class: "text-link" %>
+    <%= link_to t(".back"), marketing_link(findings_path), class: "text-link" %>
     <header class="stack">
       <p class="eyebrow"><%= t(".context", **@finding.slice(:language, :package, :downstream)) %></p>
       <h1><%= @finding[:headline] %></h1>

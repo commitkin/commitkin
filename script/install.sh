@@ -14,7 +14,7 @@ install_commitkin() (
   esac
 
   releases=https://github.com/commitkin/commitkin/releases
-  fetch() { curl --proto '=https' --proto-redir '=https' -fsSL "$@"; }
+  fetch() { curl --proto '=https' --proto-redir '=https' --retry 3 --retry-connrefused --connect-timeout 10 --max-time 60 -fsSL "$@"; }
   latest=$(fetch -o /dev/null -w '%{url_effective}' "$releases/latest")
   tag=${latest#"$releases/tag/"}
   if [ "$latest" = "$tag" ] || ! printf '%s\n' "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then

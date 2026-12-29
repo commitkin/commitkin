@@ -11,6 +11,11 @@ class PrivacyControllerTest < ActionDispatch::IntegrationTest
       assert_select "article p", text: I18n.t("privacy.show.accounts.body")
       assert_select "article p", text: I18n.t("privacy.show.accounts.details")
       assert_select "article p", text: /AppSignal/
+      assert_select "article p", text: /Resend/
+      assert_select "article p", text: /Cloudflare/
+      assert_select "article p", text: /Hetzner/
+      assert_select "article p", text: /Justin Ko/
+      assert_select "article a[href='mailto:hello@justinko.dev']", text: "hello@justinko.dev"
       assert_select "article p", text: I18n.t("privacy.show.results.body")
       assert_select "article p", text: I18n.t("privacy.show.mcp.details")
       assert_select "article h2", text: I18n.t("privacy.show.migrations.heading")

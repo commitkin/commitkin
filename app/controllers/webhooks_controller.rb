@@ -1,4 +1,6 @@
 class WebhooksController < ActionController::API
+  rate_limit to: 300, within: 1.minute, only: :github
+
   def github
     return head :unauthorized unless valid_signature?
 

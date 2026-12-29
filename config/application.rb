@@ -24,7 +24,11 @@ module Commitkin
     ActiveSupport::Inflector.inflections(:en) { |inflect| inflect.acronym "MCP" }
     config.autoload_once_paths << root.join("app/middleware").to_s
     initializer "commitkin.middleware" do |app|
-      app.config.middleware.insert_before 0, PublicHosts
+      if app.config.force_ssl
+        app.config.middleware.insert_after ActionDispatch::SSL, PublicHosts
+      else
+        app.config.middleware.insert_before 0, PublicHosts
+      end
       app.config.middleware.insert_after PublicHosts, MCPRequestLimit
       app.config.middleware.insert_after ActionDispatch::RemoteIp, ValidateRemoteIp
     end

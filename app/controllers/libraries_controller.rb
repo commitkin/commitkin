@@ -13,8 +13,12 @@ class LibrariesController < ApplicationController
   def show
     @library = Library.where(repository: access.repositories).includes(repository: { github_installation: :account }).find(params[:id])
     @admin = access.administrator?(@library.repository.github_installation)
-    @consumers = @library.consumers.where(enrollment_id: nil).eager_load(:repository).order("repositories.name", :lockfile).to_a
-    @enrollments = @library.repository.producer_enrollments.includes(:consumer_account, app: { github_installation: :account }).order(:created_at).to_a
+    @consumers = @library.consumers.where(enrollment_id: nil, repository: access.repositories).eager_load(:repository).order("repositories.name", :lockfile).to_a
+    @enrollments = if @admin
+      @library.repository.producer_enrollments.includes(:consumer_account, app: { github_installation: :account }).order(:created_at).to_a
+    else
+      []
+    end
     @enrollment_statuses = Enrollment.statuses(@enrollments)
     @comparisons = @library.comparisons.order(created_at: :desc).limit(10).to_a
     @verdicts = Comparison.verdicts(@comparisons)

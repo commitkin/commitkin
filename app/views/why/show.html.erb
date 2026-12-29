@@ -1,8 +1,7 @@
 <% content_for :title, t(".title") %>
 <% content_for :description, t(".description") %>
-<% content_for :head do %>
-  <link rel="canonical" href="<%= why_url(host: PublicHosts::MARKETING, protocol: "https", port: nil) %>">
-<% end %>
+<% content_for :canonical, why_url(host: PublicHosts::MARKETING, protocol: "https", port: nil) %>
+<% content_for :og_type, "article" %>
 
 <article class="container page essay stack stack--loose">
   <h1><%= t(".title") %></h1>

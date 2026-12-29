@@ -1,11 +1,12 @@
 <% content_for :title, t(".title") %>
 <% content_for :head, turbo_refreshes_with(method: :morph, scroll: :preserve) %>
-<%= turbo_stream_from @enrollment %>
+<% authorized = @producer || @apps.any? %>
+<%= turbo_stream_from @enrollment if authorized %>
 <div class="stack stack--loose">
   <%= render "page_header", title: @enrollment.producer_full_name, eyebrow: t(".title"), back: [ t("navigation.enrollments"), enrollments_path ],
-    status: enrollment_badge(@enrollment.status(active: @active)) %>
+    status: (enrollment_badge(@enrollment.status(active: @active)) if authorized) %>
 
-  <% if @producer || @apps.any? %>
+  <% if authorized %>
     <ol class="status-steps">
       <li data-state="<%= @enrollment.producer_approved? ? "done" : "todo" %>"><%= t(@enrollment.producer_approved? ? ".producer_ready" : ".producer_waiting") %></li>
       <li data-state="<%= @enrollment.consumer_approved? ? "done" : "todo" %>"><%= t(@enrollment.consumer_approved? ? ".app_ready" : ".app_waiting") %></li>

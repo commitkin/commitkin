@@ -29,6 +29,7 @@ class FindingsController < ApplicationController
     if params[:format] == "patch"
       return head :not_found unless @patch
 
+      expires_in 1.hour, public: true
       return render plain: @patch.source
     end
 

@@ -13,7 +13,7 @@ class MCPClient
     MCPConnection.prune
     Doorkeeper::AccessGrant.where(created_at: ...1.day.ago).in_batches.delete_all
     Doorkeeper::AccessToken.where(revoked_at: ...1.day.ago).in_batches.delete_all
-    Doorkeeper::Application.where(created_at: ...1.day.ago).where.missing(:access_grants, :access_tokens).in_batches.delete_all
+    Doorkeeper::Application.where(created_at: ...1.hour.ago).where.missing(:access_grants, :access_tokens).in_batches.delete_all
   end
 
   def self.callback(uri, require_port: false)

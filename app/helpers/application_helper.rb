@@ -21,11 +21,11 @@ module ApplicationHelper
   end
 
   def app_link(path)
-    request.host == PublicHosts::MARKETING ? "https://#{PublicHosts::APP}#{path}" : path
+    request.host.downcase == PublicHosts::MARKETING ? "https://#{PublicHosts::APP}#{path}" : path
   end
 
   def marketing_link(path)
-    request.host == PublicHosts::APP ? "https://#{PublicHosts::MARKETING}#{path}" : path
+    request.host.downcase == PublicHosts::APP ? "https://#{PublicHosts::MARKETING}#{path}" : path
   end
 
   def page_title

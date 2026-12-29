@@ -1,0 +1,25 @@
+en:
+  terms:
+    show:
+      title: Terms
+      updated: Last updated December 29, 2026
+      summary: Plain-language terms for the hosted Commitkin service operated by Justin Ko at commitkin.com.
+      service:
+        heading: Hosted service and open-source license
+        body: Commitkin’s source code is released under the MIT License, which lets you inspect, modify and self-host it. These terms govern use of the hosted web application, GitHub App, CLI endpoints and MCP server at commitkin.com, www.commitkin.com and app.commitkin.com.
+        details: Using the hosted service requires a GitHub account for signed-in features and compliance with GitHub’s terms of service.
+      acceptable_use:
+        heading: Acceptable use
+        body: Only connect repositories, packages and organizations you are authorized to manage. Do not use Commitkin to trigger unauthorized GitHub Actions workflows, bypass access controls, misrepresent repository ownership or overload the service.
+        details: You may not probe, disrupt or interfere with other accounts, installations or automated checks.
+      workflows:
+        heading: Downstream workflows and checks
+        body: Compatibility checks run on each consuming repository’s own GitHub Actions runners using its own Actions minutes and secrets configuration. You are responsible for reviewing generated workflow files, test commands and enrollment approvals before enabling them.
+        details: Commitkin reports test outcomes from the commands you configure and does not guarantee that a passing check catches every regression.
+      availability:
+        heading: Availability and warranty
+        body: The hosted service is offered free of charge, as-is and without warranty of any kind, to the fullest extent permitted by law.
+        details: The operator may update, limit or discontinue the hosted service at any time, and may suspend or remove accounts, installations or enrollments that abuse the service or violate these terms.
+      contact:
+        heading: Contact
+        body_html: Questions about these terms or abuse reports can be sent to %{email}. See %{privacy} for how Commitkin handles data.

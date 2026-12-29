@@ -11,22 +11,22 @@
 
 production:
   prune_mcp_credentials:
-    command: "MCPClient.prune"
-    schedule: every day at 4am
+    class: PruneMCPCredentialsJob
+    schedule: every hour at minute 20
   prune_cli_device_authorizations:
-    command: "CLIDeviceAuthorization.prune"
+    class: PruneCLIDeviceAuthorizationsJob
     schedule: every 10 minutes
   clear_solid_queue_finished_jobs:
-    command: "SolidQueue::Job.clear_finished_in_batches(sleep_between_batches: 0.3)"
+    class: ClearFinishedJobsJob
     schedule: every hour at minute 12
   export_daily_analytics:
-    command: "AnalyticsCounter.export_closed_days"
+    class: ExportDailyAnalyticsJob
     schedule: every hour at minute 5
   retry_stale_webhooks:
     class: RetryStaleWebhooksJob
     schedule: "*/10 * * * *"
   prune_webhooks:
-    command: "WebhookDelivery.prune"
+    class: PruneWebhooksJob
     schedule: every day at 3am
   expire_executions:
     class: ExpireExecutionsJob

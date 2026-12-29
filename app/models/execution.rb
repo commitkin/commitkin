@@ -89,7 +89,7 @@ class Execution < ApplicationRecord
       end
     end
   rescue Octokit::NotFound, Octokit::Forbidden, Octokit::UnprocessableEntity => error
-    raise if error.is_a?(Octokit::TooManyRequests)
+    raise if Octokit::RATE_LIMITED_ERRORS.any? { |klass| error.is_a?(klass) }
     finish!("incomplete", "workflow_unavailable")
   end
 

@@ -1,0 +1,6 @@
+Contact: mailto:hello@justinko.dev
+Contact: https://github.com/commitkin/commitkin/security/advisories/new
+Expires: 2027-12-29T00:00:00.000Z
+Preferred-Languages: en
+Canonical: https://www.commitkin.com/.well-known/security.txt
+Policy: https://github.com/commitkin/commitkin/blob/master/SECURITY.md

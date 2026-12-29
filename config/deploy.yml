@@ -90,6 +90,12 @@ volumes:
   - /mnt/commitkin/rails_storage:/rails/storage
   - /var/backups/commitkin/erasures:/rails/erasure-backup
 
+logging:
+  driver: json-file
+  options:
+    max-size: "25m"
+    max-file: "5"
+
 # Bridge fingerprinted assets, like JS and CSS, between versions to avoid
 # hitting 404 on in-flight requests. Combines all files from new and old
 # version inside the asset_path.
@@ -120,5 +126,10 @@ accessories:
         - POSTGRES_PASSWORD
     files:
       - db/production.sql:/docker-entrypoint-initdb.d/setup.sql
+    options:
+      log-driver: json-file
+      log-opt:
+        - max-size=25m
+        - max-file=5
     directories:
       - /mnt/commitkin/postgres:/var/lib/postgresql

@@ -1,7 +1,9 @@
 <% content_for :title, t(".title") %>
 <% content_for :description, t(".summary") %>
+<% content_for :canonical, "https://#{PublicHosts::MARKETING}#{privacy_path}" %>
 <article class="privacy stack stack--loose">
   <header class="stack">
+    <p class="eyebrow"><%= t(".updated") %></p>
     <h1><%= t(".title") %></h1>
     <p><%= t(".summary") %></p>
   </header>
@@ -20,6 +22,7 @@
     <h2><%= t(".contact.heading") %></h2>
     <p><%= t(".contact.delete_html", settings: link_to(t(".contact.settings"), app_link(account_path), class: "text-link")) %></p>
     <p><%= t(".contact.copies") %></p>
+    <p><%= t(".contact.email_html", email: mail_to("hello@justinko.dev", "hello@justinko.dev", class: "text-link")) %></p>
     <p><%= t(".contact.support_html", issues: link_to(t(".contact.issues"), "#{Rails.configuration.x.source_url}/issues", class: "text-link")) %></p>
     <p><%= t(".contact.follow_up") %></p>
   </section>

@@ -64,8 +64,8 @@ Rails.application.configure do
   config.x.appsignal_frontend_key = ENV["APPSIGNAL_FRONTEND_API_KEY"]
   config.filter_redirect += [ "/erasures/" ]
 
-  # Prevent health checks from clogging up the logs.
-  config.silence_healthcheck_path = %r{\A/(?:up|webhooks/github|erasures(?:/[^/]+)?)\z}
+  # Prevent health checks and noisy heartbeats from clogging up the logs.
+  config.silence_healthcheck_path = %r{\A/(?:up|webhooks/github|erasures(?:/[^/]+)?|runner/[^/]+/heartbeat)\z}
 
   # Don't log any deprecations.
   config.active_support.report_deprecations = false
@@ -76,6 +76,7 @@ Rails.application.configure do
   # Replace the default in-process and non-durable queuing backend for Active Job.
   config.active_job.queue_adapter = :solid_queue
   config.solid_queue.connects_to = { database: { writing: :queue } }
+  config.solid_queue.shutdown_timeout = 25.seconds
 
   # Enable locale fallbacks for I18n (makes lookups for any locale fall back to
   # the I18n.default_locale when a translation cannot be found).
@@ -88,11 +89,12 @@ Rails.application.configure do
   config.active_record.attributes_for_inspect = [ :id ]
 
   # Enable DNS rebinding protection and other `Host` header attacks.
-  # config.hosts = [
-  #   "example.com",     # Allow requests from example.com
-  #   /.*\.example\.com/ # Allow requests from subdomains like `www.example.com`
-  # ]
-  #
+  config.hosts = [
+    "app.commitkin.com",
+    "www.commitkin.com",
+    "commitkin.com"
+  ]
+
   # Skip DNS rebinding protection for the default health check endpoint.
-  # config.host_authorization = { exclude: ->(request) { request.path == "/up" } }
+  config.host_authorization = { exclude: ->(request) { request.path == "/up" } }
 end

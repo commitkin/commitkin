@@ -15,10 +15,10 @@ module GitHub
     end
 
     # Treats a missing or forbidden resource as absent. Rate limiting still raises, which matters
-    # because Octokit::TooManyRequests is a subclass of Octokit::Forbidden.
+    # because Octokit::TooManyRequests and Octokit::AbuseDetected inherit from Octokit::Forbidden.
     def self.unless_denied(fallback = nil)
       yield
-    rescue Octokit::TooManyRequests
+    rescue *Octokit::RATE_LIMITED_ERRORS
       raise
     rescue Octokit::NotFound, Octokit::Forbidden
       fallback

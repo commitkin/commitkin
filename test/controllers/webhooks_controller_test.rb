@@ -65,6 +65,17 @@ class WebhooksControllerTest < ActionDispatch::IntegrationTest
     assert_response :bad_request
   end
 
+  test "oversized webhook payloads are rejected before parsing" do
+    payload = "a" * (MCPRequestLimit::WEBHOOK_MAX_BYTES + 1)
+
+    assert_no_difference "WebhookDelivery.count" do
+      post webhooks_github_url, params: payload, headers: { "CONTENT_TYPE" => "application/json" }
+    end
+
+    assert_response :content_too_large
+    assert_equal "no-store", response.headers["Cache-Control"]
+  end
+
   private
 
   def github_headers(payload, event:, delivery_id:)

@@ -117,15 +117,32 @@ class LibrariesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "a Go module page lists the version each consumer requires" do
-    stub_github_access(@user)
     stub_github_organization_membership(@user, @producer.owner, role: "member")
     library = create(:library, repository: @producer, ecosystem: "go", name: "example.org/prices", manifest_path: "go.mod")
     consumer = create(:consumer, library:, direct: nil)
+    stub_github_access(@user, repositories: [ @producer, consumer.repository ])
 
     get library_path(library)
 
     kind = I18n.t("libraries.show.consumers.unknown")
     assert_select "td", I18n.t("libraries.show.consumers.required", version: consumer.locked_version, kind:)
+  end
+
+  test "a member only sees internal consumers they can access and does not see producer enrollments" do
+    stub_github_organization_membership(@user, @producer.owner, role: "member")
+    library = create(:library, repository: @producer)
+    visible_consumer = create(:consumer, library:)
+    hidden_consumer = create(:consumer, library:, lockfile: "secret/Gemfile.lock")
+    enrollment = create(:enrollment, producer: @producer, app: create(:repository, private: true))
+    stub_github_access(@user, repositories: [ @producer, visible_consumer.repository ])
+
+    get library_path(library)
+
+    assert_response :success
+    assert_includes response.body, visible_consumer.repository.name
+    assert_not_includes response.body, hidden_consumer.repository.name
+    assert_not_includes response.body, hidden_consumer.lockfile
+    assert_not_includes response.body, enrollment.consumer_account.login
   end
 
   test "a member sees the package and recent runs without the invite action" do

@@ -1,13 +1,14 @@
 <% content_for :title, t(".title") %>
 <% content_for :description, t(".description") %>
+<% content_for :canonical, "https://#{PublicHosts::MARKETING}#{findings_path}" %>
 <div class="container page stack stack--loose findings">
   <h1><%= t(".title") %></h1>
   <%= render "cobra_feature", event: "findings_index_detail_clicked" %>
 
   <header class="stack">
     <p class="eyebrow"><%= t(".scope", count: @count) %></p>
-    <p><%= t(".intro_html", example: link_to(t(".example"), finding_path("click-typer"), class: "text-link", data: acquisition_click("findings_index_detail_clicked"))) %></p>
-    <%= link_to t(".mcp"), mcp_guide_path(anchor: "public"), class: "text-link" %>
+    <p><%= t(".intro_html", example: link_to(t(".example"), marketing_link(finding_path("click-typer")), class: "text-link", data: acquisition_click("findings_index_detail_clicked"))) %></p>
+    <%= link_to t(".mcp"), marketing_link(mcp_guide_path(anchor: "public")), class: "text-link" %>
     <details class="disclosure">
       <summary><%= t(".method") %></summary>
       <div class="stack">
@@ -25,7 +26,7 @@
 
   <div class="findings__index">
     <% @groups.each do |language, packages| %>
-      <section>
+      <section aria-labelledby="language-<%= language.downcase %>">
         <h2 id="language-<%= language.downcase %>"><%= language %></h2>
         <% packages.each do |package, findings| %>
           <div class="findings__package">
@@ -33,10 +34,10 @@
             <ul class="stack">
               <% findings.each do |finding| %>
                 <li id="<%= finding[:id] %>">
-                  <%= link_to finding[:headline], finding_path(finding[:id]), class: "text-link", data: acquisition_click("findings_index_detail_clicked") %>
+                  <%= link_to finding[:headline], marketing_link(finding_path(finding[:id])), class: "text-link", data: acquisition_click("findings_index_detail_clicked") %>
                   <% if investigation = @investigations[finding[:id].to_sym] %>
                     <div class="findings__investigation cluster">
-                      <%= link_to t("findings.investigation.title"), finding_path(finding[:id], anchor: "investigation"),
+                      <%= link_to t("findings.investigation.title"), marketing_link(finding_path(finding[:id], anchor: "investigation")),
                             class: "text-link", data: acquisition_click("findings_index_detail_clicked"), aria: { label: t(".open", headline: finding[:headline]) } %>
                       <%= investigation_badge(investigation) %>
                     </div>

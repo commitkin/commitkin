@@ -15,6 +15,7 @@
 default: &default
   adapter: postgresql
   encoding: unicode
+  connect_timeout: 5
   # For details on connection pooling, see Rails configuration guide
   # https://guides.rubyonrails.org/configuring.html#database-pooling
   max_connections: <%= ENV.fetch("RAILS_MAX_THREADS") { 5 } %>
@@ -109,6 +110,7 @@ production:
   queue:
     <<: *primary_production
     database: commitkin_production_queue
+    max_connections: <%= [ ENV.fetch("RAILS_MAX_THREADS", 5).to_i, 5 ].max %>
     migrations_paths: db/queue_migrate
   cable:
     <<: *primary_production

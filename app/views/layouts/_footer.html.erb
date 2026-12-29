@@ -8,13 +8,14 @@
       <div>
         <%= link_to t("navigation.why"), marketing_link(why_path) %>
         <%= link_to t("navigation.findings"), marketing_link(findings_path) %>
-        <%= link_to t("navigation.mcp"), mcp_guide_path %>
+        <%= link_to t("navigation.mcp"), marketing_link(mcp_guide_path) %>
         <%= link_to t("navigation.cli"), app_link(cli_path) %>
         <%= link_to t("navigation.docs"), docs_url %>
       </div>
       <div>
         <%= link_to t(".github"), Rails.configuration.x.source_url %>
         <%= link_to t("shared.privacy"), marketing_link(privacy_path) %>
+        <%= link_to t("shared.terms"), marketing_link(terms_path) %>
       </div>
     </nav>
   </div>

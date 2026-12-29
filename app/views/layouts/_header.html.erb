@@ -14,8 +14,8 @@
       <button type="button" class="site-header__toggle"
         aria-expanded="false" aria-controls="site-menu" aria-label="<%= t("navigation.menu") %>"
         data-menu-target="button" data-action="menu#toggle">
-        <%= icon "menu", class: "icon icon--control", data: { menu_target: "openIcon" } %>
-        <%= icon "x", class: "icon icon--control", hidden: true, data: { menu_target: "closeIcon" } %>
+        <%= icon "menu", class: "icon icon--control", "aria-hidden": true, data: { menu_target: "openIcon" } %>
+        <%= icon "x", class: "icon icon--control", hidden: true, "aria-hidden": true, data: { menu_target: "closeIcon" } %>
       </button>
     </div>
 

@@ -36,6 +36,7 @@ en:
   shared:
     mcp_server: Commitkin MCP server
     privacy: Privacy
+    terms: Terms
     open_source: open source
     hosted_cost_html: Commitkin is free and %{source}. Each app runs PR checks on its own GitHub Actions runners and uses its own Actions minutes.
     copy: Copy

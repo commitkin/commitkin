@@ -1,5 +1,6 @@
 <% content_for :title, t(".title") %>
 <% content_for :description, t(".description") %>
+<% content_for :canonical, "https://#{PublicHosts::APP}#{cli_path}" %>
 <div class="cli-guide stack stack--loose" id="agent-setup" data-controller="cli-guide"
      data-action="hashchange@window->cli-guide#refresh click@window->cli-guide#skipToContent">
   <%= render "page_header", title: t(".title"), description: t(".description") %>

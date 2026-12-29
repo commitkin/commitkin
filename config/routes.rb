@@ -6,6 +6,9 @@ Rails.application.routes.draw do
   get "/mcp-server", to: "mcp_guide#show", as: :mcp_guide
   get "why", to: "why#show"
   get "privacy", to: "privacy#show"
+  get "terms", to: "terms#show"
+  get "sitemap", to: "sitemaps#show", defaults: { format: :xml }
+  get "robots", to: "robots#show", defaults: { format: :text }
 
   PublicHosts::LEGACY_BLOG_PATHS.each do |path|
     get path, to: redirect { |_params, request| [ "/why", request.query_string.presence ].compact.join("?") }, format: false
@@ -17,7 +20,7 @@ Rails.application.routes.draw do
   resource :account, only: :show
   resources :erasures, only: %i[create show]
   resource :session, only: %i[new destroy]
-  match "/auth/github/callback", to: "sessions#create", via: %i[get post]
+  get "/auth/github/callback", to: "sessions#create"
   if Rails.env.development?
     post "/auth/developer", to: "sessions#developer"
     get "/auth/developer/callback", to: "sessions#create"

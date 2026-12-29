@@ -34,6 +34,9 @@ class SessionsController < ApplicationController
       user = User.from_omniauth!(auth_hash, started_at:)
     end
 
+    destination = after_authentication_url
+    terminate_session if authenticated?
+    reset_session
     start_new_session_for user
     if count_analytics?
       AnalyticsCounter.measure do
@@ -43,7 +46,7 @@ class SessionsController < ApplicationController
         end
       end
     end
-    redirect_to after_authentication_url
+    redirect_to destination
   rescue Erasure::Pending
     redirect_to new_session_path, alert: t(".deletion_pending")
   end

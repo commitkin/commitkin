@@ -1,7 +1,8 @@
 class MCPRegistrationsController < ActionController::API
   wrap_parameters false
   before_action :no_store
-  rate_limit to: 10, within: 1.minute
+  rate_limit to: 10, within: 1.minute, name: "minute"
+  rate_limit to: 20, within: 1.hour, name: "hour"
 
   def create
     return head :unsupported_media_type unless request.media_type == "application/json"

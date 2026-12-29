@@ -7,7 +7,28 @@
 <% if content_for?(:description) %>
   <meta name="description" content="<%= content_for(:description) %>">
 <% end %>
-<%= csrf_meta_tags if request.host != PublicHosts::MARKETING %>
+<% if content_for?(:canonical) %>
+  <% canonical = content_for(:canonical) %>
+  <% og_image = "https://#{PublicHosts::MARKETING}/og-card.png" %>
+  <link rel="canonical" href="<%= canonical %>">
+  <meta property="og:site_name" content="<%= t("layouts.app_name") %>">
+  <meta property="og:title" content="<%= page_title %>">
+  <% if content_for?(:description) %>
+    <meta property="og:description" content="<%= content_for(:description) %>">
+  <% end %>
+  <meta property="og:url" content="<%= canonical %>">
+  <meta property="og:type" content="<%= content_for(:og_type).presence || "website" %>">
+  <meta property="og:image" content="<%= og_image %>">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="<%= page_title %>">
+  <% if content_for?(:description) %>
+    <meta name="twitter:description" content="<%= content_for(:description) %>">
+  <% end %>
+  <meta name="twitter:image" content="<%= og_image %>">
+<% end %>
+<%= csrf_meta_tags if request.host.downcase != PublicHosts::MARKETING %>
 <%= csp_meta_tag %>
 <% if (key = Rails.configuration.x.appsignal_frontend_key.presence) %>
   <meta name="appsignal" content="<%= key %>" data-revision="<%= ENV["KAMAL_VERSION"] %>" data-route="<%= request.route_uri_pattern&.delete_suffix("(.:format)") %>">

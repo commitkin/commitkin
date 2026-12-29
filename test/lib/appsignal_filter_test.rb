@@ -134,8 +134,8 @@ class AppsignalFilterTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "AppSignal keeps the health check exclusion and only ignores the two additional success labels" do
-    assert_equal %w[Rails::HealthController#show Uptime#homepage Maintenance#success], Appsignal.config[:ignore_actions]
+  test "AppSignal keeps the health check exclusion and only ignores the configured success labels" do
+    assert_equal %w[Rails::HealthController#show Uptime#homepage Maintenance#success Runner#heartbeat], Appsignal.config[:ignore_actions]
     assert Appsignal.config[:enable_rails_error_reporter]
     assert Appsignal.config[:enable_minutely_probes]
   end
@@ -143,6 +143,11 @@ class AppsignalFilterTest < ActionDispatch::IntegrationTest
   test "the production scheduler keeps maintenance frequencies and queues" do
     tasks = Rails.application.config_for(:recurring, env: :production)
     {
+      prune_mcp_credentials: [ PruneMCPCredentialsJob, "every hour at minute 20", "solid_queue_recurring" ],
+      prune_cli_device_authorizations: [ PruneCLIDeviceAuthorizationsJob, "every 10 minutes", "solid_queue_recurring" ],
+      clear_solid_queue_finished_jobs: [ ClearFinishedJobsJob, "every hour at minute 12", "solid_queue_recurring" ],
+      export_daily_analytics: [ ExportDailyAnalyticsJob, "every hour at minute 5", "solid_queue_recurring" ],
+      prune_webhooks: [ PruneWebhooksJob, "every day at 3am", "solid_queue_recurring" ],
       expire_executions: [ ExpireExecutionsJob, "*/5 * * * *", "default" ],
       retry_stale_webhooks: [ RetryStaleWebhooksJob, "*/10 * * * *", "solid_queue_recurring" ],
       resume_erasures: [ ResumeErasuresJob, "every 5 minutes", "solid_queue_recurring" ]

@@ -50,7 +50,20 @@ class EnrollmentsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select ".empty-state h2", I18n.t("enrollments.show.install.title")
+    assert_select "turbo-cable-stream-source", count: 0
+    assert_select ".page-header .badge", count: 0
     assert_no_match enrollment.app.name, response.body
+  end
+
+  test "a non-admin member does not see producer enrollments on the index" do
+    producer_side = create(:enrollment, producer: @producer, app: create(:repository, private: true))
+    stub_github_organization_membership(@user, @producer.owner, role: "member")
+
+    get enrollments_path
+
+    assert_response :success
+    assert_select "#producer-enrollments ~ ul a[href=?]", enrollment_path(producer_side), count: 0
+    assert_not_includes response.body, producer_side.consumer_account.login
   end
 
   test "an app owner consenting to an npm package enters the lockfile path themselves" do

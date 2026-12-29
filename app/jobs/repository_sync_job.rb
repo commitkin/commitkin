@@ -1,5 +1,6 @@
 class RepositorySyncJob < ApplicationJob
-  retry_on Octokit::TooManyRequests, wait: :polynomially_longer
+  limits_concurrency key: ->(installation) { installation.id }, on_conflict: :discard
+  retry_on(*Octokit::RATE_LIMITED_ERRORS, Octokit::ServerError, Faraday::ConnectionFailed, Faraday::TimeoutError, wait: :polynomially_longer)
 
   def perform(installation)
     installation.sync_repositories

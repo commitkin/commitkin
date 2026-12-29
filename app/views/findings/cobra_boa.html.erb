@@ -1,11 +1,7 @@
 <% content_for :title, t(".title") %>
 <% content_for :description, t(".description") %>
-<% content_for :head do %>
-  <% permalink = cobra_boa_url(host: PublicHosts::MARKETING, protocol: "https", port: nil) %>
-  <link rel="canonical" href="<%= permalink %>">
-  <meta property="og:url" content="<%= permalink %>">
-  <meta property="og:type" content="article">
-<% end %>
+<% content_for :canonical, cobra_boa_url(host: PublicHosts::MARKETING, protocol: "https", port: nil) %>
+<% content_for :og_type, "article" %>
 
 <% fix_commit_url = "https://github.com/spf13/cobra/commit/7d4ca71f9419576ef02285324bd332b8cbccf162" %>
 <div class="container page finding-page">

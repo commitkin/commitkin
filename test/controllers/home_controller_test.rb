@@ -111,6 +111,9 @@ class HomeControllerTest < ActionDispatch::IntegrationTest
     end
     assert_select "meta[property='og:title'][content=?]", "#{I18n.t("home.show.title")} · Commitkin"
     assert_select "meta[property='og:description'][content=?]", I18n.t("home.show.meta_description")
+    assert_select "meta[property='og:image'][content=?]", "https://www.commitkin.com/og-card.png"
+    assert_select "meta[name='twitter:card'][content=?]", "summary_large_image"
+    assert_select "link[rel=canonical][href=?]", "https://www.commitkin.com/"
     assert_select "section[aria-labelledby=release]" do
       assert_select "a[href=?]", "https://app.commitkin.com/cli#release"
       assert_select "a[href=?]", "https://app.commitkin.com/cli#guides"
@@ -151,22 +154,29 @@ class HomeControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
-  test "the apex permanently redirects paths and query strings to HTTPS www" do
+  test "the apex permanently redirects paths and query strings to HTTPS www or app" do
     host! "commitkin.com"
     [ "/?ref=github", "/news/launch?tag=a%2Fb&tag=c", "/icon.svg" ].each do |path|
       get path
       assert_redirected_to "https://www.commitkin.com#{path}", status: :moved_permanently
     end
+    [ "/cli", "/install.sh", "/session/new" ].each do |path|
+      get path
+      assert_redirected_to "https://app.commitkin.com#{path}", status: :moved_permanently
+    end
   end
 
-  test "app routes and GitHub endpoints are unavailable on the marketing host" do
-    host! "www.commitkin.com"
+  test "app routes and GitHub endpoints are unavailable on the marketing host with branded 404 HTML" do
+    host! "WWW.COMMITKIN.COM"
     get "/cli"
     assert_response :not_found
+    assert_select "h1", I18n.t("errors.show.not_found.title")
     get "/auth/github/callback"
     assert_response :not_found
     post "/webhooks/github"
     assert_response :not_found
+    get "/.well-known/security.txt"
+    assert_response :success
   end
 
   test "the app root opens sign-in or the user's packages" do

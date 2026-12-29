@@ -1,8 +1,6 @@
 <% content_for :title, t("shared.mcp_server") %>
 <% content_for :description, t(".description") %>
-<% content_for :head do %>
-  <link rel="canonical" href="<%= mcp_guide_url(host: PublicHosts::MARKETING, protocol: "https", port: nil) %>">
-<% end %>
+<% content_for :canonical, mcp_guide_url(host: PublicHosts::MARKETING, protocol: "https", port: nil) %>
 
 <article class="container page mcp-guide stack stack--loose">
   <header class="stack">

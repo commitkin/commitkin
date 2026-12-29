@@ -16,6 +16,7 @@ class RunnerController < ActionController::API
 
   def heartbeat
     @execution.heartbeat!
+    AppsignalFilter.ignore_success("Runner#heartbeat", original: "RunnerController#heartbeat")
     head :no_content
   end
 

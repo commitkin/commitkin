@@ -60,6 +60,18 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to destination
   end
 
+  test "signing in while already authenticated replaces the previous session record" do
+    sign_in_as users(:one)
+    previous = users(:one).sessions.sole
+
+    assert_no_difference -> { Session.count } do
+      with_github_sign_in(users(:one)) { get "/auth/github/callback" }
+    end
+
+    assert_not Session.exists?(previous.id)
+    assert_redirected_to libraries_path
+  end
+
   test "sign-out invalidates the session even if the cookie is replayed" do
     sign_in_as users(:one)
     old_cookie = cookies[authentication_cookie_name]

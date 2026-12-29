@@ -1,5 +1,6 @@
 <% content_for :title, t(".title") %>
 <% content_for :description, t(".meta_description") %>
+<% content_for :canonical, "https://#{PublicHosts::MARKETING}/" %>
 <div class="compatibility-home">
   <div class="container compatibility-home__overview">
     <header class="stack stack--loose">
@@ -83,7 +84,7 @@
       <% else %>
         <h2 id="mcp"><%= t(".mcp.public") %></h2>
       <% end %>
-      <%= link_to t(".mcp.connect"), mcp_guide_path, class: "text-link" %>
+      <%= link_to t(".mcp.connect"), marketing_link(mcp_guide_path), class: "text-link" %>
     </div>
     <% if @mcp_connected %>
       <%= render "conversation" %>
@@ -130,11 +131,11 @@
         <%= link_to t("shared.privacy"), marketing_link(privacy_path), class: "text-link" %>
       </p>
     </div>
-    <div class="card stack" aria-labelledby="enrollment">
+    <section class="card stack" aria-labelledby="enrollment">
       <h2 id="enrollment"><%= t(".enrollment.heading") %></h2>
       <p><%= t(".enrollment.description") %></p>
       <p><%= t(".enrollment.privacy") %></p>
-    </div>
+    </section>
   </section>
 
   <section class="container compatibility-home__section stack" aria-labelledby="start">
