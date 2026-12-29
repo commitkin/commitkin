@@ -61,9 +61,10 @@ class GoPublicDiscoveryTest < ActiveSupport::TestCase
       .with(query: hash_including(q: %("example.org/prices" filename:go.mod)))
       .to_return_json(body: {
         items: [
+          # Mirror appears BEFORE canonical owner to verify canonical owner still wins after deferred dedup!
+          { path: "go.mod", repository: { full_name: "mirror/detached-copy", fork: false, private: false } },
           { path: "v2/go.mod", repository: { full_name: "niche/formatter", fork: false, private: false } },
           { path: "go.mod", repository: { full_name: "owner/real-cli", fork: false, private: false } },
-          { path: "go.mod", repository: { full_name: "mirror/detached-copy", fork: false, private: false } },
           { path: "go.mod", repository: { full_name: "cloner/renamed-cli", fork: false, private: false } }
         ]
       })

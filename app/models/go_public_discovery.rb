@@ -96,7 +96,7 @@ class GoPublicDiscovery
 
   def inspect_candidates(producer_module, seeds, excluded)
     producer_owner = @library.repository.owner.downcase
-    seen_modules = Set.new
+    module_cache = {}
     seen_repos = Set.new
     candidates = []
 
@@ -112,39 +112,43 @@ class GoPublicDiscovery
 
         mod = read_declared_module(api, repo_name, seed[:manifest_path], producer_module)
         next if mod.blank? || producer_module_copy?(mod, producer_module)
-        next unless seen_modules.add?(mod.downcase)
 
         seen_repos.add(repo_key)
-        version = @proxy_client.latest_version(mod)
-        next if version.blank?
-
         meta = fetch_public_repo_metadata(api, repo_name)
         next unless meta
 
-        resolved = @proxy_client.resolve_vanity_repo(mod, version)
-        deps_meta = @deps_dev_client.module_metadata(mod, version)
-        vanity_source = resolved&.dig(:source).presence || (deps_meta.source_repo.present? ? "deps_dev_source" : "")
-
-        sources = begin
-          @proxy_client.fetch_module_sources(mod, version)
-        rescue GoProxyClient::Error
-          next
-        end
+        # Defer canonical-module deduplication until the analyzer/deduplicator so a detached mirror
+        # returned first by GitHub search cannot displace the canonical module owner.
+        cached = module_cache[mod.downcase] ||= fetch_cached_module_bundle(mod)
+        next unless cached
 
         candidates << {
           "repository" => meta[:full_name],
-          "version" => version,
-          "stars" => [ meta[:stars], deps_meta.stars_count ].max,
+          "version" => cached[:version],
+          "stars" => [ meta[:stars], cached[:deps_meta].stars_count ].max,
           "dependents" => 0,
-          "scorecard" => deps_meta.scorecard_score,
-          "vanity_source" => vanity_source,
-          "go_mod" => sources.go_mod,
-          "files" => sources.files
+          "scorecard" => cached[:deps_meta].scorecard_score,
+          "vanity_source" => cached[:vanity_source],
+          "go_mod" => cached[:sources].go_mod,
+          "files" => cached[:sources].files
         }
       end
     end
 
     candidates
+  end
+
+  def fetch_cached_module_bundle(mod)
+    version = @proxy_client.latest_version(mod)
+    return nil if version.blank?
+
+    sources = @proxy_client.fetch_module_sources(mod, version)
+    resolved = @proxy_client.resolve_vanity_repo(mod, version)
+    deps_meta = @deps_dev_client.module_metadata(mod, version)
+    vanity_source = resolved&.dig(:source).presence || (deps_meta.source_repo.present? ? "deps_dev_source" : "")
+    { version:, sources:, deps_meta:, vanity_source: }
+  rescue GoProxyClient::Error
+    nil
   end
 
   # Reads the exact matched go.mod file from GitHub so /v2+ suffixes, nested modules,

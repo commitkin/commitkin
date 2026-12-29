@@ -1,4 +1,6 @@
 require "ipaddr"
+require "net/http"
+require "openssl"
 require "pathname"
 require "resolv"
 require "uri"
@@ -379,18 +381,26 @@ class GoProxyClient
       addresses = Array(@dns_resolver.call(uri.host))
       return nil if addresses.empty? || addresses.any? { !self.class.public_ip?(it) }
 
-      conn = Faraday.new(request: { open_timeout: 3, timeout: 6 })
-      response = conn.get(uri.to_s, nil, { "User-Agent" => USER_AGENT })
-      if [ 301, 302, 307, 308 ].include?(response.status) && response.headers["location"].present?
-        addr = URI.join(uri.to_s, response.headers["location"]).to_s
+      # Pin the socket directly to a validated public IP while keeping uri.host for TLS SNI and Host header.
+      http = Net::HTTP.new(uri.host, 443)
+      http.ipaddr = addresses.first
+      http.use_ssl = true
+      http.verify_mode = OpenSSL::SSL::VERIFY_PEER
+      http.open_timeout = 3
+      http.read_timeout = 6
+
+      request = Net::HTTP::Get.new(uri.request_uri, { "User-Agent" => USER_AGENT })
+      response = http.request(request)
+      if [ 301, 302, 307, 308 ].include?(response.code.to_i) && response["location"].present?
+        addr = URI.join(uri.to_s, response["location"]).to_s
         next
       end
-      return nil unless response.status == 200
+      return nil unless response.code.to_i == 200
 
       return response.body.to_s.byteslice(0, VANITY_MAX_BYTES).force_encoding(Encoding::UTF_8).scrub
     end
     nil
-  rescue Faraday::Error, Resolv::ResolvError, URI::InvalidURIError, SocketError
+  rescue Faraday::Error, Net::OpenTimeout, Net::ReadTimeout, Net::HTTPError, OpenSSL::SSL::SSLError, Resolv::ResolvError, URI::InvalidURIError, SocketError, SystemCallError
     nil
   end
 

@@ -1042,8 +1042,16 @@ func discoverPublicGoConsumers(ctx context.Context, producerModule, producerOwne
 		return report
 	}
 
+	type cachedModBundle struct {
+		ok        bool
+		version   string
+		usage     *goPublicConsumerUsage
+		depsMeta  depsDevMetadata
+		vanitySrc string
+		rstats    goRangeZipStats
+	}
 	seenRepos := map[string]bool{}
-	seenMods := map[string]bool{}
+	modCache := map[string]cachedModBundle{}
 	var rawCandidates []goPublicCandidate
 	budget := max(limit*3, 20)
 
@@ -1070,17 +1078,7 @@ func discoverPublicGoConsumers(ctx context.Context, producerModule, producerOwne
 		if !requiresProducer || isProducerModuleCopy(modPath, producerModule) {
 			continue
 		}
-		modKey := strings.ToLower(modPath)
-		if seenMods[modKey] {
-			continue
-		}
-		seenMods[modKey] = true
 		seenRepos[repoKey] = true
-
-		ver, err := fetchProxyLatestVersion(ctx, modPath, cfg)
-		if err != nil {
-			continue
-		}
 
 		meta, err := fetchGitHubRepoMeta(ctx, repoName, cfg)
 		if err != nil || meta == nil || meta.Archived || meta.Fork || meta.Private {
@@ -1090,34 +1088,50 @@ func discoverPublicGoConsumers(ctx context.Context, producerModule, producerOwne
 			repoName = meta.FullName
 		}
 
-		_, vanitySrc, _ := resolveGoVanityRepo(ctx, modPath, ver, cfg)
-		depsMeta := fetchDepsDevMetadata(ctx, modPath, ver, cfg)
-		if vanitySrc == "" && depsMeta.SourceRepo != "" {
-			vanitySrc = "deps_dev_source"
+		// Defer module deduplication until deduplicatePublicGoConsumers so a detached mirror
+		// appearing earlier in GitHub search cannot displace the canonical module owner.
+		modKey := strings.ToLower(modPath)
+		bundle, cached := modCache[modKey]
+		if !cached {
+			if ver, err := fetchProxyLatestVersion(ctx, modPath, cfg); err == nil {
+				if src, rstats, err := fetchGoModuleSourcesRange(ctx, modPath, ver, cfg); err == nil {
+					usage := extractGoUpstreamUsage(producerModule, producerSrc, src)
+					if !usage.SelfCopy && len(usage.Symbols) > 0 {
+						_, vanitySrc, _ := resolveGoVanityRepo(ctx, modPath, ver, cfg)
+						depsMeta := fetchDepsDevMetadata(ctx, modPath, ver, cfg)
+						if vanitySrc == "" && depsMeta.SourceRepo != "" {
+							vanitySrc = "deps_dev_source"
+						}
+						bundle = cachedModBundle{
+							ok:        true,
+							version:   ver,
+							usage:     usage,
+							depsMeta:  depsMeta,
+							vanitySrc: vanitySrc,
+							rstats:    rstats,
+						}
+					}
+				}
+			}
+			modCache[modKey] = bundle
 		}
-
-		src, rstats, err := fetchGoModuleSourcesRange(ctx, modPath, ver, cfg)
-		if err != nil {
+		if !bundle.ok {
 			continue
 		}
-		usage := extractGoUpstreamUsage(producerModule, producerSrc, src)
-		if usage.SelfCopy || len(usage.Symbols) == 0 {
-			continue
-		}
-		stars := max(meta.Stars, depsMeta.StarsCount)
-		statsCopy := rstats
+		stars := max(meta.Stars, bundle.depsMeta.StarsCount)
+		statsCopy := bundle.rstats
 		rawCandidates = append(rawCandidates, goPublicCandidate{
 			Repository:      repoName,
-			CanonicalModule: usage.CanonicalModule,
-			Version:         ver,
+			CanonicalModule: bundle.usage.CanonicalModule,
+			Version:         bundle.version,
 			Stars:           stars,
-			Scorecard:       depsMeta.ScorecardScore,
-			Requires:        usage.Requires,
-			LinkedTests:     usage.LinkedTests,
-			TestNames:       usage.TestNames,
-			Symbols:         usage.Symbols,
+			Scorecard:       bundle.depsMeta.ScorecardScore,
+			Requires:        bundle.usage.Requires,
+			LinkedTests:     bundle.usage.LinkedTests,
+			TestNames:       bundle.usage.TestNames,
+			Symbols:         bundle.usage.Symbols,
 			DiscoverySource: "automatic",
-			VanitySource:    vanitySrc,
+			VanitySource:    bundle.vanitySrc,
 			RangeStats:      &statsCopy,
 		})
 	}
