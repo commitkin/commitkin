@@ -729,7 +729,9 @@ Treat `setup_cmds`, `test_cmd`, `env` and `green_tests` as inspected data. Commi
   - `GET /api/setup_recipes/:id` returns the canonical JSON document for a single verified recipe.
 - **Authenticated CLI API:**
   - `GET /api/cli/setup_recipes` queries verified recipes with a CLI Bearer token (`commitkin login`).
-  - `POST /api/cli/setup_recipes/import` atomically validates and upserts a `commitkin.setup_recipe.v1` bundle (up to 2 MiB / 500 recipes), merging additional `upstream_packages` into an existing `(ecosystem, consumer_repo, pinned_sha)` recipe so multi-upstream coverage accumulates without duplicating consumer recipes.
+  - `POST /api/cli/setup_recipes/import` is restricted to approved recipe publishers with a CLI Bearer token. It atomically validates and upserts a `commitkin.setup_recipe.v1` bundle (up to 2 MiB / 500 recipes), merging additional `upstream_packages` into an existing `(ecosystem, consumer_repo, pinned_sha)` recipe so multi-upstream coverage accumulates without duplicating consumer recipes.
+
+Operators configure `SETUP_RECIPE_PUBLISHER_GITHUB_IDS` in the application server environment as a comma-separated list of trusted publishers’ positive numeric GitHub user IDs, then restart the application. Publishing is disabled when no valid IDs are configured; authenticated readers can still query the registry. Approve only maintainers or verification service identities responsible for checking recipe contents and offline test evidence. Import validates the bundle schema; it does not independently rerun tests. Review existing recipes for trusted provenance before relying on them.
 
 ### Manage recipes with `commitkin recipe`
 
