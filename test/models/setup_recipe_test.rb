@@ -149,4 +149,36 @@ class SetupRecipeTest < ActiveSupport::TestCase
 
     assert_raises(SetupRecipe::InvalidBundle) { SetupRecipe.import_bundle!("{not json") }
   end
+
+  test "import_bundle! recovers from concurrent creation and merges upstream packages" do
+    existing = create(:setup_recipe, ecosystem: "go", consumer_repo: "homeport/dyff",
+      upstream_packages: [ "github.com/spf13/pflag" ])
+    payload = {
+      "schema_version" => SetupRecipe::SCHEMA_VERSION,
+      "recipes" => [
+        existing.to_recipe_hash.merge(
+          "upstream_packages" => [ "github.com/spf13/cobra" ],
+          "base_pass_count" => 99
+        )
+      ]
+    }
+
+    lock_calls = 0
+    real_lock = SetupRecipe.method(:lock)
+    racing_record = SetupRecipe.new
+
+    SetupRecipe.stub(:lock, ->(*args) { (lock_calls += 1) == 1 ? SetupRecipe.none : real_lock.call(*args) }) do
+      racing_record.stub(:valid?, true) do
+        SetupRecipe.stub(:new, ->(**attrs) { racing_record.assign_attributes(attrs); racing_record }) do
+          result = SetupRecipe.import_bundle!(payload)
+          assert_equal 0, result[:created_count]
+          assert_equal 1, result[:updated_count]
+          assert_equal [ "github.com/spf13/cobra", "github.com/spf13/pflag" ], result[:recipes].sole.upstream_packages
+        end
+      end
+    end
+
+    assert_equal 99, existing.reload.base_pass_count
+    assert_equal [ "github.com/spf13/cobra", "github.com/spf13/pflag" ], existing.upstream_packages
+  end
 end

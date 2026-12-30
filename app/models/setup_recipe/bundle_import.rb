@@ -82,12 +82,7 @@ class SetupRecipe::BundleImport
     pinned_sha = entry["pinned_sha"].to_s.strip.downcase
     verified_at = parse_verified_at(entry["verified_at"], index:)
 
-    recipe = SetupRecipe.lock.where(ecosystem:, pinned_sha:)
-      .where("lower(consumer_repo) = ?", consumer_repo.downcase).first ||
-      SetupRecipe.new(ecosystem:, consumer_repo:, pinned_sha:)
-    created = recipe.new_record?
-
-    recipe.assign_attributes(
+    attributes = {
       schema_version: schema,
       base_image: entry["base_image"],
       apt_packages: entry.fetch("apt_packages", []),
@@ -101,8 +96,9 @@ class SetupRecipe::BundleImport
       base_pass_count: entry["base_pass_count"],
       median_runtime_s: entry["median_runtime_s"],
       verified_at:
-    )
-    recipe.save!
+    }
+
+    recipe, created = upsert_recipe_record!(ecosystem:, consumer_repo:, pinned_sha:, attributes:)
 
     existing = recipe.dependencies.pluck(:upstream_package).to_set
     upstream_packages.each do |package|
@@ -114,6 +110,28 @@ class SetupRecipe::BundleImport
     recipe.dependencies.reload
 
     [ recipe, created ]
+  end
+
+  def upsert_recipe_record!(ecosystem:, consumer_repo:, pinned_sha:, attributes:)
+    if (recipe = find_locked_recipe(ecosystem:, consumer_repo:, pinned_sha:))
+      recipe.update!(attributes)
+      return [ recipe, false ]
+    end
+
+    recipe = SetupRecipe.new(ecosystem:, consumer_repo:, pinned_sha:, **attributes)
+    SetupRecipe.transaction(requires_new: true) { recipe.save! }
+    [ recipe, true ]
+  rescue ActiveRecord::RecordNotUnique
+    recipe = find_locked_recipe(ecosystem:, consumer_repo:, pinned_sha:)
+    raise unless recipe
+
+    recipe.update!(attributes)
+    [ recipe, false ]
+  end
+
+  def find_locked_recipe(ecosystem:, consumer_repo:, pinned_sha:)
+    SetupRecipe.lock.where(ecosystem:, pinned_sha:)
+      .where("lower(consumer_repo) = ?", consumer_repo.downcase).first
   end
 
   def parse_upstream_packages(raw, index:)
