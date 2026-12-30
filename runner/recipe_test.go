@@ -338,6 +338,36 @@ con.close()
 	}
 }
 
+func TestParseDockerfileRecipeRejectsOversizedSetupCmds(t *testing.T) {
+	longArg := strings.Repeat("a", maxSetupRecipeCmdLen)
+
+	cases := []struct {
+		name       string
+		dockerfile string
+	}{
+		{
+			name:       "plain oversized RUN",
+			dockerfile: "FROM ck-setup-base-go:v1\nRUN echo " + longArg + "\n",
+		},
+		{
+			name:       "backslash-continued oversized RUN",
+			dockerfile: "FROM ck-setup-base-go:v1\nRUN echo " + strings.Repeat("a", 300) + " \\\n  " + strings.Repeat("b", 300) + "\n",
+		},
+		{
+			name:       "mixed APT RUN with oversized setup segment",
+			dockerfile: "FROM ck-setup-base-ruby:v1\nRUN apt-get update && apt-get install -y libyaml-dev && echo " + longArg + "\n",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, _, _, err := parseDockerfileRecipe(tc.dockerfile); err == nil {
+				t.Fatalf("expected error for %s, got nil", tc.name)
+			}
+		})
+	}
+}
+
 func TestLookupSetupRecipesFromHTTPRegistry(t *testing.T) {
 	rubyRecipe := sampleSetupRecipe("ruby", "spandx/spandx", strings.Repeat("b", 40), []string{"public_suffix"})
 	expected := setupRecipeBundle{

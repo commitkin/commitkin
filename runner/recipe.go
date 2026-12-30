@@ -396,7 +396,7 @@ func readSQLiteRecipeRows(ctx context.Context, dbPath string) ([]sqliteRecipeRow
 	return rows, nil
 }
 
-func parseDockerfileRecipe(dockerfile string) (baseImage string, aptPackages []string, setupCmds []string) {
+func parseDockerfileRecipe(dockerfile string) (baseImage string, aptPackages []string, setupCmds []string, err error) {
 	aptPackages = []string{}
 	setupCmds = []string{}
 	seenApt := map[string]bool{}
@@ -455,16 +455,26 @@ func parseDockerfileRecipe(dockerfile string) (baseImage string, aptPackages []s
 					aptPackages = append(aptPackages, pkg)
 				}
 			}
-			if remaining != "" && len(remaining) <= maxSetupRecipeCmdLen && !hasControlChars(remaining) {
+			if remaining != "" {
+				if len(remaining) > maxSetupRecipeCmdLen {
+					return "", nil, nil, fmt.Errorf("setup command exceeds %d characters (%d chars)", maxSetupRecipeCmdLen, len(remaining))
+				}
+				if hasControlChars(remaining) {
+					return "", nil, nil, errors.New("setup command contains control characters")
+				}
 				setupCmds = append(setupCmds, remaining)
 			}
 			continue
 		}
-		if len(cmd) <= maxSetupRecipeCmdLen && !hasControlChars(cmd) {
-			setupCmds = append(setupCmds, cmd)
+		if len(cmd) > maxSetupRecipeCmdLen {
+			return "", nil, nil, fmt.Errorf("setup command exceeds %d characters (%d chars)", maxSetupRecipeCmdLen, len(cmd))
 		}
+		if hasControlChars(cmd) {
+			return "", nil, nil, errors.New("setup command contains control characters")
+		}
+		setupCmds = append(setupCmds, cmd)
 	}
-	return baseImage, aptPackages, setupCmds
+	return baseImage, aptPackages, setupCmds, nil
 }
 
 func splitAptAndSetupSegments(cmd string) (pkgs []string, remaining string) {
@@ -598,7 +608,10 @@ func exportRecipesFromSQLite(ctx context.Context, dbPath, ecosystemFilter string
 		sha := strings.ToLower(strings.TrimSpace(row.SHA))
 		key := eco + "\x00" + strings.ToLower(repo) + "\x00" + sha
 
-		baseImage, aptPkgs, setupCmds := parseDockerfileRecipe(row.DockerfileText)
+		baseImage, aptPkgs, setupCmds, err := parseDockerfileRecipe(row.DockerfileText)
+		if err != nil {
+			return setupRecipeBundle{}, fmt.Errorf("recipe %s %s@%s: %w", eco, repo, sha, err)
+		}
 		if baseImage == "" {
 			baseImage = strings.TrimSpace(row.ImageTag)
 		}
