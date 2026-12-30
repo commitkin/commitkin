@@ -493,6 +493,12 @@ func buildSideJobNode(
 			if rewritten != nil {
 				mapSet(out, "needs", rewritten)
 			}
+		case "concurrency":
+			if containsSecretRef(val) {
+				warnings = append(warnings, fmt.Sprintf("job %s: omitted concurrency referencing secrets", sourceJobID))
+				continue
+			}
+			mapSet(out, "concurrency", namespaceConcurrencyNode(val, side))
 		case "env":
 			if val.Kind == yaml.MappingNode {
 				sanitized, stripped := sanitizeEnvNode(val)
@@ -527,7 +533,44 @@ func buildSideJobNode(
 		stepsSeq.Content = append(stepsSeq.Content, cloneYAMLNode(st))
 	}
 	mapSet(out, "steps", stepsSeq)
+	rewriteNeedsExpressions(out, keptSet, side)
 	return out, warnings
+}
+
+func namespaceConcurrencyNode(val *yaml.Node, side string) *yaml.Node {
+	if val.Kind == yaml.ScalarNode {
+		return scalarNode(val.Value + "-" + side)
+	}
+	cloned := cloneYAMLNode(val)
+	if cloned.Kind == yaml.MappingNode {
+		if grp := mapLookup(cloned, "group"); grp != nil && grp.Kind == yaml.ScalarNode {
+			grp.Value = grp.Value + "-" + side
+		}
+	}
+	return cloned
+}
+
+func rewriteNeedsExpressions(node *yaml.Node, keptSet map[string]bool, side string) {
+	if node == nil || len(keptSet) == 0 {
+		return
+	}
+	if node.Kind == yaml.ScalarNode && strings.Contains(node.Value, "needs") {
+		updated := node.Value
+		for jobID := range keptSet {
+			target := jobID + "_" + side
+			reDot := regexp.MustCompile(`\bneeds\.` + regexp.QuoteMeta(jobID) + `\b`)
+			updated = reDot.ReplaceAllString(updated, "needs."+target)
+			reSingle := regexp.MustCompile(`\bneeds\['` + regexp.QuoteMeta(jobID) + `'\]`)
+			updated = reSingle.ReplaceAllString(updated, "needs['"+target+"']")
+			reDouble := regexp.MustCompile(`\bneeds\["` + regexp.QuoteMeta(jobID) + `"\]`)
+			updated = reDouble.ReplaceAllString(updated, `needs["`+target+`"]`)
+		}
+		node.Value = updated
+		return
+	}
+	for _, child := range node.Content {
+		rewriteNeedsExpressions(child, keptSet, side)
+	}
 }
 
 func buildOverrideStepNode(side, refExpr, ecosystem, pkg, workdir, actionRef string) *yaml.Node {

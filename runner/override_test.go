@@ -377,6 +377,60 @@ func TestOverrideNpmESMOnly(t *testing.T) {
 	}
 }
 
+func TestOverrideNpmPnpmDirectorySymlinkAndRevert(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("node not installed")
+	}
+	root := t.TempDir()
+	upstreamDir := filepath.Join(root, "upstream-pnpm")
+	consumerDir := filepath.Join(root, "consumer-pnpm")
+	pnpmStoreDir := filepath.Join(consumerDir, "node_modules", ".pnpm", "demo-lib@1.0.0", "node_modules", "demo-lib")
+
+	writeTestFile(t, filepath.Join(upstreamDir, "package.json"), `{"name":"demo-lib","version":"2.0.0","main":"index.js"}`)
+	writeTestFile(t, filepath.Join(upstreamDir, "index.js"), `module.exports = () => "from-override";`)
+
+	writeTestFile(t, filepath.Join(consumerDir, "package.json"), `{"name":"consumer","version":"1.0.0","dependencies":{"demo-lib":"1.0.0"}}`)
+	writeTestFile(t, filepath.Join(pnpmStoreDir, "package.json"), `{"name":"demo-lib","version":"1.0.0","main":"index.js"}`)
+	writeTestFile(t, filepath.Join(pnpmStoreDir, "index.js"), `module.exports = () => "from-pnpm-old";`)
+
+	linkPath := filepath.Join(consumerDir, "node_modules", "demo-lib")
+	relTarget := filepath.Join(".pnpm", "demo-lib@1.0.0", "node_modules", "demo-lib")
+	if err := os.Symlink(relTarget, linkPath); err != nil {
+		t.Fatalf("create pnpm symlink: %v", err)
+	}
+
+	res, err := applyOverride(context.Background(), overrideOptions{
+		Ecosystem:  "npm",
+		Package:    "demo-lib",
+		SourcePath: upstreamDir,
+		Workdir:    consumerDir,
+		VerifyLoad: true,
+	})
+	if err != nil {
+		t.Fatalf("applyOverride(pnpm symlink): %v", err)
+	}
+	if !res.Verified {
+		t.Fatalf("expected verified override, got %+v", res)
+	}
+	cmd := exec.Command("node", "-e", `if (require("demo-lib")() !== "from-override") process.exit(1);`)
+	cmd.Dir = consumerDir
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("node check failed under pnpm override: %v\n%s", err, out)
+	}
+
+	if _, err := revertOverride(res.StateFile); err != nil {
+		t.Fatalf("revertOverride(pnpm symlink): %v", err)
+	}
+	info, err := os.Lstat(linkPath)
+	if err != nil || info.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("expected symlink restored at %s, err=%v mode=%v", linkPath, err, info)
+	}
+	gotTarget, err := os.Readlink(linkPath)
+	if err != nil || gotTarget != relTarget {
+		t.Fatalf("restored symlink target = %q, want %q (err=%v)", gotTarget, relTarget, err)
+	}
+}
+
 func TestOverridePythonAndRevert(t *testing.T) {
 	pyBin, err := exec.LookPath("python3")
 	if err != nil {
@@ -435,14 +489,17 @@ func TestOverridePythonAndRevert(t *testing.T) {
 		t.Fatalf("python import check failed: %v\n%s", err, out)
 	}
 
-	// Confirm GITHUB_ENV and GITHUB_OUTPUT were populated.
+	// Confirm GITHUB_ENV and GITHUB_OUTPUT were populated (including UV_NO_SYNC=1).
 	outBytes, err := os.ReadFile(outFile)
 	if err != nil || !strings.Contains(string(outBytes), "verified=true") {
 		t.Fatalf("unexpected github output file: err=%v content=%q", err, string(outBytes))
 	}
 	envBytes, err := os.ReadFile(envFile)
-	if err != nil || !strings.Contains(string(envBytes), "PYTHONPATH=") {
+	if err != nil || !strings.Contains(string(envBytes), "PYTHONPATH=") || !strings.Contains(string(envBytes), "UV_NO_SYNC=1") {
 		t.Fatalf("unexpected github env file: err=%v content=%q", err, string(envBytes))
+	}
+	if res.Env["UV_NO_SYNC"] != "1" {
+		t.Fatalf("expected UV_NO_SYNC=1 in Python override env, got %#v", res.Env)
 	}
 
 	// Revert and confirm the venv returns to loading the original site-packages copy.

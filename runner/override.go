@@ -57,6 +57,8 @@ type overrideFileBackup struct {
 	Existed     bool     `json:"existed"`
 	BackupPath  string   `json:"backup_path,omitempty"`
 	IsDir       bool     `json:"is_dir,omitempty"`
+	IsSymlink   bool     `json:"is_symlink,omitempty"`
+	LinkTarget  string   `json:"link_target,omitempty"`
 	Mode        uint32   `json:"mode,omitempty"`
 	CreatedDirs []string `json:"created_dirs,omitempty"`
 }
@@ -504,6 +506,24 @@ func (s *overrideState) backupFile(absPath string) error {
 	if err != nil {
 		return err
 	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		target, err := os.Readlink(absPath)
+		if err != nil {
+			return err
+		}
+		if st, stErr := os.Stat(absPath); stErr == nil && st.IsDir() {
+			if err := os.Remove(absPath); err != nil {
+				return err
+			}
+		}
+		s.Backups = append(s.Backups, overrideFileBackup{
+			Path:       absPath,
+			Existed:    true,
+			IsSymlink:  true,
+			LinkTarget: target,
+		})
+		return nil
+	}
 	idx := len(s.Backups)
 	backupPath := filepath.Join(s.BackupDir, fmt.Sprintf("entry-%03d-%s", idx, filepath.Base(absPath)))
 	if info.IsDir() {
@@ -691,6 +711,19 @@ func restoreStateBackupsDetailed(state *overrideState) (restored, removed []stri
 			}
 			for _, dir := range b.CreatedDirs {
 				_ = os.Remove(dir) // only removes if empty
+			}
+			continue
+		}
+		if b.IsSymlink {
+			_ = os.RemoveAll(b.Path)
+			if mkErr := os.MkdirAll(filepath.Dir(b.Path), 0755); mkErr != nil && err == nil {
+				err = mkErr
+				continue
+			}
+			if lnErr := os.Symlink(b.LinkTarget, b.Path); lnErr != nil && err == nil {
+				err = lnErr
+			} else {
+				restored = append(restored, b.Path)
 			}
 			continue
 		}
@@ -1384,6 +1417,10 @@ func applyPythonOverride(ctx context.Context, opts overrideOptions, state *overr
 		}
 		state.Env["PYTHONPATH"] = pythonPath
 	}
+
+	// Prevent subsequent `uv run` test invocations from re-syncing the environment
+	// against uv.lock and overwriting our installed override.
+	state.Env["UV_NO_SYNC"] = "1"
 
 	if !opts.VerifyLoad {
 		return "", nil

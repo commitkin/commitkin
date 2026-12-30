@@ -490,3 +490,57 @@ jobs:
 		t.Fatalf("expected workdir: runner in shadow YAML:\n%s", res.YAML)
 	}
 }
+
+func TestShadowWorkflowConcurrencyAndNeedsExpressions(t *testing.T) {
+	wf := `name: CI
+on: [push]
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    concurrency:
+      group: ci-${{ github.ref }}
+      cancel-in-progress: true
+    outputs:
+      token_seed: ${{ steps.seed.outputs.val }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: seed
+        run: echo "val=1" >> "$GITHUB_OUTPUT"
+      - run: go test ./pkg/...
+  b:
+    needs: a
+    runs-on: ubuntu-latest
+    concurrency: ci-b-${{ github.ref }}
+    if: ${{ needs.a.result == 'success' }}
+    env:
+      SEED: ${{ needs.a.outputs.token_seed }}
+      SEED_BRACKET: ${{ needs['a'].outputs.token_seed }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: go test ./cmd/...
+        env:
+          STEP_SEED: ${{ needs["a"].outputs.token_seed }}
+`
+	res, err := generateShadowWorkflowFromBytes([]byte(wf), "ci.yml", "go", "example.com/mod", "", defaultShadowActionRef, "")
+	if err != nil {
+		t.Fatalf("generateShadowWorkflowFromBytes: %v", err)
+	}
+	for _, want := range []string{
+		"group: ci-${{ github.ref }}-base",
+		"group: ci-${{ github.ref }}-candidate",
+		"concurrency: ci-b-${{ github.ref }}-base",
+		"concurrency: ci-b-${{ github.ref }}-candidate",
+		"needs.a_base.result == 'success'",
+		"needs.a_candidate.result == 'success'",
+		"needs.a_base.outputs.token_seed",
+		"needs.a_candidate.outputs.token_seed",
+		"needs['a_base'].outputs.token_seed",
+		"needs['a_candidate'].outputs.token_seed",
+		`needs["a_base"].outputs.token_seed`,
+		`needs["a_candidate"].outputs.token_seed`,
+	} {
+		if !strings.Contains(res.YAML, want) {
+			t.Errorf("expected %q in generated YAML:\n%s", want, res.YAML)
+		}
+	}
+}
