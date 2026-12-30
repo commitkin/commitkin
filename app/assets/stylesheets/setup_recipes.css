@@ -1,0 +1,63 @@
+@layer pages {
+	.recipe-header {
+		align-items: flex-start;
+		justify-content: space-between;
+	}
+
+	.recipe-header__copy {
+		--stack-space: var(--space-2xs);
+		max-width: 48rem;
+	}
+
+	.recipe-filters {
+		align-items: end;
+		justify-content: space-between;
+		gap: var(--space-s);
+	}
+
+	.recipe-search {
+		flex: 1 1 20rem;
+		max-width: 34rem;
+	}
+
+	.recipe-cell {
+		display: grid;
+		gap: var(--space-2xs);
+	}
+
+	.recipe-packages {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2xs);
+	}
+
+	.recipe-package-pill {
+		display: inline-flex;
+		align-items: center;
+		padding: 0.125rem var(--space-xs);
+		border: 1px solid var(--line);
+		border-radius: var(--radius);
+		background-color: var(--surface-sunken);
+		font-family: var(--font-code);
+		font-size: var(--font-size-caption);
+		color: var(--text-strong);
+		transition:
+			border-color var(--duration-fast) var(--ease-out),
+			background-color var(--duration-fast) var(--ease-out);
+
+		&:hover {
+			border-color: var(--border-strong);
+			background-color: var(--surface-hover);
+		}
+	}
+
+	.recipe-badge-link {
+		display: inline-flex;
+		align-items: center;
+	}
+
+	.recipe-command-list {
+		display: grid;
+		gap: var(--space-xs);
+	}
+}

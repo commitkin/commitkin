@@ -1,0 +1,142 @@
+<% content_for :title, @setup_recipe.consumer_repo %>
+<div class="stack stack--loose">
+  <% header_actions = capture do %>
+    <%= link_to t(".api_json"), api_setup_recipe_path(@setup_recipe), class: "btn btn--secondary btn--compact" %>
+  <% end %>
+  <%= render "page_header",
+    title: @setup_recipe.consumer_repo,
+    eyebrow: t(".eyebrow", ecosystem: t("setup_recipes.ecosystems.#{@setup_recipe.ecosystem}"), sha: @setup_recipe.pinned_sha.first(12)),
+    description: t(".description"),
+    back: [ t(".back"), setup_recipes_path ],
+    status: verified_recipe_badge,
+    actions: header_actions %>
+
+  <section class="card stack" aria-labelledby="recipe-upstreams">
+    <h2 id="recipe-upstreams"><%= t(".upstreams.heading") %></h2>
+    <p class="meta"><%= t(".upstreams.description") %></p>
+    <div class="recipe-packages">
+      <% @setup_recipe.upstream_packages.each do |pkg| %>
+        <%= link_to pkg, setup_recipes_path(ecosystem: @setup_recipe.ecosystem, package: pkg), class: "recipe-package-pill" %>
+      <% end %>
+    </div>
+  </section>
+
+  <section class="card stack" aria-labelledby="recipe-summary">
+    <h2 id="recipe-summary"><%= t(".summary.heading") %></h2>
+    <dl class="summary-list summary-list--workflow">
+      <div>
+        <dt><%= t(".summary.consumer_repo") %></dt>
+        <dd><%= link_to @setup_recipe.consumer_repo, github_full_name_url(@setup_recipe.consumer_repo), class: "text-link", target: "_blank", rel: "noopener noreferrer" %></dd>
+      </div>
+      <div>
+        <dt><%= t(".summary.pinned_sha") %></dt>
+        <dd><%= link_to tag.code(@setup_recipe.pinned_sha, class: "sha"), github_full_name_url(@setup_recipe.consumer_repo, "tree", @setup_recipe.pinned_sha), class: "text-link", target: "_blank", rel: "noopener noreferrer" %></dd>
+      </div>
+      <div>
+        <dt><%= t(".summary.ecosystem") %></dt>
+        <dd><%= t("setup_recipes.ecosystems.#{@setup_recipe.ecosystem}") %></dd>
+      </div>
+      <div>
+        <dt><%= t(".summary.base_image") %></dt>
+        <dd><code><%= @setup_recipe.base_image %></code></dd>
+      </div>
+      <div>
+        <dt><%= t(".summary.swap_hook") %></dt>
+        <dd>
+          <code><%= @setup_recipe.swap_strategy %></code>
+          <% if @setup_recipe.swap_proof_path.present? %>
+            · <code><%= @setup_recipe.swap_proof_path %></code>
+          <% end %>
+        </dd>
+      </div>
+      <div>
+        <dt><%= t(".summary.admitted_via") %></dt>
+        <dd><%= recipe_admission_badge(@setup_recipe.admitted_via) %></dd>
+      </div>
+      <div>
+        <dt><%= t(".summary.base_pass_count") %></dt>
+        <dd><%= t("setup_recipes.shared.pass_count", count: @setup_recipe.base_pass_count) %></dd>
+      </div>
+      <div>
+        <dt><%= t(".summary.median_runtime") %></dt>
+        <dd><%= t("setup_recipes.shared.runtime_seconds", seconds: format("%.2f", @setup_recipe.median_runtime_s)) %></dd>
+      </div>
+      <div>
+        <dt><%= t(".summary.immutability_sha256") %></dt>
+        <dd><code class="sha"><%= @setup_recipe.immutability_sha256 %></code></dd>
+      </div>
+      <div>
+        <dt><%= t(".summary.verified_at") %></dt>
+        <dd><%= local_time_ago(@setup_recipe.verified_at) %></dd>
+      </div>
+    </dl>
+  </section>
+
+  <section class="card stack" aria-labelledby="recipe-configuration">
+    <h2 id="recipe-configuration"><%= t(".configuration.heading") %></h2>
+    <p class="meta"><%= t(".configuration.description") %></p>
+    <dl class="summary-list summary-list--workflow">
+      <div>
+        <dt><%= t(".configuration.test_cmd") %></dt>
+        <dd><code><%= @setup_recipe.test_cmd %></code></dd>
+      </div>
+      <div>
+        <dt><%= t(".configuration.green_tests") %></dt>
+        <dd>
+          <div class="recipe-packages">
+            <% @setup_recipe.green_tests.each do |target| %>
+              <code><%= target %></code>
+            <% end %>
+          </div>
+        </dd>
+      </div>
+      <div>
+        <dt><%= t(".configuration.setup_cmds") %></dt>
+        <dd>
+          <% if @setup_recipe.setup_cmds.empty? %>
+            <span class="meta"><%= t(".configuration.none") %></span>
+          <% else %>
+            <ul class="recipe-command-list">
+              <% @setup_recipe.setup_cmds.each do |cmd| %>
+                <li><code><%= cmd %></code></li>
+              <% end %>
+            </ul>
+          <% end %>
+        </dd>
+      </div>
+      <div>
+        <dt><%= t(".configuration.apt_packages") %></dt>
+        <dd>
+          <% if @setup_recipe.apt_packages.empty? %>
+            <span class="meta"><%= t(".configuration.none") %></span>
+          <% else %>
+            <div class="recipe-packages">
+              <% @setup_recipe.apt_packages.each do |pkg| %>
+                <code><%= pkg %></code>
+              <% end %>
+            </div>
+          <% end %>
+        </dd>
+      </div>
+      <div>
+        <dt><%= t(".configuration.env") %></dt>
+        <dd>
+          <% if @setup_recipe.env.empty? %>
+            <span class="meta"><%= t(".configuration.none") %></span>
+          <% else %>
+            <ul class="recipe-command-list">
+              <% @setup_recipe.env.sort.each do |key, value| %>
+                <li><code><%= key %>=<%= value %></code></li>
+              <% end %>
+            </ul>
+          <% end %>
+        </dd>
+      </div>
+    </dl>
+  </section>
+
+  <details class="disclosure">
+    <summary><%= t(".bundle.summary") %></summary>
+    <%= render "code_block", code: @canonical_json %>
+  </details>
+</div>

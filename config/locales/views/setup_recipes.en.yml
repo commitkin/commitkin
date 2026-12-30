@@ -1,0 +1,82 @@
+en:
+  setup_recipes:
+    ecosystems:
+      npm: npm
+      python: Python
+      go: Go
+      rust: Rust
+      ruby: Ruby
+    admission_stages:
+      deterministic: Deterministic
+      quarantine: Quarantined
+      ai_turn_1: AI turn 1
+      ai_turn_2: AI turn 2
+      ai_turn_3: AI turn 3
+      manual: Manual
+    shared:
+      verified_badge: Verified recipe
+      verified_count:
+        one: 1 verified recipe
+        other: "%{count} verified recipes"
+      runtime_seconds: "%{seconds}s offline"
+      pass_count:
+        one: 1 passing test
+        other: "%{count} passing tests"
+      green_targets:
+        one: 1 green target
+        other: "%{count} green targets"
+      browse_registry: Browse shared setup registry
+      view_recipe: View recipe
+    index:
+      title: Shared setup registry
+      eyebrow: commitkin.setup_recipe.v1
+      description: Verified offline setup recipes for downstream repositories. Once a consumer recipe is verified, every upstream package that depends on it inherits it automatically.
+      api_link: Export JSON bundle
+      filter:
+        all: All (%{count})
+        ecosystem: "%{name} (%{count})"
+        package_label: Filter by upstream package
+        package_placeholder: "e.g. postcss, chrono, tabulate, github.com/spf13/pflag"
+        submit: Filter
+        clear: Clear filter
+      columns:
+        consumer: Downstream consumer
+        upstreams: Upstream packages
+        tests: Verified suite
+        runtime: Offline runtime
+        admitted: Admission
+        verified_at: Verified
+      empty:
+        title: No verified setup recipes match
+        body: Export verified recipes from a local SQLite registry with commitkin recipe export or clear the active filter.
+    show:
+      back: Shared setup registry
+      eyebrow: "%{ecosystem} · %{sha}"
+      description: Verified offline consumer setup recipe shared across every upstream package listed below. Consumer source and test files are verified unmodified by SHA-256 manifest digest.
+      api_json: View JSON
+      summary:
+        heading: Verification metadata
+        consumer_repo: Downstream repository
+        pinned_sha: Pinned commit
+        ecosystem: Ecosystem
+        base_image: Base image
+        swap_hook: Upstream swap hook
+        admitted_via: Admitted via
+        base_pass_count: Verified passing tests
+        median_runtime: Median offline runtime
+        immutability_sha256: Immutability SHA-256
+        verified_at: Verified at
+      upstreams:
+        heading: Inherited by upstream packages
+        description: Every upstream library below automatically inherits this verified consumer setup recipe.
+      configuration:
+        heading: Setup and test commands
+        description: Treated as inspected data. Commands run inside isolated offline containers with consumer source verified immutable.
+        apt_packages: System packages (apt)
+        env: Environment variables
+        setup_cmds: Setup commands
+        test_cmd: Test command
+        green_tests: Verified green test targets
+        none: None
+      bundle:
+        summary: Portable JSON (commitkin.setup_recipe.v1)

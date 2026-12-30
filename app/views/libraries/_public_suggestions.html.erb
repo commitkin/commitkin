@@ -1,4 +1,4 @@
-<%# locals: (library:, suggestions:, admin:) %>
+<%# locals: (library:, suggestions:, admin:, recipes_by_consumer: {}) %>
 <section class="stack" aria-labelledby="public-suggestions">
   <div class="cluster suggestion-header">
     <div class="stack suggestion-header__copy">
@@ -35,11 +35,15 @@
       </thead>
       <tbody>
         <% suggestions.each do |suggestion| %>
+          <% recipe = recipes_by_consumer[suggestion.repository_full_name.downcase] %>
           <tr>
             <td data-label="<%= t("libraries.show.public_suggestions.columns.repository") %>">
               <div class="suggestion-cell">
                 <span class="table-cell__primary">
                   <%= link_to suggestion.repository_full_name, suggestion.github_url, class: "text-link", target: "_blank", rel: "noopener noreferrer" %>
+                  <% if recipe %>
+                    <%= link_to verified_recipe_badge, setup_recipe_path(recipe), class: "recipe-badge-link" %>
+                  <% end %>
                   <% if suggestion.symbol_gap? %>
                     <%= render "badge", tone: "caution", label: t("libraries.show.public_suggestions.gap_badge") %>
                   <% else %>

@@ -188,4 +188,25 @@ class LibrariesControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "#public-suggestions", count: 0
   end
+
+  test "a package page shows inherited shared setup recipes and verified recipe badges on matching consumers and suggestions" do
+    stub_github_organization_membership(@user, @producer.owner, role: "admin")
+    library = create(:library, repository: @producer, ecosystem: "go", name: "example.org/prices", manifest_path: "go.mod", public_discovery_refreshed_at: 5.minutes.ago)
+    consumer = create(:consumer, library:)
+    suggestion = create(:public_consumer_suggestion, library:, repository_full_name: "homeport/dyff")
+    consumer_recipe = create(:setup_recipe, ecosystem: "go", consumer_repo: consumer.repository.full_name,
+      upstream_packages: [ library.name, "github.com/spf13/cobra" ])
+    suggestion_recipe = create(:setup_recipe, ecosystem: "go", consumer_repo: suggestion.repository_full_name,
+      upstream_packages: [ library.name ])
+    stub_github_access(@user, repositories: [ @producer, consumer.repository ])
+
+    get library_path(library)
+
+    assert_response :success
+    assert_select "#shared-setup-recipes", I18n.t("libraries.show.setup_recipes.heading")
+    assert_select "a[href=?]", setup_recipe_path(consumer_recipe)
+    assert_select "a[href=?]", setup_recipe_path(suggestion_recipe)
+    assert_select ".badge--pass", text: I18n.t("setup_recipes.shared.verified_badge")
+    assert_includes response.body, "github.com/spf13/cobra"
+  end
 end

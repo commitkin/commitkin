@@ -82,4 +82,104 @@ end
   end
 end
 
+# Synthetic shared setup registry entries for local preview and PR media.
+demo_recipes = [
+  {
+    "schema_version" => SetupRecipe::SCHEMA_VERSION,
+    "ecosystem" => "ruby",
+    "consumer_repo" => "acme/storefront",
+    "pinned_sha" => "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d",
+    "upstream_packages" => [ "pricing", "currency-rules" ],
+    "base_image" => "ck-setup-base-ruby:v1",
+    "apt_packages" => [ "libyaml-dev" ],
+    "env" => { "RAILS_ENV" => "test" },
+    "setup_cmds" => [ "bundle check || bundle install --local" ],
+    "test_cmd" => "bundle exec rspec",
+    "green_tests" => [ "spec/checkout_spec.rb", "spec/pricing_spec.rb" ],
+    "swap_hooks" => { "strategy" => "rubylib_prepend", "proof_path" => "/upstream/lib/pricing.rb" },
+    "immutability_sha256" => "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "admitted_via" => "deterministic",
+    "base_pass_count" => 48,
+    "median_runtime_s" => 15.2,
+    "verified_at" => 2.hours.ago.utc.iso8601
+  },
+  {
+    "schema_version" => SetupRecipe::SCHEMA_VERSION,
+    "ecosystem" => "go",
+    "consumer_repo" => "northwind/cli-runner",
+    "pinned_sha" => "2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e",
+    "upstream_packages" => [ "example.org/flags", "example.org/output" ],
+    "base_image" => "ck-setup-base-go:v1",
+    "apt_packages" => [ "tzdata", "ca-certificates" ],
+    "env" => { "GOTOOLCHAIN" => "local" },
+    "setup_cmds" => [ "go mod download" ],
+    "test_cmd" => "go test",
+    "green_tests" => [ "./cmd/runner", "./pkg/format" ],
+    "swap_hooks" => { "strategy" => "gowork_replace", "proof_path" => "/upstream" },
+    "immutability_sha256" => "f5ca38f748a1d6eaf726b8a42fb575c3c71f1864a8143301782de13da2d9202b",
+    "admitted_via" => "quarantine",
+    "base_pass_count" => 84,
+    "median_runtime_s" => 17.4,
+    "verified_at" => 6.hours.ago.utc.iso8601
+  },
+  {
+    "schema_version" => SetupRecipe::SCHEMA_VERSION,
+    "ecosystem" => "npm",
+    "consumer_repo" => "contoso/style-pipeline",
+    "pinned_sha" => "3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f",
+    "upstream_packages" => [ "css-tokens", "asset-graph" ],
+    "base_image" => "ck-setup-base-npm:v1",
+    "apt_packages" => [],
+    "env" => { "CI" => "true" },
+    "setup_cmds" => [ "npm ci --offline" ],
+    "test_cmd" => "npm test",
+    "green_tests" => [ "test/pipeline.test.js", "test/tokens.test.js" ],
+    "swap_hooks" => { "strategy" => "node_modules_mount", "proof_path" => "/upstream/lib/index.js" },
+    "immutability_sha256" => "a665a45920422f9d417e4867efdc4fb8a04a1f3fff1fa07e998e86f7f7a27ae3",
+    "admitted_via" => "ai_turn_1",
+    "base_pass_count" => 16,
+    "median_runtime_s" => 16.9,
+    "verified_at" => 1.day.ago.utc.iso8601
+  },
+  {
+    "schema_version" => SetupRecipe::SCHEMA_VERSION,
+    "ecosystem" => "python",
+    "consumer_repo" => "fabrikam/table-export",
+    "pinned_sha" => "4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f70",
+    "upstream_packages" => [ "gridformat", "schemaparse" ],
+    "base_image" => "ck-setup-base-python:v1",
+    "apt_packages" => [ "libyaml-dev" ],
+    "env" => { "PYTHONDONTWRITEBYTECODE" => "1" },
+    "setup_cmds" => [ "uv pip install --system pytest" ],
+    "test_cmd" => "pytest -q",
+    "green_tests" => [ "tests/test_csv.py", "tests/test_json.py" ],
+    "swap_hooks" => { "strategy" => "pythonpath_sitecustomize", "proof_path" => "/upstream/gridformat/__init__.py" },
+    "immutability_sha256" => "2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae",
+    "admitted_via" => "ai_turn_2",
+    "base_pass_count" => 44,
+    "median_runtime_s" => 18.1,
+    "verified_at" => 2.days.ago.utc.iso8601
+  },
+  {
+    "schema_version" => SetupRecipe::SCHEMA_VERSION,
+    "ecosystem" => "rust",
+    "consumer_repo" => "tailspin/schema-gen",
+    "pinned_sha" => "5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f7081",
+    "upstream_packages" => [ "timekit", "wirecodec" ],
+    "base_image" => "ck-setup-base-rust:v1",
+    "apt_packages" => [],
+    "env" => { "CARGO_INCREMENTAL" => "0" },
+    "setup_cmds" => [ "cargo fetch" ],
+    "test_cmd" => "cargo test --offline",
+    "green_tests" => [ "--lib", "--test integration" ],
+    "swap_hooks" => { "strategy" => "cargo_config_patch", "proof_path" => "/upstream/Cargo.toml" },
+    "immutability_sha256" => "4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce",
+    "admitted_via" => "quarantine",
+    "base_pass_count" => 195,
+    "median_runtime_s" => 23.4,
+    "verified_at" => 3.days.ago.utc.iso8601
+  }
+]
+SetupRecipe.import_bundle!({ "schema_version" => SetupRecipe::SCHEMA_VERSION, "recipes" => demo_recipes })
+
 puts "Seeded demo data. Open /session/new, choose Sign in as demo, then select Sign In."

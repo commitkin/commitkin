@@ -33,6 +33,11 @@ class LibrariesController < ApplicationController
     @comparisons = @library.comparisons.order(created_at: :desc).limit(10).to_a
     @verdicts = Comparison.verdicts(@comparisons)
     @checklist = @library.setup_checklist
+    @setup_recipes = SetupRecipe.verified.for_upstream(@library.ecosystem, @library.name).includes(:dependencies).to_a
+    consumer_repos = @consumers.map { it.repository.full_name } +
+      @enrollments.filter_map { it.app&.full_name } +
+      @public_suggestions.map(&:repository_full_name)
+    @recipes_by_consumer = SetupRecipe.latest_by_consumer_repo(@library.ecosystem, consumer_repos)
   end
 
   def new

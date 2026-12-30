@@ -120,6 +120,50 @@ FactoryBot.define do
     user
   end
 
+  factory :setup_recipe do
+    schema_version { SetupRecipe::SCHEMA_VERSION }
+    ecosystem { "go" }
+    sequence(:consumer_repo) { |n| "recipe-org/consumer-#{n}" }
+    pinned_sha { generate(:git_sha) }
+    base_image { "ck-setup-base-#{ecosystem}:v1" }
+    apt_packages { [] }
+    env { { "CI" => "true" } }
+    setup_cmds { [ "go mod download" ] }
+    test_cmd { "go test" }
+    green_tests { [ "./pkg/core" ] }
+    swap_hooks do
+      strategy = {
+        "npm" => "node_modules_mount",
+        "python" => "pythonpath_sitecustomize",
+        "go" => "gowork_replace",
+        "rust" => "cargo_config_patch",
+        "ruby" => "rubylib_prepend"
+      }.fetch(ecosystem, "gowork_replace")
+      { "strategy" => strategy, "proof_path" => "/upstream" }
+    end
+    immutability_sha256 { SecureRandom.hex(32) }
+    admitted_via { "deterministic" }
+    base_pass_count { 24 }
+    median_runtime_s { 17.4 }
+    verified_at { Time.current }
+
+    transient do
+      upstream_packages { [ "example.org/prices" ] }
+    end
+
+    after(:create) do |recipe, evaluator|
+      Array(evaluator.upstream_packages).each do |pkg|
+        recipe.dependencies.find_or_create_by!(ecosystem: recipe.ecosystem, upstream_package: pkg)
+      end
+    end
+  end
+
+  factory :setup_recipe_dependency do
+    setup_recipe
+    ecosystem { setup_recipe.ecosystem }
+    sequence(:upstream_package) { |n| "example.org/pkg-#{n}" }
+  end
+
   factory :user do
     sequence(:github_id) { |n| 3_000_000 + n }
     sequence(:login) { |n| "user-#{n}" }

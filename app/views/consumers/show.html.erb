@@ -17,6 +17,39 @@
     description: t(@consumer.library.requires_minimum_version? ? ".go_required" : ".lockfile", lockfile: @consumer.lockfile, version: @consumer.locked_version),
     status: consumer_state_badge(@consumer.state), actions: header_actions %>
 
+  <% if @setup_recipe %>
+    <section class="card stack" aria-labelledby="shared-recipe">
+      <div class="cluster recipe-header">
+        <div class="stack recipe-header__copy">
+          <div class="cluster">
+            <h2 id="shared-recipe"><%= t(".shared_recipe.heading") %></h2>
+            <%= verified_recipe_badge %>
+          </div>
+          <p class="meta"><%= t(".shared_recipe.description") %></p>
+        </div>
+        <%= link_to t(".shared_recipe.inspect"), setup_recipe_path(@setup_recipe), class: "btn btn--secondary btn--compact" %>
+      </div>
+      <dl class="summary-list summary-list--workflow">
+        <div>
+          <dt><%= t(".shared_recipe.image") %></dt>
+          <dd><code><%= @setup_recipe.base_image %></code></dd>
+        </div>
+        <div>
+          <dt><%= t(".shared_recipe.test_cmd") %></dt>
+          <dd><code><%= @setup_recipe.test_cmd %></code></dd>
+        </div>
+        <div>
+          <dt><%= t(".shared_recipe.metrics") %></dt>
+          <dd>
+            <%= t("setup_recipes.shared.pass_count", count: @setup_recipe.base_pass_count) %>
+            · <%= t("setup_recipes.shared.green_targets", count: @setup_recipe.green_tests.size) %>
+            · <%= t("setup_recipes.shared.runtime_seconds", seconds: format("%.1f", @setup_recipe.median_runtime_s)) %>
+          </dd>
+        </div>
+      </dl>
+    </section>
+  <% end %>
+
   <section class="card stack" aria-labelledby="environment">
     <div class="cluster consumer-step__header">
       <h2 id="environment"><%= t(".environment.heading") %></h2>

@@ -93,4 +93,16 @@ class ConsumersControllerTest < ActionDispatch::IntegrationTest
     assert @consumer.reload.discovered?
     assert_equal I18n.t("consumers.verifications.destroy.disabled"), flash[:notice]
   end
+
+  test "a consumer with a matching verified shared recipe surfaces it with a link to inspect" do
+    stub_github_organization_membership(@user, @producer.owner, role: "member")
+    recipe = create(:setup_recipe, ecosystem: "ruby", consumer_repo: @app.full_name,
+      upstream_packages: [ @consumer.library.name ], base_pass_count: 42, median_runtime_s: 15.2)
+
+    get consumer_path(@consumer)
+
+    assert_response :success
+    assert_select "#shared-recipe", I18n.t("consumers.show.shared_recipe.heading")
+    assert_select "a[href=?]", setup_recipe_path(recipe), text: I18n.t("consumers.show.shared_recipe.inspect")
+  end
 end

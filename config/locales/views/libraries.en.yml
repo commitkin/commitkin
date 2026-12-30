@@ -64,6 +64,15 @@ en:
         unknown: locked
       enrollments:
         heading: Opted-in apps
+      setup_recipes:
+        heading: Shared setup recipes
+        description: Verified offline consumer recipes in the shared registry that already cover %{package}.
+        inherited_also: "Also serves %{packages}"
+        columns:
+          consumer: Consumer repository
+          tests: Verified tests
+          runtime: Offline runtime
+          admitted: Admission
       public_suggestions:
         heading: Suggested public Go consumers
         disclaimer: Static API discovery signals only — never a confirmed check verdict. Inviting a repository sends a standard enrollment request; verified checks always run under unmodified go.mod and go.sum.

@@ -6,6 +6,14 @@ module BadgesHelper
   INVESTIGATION_TONES = { "verified_local" => "pass", "review_required" => "caution", "provenance_changed" => "caution" }.freeze
   TEST_TONES = { "pass" => "pass", "fail" => "fail" }.freeze
   ENROLLMENT_TONES = { "awaiting_producer" => "pending", "awaiting_consumer" => "pending", "active" => "pass", "inactive" => "caution" }.freeze
+  RECIPE_ADMISSION_TONES = {
+    "deterministic" => "pass",
+    "quarantine" => "caution",
+    "ai_turn_1" => "muted",
+    "ai_turn_2" => "muted",
+    "ai_turn_3" => "muted",
+    "manual" => "muted"
+  }.freeze
 
   # Each badge pairs a tone with a text label, so color is never the only cue.
   def check_badge(conclusion)
@@ -32,5 +40,14 @@ module BadgesHelper
 
   def enrollment_badge(status)
     render "badge", tone: ENROLLMENT_TONES.fetch(status), label: t("enrollment_statuses.#{status}")
+  end
+
+  def verified_recipe_badge(label: t("setup_recipes.shared.verified_badge"))
+    render "badge", tone: "pass", label:
+  end
+
+  def recipe_admission_badge(admitted_via)
+    render "badge", tone: RECIPE_ADMISSION_TONES.fetch(admitted_via, "muted"),
+      label: t("setup_recipes.admission_stages.#{admitted_via}")
   end
 end

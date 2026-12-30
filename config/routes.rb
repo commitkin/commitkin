@@ -3,6 +3,7 @@ Rails.application.routes.draw do
   root "home#show"
   get "findings/cobra-boa", to: "findings#cobra_boa", as: :cobra_boa, format: false
   resources :findings, only: %i[index show]
+  resources :setup_recipes, only: %i[index show]
   get "/mcp-server", to: "mcp_guide#show", as: :mcp_guide
   get "why", to: "why#show"
   get "privacy", to: "privacy#show"
@@ -70,6 +71,10 @@ Rails.application.routes.draw do
   delete "/api/cli/session", to: "cli_sessions#destroy"
   get "/api/cli/investigations", to: "cli_investigations#show"
   get "/api/cli/consumers", to: "cli_discovery#show"
+  get "/api/cli/setup_recipes", to: "cli_setup_recipes#index"
+  post "/api/cli/setup_recipes/import", to: "cli_setup_recipes#create"
+  get "/api/setup_recipes", to: "api/setup_recipes#index", as: :api_setup_recipes
+  get "/api/setup_recipes/:id", to: "api/setup_recipes#show", as: :api_setup_recipe
   get "/runner/workflow", to: "runner#workflow"
   get "/runner/releases/:digest/commitkin-:platform", to: ->(env) { RunnerRelease.serve(env) }, as: :runner_binary, format: false,
     constraints: { digest: /[0-9a-f]{64}/, platform: /(?:darwin|linux)-(?:arm64|amd64)/ }
