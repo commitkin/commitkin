@@ -289,11 +289,13 @@ const usage = `Usage:
   commitkin check           Discover apps and test local changes in Docker
   commitkin investigate     Read evidence from a hosted check
   commitkin migrate         Verify an npm, Python, PHP, Go, Rust or Ruby application upgrade locally
+  commitkin override        Apply or revert a local package override in native CI
+  commitkin shadow-workflow Generate a Commitkin shadow GitHub Actions workflow from existing CI
   ` + skillsUsage + `
   commitkin ci
   commitkin version
 
-Add --help to login, consumers, discover, check, investigate, migrate or skills for options.`
+Add --help to login, consumers, discover, check, investigate, migrate, override, shadow-workflow or skills for options.`
 
 // version is set at build time from runner/VERSION.
 var version = "dev"
@@ -339,6 +341,10 @@ func run(ctx context.Context, args []string, client *http.Client) int {
 		return investigate(ctx, client, args[1:])
 	case "migrate":
 		return migrate(ctx, client, args[1:])
+	case "override":
+		return runOverride(ctx, args[1:])
+	case "shadow-workflow":
+		return runShadowWorkflow(args[1:])
 	case "consumers", "check":
 		listConsumers := args[0] == "consumers"
 		fs := flag.NewFlagSet(args[0], flag.ContinueOnError)

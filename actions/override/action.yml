@@ -1,0 +1,214 @@
+name: Commitkin Package Override
+description: Deterministically override an upstream npm, Python, Go, Rust, or Ruby package inside a downstream repo's native GitHub Actions CI environment.
+
+inputs:
+  ecosystem:
+    description: Target ecosystem (npm, python, go, rust, or ruby)
+    required: true
+  package:
+    description: Upstream package, module, crate, or gem name
+    required: true
+  source-path:
+    description: Local directory containing the checked-out upstream package source
+    required: false
+    default: ""
+  repo:
+    description: Upstream GitHub repository (owner/repo) to fetch when source-path is omitted
+    required: false
+    default: ""
+  ref:
+    description: Upstream Git ref or commit SHA to checkout when repo is provided
+    required: false
+    default: ""
+  workdir:
+    description: Consumer directory containing manifests and lockfiles
+    required: false
+    default: "."
+  verify-load:
+    description: Verify that the consumer toolchain resolves and loads the overridden package
+    required: false
+    default: "true"
+  skip-build:
+    description: Skip running the upstream build script (npm)
+    required: false
+    default: "false"
+  commitkin-bin:
+    description: Optional path to an already-installed commitkin CLI binary
+    required: false
+    default: ""
+  commitkin-version:
+    description: Optional Commitkin CLI release tag (for example v0.2.0), or "source" to build from this action checkout
+    required: false
+    default: ""
+  github-token:
+    description: GitHub token used when fetching a private upstream repository
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  source-path:
+    description: Resolved absolute path to the upstream package source
+    value: ${{ steps.override.outputs.source-path }}
+  state-file:
+    description: Path to the reversible override state file for commitkin override revert
+    value: ${{ steps.override.outputs.state-file }}
+  verified:
+    description: Whether ecosystem load verification ran and passed ("true" or "false")
+    value: ${{ steps.override.outputs.verified }}
+  resolved-path:
+    description: Concrete file or directory path verified by the ecosystem toolchain
+    value: ${{ steps.override.outputs.resolved-path }}
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve Commitkin CLI
+      id: resolve-cli
+      shell: bash
+      env:
+        INPUT_COMMITKIN_BIN: ${{ inputs.commitkin-bin }}
+        INPUT_COMMITKIN_VERSION: ${{ inputs.commitkin-version }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        set -euo pipefail
+
+        if [ -n "$INPUT_COMMITKIN_BIN" ]; then
+          if [ ! -x "$INPUT_COMMITKIN_BIN" ]; then
+            echo "commitkin-bin is not executable: $INPUT_COMMITKIN_BIN" >&2
+            exit 1
+          fi
+          echo "bin=$INPUT_COMMITKIN_BIN" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+
+        if [ -z "$INPUT_COMMITKIN_VERSION" ] && command -v commitkin >/dev/null 2>&1; then
+          bin="$(command -v commitkin)"
+          if "$bin" override --help >/dev/null 2>&1; then
+            echo "bin=$bin" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+        fi
+
+        bin_dir="${RUNNER_TEMP:-/tmp}/commitkin-action-bin"
+        mkdir -p "$bin_dir"
+        dest="$bin_dir/commitkin"
+
+        build_from_source() {
+          local runner_dir="$ACTION_PATH/../../runner"
+          if [ -f "$runner_dir/go.mod" ] && command -v go >/dev/null 2>&1; then
+            go -C "$runner_dir" build -o "$dest" .
+            chmod 755 "$dest"
+            return 0
+          fi
+          return 1
+        }
+
+        if [ "$INPUT_COMMITKIN_VERSION" = "source" ]; then
+          if ! build_from_source; then
+            echo "Requested commitkin-version=source, but Go toolchain or runner source is unavailable." >&2
+            exit 1
+          fi
+          echo "bin=$dest" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+
+        case "$(uname -s)" in
+          Darwin) os=darwin ;;
+          Linux) os=linux ;;
+          *) echo "Unsupported operating system: $(uname -s)" >&2; exit 1 ;;
+        esac
+        case "$(uname -m)" in
+          x86_64|amd64) arch=amd64 ;;
+          arm64|aarch64) arch=arm64 ;;
+          *) echo "Unsupported architecture: $(uname -m)" >&2; exit 1 ;;
+        esac
+
+        releases="https://github.com/commitkin/commitkin/releases"
+        fetch() {
+          curl --proto '=https' --proto-redir '=https' --retry 3 --retry-connrefused \
+            --connect-timeout 10 --max-time 60 -fsSL "$@"
+        }
+
+        download_release() {
+          local tag="$INPUT_COMMITKIN_VERSION"
+          if [ -z "$tag" ]; then
+            local latest
+            latest="$(fetch -o /dev/null -w '%{url_effective}' "$releases/latest")" || return 1
+            tag="${latest#"$releases/tag/"}"
+            if [ "$latest" = "$tag" ]; then
+              return 1
+            fi
+          fi
+          if ! printf '%s\n' "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "Invalid Commitkin release tag: $tag" >&2
+            return 1
+          fi
+
+          local stage
+          stage="$(mktemp -d "$bin_dir/.download.XXXXXXXX")"
+          trap 'rm -rf "$stage"' RETURN
+          local asset="commitkin-${os}-${arch}"
+          fetch -o "$stage/$asset" "$releases/download/$tag/$asset" || return 1
+          fetch -o "$stage/checksums.txt" "$releases/download/$tag/checksums.txt" || return 1
+          (
+            cd "$stage"
+            awk -v asset="$asset" 'NF == 2 && $2 == asset { print; matches++ } END { exit matches != 1 }' checksums.txt > selected.sha256
+            if command -v sha256sum >/dev/null 2>&1; then
+              sha256sum -c selected.sha256
+            else
+              shasum -a 256 -c selected.sha256
+            fi
+          ) || return 1
+          chmod 755 "$stage/$asset"
+          mv -f "$stage/$asset" "$dest"
+          "$dest" override --help >/dev/null 2>&1
+        }
+
+        if ! download_release; then
+          if ! build_from_source; then
+            echo "Could not download a verified Commitkin release supporting 'override' or build from source." >&2
+            exit 1
+          fi
+        fi
+
+        echo "bin=$dest" >> "$GITHUB_OUTPUT"
+
+    - name: Apply Commitkin package override
+      id: override
+      shell: bash
+      env:
+        COMMITKIN_BIN: ${{ steps.resolve-cli.outputs.bin }}
+        INPUT_ECOSYSTEM: ${{ inputs.ecosystem }}
+        INPUT_PACKAGE: ${{ inputs.package }}
+        INPUT_SOURCE_PATH: ${{ inputs.source-path }}
+        INPUT_REPO: ${{ inputs.repo }}
+        INPUT_REF: ${{ inputs.ref }}
+        INPUT_WORKDIR: ${{ inputs.workdir }}
+        INPUT_VERIFY_LOAD: ${{ inputs.verify-load }}
+        INPUT_SKIP_BUILD: ${{ inputs.skip-build }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+      run: |
+        set -euo pipefail
+
+        args=(
+          override apply
+          --ecosystem "$INPUT_ECOSYSTEM"
+          --package "$INPUT_PACKAGE"
+          --workdir "$INPUT_WORKDIR"
+          --verify-load="$INPUT_VERIFY_LOAD"
+          --skip-build="$INPUT_SKIP_BUILD"
+          --env-file "$GITHUB_ENV"
+          --output-file "$GITHUB_OUTPUT"
+          --human
+        )
+        if [ -n "$INPUT_SOURCE_PATH" ]; then
+          args+=(--source-path "$INPUT_SOURCE_PATH")
+        fi
+        if [ -n "$INPUT_REPO" ]; then
+          args+=(--repo "$INPUT_REPO")
+        fi
+        if [ -n "$INPUT_REF" ]; then
+          args+=(--ref "$INPUT_REF")
+        fi
+
+        "$COMMITKIN_BIN" "${args[@]}"
