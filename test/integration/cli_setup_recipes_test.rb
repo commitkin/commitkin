@@ -4,6 +4,12 @@ class CLISetupRecipesTest < ActionDispatch::IntegrationTest
   setup do
     @user = users(:one)
     @token = @user.cli_sessions.issue!(device_name: "Builder")
+    @previous_publisher_ids = Rails.configuration.x.setup_recipe_publisher_github_ids
+    Rails.configuration.x.setup_recipe_publisher_github_ids = [ @user.github_id.to_s ]
+  end
+
+  teardown do
+    Rails.configuration.x.setup_recipe_publisher_github_ids = @previous_publisher_ids
   end
 
   test "import requires CLI bearer authentication" do
@@ -11,7 +17,28 @@ class CLISetupRecipesTest < ActionDispatch::IntegrationTest
     assert_response :unauthorized
   end
 
-  test "authenticated CLI can import a bundle, merge multi-upstream dependencies, and query it back" do
+  test "recipe publishing requires an approved publisher" do
+    reader_token = users(:two).cli_sessions.issue!(device_name: "Reader")
+
+    assert_no_difference [ "SetupRecipe.count", "SetupRecipeDependency.count" ] do
+      post "/api/cli/setup_recipes/import", params: "{}", headers: auth_headers(reader_token)
+      assert_response :forbidden
+    end
+
+    get "/api/cli/setup_recipes", headers: auth_headers(reader_token)
+    assert_response :success
+  end
+
+  test "recipe publishing is disabled without approved publishers" do
+    Rails.configuration.x.setup_recipe_publisher_github_ids = []
+
+    assert_no_difference [ "SetupRecipe.count", "SetupRecipeDependency.count" ] do
+      post "/api/cli/setup_recipes/import", params: "{}", headers: auth_headers
+      assert_response :forbidden
+    end
+  end
+
+  test "approved CLI publisher can import a bundle, merge multi-upstream dependencies, and query it back" do
     sha = "c" * 40
     digest = "d" * 64
     payload = {
@@ -77,9 +104,9 @@ class CLISetupRecipesTest < ActionDispatch::IntegrationTest
 
   private
 
-  def auth_headers
+  def auth_headers(token = @token)
     {
-      "Authorization" => "Bearer #{@token}",
+      "Authorization" => "Bearer #{token}",
       "CONTENT_TYPE" => "application/json"
     }
   end
