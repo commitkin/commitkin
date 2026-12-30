@@ -203,7 +203,7 @@ class LibrariesControllerTest < ActionDispatch::IntegrationTest
     get library_path(library)
 
     assert_response :success
-    assert_select "#shared-setup-recipes", I18n.t("libraries.show.setup_recipes.heading")
+    assert_select "#shared-setup-recipes", I18n.t("libraries.setup_recipes.heading")
     assert_select "a[href=?]", setup_recipe_path(consumer_recipe)
     assert_select "a[href=?]", setup_recipe_path(suggestion_recipe)
     assert_select ".badge--pass", text: I18n.t("setup_recipes.shared.verified_badge")

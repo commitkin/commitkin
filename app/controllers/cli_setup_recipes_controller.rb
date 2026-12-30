@@ -1,17 +1,8 @@
 class CLISetupRecipesController < ActionController::API
   include CLIAuthentication
+  include SetupRecipeBundleListing
 
   MAX_IMPORT_BYTES = 2.megabytes
-
-  def index
-    ecosystem = params[:ecosystem].to_s.strip
-    if ecosystem.present? && !SetupRecipe::ECOSYSTEMS.include?(SetupRecipe.normalize_ecosystem(ecosystem))
-      return render json: { error: "Unsupported ecosystem" }, status: :unprocessable_content
-    end
-
-    scope = SetupRecipe.filter_verified(ecosystem: ecosystem.presence, package: params[:package])
-    render json: SetupRecipe.export_bundle(scope.limit(SetupRecipe::MAX_BUNDLE_RECIPES))
-  end
 
   def create
     raw_body = request.raw_post

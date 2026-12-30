@@ -33,10 +33,11 @@ en:
       description: Verified offline setup recipes for downstream repositories. Once a consumer recipe is verified, every upstream package that depends on it inherits it automatically.
       api_link: Export JSON bundle
       filter:
+        ecosystem_label: Filter by ecosystem
         all: All (%{count})
         ecosystem: "%{name} (%{count})"
         package_label: Filter by upstream package
-        package_placeholder: "e.g. postcss, chrono, tabulate, github.com/spf13/pflag"
+        package_placeholder: "e.g. postcss, tabulate, github.com/spf13/pflag, chrono"
         submit: Filter
         clear: Clear filter
       columns:

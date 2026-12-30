@@ -47,7 +47,7 @@ module BadgesHelper
   end
 
   def recipe_admission_badge(admitted_via)
-    render "badge", tone: RECIPE_ADMISSION_TONES.fetch(admitted_via, "muted"),
+    render "badge", tone: RECIPE_ADMISSION_TONES.fetch(admitted_via),
       label: t("setup_recipes.admission_stages.#{admitted_via}")
   end
 end

@@ -97,7 +97,7 @@ class ConsumersControllerTest < ActionDispatch::IntegrationTest
   test "a consumer with a matching verified shared recipe surfaces it with a link to inspect" do
     stub_github_organization_membership(@user, @producer.owner, role: "member")
     recipe = create(:setup_recipe, ecosystem: "ruby", consumer_repo: @app.full_name,
-      upstream_packages: [ @consumer.library.name ], base_pass_count: 42, median_runtime_s: 15.2)
+      upstream_packages: [ @consumer.library.name ])
 
     get consumer_path(@consumer)
 

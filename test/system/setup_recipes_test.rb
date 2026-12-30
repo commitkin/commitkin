@@ -5,15 +5,11 @@ class SetupRecipesTest < ApplicationSystemTestCase
     go_recipe = create(:setup_recipe,
       ecosystem: "go",
       consumer_repo: "homeport/dyff",
-      upstream_packages: [ "github.com/spf13/pflag", "github.com/spf13/cobra" ],
-      base_pass_count: 14,
-      median_runtime_s: 17.4)
+      upstream_packages: [ "github.com/spf13/pflag", "github.com/spf13/cobra" ])
     create(:setup_recipe,
       ecosystem: "npm",
       consumer_repo: "webpack/postcss-loader",
-      upstream_packages: [ "postcss" ],
-      base_pass_count: 9,
-      median_runtime_s: 17.1)
+      upstream_packages: [ "postcss" ])
 
     visit setup_recipes_path
     assert_selector "main h1", text: I18n.t("setup_recipes.index.title")
@@ -40,16 +36,14 @@ class SetupRecipesTest < ApplicationSystemTestCase
     recipe = create(:setup_recipe,
       ecosystem: "go",
       consumer_repo: suggestion.repository_full_name,
-      upstream_packages: [ "example.org/prices", "github.com/spf13/cobra" ],
-      base_pass_count: 24,
-      median_runtime_s: 17.4)
+      upstream_packages: [ "example.org/prices", "github.com/spf13/cobra" ])
 
     stub_github_access(user)
     stub_github_organization_membership(user, producer.owner)
     sign_in_via_github(user)
 
     visit library_path(library)
-    assert_selector "#shared-setup-recipes", text: I18n.t("libraries.show.setup_recipes.heading")
+    assert_selector "#shared-setup-recipes", text: I18n.t("libraries.setup_recipes.heading")
     assert_selector ".badge--pass", text: I18n.t("setup_recipes.shared.verified_badge")
     assert_link "homeport/dyff", href: setup_recipe_path(recipe)
   end

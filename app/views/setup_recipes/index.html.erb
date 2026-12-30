@@ -11,7 +11,7 @@
     actions: header_actions %>
 
   <div class="cluster recipe-filters">
-    <nav class="filter-bar" aria-label="<%= t("setup_recipes.show.summary.ecosystem") %>">
+    <nav class="filter-bar" aria-label="<%= t(".filter.ecosystem_label") %>">
       <%= link_to t(".filter.all", count: @total_count),
         setup_recipes_path(package: @package),
         "aria-current": (@ecosystem.nil? ? "true" : nil) %>

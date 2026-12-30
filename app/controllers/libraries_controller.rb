@@ -13,7 +13,8 @@ class LibrariesController < ApplicationController
   def show
     @library = Library.where(repository: access.repositories).includes(repository: { github_installation: :account }).find(params[:id])
     @admin = access.administrator?(@library.repository.github_installation)
-    @consumers = @library.consumers.where(enrollment_id: nil, repository: access.repositories).eager_load(:repository).order("repositories.name", :lockfile).to_a
+    @consumers = @library.consumers.where(enrollment_id: nil, repository: access.repositories)
+      .eager_load(:repository).preload(repository: { github_installation: :account }).order("repositories.name", :lockfile).to_a
     @enrollments = if @admin
       @library.repository.producer_enrollments.includes(:consumer_account, app: { github_installation: :account }).order(:created_at).to_a
     else
@@ -33,7 +34,7 @@ class LibrariesController < ApplicationController
     @comparisons = @library.comparisons.order(created_at: :desc).limit(10).to_a
     @verdicts = Comparison.verdicts(@comparisons)
     @checklist = @library.setup_checklist
-    @setup_recipes = SetupRecipe.verified.for_upstream(@library.ecosystem, @library.name).includes(:dependencies).to_a
+    @setup_recipes = SetupRecipe.verified.for_upstream(@library.ecosystem, @library.name).preload(:dependencies).to_a
     consumer_repos = @consumers.map { it.repository.full_name } +
       @enrollments.filter_map { it.app&.full_name } +
       @public_suggestions.map(&:repository_full_name)

@@ -152,16 +152,10 @@ FactoryBot.define do
     end
 
     after(:create) do |recipe, evaluator|
-      Array(evaluator.upstream_packages).each do |pkg|
+      evaluator.upstream_packages.each do |pkg|
         recipe.dependencies.find_or_create_by!(ecosystem: recipe.ecosystem, upstream_package: pkg)
       end
     end
-  end
-
-  factory :setup_recipe_dependency do
-    setup_recipe
-    ecosystem { setup_recipe.ecosystem }
-    sequence(:upstream_package) { |n| "example.org/pkg-#{n}" }
   end
 
   factory :user do

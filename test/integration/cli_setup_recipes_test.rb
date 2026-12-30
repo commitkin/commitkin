@@ -67,6 +67,14 @@ class CLISetupRecipesTest < ActionDispatch::IntegrationTest
     assert_includes response.parsed_body["error"], SetupRecipe::SCHEMA_VERSION
   end
 
+  test "index rejects unsupported ecosystem and malformed query params" do
+    get "/api/cli/setup_recipes", params: { ecosystem: "cobol" }, headers: auth_headers
+    assert_response :unprocessable_content
+
+    get "/api/cli/setup_recipes", params: { ecosystem: [ "python" ] }, headers: auth_headers
+    assert_response :bad_request
+  end
+
   private
 
   def auth_headers

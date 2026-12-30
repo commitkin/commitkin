@@ -35,12 +35,16 @@ class SetupRecipe < ApplicationRecord
   scope :for_upstream, ->(ecosystem, package) {
     normalized_ecosystem = normalize_ecosystem(ecosystem)
     normalized_package = package.to_s.strip
-    where(id: SetupRecipeDependency.where(ecosystem: normalized_ecosystem, upstream_package: normalized_package).select(:setup_recipe_id))
+    joins(:dependencies)
+      .where(dependencies: { ecosystem: normalized_ecosystem, upstream_package: normalized_package })
       .order(verified_at: :desc, consumer_repo: :asc)
   }
   scope :recent_first, -> { order(verified_at: :desc, consumer_repo: :asc) }
 
-  before_validation :normalize_fields
+  normalizes :schema_version, with: -> { it.strip.presence || SCHEMA_VERSION }
+  normalizes :ecosystem, with: -> { normalize_ecosystem(it) }
+  normalizes :consumer_repo, :base_image, :admitted_via, :test_cmd, with: -> { it.strip }
+  normalizes :pinned_sha, :immutability_sha256, with: -> { it.strip.downcase }
 
   validates :schema_version, inclusion: { in: [ SCHEMA_VERSION ] }
   validates :ecosystem, inclusion: { in: ECOSYSTEMS }
@@ -70,6 +74,11 @@ class SetupRecipe < ApplicationRecord
     normalized == "rubygems" ? "ruby" : normalized
   end
 
+  def self.supported_ecosystem(value)
+    normalized = normalize_ecosystem(value)
+    normalized if ECOSYSTEMS.include?(normalized)
+  end
+
   def self.filter_verified(ecosystem: nil, package: nil)
     scope = verified.preload(:dependencies)
     normalized_package = package.to_s.strip.presence
@@ -77,10 +86,14 @@ class SetupRecipe < ApplicationRecord
       normalized = normalize_ecosystem(ecosystem)
       normalized_package ? scope.for_upstream(normalized, normalized_package) : scope.for_ecosystem(normalized).recent_first
     elsif normalized_package
-      scope.where(id: SetupRecipeDependency.where(upstream_package: normalized_package).select(:setup_recipe_id)).recent_first
+      scope.joins(:dependencies).where(dependencies: { upstream_package: normalized_package }).recent_first
     else
       scope.recent_first
     end
+  end
+
+  def self.latest_for_consumer_repo(ecosystem, consumer_repo)
+    verified.for_ecosystem(ecosystem).for_consumer_repo(consumer_repo).first
   end
 
   # Batch lookup returning the latest verified recipe keyed by lowercased consumer_repo.
@@ -91,7 +104,6 @@ class SetupRecipe < ApplicationRecord
     verified
       .for_ecosystem(ecosystem)
       .where("lower(consumer_repo) IN (?)", repos)
-      .includes(:dependencies)
       .order(verified_at: :desc)
       .each_with_object({}) do |recipe, indexed|
         key = recipe.consumer_repo.downcase
@@ -99,7 +111,7 @@ class SetupRecipe < ApplicationRecord
       end
   end
 
-  def self.export_bundle(scope = verified.includes(:dependencies).order(:ecosystem, :consumer_repo, verified_at: :desc))
+  def self.export_bundle(scope = verified.preload(:dependencies).order(:ecosystem, :consumer_repo, verified_at: :desc))
     {
       "schema_version" => SCHEMA_VERSION,
       "exported_at" => Time.current.utc.iso8601,
@@ -108,32 +120,7 @@ class SetupRecipe < ApplicationRecord
   end
 
   def self.import_bundle!(payload)
-    parsed = parse_bundle_payload(payload)
-    raw_entries = extract_bundle_entries(parsed)
-    raise InvalidBundle, "Bundle exceeds maximum of #{MAX_BUNDLE_RECIPES} recipes" if raw_entries.size > MAX_BUNDLE_RECIPES
-
-    imported = []
-    created_count = 0
-    updated_count = 0
-
-    transaction do
-      raw_entries.each_with_index do |entry, index|
-        recipe, created = upsert_recipe_entry!(entry, index:)
-        imported << recipe
-        if created
-          created_count += 1
-        else
-          updated_count += 1
-        end
-      end
-    end
-
-    {
-      schema_version: SCHEMA_VERSION,
-      created_count:,
-      updated_count:,
-      recipes: imported.uniq(&:id)
-    }
+    BundleImport.new(payload).import!
   end
 
   def upstream_packages
@@ -151,14 +138,6 @@ class SetupRecipe < ApplicationRecord
 
   def swap_proof_path
     swap_hooks["proof_path"]
-  end
-
-  def github_url
-    "https://github.com/#{consumer_repo}"
-  end
-
-  def pinned_commit_url
-    "https://github.com/#{consumer_repo}/tree/#{pinned_sha}"
   end
 
   def to_recipe_hash
@@ -183,128 +162,7 @@ class SetupRecipe < ApplicationRecord
     }
   end
 
-  private_class_method def self.parse_bundle_payload(payload)
-    case payload
-    when String
-      JSON.parse(payload)
-    when Hash
-      payload.deep_stringify_keys
-    when ActionController::Parameters
-      payload.to_unsafe_h.deep_stringify_keys
-    else
-      raise InvalidBundle, "Expected a JSON object for setup recipe bundle"
-    end
-  rescue JSON::ParserError => e
-    raise InvalidBundle, "Invalid JSON payload: #{e.message}"
-  end
-
-  private_class_method def self.extract_bundle_entries(parsed)
-    raise InvalidBundle, "Bundle root must be a JSON object" unless parsed.is_a?(Hash)
-
-    if parsed["schema_version"] != SCHEMA_VERSION
-      raise InvalidBundle, "Unsupported schema_version: expected #{SCHEMA_VERSION}"
-    end
-
-    if parsed.key?("recipes")
-      entries = parsed["recipes"]
-      raise InvalidBundle, "Bundle recipes must be an array" unless entries.is_a?(Array)
-      raise InvalidBundle, "Bundle must contain at least one recipe" if entries.empty?
-
-      entries
-    else
-      [ parsed ]
-    end
-  end
-
-  private_class_method def self.upsert_recipe_entry!(entry, index:)
-    raise InvalidBundle, "Recipe at index #{index} must be a JSON object" unless entry.is_a?(Hash)
-
-    schema = entry["schema_version"].presence || SCHEMA_VERSION
-    raise InvalidBundle, "Recipe at index #{index} has unsupported schema_version" unless schema == SCHEMA_VERSION
-
-    upstream_packages = parse_upstream_packages(entry["upstream_packages"], index:)
-    ecosystem = normalize_ecosystem(entry["ecosystem"])
-    consumer_repo = entry["consumer_repo"].to_s.strip
-    pinned_sha = entry["pinned_sha"].to_s.strip.downcase
-    verified_at = parse_verified_at(entry["verified_at"], index:)
-
-    recipe = find_or_initialize_by(ecosystem:, consumer_repo:, pinned_sha:)
-    created = recipe.new_record?
-
-    recipe.assign_attributes(
-      schema_version: schema,
-      base_image: entry["base_image"],
-      apt_packages: entry.fetch("apt_packages", []),
-      env: entry.fetch("env", {}),
-      setup_cmds: entry.fetch("setup_cmds", []),
-      test_cmd: entry["test_cmd"],
-      green_tests: entry.fetch("green_tests", []),
-      swap_hooks: entry.fetch("swap_hooks", {}),
-      immutability_sha256: entry["immutability_sha256"],
-      admitted_via: entry["admitted_via"],
-      base_pass_count: entry["base_pass_count"],
-      median_runtime_s: entry["median_runtime_s"],
-      verified_at: verified_at
-    )
-    recipe.save!
-
-    existing = recipe.dependencies.pluck(:upstream_package).to_set
-    upstream_packages.each do |package|
-      next if existing.include?(package)
-
-      recipe.dependencies.create!(ecosystem: recipe.ecosystem, upstream_package: package)
-      existing << package
-    end
-    recipe.dependencies.reload
-
-    [ recipe, created ]
-  end
-
-  private_class_method def self.parse_upstream_packages(raw, index:)
-    unless raw.is_a?(Array) && raw.any?
-      raise InvalidBundle, "Recipe at index #{index} must declare at least one upstream package"
-    end
-
-    packages = raw.map do |item|
-      unless item.is_a?(String) && PACKAGE_FORMAT.match?(item.strip)
-        raise InvalidBundle, "Recipe at index #{index} contains an invalid upstream package name"
-      end
-
-      item.strip
-    end.uniq.sort
-
-    raise InvalidBundle, "Recipe at index #{index} must declare at least one upstream package" if packages.empty?
-
-    packages
-  end
-
-  private_class_method def self.parse_verified_at(raw, index:)
-    case raw
-    when Time, ActiveSupport::TimeWithZone
-      raw
-    when String
-      raise InvalidBundle, "Recipe at index #{index} is missing verified_at" if raw.strip.empty?
-
-      Time.iso8601(raw.strip)
-    else
-      raise InvalidBundle, "Recipe at index #{index} has invalid verified_at"
-    end
-  rescue ArgumentError
-    raise InvalidBundle, "Recipe at index #{index} has invalid ISO-8601 verified_at"
-  end
-
   private
-
-  def normalize_fields
-    self.schema_version = schema_version.to_s.strip.presence || SCHEMA_VERSION
-    self.ecosystem = self.class.normalize_ecosystem(ecosystem) if ecosystem.present?
-    self.consumer_repo = consumer_repo.to_s.strip if consumer_repo.present?
-    self.pinned_sha = pinned_sha.to_s.strip.downcase if pinned_sha.present?
-    self.base_image = base_image.to_s.strip if base_image.present?
-    self.immutability_sha256 = immutability_sha256.to_s.strip.downcase if immutability_sha256.present?
-    self.admitted_via = admitted_via.to_s.strip if admitted_via.present?
-    self.test_cmd = test_cmd.to_s.strip if test_cmd.is_a?(String)
-  end
 
   def validate_consumer_repo_segments
     return if consumer_repo.blank?
@@ -376,7 +234,7 @@ class SetupRecipe < ApplicationRecord
   def validate_finite_runtime
     return if median_runtime_s.nil?
 
-    errors.add(:median_runtime_s, :invalid) unless median_runtime_s.is_a?(Numeric) && median_runtime_s.finite?
+    errors.add(:median_runtime_s, :invalid) unless median_runtime_s.finite?
   end
 end
 

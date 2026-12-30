@@ -1,7 +1,10 @@
 class SetupRecipeDependency < ApplicationRecord
   belongs_to :setup_recipe, inverse_of: :dependencies
 
-  before_validation :normalize_fields
+  normalizes :ecosystem, with: -> { SetupRecipe.normalize_ecosystem(it) }
+  normalizes :upstream_package, with: -> { it.strip }
+
+  before_validation :assign_recipe_ecosystem
 
   validates :ecosystem, inclusion: { in: SetupRecipe::ECOSYSTEMS }
   validates :upstream_package, presence: true, format: { with: SetupRecipe::PACKAGE_FORMAT },
@@ -10,9 +13,8 @@ class SetupRecipeDependency < ApplicationRecord
 
   private
 
-  def normalize_fields
-    self.ecosystem = SetupRecipe.normalize_ecosystem(ecosystem.presence || setup_recipe&.ecosystem)
-    self.upstream_package = upstream_package.to_s.strip if upstream_package.present?
+  def assign_recipe_ecosystem
+    self.ecosystem = setup_recipe.ecosystem if ecosystem.blank? && setup_recipe
   end
 
   def ecosystem_matches_recipe

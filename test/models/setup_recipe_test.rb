@@ -27,6 +27,18 @@ class SetupRecipeTest < ActiveSupport::TestCase
       candidate = build(:setup_recipe, attr => bad_value)
       assert_not candidate.valid?, "expected #{attr}=#{bad_value.inspect} to be invalid"
     end
+
+    infinite_runtime = build(:setup_recipe, median_runtime_s: Float::INFINITY)
+    assert_not infinite_runtime.valid?
+    assert_includes infinite_runtime.errors[:median_runtime_s], I18n.t("errors.messages.invalid")
+  end
+
+  test "dependency rejects ecosystem mismatch with its parent recipe" do
+    recipe = create(:setup_recipe, ecosystem: "go")
+    dependency = recipe.dependencies.build(ecosystem: "rust", upstream_package: "chrono")
+
+    assert_not dependency.valid?
+    assert_includes dependency.errors[:ecosystem], I18n.t("errors.messages.invalid")
   end
 
   test "for_upstream indexes multi-upstream inheritance and normalizes rubygems to ruby" do
@@ -39,7 +51,9 @@ class SetupRecipeTest < ActiveSupport::TestCase
       consumer_repo: "homeport/dyff",
       upstream_packages: [ "github.com/spf13/pflag" ])
 
-    assert_equal [ ruby_recipe ], SetupRecipe.for_upstream("rubygems", "public_suffix").to_a
+    matches = SetupRecipe.for_upstream("rubygems", "public_suffix").preload(:dependencies).to_a
+    assert_equal [ ruby_recipe ], matches
+    assert_equal [ "public_suffix", "thor" ], matches.sole.upstream_packages
     assert_equal [ ruby_recipe ], SetupRecipe.for_upstream("ruby", "thor").to_a
     assert_empty SetupRecipe.for_upstream("ruby", "nokogiri")
   end
@@ -117,5 +131,16 @@ class SetupRecipeTest < ActiveSupport::TestCase
     indexed = SetupRecipe.latest_by_consumer_repo("npm", [ "Webpack/PostCSS-Loader" ])
     assert_equal newer, indexed["webpack/postcss-loader"]
     assert_not_equal older, indexed["webpack/postcss-loader"]
+  end
+
+  test "import_bundle! accepts a single recipe object and rejects malformed JSON" do
+    single_recipe = build(:setup_recipe, ecosystem: "npm", consumer_repo: "webpack/postcss-loader")
+      .to_recipe_hash.merge("upstream_packages" => [ "postcss" ])
+
+    result = SetupRecipe.import_bundle!(single_recipe.to_json)
+    assert_equal 1, result[:created_count]
+    assert_equal [ "postcss" ], result[:recipes].sole.upstream_packages
+
+    assert_raises(SetupRecipe::InvalidBundle) { SetupRecipe.import_bundle!("{not json") }
   end
 end

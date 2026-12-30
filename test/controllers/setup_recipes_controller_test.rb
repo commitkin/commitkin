@@ -3,10 +3,9 @@ require "test_helper"
 class SetupRecipesControllerTest < ActionDispatch::IntegrationTest
   test "index renders verified recipes with ecosystem and upstream package filters" do
     go_recipe = create(:setup_recipe, ecosystem: "go", consumer_repo: "homeport/dyff",
-      upstream_packages: [ "github.com/spf13/pflag", "github.com/spf13/cobra" ],
-      base_pass_count: 14, median_runtime_s: 17.4)
+      upstream_packages: [ "github.com/spf13/pflag", "github.com/spf13/cobra" ])
     npm_recipe = create(:setup_recipe, ecosystem: "npm", consumer_repo: "webpack/postcss-loader",
-      upstream_packages: [ "postcss" ], base_pass_count: 9, median_runtime_s: 17.1)
+      upstream_packages: [ "postcss" ])
 
     get setup_recipes_path
     assert_response :success
@@ -19,6 +18,15 @@ class SetupRecipesControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "a[href=?]", setup_recipe_path(npm_recipe), text: "webpack/postcss-loader"
     assert_select "a[href=?]", setup_recipe_path(go_recipe), count: 0
+
+    get setup_recipes_path(package: "nonexistent-pkg")
+    assert_response :success
+    assert_select ".empty-state__title", I18n.t("setup_recipes.index.empty.title")
+  end
+
+  test "index rejects malformed filter parameters" do
+    get setup_recipes_path, params: { ecosystem: [ "go" ] }
+    assert_response :bad_request
   end
 
   test "show renders verification metadata, upstream packages, and safely escapes command output" do
@@ -26,9 +34,10 @@ class SetupRecipesControllerTest < ActionDispatch::IntegrationTest
       ecosystem: "python",
       consumer_repo: "jazzband/tablib",
       upstream_packages: [ "tabulate", "pyyaml" ],
-      test_cmd: "pytest -k '<script>alert(1)</script>'",
-      green_tests: [ "tests/test_tablib.py" ],
-      admitted_via: "ai_turn_2")
+      setup_cmds: [],
+      apt_packages: [],
+      env: {},
+      test_cmd: "pytest -k '<script>alert(1)</script>'")
 
     get setup_recipe_path(recipe)
     assert_response :success
@@ -36,6 +45,7 @@ class SetupRecipesControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, recipe.immutability_sha256
     assert_includes response.body, "tabulate"
     assert_includes response.body, "pyyaml"
+    assert_select "dd .meta", text: I18n.t("setup_recipes.show.configuration.none"), count: 3
     assert_not_includes response.body, "<script>alert(1)</script>"
     assert_includes response.body, "&lt;script&gt;alert(1)&lt;/script&gt;"
   end
