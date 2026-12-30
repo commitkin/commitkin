@@ -708,3 +708,182 @@ jobs:
 		}
 	}
 }
+
+func TestShadowWorkflowSplitsCombinedInstallAndTestStep(t *testing.T) {
+	cases := []struct {
+		name      string
+		ecosystem string
+		pkg       string
+		workflow  string
+		wantSetup string
+		wantTest  string
+		wantWD    string
+	}{
+		{
+			name:      "multiline npm ci then npm test",
+			ecosystem: "npm",
+			pkg:       "zod",
+			workflow: `name: CI
+on: [push]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install and test
+        working-directory: packages/web
+        run: |
+          npm ci
+          npm run build
+          npm test
+`,
+			wantSetup: "npm ci\nnpm run build",
+			wantTest:  "npm test",
+			wantWD:    "packages/web",
+		},
+		{
+			name:      "chained && npm ci and npm test",
+			ecosystem: "npm",
+			pkg:       "zod",
+			workflow: `name: CI
+on: [push]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: CI
+        run: npm ci && npm test
+`,
+			wantSetup: "npm ci",
+			wantTest:  "npm test",
+		},
+		{
+			name:      "multiline uv sync then uv run pytest",
+			ecosystem: "python",
+			pkg:       "pydantic",
+			workflow: `name: CI
+on: [push]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sync and test
+        run: |
+          uv sync --frozen
+          uv run pytest tests/
+`,
+			wantSetup: "uv sync --frozen",
+			wantTest:  "uv run pytest tests/",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			res, err := generateShadowWorkflowFromBytes([]byte(tc.workflow), "ci.yml", tc.ecosystem, tc.pkg, "", defaultShadowActionRef, "")
+			if err != nil {
+				t.Fatalf("generateShadowWorkflowFromBytes: %v", err)
+			}
+			var out struct {
+				Jobs map[string]struct {
+					Steps []struct {
+						Name             string `yaml:"name"`
+						Uses             string `yaml:"uses"`
+						Run              string `yaml:"run"`
+						WorkingDirectory string `yaml:"working-directory"`
+					} `yaml:"steps"`
+				} `yaml:"jobs"`
+			}
+			if err := yaml.Unmarshal([]byte(res.YAML), &out); err != nil {
+				t.Fatalf("unmarshal YAML: %v\n%s", err, res.YAML)
+			}
+			for _, side := range []string{"test_base", "test_candidate"} {
+				steps := out.Jobs[side].Steps
+				// Expect: checkout, setup, Commitkin override, test.
+				if len(steps) != 4 {
+					t.Fatalf("%s expected 4 steps, got %d: %+v\n%s", side, len(steps), steps, res.YAML)
+				}
+				if strings.TrimSpace(steps[1].Run) != strings.TrimSpace(tc.wantSetup) {
+					t.Errorf("%s setup step run = %q, want %q", side, steps[1].Run, tc.wantSetup)
+				}
+				if steps[2].Uses != defaultShadowActionRef {
+					t.Errorf("%s step[2] should be Commitkin override, got %+v", side, steps[2])
+				}
+				if strings.TrimSpace(steps[3].Run) != strings.TrimSpace(tc.wantTest) {
+					t.Errorf("%s test step run = %q, want %q", side, steps[3].Run, tc.wantTest)
+				}
+				if tc.wantWD != "" && (steps[1].WorkingDirectory != tc.wantWD || steps[3].WorkingDirectory != tc.wantWD) {
+					t.Errorf("%s working-directory not preserved across split: setup=%q test=%q", side, steps[1].WorkingDirectory, steps[3].WorkingDirectory)
+				}
+			}
+		})
+	}
+}
+
+func TestShadowWorkflowRejectsUnsplittableCombinedInstallAndTestStep(t *testing.T) {
+	cases := []struct {
+		name     string
+		workflow string
+	}{
+		{
+			name: "cd prefix changes cwd across split",
+			workflow: `name: CI
+on: [push]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          cd packages/web
+          npm ci
+          npm test
+`,
+		},
+		{
+			name: "install inside shell conditional",
+			workflow: `name: CI
+on: [push]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+            npm test
+          fi
+`,
+		},
+		{
+			name: "install repeated after test command",
+			workflow: `name: CI
+on: [push]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          npm ci
+          npm test
+          npm ci
+          npm run test:e2e
+`,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := generateShadowWorkflowFromBytes([]byte(tc.workflow), "ci.yml", "npm", "zod", "", defaultShadowActionRef, "")
+			if err == nil {
+				t.Fatalf("expected error for unsplittable combined install/test step (%s)", tc.name)
+			}
+			if !strings.Contains(err.Error(), "cannot be safely split") {
+				t.Fatalf("unexpected error: %v", err)
+			}
+		})
+	}
+}

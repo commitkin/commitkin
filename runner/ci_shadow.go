@@ -397,6 +397,20 @@ func generateShadowWorkflowFromBytes(data []byte, sourcePath, ecosystem, pkg, wo
 			}
 		}
 
+		testStep := pj.steps[testIdx]
+		setupStep, splitTestStep, splitErr := splitCombinedInstallTestStep(testStep, ecosystem)
+		if splitErr != nil {
+			return res, fmt.Errorf("job %q step %q: %w", jobID, stepLabel(testStep, testIdx), splitErr)
+		}
+		if setupStep != nil {
+			updated := make([]*yaml.Node, 0, len(pj.steps)+1)
+			updated = append(updated, pj.steps[:testIdx]...)
+			updated = append(updated, setupStep, splitTestStep)
+			updated = append(updated, pj.steps[testIdx+1:]...)
+			pj.steps = updated
+			testIdx++
+		}
+
 		effectiveWorkdir := strings.TrimSpace(workdir)
 		if effectiveWorkdir == "" {
 			if stepWD := scalarValue(mapLookup(pj.steps[testIdx], "working-directory")); stepWD != "" {
@@ -1254,6 +1268,201 @@ var genericTestPatterns = []*regexp.Regexp{
 }
 
 var setupOnlyCommandPattern = regexp.MustCompile(`(?m)^\s*(?:npm\s+(?:ci|install)|yarn\s+install|pnpm\s+install|bundle\s+install|pip3?\s+install|uv\s+(?:sync|pip\s+install)|go\s+mod\s+download|cargo\s+fetch|rails\s+db:prepare|bin/rails\s+db:prepare)\b`)
+
+var dependencyInstallCommandPattern = regexp.MustCompile(`(?m)(?:^|&&|\|\||;)\s*(?:npm\s+(?:ci|install|i)(?:\s|$)|yarn\s+install(?:\s|$)|yarn(?:\s+--[\w=-]+)*(?:\s*(?:$|&&|\|\||;))|pnpm\s+(?:install|i)(?:\s|$)|bun\s+(?:install|i)(?:\s|$)|(?:python3?\s+-m\s+)?pip3?\s+install(?:\s|$)|uv\s+(?:sync|pip\s+install)(?:\s|$)|poetry\s+install(?:\s|$)|bundle\s+install(?:\s|$))`)
+
+var unsafeSplitShellPattern = regexp.MustCompile(`(?m)(?:^|&&|\|\||;)\s*(?:(?:cd|pushd|popd|export|unset|source|eval|if|then|elif|else|fi|for|while|until|case|esac|do|done)\b|\.\s)|<<|\|\||[;{}()]`)
+
+var standaloneShellVarAssignPattern = regexp.MustCompile(`^\s*[A-Za-z_][A-Za-z0-9_]*=(?:"[^"]*"|'[^']*'|[^\s]+)\s*$`)
+
+func containsDependencyInstallCommand(run string) bool {
+	return dependencyInstallCommandPattern.MatchString(stripShellComments(run))
+}
+
+func lineMatchesTestCommand(line, ecosystem string) bool {
+	cleaned := stripShellComments(line)
+	if cleaned == "" {
+		return false
+	}
+	for _, re := range ecosystemTestPatterns[ecosystem] {
+		if re.MatchString(cleaned) {
+			return true
+		}
+	}
+	for _, re := range genericTestPatterns {
+		if re.MatchString(cleaned) {
+			return true
+		}
+	}
+	return false
+}
+
+func splitTopLevelAndAnd(cmd string) ([]string, bool) {
+	var parts []string
+	var cur strings.Builder
+	inSingle := false
+	inDouble := false
+	escaped := false
+	for i := 0; i < len(cmd); i++ {
+		ch := cmd[i]
+		if escaped {
+			cur.WriteByte(ch)
+			escaped = false
+			continue
+		}
+		if ch == '\\' && !inSingle {
+			cur.WriteByte(ch)
+			escaped = true
+			continue
+		}
+		if ch == '\'' && !inDouble {
+			inSingle = !inSingle
+			cur.WriteByte(ch)
+			continue
+		}
+		if ch == '"' && !inSingle {
+			inDouble = !inDouble
+			cur.WriteByte(ch)
+			continue
+		}
+		if !inSingle && !inDouble && ch == '&' && i+1 < len(cmd) && cmd[i+1] == '&' {
+			parts = append(parts, strings.TrimSpace(cur.String()))
+			cur.Reset()
+			i++
+			continue
+		}
+		cur.WriteByte(ch)
+	}
+	if inSingle || inDouble || escaped {
+		return nil, false
+	}
+	parts = append(parts, strings.TrimSpace(cur.String()))
+	return parts, true
+}
+
+func hasBalancedShellQuotesAndNoContinuation(script string) bool {
+	inSingle := false
+	inDouble := false
+	for _, line := range strings.Split(script, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+			continue
+		}
+		if strings.HasSuffix(trimmed, "\\") {
+			return false
+		}
+		escaped := false
+		for i := 0; i < len(line); i++ {
+			ch := line[i]
+			if escaped {
+				escaped = false
+				continue
+			}
+			if ch == '\\' && !inSingle {
+				escaped = true
+				continue
+			}
+			if ch == '\'' && !inDouble {
+				inSingle = !inSingle
+			} else if ch == '"' && !inSingle {
+				inDouble = !inDouble
+			}
+		}
+		if inSingle || inDouble || escaped {
+			return false
+		}
+	}
+	return true
+}
+
+func isSafeSplittablePrefix(prefix string) bool {
+	cleaned := stripShellComments(prefix)
+	if strings.TrimSpace(cleaned) == "" {
+		return false
+	}
+	if !hasBalancedShellQuotesAndNoContinuation(cleaned) {
+		return false
+	}
+	if unsafeSplitShellPattern.MatchString(cleaned) {
+		return false
+	}
+	for _, line := range strings.Split(cleaned, "\n") {
+		if standaloneShellVarAssignPattern.MatchString(line) {
+			return false
+		}
+	}
+	return true
+}
+
+// splitCombinedInstallTestStep splits a test step whose run script executes a
+// dependency installation command before tests so the override step can be
+// injected between install and test. Returns (nil, nil, nil) when no split is
+// needed, (setupStep, testStep, nil) when split cleanly, or an error when a
+// combined install/test script cannot be split safely.
+func splitCombinedInstallTestStep(step *yaml.Node, ecosystem string) (*yaml.Node, *yaml.Node, error) {
+	run := scalarValue(mapLookup(step, "run"))
+	if run == "" || !containsDependencyInstallCommand(run) {
+		return nil, nil, nil
+	}
+
+	makeSplitSteps := func(prefix, suffix string) (*yaml.Node, *yaml.Node) {
+		setupStep := cloneYAMLNode(step)
+		mapDelete(setupStep, "id")
+		if name := scalarValue(mapLookup(setupStep, "name")); name != "" {
+			mapSet(setupStep, "name", scalarNode(name+" (setup)"))
+		}
+		mapSet(setupStep, "run", scalarNode(prefix))
+
+		testStep := cloneYAMLNode(step)
+		mapSet(testStep, "run", scalarNode(suffix))
+		return setupStep, testStep
+	}
+
+	lines := strings.Split(run, "\n")
+	splitIdx := -1
+	for i, line := range lines {
+		if lineMatchesTestCommand(line, ecosystem) {
+			splitIdx = i
+			break
+		}
+	}
+
+	var prefix, suffix string
+	if splitIdx >= 0 {
+		prefixLines := append([]string(nil), lines[:splitIdx]...)
+		suffixLines := append([]string(nil), lines[splitIdx:]...)
+
+		// Handle a single line combining install and test via `&&` (for example `npm ci && npm test`).
+		if containsDependencyInstallCommand(suffixLines[0]) {
+			if segs, ok := splitTopLevelAndAnd(suffixLines[0]); ok && len(segs) > 1 {
+				segTestIdx := -1
+				for j, seg := range segs {
+					if lineMatchesTestCommand(seg, ecosystem) {
+						segTestIdx = j
+						break
+					}
+				}
+				if segTestIdx > 0 {
+					prefixLines = append(prefixLines, strings.Join(segs[:segTestIdx], " && "))
+					suffixLines[0] = strings.Join(segs[segTestIdx:], " && ")
+				}
+			}
+		}
+
+		prefix = strings.TrimSpace(strings.Join(prefixLines, "\n"))
+		suffix = strings.TrimSpace(strings.Join(suffixLines, "\n"))
+	}
+
+	if prefix == "" || suffix == "" ||
+		containsDependencyInstallCommand(suffix) ||
+		!isSafeSplittablePrefix(prefix) ||
+		!hasBalancedShellQuotesAndNoContinuation(suffix) {
+		return nil, nil, errors.New("combines dependency installation with tests in a run block that cannot be safely split before override injection")
+	}
+
+	setupStep, testStep := makeSplitSteps(prefix, suffix)
+	return setupStep, testStep, nil
+}
 
 func findTestStepIndex(steps []*yaml.Node, ecosystem string) int {
 	// First pass: exact ecosystem test command match.
