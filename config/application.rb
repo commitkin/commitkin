@@ -58,6 +58,9 @@ module Commitkin
       config.active_record.encryption.key_derivation_salt = generator.generate_key("commitkin salt", 32).unpack1("H*")
     end
 
+    config.x.setup_recipe_publisher_github_ids = ENV.fetch("SETUP_RECIPE_PUBLISHER_GITHUB_IDS", "")
+      .split(",").map(&:strip).select { |id| id.match?(/\A[1-9]\d*\z/) }.freeze
+
     config.x.mcp_connected = ENV.fetch("MCP_CONNECTED", "true") == "true"
     config.x.compatibility_origin = "https://app.commitkin.com"
     config.x.appsignal_frontend_key = nil
