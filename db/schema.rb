@@ -353,8 +353,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_30_060000) do
     t.datetime "verified_at", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.index "ecosystem, lower((consumer_repo)::text), pinned_sha", name: "index_setup_recipes_on_ecosystem_repo_and_sha", unique: true
     t.index "ecosystem, lower((consumer_repo)::text), verified_at DESC", name: "index_setup_recipes_on_ecosystem_lower_repo_verified_at"
-    t.index ["ecosystem", "consumer_repo", "pinned_sha"], name: "index_setup_recipes_on_ecosystem_repo_and_sha", unique: true
     t.index ["ecosystem", "verified_at"], name: "index_setup_recipes_on_ecosystem_and_verified_at"
     t.check_constraint "admitted_via::text = ANY (ARRAY['deterministic'::character varying, 'quarantine'::character varying, 'ai_turn_1'::character varying, 'ai_turn_2'::character varying, 'ai_turn_3'::character varying, 'manual'::character varying]::text[])", name: "setup_recipes_admitted_via"
     t.check_constraint "base_pass_count > 0", name: "setup_recipes_positive_pass_count"

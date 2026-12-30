@@ -20,7 +20,7 @@ class CreateSetupRecipes < ActiveRecord::Migration[8.1]
       t.timestamps
     end
 
-    add_index :setup_recipes, [ :ecosystem, :consumer_repo, :pinned_sha ], unique: true,
+    add_index :setup_recipes, "ecosystem, lower(consumer_repo), pinned_sha", unique: true,
       name: "index_setup_recipes_on_ecosystem_repo_and_sha"
     add_index :setup_recipes, "ecosystem, lower(consumer_repo), verified_at DESC",
       name: "index_setup_recipes_on_ecosystem_lower_repo_verified_at"

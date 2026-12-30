@@ -48,9 +48,9 @@ class SetupRecipe < ApplicationRecord
 
   validates :schema_version, inclusion: { in: [ SCHEMA_VERSION ] }
   validates :ecosystem, inclusion: { in: ECOSYSTEMS }
-  validates :consumer_repo, presence: true, format: { with: REPO_FORMAT }
-  validates :pinned_sha, presence: true, format: { with: SHA_FORMAT },
-    uniqueness: { scope: [ :ecosystem, :consumer_repo ] }
+  validates :consumer_repo, presence: true, format: { with: REPO_FORMAT },
+    uniqueness: { scope: [ :ecosystem, :pinned_sha ], case_sensitive: false }
+  validates :pinned_sha, presence: true, format: { with: SHA_FORMAT }
   validates :base_image, presence: true, length: { maximum: MAX_IMAGE_LENGTH }, format: { with: IMAGE_FORMAT }
   validates :test_cmd, presence: true, length: { maximum: MAX_COMMAND_LENGTH }
   validates :immutability_sha256, presence: true, format: { with: SHA256_FORMAT }
@@ -267,5 +267,5 @@ end
 #
 #  index_setup_recipes_on_ecosystem_and_verified_at         (ecosystem,verified_at)
 #  index_setup_recipes_on_ecosystem_lower_repo_verified_at  (ecosystem, lower((consumer_repo)::text), verified_at DESC)
-#  index_setup_recipes_on_ecosystem_repo_and_sha            (ecosystem,consumer_repo,pinned_sha) UNIQUE
+#  index_setup_recipes_on_ecosystem_repo_and_sha            (ecosystem, lower((consumer_repo)::text), pinned_sha) UNIQUE
 #

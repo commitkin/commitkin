@@ -91,16 +91,22 @@ class SetupRecipeTest < ActiveSupport::TestCase
     assert_equal 0, first[:updated_count]
 
     bundle_two = bundle_one.deep_dup
+    bundle_two["recipes"][0]["consumer_repo"] = "Homeport/Dyff"
     bundle_two["recipes"][0]["upstream_packages"] = [ "github.com/spf13/cobra" ]
     bundle_two["recipes"][0]["base_pass_count"] = 6
 
     second = SetupRecipe.import_bundle!(bundle_two)
     assert_equal 0, second[:created_count]
     assert_equal 1, second[:updated_count]
+    assert_equal 1, SetupRecipe.where(ecosystem: "go", pinned_sha: sha).count
 
     recipe = SetupRecipe.find_by!(ecosystem: "go", consumer_repo: "homeport/dyff", pinned_sha: sha)
     assert_equal [ "github.com/spf13/cobra", "github.com/spf13/pflag" ], recipe.upstream_packages
     assert_equal 6, recipe.base_pass_count
+
+    duplicate = build(:setup_recipe, ecosystem: "go", consumer_repo: "HOMEPORT/DYFF", pinned_sha: sha)
+    assert_not duplicate.valid?
+    assert_includes duplicate.errors[:consumer_repo], I18n.t("errors.messages.taken")
 
     exported = SetupRecipe.export_bundle(SetupRecipe.where(id: recipe.id))
     assert_equal SetupRecipe::SCHEMA_VERSION, exported["schema_version"]

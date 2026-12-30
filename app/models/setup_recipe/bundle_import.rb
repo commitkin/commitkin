@@ -82,7 +82,9 @@ class SetupRecipe::BundleImport
     pinned_sha = entry["pinned_sha"].to_s.strip.downcase
     verified_at = parse_verified_at(entry["verified_at"], index:)
 
-    recipe = SetupRecipe.lock.find_or_initialize_by(ecosystem:, consumer_repo:, pinned_sha:)
+    recipe = SetupRecipe.lock.where(ecosystem:, pinned_sha:)
+      .where("lower(consumer_repo) = ?", consumer_repo.downcase).first ||
+      SetupRecipe.new(ecosystem:, consumer_repo:, pinned_sha:)
     created = recipe.new_record?
 
     recipe.assign_attributes(
