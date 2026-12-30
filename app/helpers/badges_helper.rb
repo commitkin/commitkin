@@ -9,6 +9,7 @@ module BadgesHelper
   RECIPE_ADMISSION_TONES = {
     "deterministic" => "pass",
     "quarantine" => "caution",
+    "micro_slice" => "caution",
     "ai_turn_1" => "muted",
     "ai_turn_2" => "muted",
     "ai_turn_3" => "muted",

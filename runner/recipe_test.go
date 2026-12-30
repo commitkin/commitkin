@@ -48,6 +48,12 @@ func TestValidateSetupRecipeAndBundle(t *testing.T) {
 		t.Fatalf("expected valid recipe, got %v", err)
 	}
 
+	microSlice := valid
+	microSlice.AdmittedVia = "micro_slice"
+	if err := validateSetupRecipe(microSlice); err != nil {
+		t.Fatalf("expected micro_slice recipe to be valid, got %v", err)
+	}
+
 	bundle := setupRecipeBundle{
 		SchemaVersion: setupRecipeSchemaVersion,
 		ExportedAt:    "2026-12-30T06:00:00Z",
@@ -565,4 +571,180 @@ func TestLookupSetupRecipesFromHTTPRegistry(t *testing.T) {
 	if code := run(context.Background(), []string{"recipe", "validate", badFile}, nil); code != 2 {
 		t.Fatalf("expected exit 2 for invalid bundle, got %d", code)
 	}
+}
+
+func TestExportMicroSliceRowsFromSQLite(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "micro_slice.sqlite")
+	script := `
+import sqlite3, sys
+con = sqlite3.connect(sys.argv[1])
+con.executescript("""
+CREATE TABLE recipes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ecosystem TEXT NOT NULL,
+    repo TEXT NOT NULL,
+    sha TEXT NOT NULL,
+    upstream_pkg TEXT NOT NULL,
+    image_tag TEXT NOT NULL,
+    dockerfile_text TEXT NOT NULL,
+    green_tests_json TEXT NOT NULL,
+    swap_hook TEXT NOT NULL,
+    test_cmd TEXT NOT NULL,
+    env_json TEXT NOT NULL DEFAULT '{}',
+    base_pass_count INTEGER NOT NULL,
+    base_runtime_s REAL NOT NULL,
+    admitted_via TEXT NOT NULL,
+    swap_proof_path TEXT NOT NULL DEFAULT '',
+    verified_at TEXT NOT NULL,
+    slice_meta_json TEXT NOT NULL DEFAULT '{}'
+);
+""")
+rows = [
+    (
+        "go", "go-dev-frame/sponge", "beef9eecdc5e2dc6b1358f130d8e9133771c277b", "github.com/redis/go-redis/v9",
+        "commitkin-frozen-go-sponge:beef9eec",
+        "FROM commitkin-setup-base-go:v1\nWORKDIR /work/consumer\nRUN go mod tidy\n",
+        '{"green_targets": [], "micro_slice": {"test_files": ["pkg/goredis/goredis_test.go"]}}',
+        "gowork_replace", "go test -v -count=1 ./pkg/goredis", '{"GOTOOLCHAIN": "local"}',
+        4, 19.788, "micro_slice", "/upstream", "2026-12-30T13:20:09Z",
+        '{"test_files": ["pkg/goredis/goredis_test.go"], "orig_deps": 231, "slice_deps": 5}'
+    ),
+    (
+        "ruby", "jnunemaker/httparty", "ee89905238ac877a9ba15cd965d030291d170ad6", "erb",
+        "commitkin-frozen-ruby-httparty:ee899052",
+        "FROM commitkin-setup-base-ruby:v1\nWORKDIR /work/consumer\nRUN bundle install\n",
+        '{"green_targets": []}',
+        "rubylib_prepend", "bundle exec rspec -Ilib -Ispec spec/httparty/cookie_hash_spec.rb", '{"BUNDLE_JOBS": "4"}',
+        106, 17.484, "micro_slice", "/upstream/lib/erb/version.rb", "2026-12-30T13:26:32Z",
+        '{"test_files": ["spec/httparty/cookie_hash_spec.rb", "spec/httparty/exception_spec.rb"]}'
+    ),
+    (
+        "rust", "getsentry/sentry-rust", "e85025f1d04553ae27f25bee6affacc803ee42cd", "axum",
+        "commitkin-frozen-rust-sentry:e85025f1",
+        "FROM commitkin-setup-base-rust:v1\nWORKDIR /work/consumer\nRUN cargo fetch\n",
+        '{"green_targets": ["sentry-tower/src/lib.rs"], "micro_slice": {"test_files": ["fallback/ignored.rs"]}}',
+        "cargo_config_patch", "cargo test --offline -p sentry-tower --lib --tests", '{}',
+        2, 20.132, "micro_slice", "/upstream/Cargo.toml", "2026-12-30T13:20:27Z",
+        '{"test_files": ["fallback/ignored.rs"]}'
+    ),
+]
+con.executemany(
+    "INSERT INTO recipes (ecosystem, repo, sha, upstream_pkg, image_tag, dockerfile_text, green_tests_json, swap_hook, test_cmd, env_json, base_pass_count, base_runtime_s, admitted_via, swap_proof_path, verified_at, slice_meta_json) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+    rows,
+)
+con.commit()
+con.close()
+`
+	if out, err := exec.Command("python3", "-c", script, dbPath).CombinedOutput(); err != nil {
+		t.Fatalf("failed to create sqlite db: %v\n%s", err, string(out))
+	}
+
+	bundle, err := exportRecipesFromSQLite(context.Background(), dbPath, "")
+	if err != nil {
+		t.Fatalf("exportRecipesFromSQLite failed: %v", err)
+	}
+	if len(bundle.Recipes) != 3 {
+		t.Fatalf("expected 3 micro_slice recipes, got %d", len(bundle.Recipes))
+	}
+
+	byRepo := map[string]setupRecipe{}
+	for _, r := range bundle.Recipes {
+		byRepo[r.ConsumerRepo] = r
+		if r.AdmittedVia != "micro_slice" {
+			t.Fatalf("expected admitted_via=micro_slice for %s, got %q", r.ConsumerRepo, r.AdmittedVia)
+		}
+	}
+	if !slices.Equal(byRepo["go-dev-frame/sponge"].GreenTests, []string{"pkg/goredis/goredis_test.go"}) {
+		t.Fatalf("unexpected sponge green_tests: %v", byRepo["go-dev-frame/sponge"].GreenTests)
+	}
+	if !slices.Equal(byRepo["jnunemaker/httparty"].GreenTests, []string{"spec/httparty/cookie_hash_spec.rb", "spec/httparty/exception_spec.rb"}) {
+		t.Fatalf("unexpected httparty green_tests from slice_meta_json fallback: %v", byRepo["jnunemaker/httparty"].GreenTests)
+	}
+	if !slices.Equal(byRepo["getsentry/sentry-rust"].GreenTests, []string{"sentry-tower/src/lib.rs"}) {
+		t.Fatalf("expected explicit green_targets to take precedence, got %v", byRepo["getsentry/sentry-rust"].GreenTests)
+	}
+
+	// Verify python3 fallback path produces identical results when sqlite3 is unavailable.
+	t.Setenv("PATH", filepath.Dir(mustLookPath(t, "python3")))
+	pyBundle, err := exportRecipesFromSQLite(context.Background(), dbPath, "")
+	if err != nil {
+		t.Fatalf("python3 fallback export failed: %v", err)
+	}
+	if len(pyBundle.Recipes) != 3 {
+		t.Fatalf("expected 3 recipes via python3 fallback, got %d", len(pyBundle.Recipes))
+	}
+}
+
+func TestExportDoesNotUseSliceMetaFallbackForNonMicroSliceOrEmptyTargets(t *testing.T) {
+	cases := []struct {
+		name           string
+		admittedVia    string
+		greenTestsJSON string
+		sliceMetaJSON  string
+	}{
+		{
+			name:           "deterministic ignores slice_meta_json",
+			admittedVia:    "deterministic",
+			greenTestsJSON: `{"green_targets": []}`,
+			sliceMetaJSON:  `{"test_files": ["spec/should_not_use_spec.rb"]}`,
+		},
+		{
+			name:           "micro_slice without any test_files still fails",
+			admittedVia:    "micro_slice",
+			greenTestsJSON: `{"green_targets": [], "micro_slice": {"test_files": []}}`,
+			sliceMetaJSON:  `{"test_files": []}`,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dbPath := filepath.Join(t.TempDir(), "invalid.sqlite")
+			script := `
+import sqlite3, sys
+con = sqlite3.connect(sys.argv[1])
+con.executescript("""
+CREATE TABLE recipes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ecosystem TEXT NOT NULL,
+    repo TEXT NOT NULL,
+    sha TEXT NOT NULL,
+    upstream_pkg TEXT NOT NULL,
+    image_tag TEXT NOT NULL,
+    dockerfile_text TEXT NOT NULL,
+    green_tests_json TEXT NOT NULL,
+    swap_hook TEXT NOT NULL,
+    test_cmd TEXT NOT NULL,
+    env_json TEXT NOT NULL DEFAULT '{}',
+    base_pass_count INTEGER NOT NULL,
+    base_runtime_s REAL NOT NULL,
+    admitted_via TEXT NOT NULL,
+    swap_proof_path TEXT NOT NULL DEFAULT '',
+    verified_at TEXT NOT NULL,
+    slice_meta_json TEXT NOT NULL DEFAULT '{}'
+);
+""")
+con.execute(
+    "INSERT INTO recipes (ecosystem, repo, sha, upstream_pkg, image_tag, dockerfile_text, green_tests_json, swap_hook, test_cmd, env_json, base_pass_count, base_runtime_s, admitted_via, swap_proof_path, verified_at, slice_meta_json) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+    ("ruby", "jnunemaker/httparty", "ee89905238ac877a9ba15cd965d030291d170ad6", "erb", "commitkin-frozen-ruby:1", "FROM commitkin-setup-base-ruby:v1\nRUN bundle install\n", sys.argv[3], "rubylib_prepend", "bundle exec rspec", '{}', 5, 12.0, sys.argv[2], "/upstream", "2026-12-30T13:26:32Z", sys.argv[4]),
+)
+con.commit()
+con.close()
+`
+			if out, err := exec.Command("python3", "-c", script, dbPath, tc.admittedVia, tc.greenTestsJSON, tc.sliceMetaJSON).CombinedOutput(); err != nil {
+				t.Fatalf("failed to create sqlite db: %v\n%s", err, string(out))
+			}
+			if _, err := exportRecipesFromSQLite(context.Background(), dbPath, ""); err == nil {
+				t.Fatalf("expected export validation failure for %s", tc.name)
+			}
+		})
+	}
+}
+
+func mustLookPath(t *testing.T, name string) string {
+	t.Helper()
+	p, err := exec.LookPath(name)
+	if err != nil {
+		t.Fatalf("expected %s in PATH: %v", name, err)
+	}
+	return p
 }

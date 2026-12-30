@@ -713,7 +713,7 @@ A recipe bundle carries `schema_version`, an optional `exported_at` timestamp, a
 | `green_tests` | Non-empty list of verified passing test targets harvested during admission. |
 | `swap_hooks` | Upstream swap strategy (`node_modules_mount`, `pythonpath_sitecustomize`, `gowork_replace`, `cargo_config_patch`, `rubylib_prepend`) and optional `proof_path`. |
 | `immutability_sha256` | 64-character lowercase SHA-256 digest proving consumer source and tests were verified unmodified. |
-| `admitted_via` | Admission stage: `deterministic`, `quarantine`, `ai_turn_1`, `ai_turn_2`, `ai_turn_3` or `manual`. |
+| `admitted_via` | Admission stage: `deterministic`, `quarantine`, `micro_slice`, `ai_turn_1`, `ai_turn_2`, `ai_turn_3` or `manual`. |
 | `base_pass_count` | Positive integer count of verified passing tests on the offline baseline. |
 | `median_runtime_s` | Finite, non-negative median offline runtime in seconds. |
 | `verified_at` | RFC 3339 / ISO-8601 UTC verification timestamp. |

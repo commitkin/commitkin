@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_30_060000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_30_163904) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -331,7 +331,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_30_060000) do
     t.datetime "updated_at", null: false
     t.index ["ecosystem", "upstream_package"], name: "index_setup_recipe_dependencies_on_ecosystem_and_package"
     t.index ["setup_recipe_id", "upstream_package"], name: "index_setup_recipe_dependencies_on_recipe_and_package", unique: true
-    t.check_constraint "ecosystem::text = ANY (ARRAY['npm'::character varying, 'python'::character varying, 'go'::character varying, 'rust'::character varying, 'ruby'::character varying]::text[])", name: "setup_recipe_dependencies_ecosystem"
+    t.check_constraint "ecosystem::text = ANY (ARRAY['npm'::character varying::text, 'python'::character varying::text, 'go'::character varying::text, 'rust'::character varying::text, 'ruby'::character varying::text])", name: "setup_recipe_dependencies_ecosystem"
   end
 
   create_table "setup_recipes", id: :uuid, default: -> { "uuidv7()" }, force: :cascade do |t|
@@ -356,9 +356,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_30_060000) do
     t.index "ecosystem, lower((consumer_repo)::text), pinned_sha", name: "index_setup_recipes_on_ecosystem_repo_and_sha", unique: true
     t.index "ecosystem, lower((consumer_repo)::text), verified_at DESC", name: "index_setup_recipes_on_ecosystem_lower_repo_verified_at"
     t.index ["ecosystem", "verified_at"], name: "index_setup_recipes_on_ecosystem_and_verified_at"
-    t.check_constraint "admitted_via::text = ANY (ARRAY['deterministic'::character varying, 'quarantine'::character varying, 'ai_turn_1'::character varying, 'ai_turn_2'::character varying, 'ai_turn_3'::character varying, 'manual'::character varying]::text[])", name: "setup_recipes_admitted_via"
+    t.check_constraint "admitted_via::text = ANY (ARRAY['deterministic'::character varying, 'quarantine'::character varying, 'micro_slice'::character varying, 'ai_turn_1'::character varying, 'ai_turn_2'::character varying, 'ai_turn_3'::character varying, 'manual'::character varying]::text[])", name: "setup_recipes_admitted_via"
     t.check_constraint "base_pass_count > 0", name: "setup_recipes_positive_pass_count"
-    t.check_constraint "ecosystem::text = ANY (ARRAY['npm'::character varying, 'python'::character varying, 'go'::character varying, 'rust'::character varying, 'ruby'::character varying]::text[])", name: "setup_recipes_ecosystem"
+    t.check_constraint "ecosystem::text = ANY (ARRAY['npm'::character varying::text, 'python'::character varying::text, 'go'::character varying::text, 'rust'::character varying::text, 'ruby'::character varying::text])", name: "setup_recipes_ecosystem"
     t.check_constraint "median_runtime_s >= 0::double precision", name: "setup_recipes_non_negative_runtime"
     t.check_constraint "schema_version::text = 'commitkin.setup_recipe.v1'::text", name: "setup_recipes_schema_version"
   end

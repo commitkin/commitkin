@@ -5,6 +5,7 @@ class SetupRecipesTest < ApplicationSystemTestCase
     go_recipe = create(:setup_recipe,
       ecosystem: "go",
       consumer_repo: "homeport/dyff",
+      admitted_via: "micro_slice",
       upstream_packages: [ "github.com/spf13/pflag", "github.com/spf13/cobra" ])
     create(:setup_recipe,
       ecosystem: "npm",
@@ -14,6 +15,7 @@ class SetupRecipesTest < ApplicationSystemTestCase
     visit setup_recipes_path
     assert_selector "main h1", text: I18n.t("setup_recipes.index.title")
     assert_link "homeport/dyff", href: setup_recipe_path(go_recipe)
+    assert_selector ".badge--caution", text: I18n.t("setup_recipes.admission_stages.micro_slice")
     assert_link "webpack/postcss-loader"
 
     within(".filter-bar") { click_link "Go (1)" }
@@ -23,6 +25,7 @@ class SetupRecipesTest < ApplicationSystemTestCase
     click_link "homeport/dyff"
     assert_current_path setup_recipe_path(go_recipe)
     assert_selector "main h1", text: "homeport/dyff"
+    assert_selector ".badge--caution", text: I18n.t("setup_recipes.admission_stages.micro_slice")
     assert_text go_recipe.immutability_sha256
     assert_link "github.com/spf13/cobra"
     assert_link "github.com/spf13/pflag"

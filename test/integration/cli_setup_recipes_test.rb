@@ -75,6 +75,41 @@ class CLISetupRecipesTest < ActionDispatch::IntegrationTest
     assert_response :bad_request
   end
 
+  test "authenticated CLI can import and query micro_slice recipes" do
+    payload = {
+      schema_version: SetupRecipe::SCHEMA_VERSION,
+      recipes: [
+        {
+          schema_version: SetupRecipe::SCHEMA_VERSION,
+          ecosystem: "rust",
+          consumer_repo: "getsentry/sentry-rust",
+          pinned_sha: "e" * 40,
+          upstream_packages: [ "axum" ],
+          base_image: "commitkin-setup-base-rust:v1",
+          apt_packages: [],
+          env: { "CARGO_INCREMENTAL" => "0" },
+          setup_cmds: [ "cargo fetch" ],
+          test_cmd: "cargo test --offline -p sentry-tower --lib --tests",
+          green_tests: [ "sentry-actix/src/lib.rs" ],
+          swap_hooks: { strategy: "cargo_config_patch", proof_path: "/upstream/Cargo.toml" },
+          immutability_sha256: "f" * 64,
+          admitted_via: "micro_slice",
+          base_pass_count: 2,
+          median_runtime_s: 20.13,
+          verified_at: "2026-12-30T13:20:27Z"
+        }
+      ]
+    }
+
+    post "/api/cli/setup_recipes/import", params: payload.to_json, headers: auth_headers
+    assert_response :created
+    assert_equal "micro_slice", response.parsed_body["recipes"].sole["admitted_via"]
+
+    get "/api/cli/setup_recipes", params: { ecosystem: "rust", package: "axum" }, headers: auth_headers
+    assert_response :success
+    assert_equal "micro_slice", response.parsed_body["recipes"].sole["admitted_via"]
+  end
+
   private
 
   def auth_headers

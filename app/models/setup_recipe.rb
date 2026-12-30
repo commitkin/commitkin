@@ -3,7 +3,7 @@ class SetupRecipe < ApplicationRecord
 
   SCHEMA_VERSION = "commitkin.setup_recipe.v1"
   ECOSYSTEMS = %w[npm python go rust ruby].freeze
-  ADMITTED_VIA = %w[deterministic quarantine ai_turn_1 ai_turn_2 ai_turn_3 manual].freeze
+  ADMITTED_VIA = %w[deterministic quarantine micro_slice ai_turn_1 ai_turn_2 ai_turn_3 manual].freeze
   SWAP_STRATEGIES = %w[
     node_modules_mount
     pythonpath_sitecustomize

@@ -174,7 +174,7 @@ demo_recipes = [
     "green_tests" => [ "--lib", "--test integration" ],
     "swap_hooks" => { "strategy" => "cargo_config_patch", "proof_path" => "/upstream/Cargo.toml" },
     "immutability_sha256" => "4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce",
-    "admitted_via" => "quarantine",
+    "admitted_via" => "micro_slice",
     "base_pass_count" => 195,
     "median_runtime_s" => 23.4,
     "verified_at" => 3.days.ago.utc.iso8601
