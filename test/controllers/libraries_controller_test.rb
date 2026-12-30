@@ -208,5 +208,22 @@ class LibrariesControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[href=?]", setup_recipe_path(suggestion_recipe)
     assert_select ".badge--pass", text: I18n.t("setup_recipes.shared.verified_badge")
     assert_includes response.body, "github.com/spf13/cobra"
+    assert_includes response.body, consumer_recipe.green_tests.first
+    assert_includes response.body, I18n.t("setup_recipes.shared.pass_count", count: consumer_recipe.base_pass_count)
+    assert_select "section[aria-labelledby=native-ci]"
+  end
+
+  test "a package page omits verified recipe badges when no recipes match and omits Native CI for PHP" do
+    stub_github_organization_membership(@user, @producer.owner, role: "member")
+    library = create(:library, repository: @producer, ecosystem: "php", name: "acme/prices", manifest_path: "composer.json")
+    consumer = create(:consumer, library:, lockfile: "composer.lock")
+    stub_github_access(@user, repositories: [ @producer, consumer.repository ])
+
+    get library_path(library)
+
+    assert_response :success
+    assert_select "#shared-setup-recipes", count: 0
+    assert_select ".recipe-badge-link", count: 0
+    assert_select "section[aria-labelledby=native-ci]", count: 0
   end
 end

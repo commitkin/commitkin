@@ -30,5 +30,9 @@ class ComparisonsController < ApplicationController
     @can_approve = @producer_visible && @comparison.awaiting_approval? && access.administrator?(@comparison.repository.github_installation)
     @executions = @comparison.executions.where(consumer: Consumer.where(repository: access.repositories))
       .includes(consumer: { repository: { github_installation: :account } }).order(:created_at).to_a
+    @recipes_by_consumer = SetupRecipe.latest_by_consumer_repo(
+      @comparison.library.ecosystem,
+      @executions.map { it.consumer.repository.full_name }
+    )
   end
 end

@@ -25,6 +25,18 @@
         <dl class="summary-list">
           <div><dt><%= t(".producer.owner") %></dt><dd><%= @enrollment.consumer_account.login %></dd></div>
           <% if @public_app_name %><div><dt><%= t(".producer.app") %></dt><dd><%= @public_app_name %></dd></div><% end %>
+          <% if @producer_setup_recipe %>
+            <div>
+              <dt><%= t(".producer.setup_recipe") %></dt>
+              <dd class="recipe-cell">
+                <span class="table-cell__primary">
+                  <%= link_to verified_recipe_badge, setup_recipe_path(@producer_setup_recipe), class: "recipe-badge-link" %>
+                  <%= link_to t("setup_recipes.shared.view_recipe"), setup_recipe_path(@producer_setup_recipe), class: "text-link" %>
+                </span>
+                <%= render "recipe_summary", recipe: @producer_setup_recipe, max_targets: 3 %>
+              </dd>
+            </div>
+          <% end %>
         </dl>
         <div class="card__footer">
           <% if @can_approve %>
@@ -60,8 +72,19 @@
           <% else %>
             <ul class="list-panel">
               <% @matches.each do |consumer| %>
+                <% recipe = @recipes_by_consumer[consumer.repository.full_name.downcase] %>
                 <li class="list-panel__item">
-                  <%= link_to t(".next.verify", app: consumer.repository.full_name, lockfile: consumer.lockfile), consumer, class: "text-link" %>
+                  <div class="recipe-cell">
+                    <span class="list-panel__primary">
+                      <%= link_to t(".next.verify", app: consumer.repository.full_name, lockfile: consumer.lockfile), consumer, class: "text-link" %>
+                      <% if recipe %>
+                        <%= link_to verified_recipe_badge, setup_recipe_path(recipe), class: "recipe-badge-link" %>
+                      <% end %>
+                    </span>
+                    <% if recipe %>
+                      <%= render "recipe_summary", recipe:, max_targets: 3 %>
+                    <% end %>
+                  </div>
                   <%= consumer_state_badge(consumer.state) %>
                 </li>
               <% end %>

@@ -14,7 +14,7 @@ en:
       ai_turn_3: AI turn 3
       manual: Manual
     shared:
-      verified_badge: Verified recipe
+      verified_badge: Verified setup recipe
       verified_count:
         one: 1 verified recipe
         other: "%{count} verified recipes"
@@ -25,6 +25,7 @@ en:
       green_targets:
         one: 1 green target
         other: "%{count} green targets"
+      more_targets: "+%{count} more"
       browse_registry: Browse shared setup registry
       view_recipe: View recipe
     index:

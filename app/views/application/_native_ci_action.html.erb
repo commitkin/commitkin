@@ -1,0 +1,29 @@
+<%# locals: (library:, consumer: nil) %>
+<% if library.native_ci_supported? %>
+  <% workdir = consumer&.native_ci_workdir %>
+  <section class="card stack native-ci" aria-labelledby="native-ci">
+    <div class="cluster native-ci__header">
+      <div class="stack native-ci__copy">
+        <div class="cluster">
+          <h2 id="native-ci"><%= t("shared.native_ci.heading") %></h2>
+          <%= render "badge", tone: "muted", label: t("shared.native_ci.badge") %>
+        </div>
+        <p class="meta"><%= t("shared.native_ci.description") %></p>
+      </div>
+      <%= link_to t("shared.native_ci.docs_link"), docs_url("run-in-native-github-actions-ci"), class: "btn btn--secondary btn--compact", target: "_blank", rel: "noopener noreferrer" %>
+    </div>
+
+    <div class="stack native-ci__step">
+      <p class="native-ci__label"><%= t("shared.native_ci.snippet_label") %></p>
+      <%= render "code_block", code: library.native_ci_override_snippet(workdir:), copy_label: t("shared.native_ci.copy_snippet") %>
+    </div>
+
+    <div class="stack native-ci__shadow">
+      <p class="native-ci__label"><%= t("shared.native_ci.shadow_label") %></p>
+      <p class="meta">
+        <%= t("shared.native_ci.shadow_description_html", cli: link_to(t("shared.native_ci.cli_link"), cli_path, class: "text-link")) %>
+      </p>
+      <%= render "code_block", code: library.native_ci_shadow_workflow_command(workdir:), copy_label: t("shared.native_ci.copy_shadow") %>
+    </div>
+  </section>
+<% end %>

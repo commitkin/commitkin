@@ -46,6 +46,17 @@ en:
     copy_prompt: Copy agent prompt
     copied: Copied
     copy_manually: Clipboard unavailable. Copy the text manually.
+    native_ci:
+      heading: Use Native CI Action
+      badge: actions/override@master
+      description: Keep your existing GitHub Actions runners, database service containers, GPUs/CUDA, Bazel builds, or monorepo setup. Add this step before your test command to swap only this upstream package.
+      docs_link: Native CI docs
+      snippet_label: 1. Add the override step before your existing test step
+      copy_snippet: Copy Native CI Action snippet
+      shadow_label: 2. Or generate a shadow workflow from existing CI
+      shadow_description_html: "Use %{cli} to generate a safe workflow_dispatch shadow workflow from your existing .github/workflows/*.yml files."
+      cli_link: commitkin shadow-workflow
+      copy_shadow: Copy shadow-workflow command
   time:
     formats:
       connection: "%B %-d, %Y %-l:%M %p %Z"

@@ -110,4 +110,43 @@ class ExecutionTest < ActiveSupport::TestCase
     assert_equal "timed_out", slow.reload.reason
     assert healthy.reload.pending?
   end
+
+  test "inputs include matched setup recipe metadata while preserving explicit consumer command" do
+    @consumer.update!(command: "bundle exec rspec spec/custom")
+    @execution.update!(command: "bundle exec rspec spec/custom", consumer_sha: "c" * 40)
+    recipe = create(:setup_recipe, ecosystem: "ruby", consumer_repo: @consumer.repository.full_name,
+      test_cmd: "bundle exec rspec", upstream_packages: [ @consumer.library.name ])
+    stub_archive_links
+
+    result = @execution.inputs
+
+    assert_equal %w[bundle exec rspec spec/custom], result[:command]
+    assert_equal recipe.id, result.dig(:setup_recipe, "id")
+    assert_equal recipe.base_image, result.dig(:setup_recipe, "base_image")
+    assert_equal recipe.green_tests, result.dig(:setup_recipe, "green_tests")
+  end
+
+  test "inputs omit setup_recipe when no verified recipe matches" do
+    @execution.update!(consumer_sha: "c" * 40)
+    stub_archive_links
+
+    result = @execution.inputs
+
+    assert_not result.key?(:setup_recipe)
+    assert_equal %w[bundle exec rspec], result[:command]
+  end
+
+  private
+
+  def stub_archive_links
+    producer = @consumer.library.repository
+    app = @consumer.repository
+    stub_github_installation_token(producer.github_installation)
+    [ @execution.base_sha, @execution.candidate_sha ].uniq.each do |sha|
+      stub_request(:head, "https://api.github.com/repos/#{producer.full_name}/tarball/#{sha}")
+        .to_return(status: 302, headers: { "Location" => "https://codeload.github.com/#{producer.full_name}/#{sha}" })
+    end
+    stub_request(:head, "https://api.github.com/repos/#{app.full_name}/tarball/#{@execution.consumer_sha}")
+      .to_return(status: 302, headers: { "Location" => "https://codeload.github.com/#{app.full_name}/#{@execution.consumer_sha}" })
+  end
 end

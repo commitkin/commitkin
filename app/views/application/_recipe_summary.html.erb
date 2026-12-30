@@ -1,0 +1,9 @@
+<%# locals: (recipe:, max_targets: 3) %>
+<% shown_targets = recipe.green_tests.first(max_targets) %>
+<% remaining_targets = recipe.green_tests.size - shown_targets.size %>
+<span class="meta recipe-inline-meta">
+  <%= t("setup_recipes.shared.pass_count", count: recipe.base_pass_count) %>
+  · <%= t("setup_recipes.shared.runtime_seconds", seconds: format("%.1f", recipe.median_runtime_s)) %>
+  · <%= t("setup_recipes.shared.green_targets", count: recipe.green_tests.size) %>
+  (<% shown_targets.each_with_index do |target, index| %><%= ", " if index.positive? %><code><%= target %></code><% end %><% if remaining_targets.positive? %>, <%= t("setup_recipes.shared.more_targets", count: remaining_targets) %><% end %>)
+</span>

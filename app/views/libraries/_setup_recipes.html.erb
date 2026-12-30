@@ -43,7 +43,12 @@
           <td data-label="<%= t(".columns.tests") %>">
             <div class="recipe-cell">
               <span><%= t("setup_recipes.shared.pass_count", count: recipe.base_pass_count) %></span>
-              <span class="meta"><%= t("setup_recipes.shared.green_targets", count: recipe.green_tests.size) %></span>
+              <span class="meta">
+                <%= t("setup_recipes.shared.green_targets", count: recipe.green_tests.size) %>
+                <% preview_targets = recipe.green_tests.first(2) %>
+                <% extra_targets = recipe.green_tests.size - preview_targets.size %>
+                (<% preview_targets.each_with_index do |target, index| %><%= ", " if index.positive? %><code><%= target %></code><% end %><% if extra_targets.positive? %>, <%= t("setup_recipes.shared.more_targets", count: extra_targets) %><% end %>)
+              </span>
             </div>
           </td>
           <td data-label="<%= t(".columns.runtime") %>">

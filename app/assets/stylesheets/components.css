@@ -544,7 +544,7 @@
 		}
 	}
 
-	:is(.investigation, .agent-workflow, .cli-guide, .mcp-guide) .code-block:has([data-clipboard-target="status"].visually-hidden:not(:empty)) {
+	:is(.investigation, .agent-workflow, .cli-guide, .mcp-guide, .native-ci) .code-block:has([data-clipboard-target="status"].visually-hidden:not(:empty)) {
 		border-color: var(--success-border);
 		border-inline-start-color: var(--success-fg);
 		background-color: var(--success-soft);

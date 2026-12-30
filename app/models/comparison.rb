@@ -123,12 +123,15 @@ class Comparison < ApplicationRecord
   end
 
   def dispatch(consumers)
+    recipes_by_repo = SetupRecipe.latest_by_consumer_repo(library.ecosystem, consumers.map { it.repository.full_name })
     library.dispatch_order(consumers).each do |consumer|
       execution = executions.find_or_initialize_by(consumer:)
       next if execution.persisted?
 
+      setup_recipe = recipes_by_repo[consumer.repository.full_name.downcase]
       execution.update!(kind: :comparison, configuration_key: consumer.configuration_key, advisory: consumer.enrollment_id?,
-        base_sha:, candidate_sha: merge_sha, locked_version: consumer.locked_version, command: consumer.command)
+        base_sha:, candidate_sha: merge_sha, locked_version: consumer.locked_version,
+        command: consumer.effective_command(setup_recipe:))
       DispatchJob.perform_later(execution)
     end
   end

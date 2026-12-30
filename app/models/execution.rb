@@ -104,8 +104,13 @@ class Execution < ApplicationRecord
       [ base_sha, candidate_sha ].map { |sha| api.archive_link(library.repository.full_name, ref: sha) }
     end
     archive = repo.github_installation.with_rest_client { |api| api.archive_link(repo.full_name, ref: consumer_sha) }
-    { **library.runner_package, base:, candidate:, consumer: archive, framework: consumer.framework,
-      lockfile: consumer.lockfile, command: Shellwords.split(command), setup: verification? }
+    recipe = consumer.matched_setup_recipe
+    resolved_command = command.presence || consumer.effective_command(setup_recipe: recipe)
+    payload = { **library.runner_package, base:, candidate:, consumer: archive,
+      framework: consumer.effective_framework(setup_recipe: recipe),
+      lockfile: consumer.lockfile, command: Shellwords.split(resolved_command.to_s), setup: verification? }
+    payload[:setup_recipe] = recipe.to_recipe_hash.merge("id" => recipe.id) if recipe
+    payload
   end
 
   def finish!(result, cause = nil, evidence: {}, require_access: false)
