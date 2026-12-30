@@ -18,4 +18,8 @@ module GitHubHelper
   def github_commit_url(repository, sha)
     github_repository_url(repository, "commit", sha)
   end
+
+  def github_full_name_url(full_name, *path)
+    [ "https://github.com", full_name, *path ].join("/")
+  end
 end

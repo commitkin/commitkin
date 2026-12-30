@@ -100,6 +100,15 @@ en:
         heading: Recent runs
         empty: Runs appear when a pull request into %{branch} opens and a consumer is verified.
         label: "PR #%{number}"
+    setup_recipes:
+      heading: Shared setup recipes
+      description: Verified offline consumer recipes in the shared registry that already cover %{package}.
+      inherited_also: "Also serves %{packages}"
+      columns:
+        consumer: Consumer repository
+        tests: Verified tests
+        runtime: Offline runtime
+        admitted: Admission
     public_discoveries:
       create:
         queued: Public Go consumer discovery queued. Suggestions will appear as static analysis completes.

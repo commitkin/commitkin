@@ -1,0 +1,86 @@
+require "test_helper"
+
+class CLISetupRecipesTest < ActionDispatch::IntegrationTest
+  setup do
+    @user = users(:one)
+    @token = @user.cli_sessions.issue!(device_name: "Builder")
+  end
+
+  test "import requires CLI bearer authentication" do
+    post "/api/cli/setup_recipes/import", params: "{}", headers: { "CONTENT_TYPE" => "application/json" }
+    assert_response :unauthorized
+  end
+
+  test "authenticated CLI can import a bundle, merge multi-upstream dependencies, and query it back" do
+    sha = "c" * 40
+    digest = "d" * 64
+    payload = {
+      schema_version: SetupRecipe::SCHEMA_VERSION,
+      recipes: [
+        {
+          schema_version: SetupRecipe::SCHEMA_VERSION,
+          ecosystem: "python",
+          consumer_repo: "jazzband/tablib",
+          pinned_sha: sha,
+          upstream_packages: [ "tabulate" ],
+          base_image: "ck-setup-base-python:v1",
+          apt_packages: [ "libyaml-dev" ],
+          env: { "PYTHONDONTWRITEBYTECODE" => "1" },
+          setup_cmds: [ "uv pip install --system pytest" ],
+          test_cmd: "pytest -q",
+          green_tests: [ "tests/test_tablib.py" ],
+          swap_hooks: { strategy: "pythonpath_sitecustomize", proof_path: "/upstream/tabulate/__init__.py" },
+          immutability_sha256: digest,
+          admitted_via: "ai_turn_2",
+          base_pass_count: 23,
+          median_runtime_s: 18.48,
+          verified_at: "2026-12-30T01:36:31Z"
+        }
+      ]
+    }
+
+    post "/api/cli/setup_recipes/import", params: payload.to_json, headers: auth_headers
+    assert_response :created
+    assert_equal 1, response.parsed_body["created_count"]
+    assert_equal 0, response.parsed_body["updated_count"]
+
+    # Second import for the same consumer+sha adds another upstream package.
+    payload[:recipes][0][:upstream_packages] = [ "odfpy" ]
+    post "/api/cli/setup_recipes/import", params: payload.to_json, headers: auth_headers
+    assert_response :ok
+    assert_equal 0, response.parsed_body["created_count"]
+    assert_equal 1, response.parsed_body["updated_count"]
+    assert_equal [ "odfpy", "tabulate" ], response.parsed_body["recipes"].sole["upstream_packages"]
+
+    get "/api/cli/setup_recipes", params: { ecosystem: "python", package: "odfpy" }, headers: auth_headers
+    assert_response :success
+    assert_equal "no-store", response.headers["Cache-Control"]
+    assert_equal "jazzband/tablib", response.parsed_body["recipes"].sole["consumer_repo"]
+  end
+
+  test "import rejects invalid schema bundles cleanly with 422" do
+    post "/api/cli/setup_recipes/import",
+      params: { schema_version: "bad.v0", recipes: [] }.to_json,
+      headers: auth_headers
+
+    assert_response :unprocessable_content
+    assert_includes response.parsed_body["error"], SetupRecipe::SCHEMA_VERSION
+  end
+
+  test "index rejects unsupported ecosystem and malformed query params" do
+    get "/api/cli/setup_recipes", params: { ecosystem: "cobol" }, headers: auth_headers
+    assert_response :unprocessable_content
+
+    get "/api/cli/setup_recipes", params: { ecosystem: [ "python" ] }, headers: auth_headers
+    assert_response :bad_request
+  end
+
+  private
+
+  def auth_headers
+    {
+      "Authorization" => "Bearer #{@token}",
+      "CONTENT_TYPE" => "application/json"
+    }
+  end
+end

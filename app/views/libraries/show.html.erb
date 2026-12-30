@@ -44,8 +44,16 @@
         </thead>
         <tbody>
           <% @consumers.each do |consumer| %>
+            <% recipe = @recipes_by_consumer[consumer.repository.full_name.downcase] %>
             <tr>
-              <td data-label="<%= t(".consumers.app") %>"><%= link_to consumer.repository.name, consumer, class: "text-link" %></td>
+              <td data-label="<%= t(".consumers.app") %>">
+                <span class="table-cell__primary">
+                  <%= link_to consumer.repository.name, consumer, class: "text-link" %>
+                  <% if recipe %>
+                    <%= link_to verified_recipe_badge, setup_recipe_path(recipe), class: "recipe-badge-link" %>
+                  <% end %>
+                </span>
+              </td>
               <td data-label="<%= t(".consumers.lockfile") %>"><code><%= consumer.lockfile %></code></td>
               <% kind = { true => ".consumers.direct", false => ".consumers.transitive", nil => ".consumers.unknown" }.fetch(consumer.direct) %>
               <td data-label="<%= t(".consumers.version") %>">
@@ -64,8 +72,14 @@
       <h2 id="opted-in"><%= t(".enrollments.heading") %></h2>
       <ul class="list-panel">
         <% @enrollments.each do |enrollment| %>
+          <% recipe = enrollment.app && @recipes_by_consumer[enrollment.app.full_name.downcase] %>
           <li class="list-panel__item">
-            <%= link_to enrollment_app_label(enrollment), enrollment, class: "text-link" %>
+            <span class="list-panel__primary">
+              <%= link_to enrollment_app_label(enrollment), enrollment, class: "text-link" %>
+              <% if recipe %>
+                <%= link_to verified_recipe_badge, setup_recipe_path(recipe), class: "recipe-badge-link" %>
+              <% end %>
+            </span>
             <%= enrollment_badge(@enrollment_statuses.fetch(enrollment)) %>
           </li>
         <% end %>
@@ -73,8 +87,12 @@
     </section>
   <% end %>
 
+  <% if @setup_recipes.any? %>
+    <%= render "libraries/setup_recipes", library: @library, setup_recipes: @setup_recipes %>
+  <% end %>
+
   <% if @library.public_discovery_supported? %>
-    <%= render "libraries/public_suggestions", library: @library, suggestions: @public_suggestions, admin: @admin %>
+    <%= render "libraries/public_suggestions", library: @library, suggestions: @public_suggestions, admin: @admin, recipes_by_consumer: @recipes_by_consumer %>
   <% end %>
 
   <section class="stack" aria-labelledby="runs">
