@@ -4,6 +4,13 @@ en:
       eyebrow: "Consumer of %{package}"
       lockfile: "%{lockfile} · locked at %{version}"
       go_required: "%{lockfile} · requires %{version}"
+      shared_recipe:
+        heading: Shared setup recipe available
+        description: This repository has a verified offline setup recipe in Commitkin’s shared registry, inherited across every upstream package it depends on.
+        image: Base image
+        test_cmd: Verified test command
+        metrics: Verified suite
+        inspect: Inspect full recipe
       php_selected: "Composer selected the packaged library at %{version}."
       go_selected: "Go selected %{version} during this verification."
       rust_selected: "Cargo selected the packaged crate at %{version} during this verification."

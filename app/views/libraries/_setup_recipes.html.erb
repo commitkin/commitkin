@@ -1,0 +1,59 @@
+<%# locals: (library:, setup_recipes:) %>
+<section class="stack" aria-labelledby="shared-setup-recipes">
+  <div class="cluster recipe-header">
+    <div class="stack recipe-header__copy">
+      <div class="cluster">
+        <h2 id="shared-setup-recipes"><%= t(".heading") %></h2>
+        <%= verified_recipe_badge(label: t("setup_recipes.shared.verified_count", count: setup_recipes.size)) %>
+      </div>
+      <p class="meta"><%= t(".description", package: library.name) %></p>
+    </div>
+    <%= link_to t("setup_recipes.shared.browse_registry"),
+      setup_recipes_path(ecosystem: SetupRecipe.normalize_ecosystem(library.ecosystem), package: library.name),
+      class: "btn btn--secondary btn--compact" %>
+  </div>
+
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th scope="col"><%= t(".columns.consumer") %></th>
+        <th scope="col"><%= t(".columns.tests") %></th>
+        <th scope="col"><%= t(".columns.runtime") %></th>
+        <th scope="col"><%= t(".columns.admitted") %></th>
+      </tr>
+    </thead>
+    <tbody>
+      <% setup_recipes.each do |recipe| %>
+        <tr>
+          <td data-label="<%= t(".columns.consumer") %>">
+            <div class="recipe-cell">
+              <span class="table-cell__primary">
+                <%= link_to recipe.consumer_repo, setup_recipe_path(recipe), class: "text-link" %>
+                <%= verified_recipe_badge %>
+              </span>
+              <% others = recipe.other_upstream_packages(excluding: library.name) %>
+              <span class="meta">
+                <code class="sha"><%= recipe.pinned_sha.first(7) %></code>
+                <% if others.any? %>
+                  · <%= t(".inherited_also", packages: others.first(3).join(", ")) %>
+                <% end %>
+              </span>
+            </div>
+          </td>
+          <td data-label="<%= t(".columns.tests") %>">
+            <div class="recipe-cell">
+              <span><%= t("setup_recipes.shared.pass_count", count: recipe.base_pass_count) %></span>
+              <span class="meta"><%= t("setup_recipes.shared.green_targets", count: recipe.green_tests.size) %></span>
+            </div>
+          </td>
+          <td data-label="<%= t(".columns.runtime") %>">
+            <%= t("setup_recipes.shared.runtime_seconds", seconds: format("%.1f", recipe.median_runtime_s)) %>
+          </td>
+          <td data-label="<%= t(".columns.admitted") %>">
+            <%= recipe_admission_badge(recipe.admitted_via) %>
+          </td>
+        </tr>
+      <% end %>
+    </tbody>
+  </table>
+</section>

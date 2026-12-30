@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_29_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_30_060000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -297,7 +297,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_120000) do
     t.index ["library_id", "admission_rank"], name: "idx_on_library_id_admission_rank_16a5518797"
     t.index ["library_id", "repository_full_name"], name: "idx_on_library_id_repository_full_name_6d1d945d5f", unique: true
     t.check_constraint "admission_rank > 0", name: "public_consumer_suggestions_positive_rank"
-    t.check_constraint "discovery_source::text = ANY (ARRAY['automatic'::character varying, 'symbol_gap'::character varying]::text[])", name: "public_consumer_suggestions_discovery_source"
+    t.check_constraint "discovery_source::text = ANY (ARRAY['automatic'::character varying::text, 'symbol_gap'::character varying::text])", name: "public_consumer_suggestions_discovery_source"
   end
 
   create_table "repositories", id: :uuid, default: -> { "uuidv7()" }, force: :cascade do |t|
@@ -321,6 +321,46 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_120000) do
     t.datetime "updated_at", null: false
     t.datetime "erasure_verified_at"
     t.index ["user_id"], name: "index_sessions_on_user_id"
+  end
+
+  create_table "setup_recipe_dependencies", id: :uuid, default: -> { "uuidv7()" }, force: :cascade do |t|
+    t.uuid "setup_recipe_id", null: false
+    t.string "ecosystem", null: false
+    t.string "upstream_package", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["ecosystem", "upstream_package"], name: "index_setup_recipe_dependencies_on_ecosystem_and_package"
+    t.index ["setup_recipe_id", "upstream_package"], name: "index_setup_recipe_dependencies_on_recipe_and_package", unique: true
+    t.check_constraint "ecosystem::text = ANY (ARRAY['npm'::character varying, 'python'::character varying, 'go'::character varying, 'rust'::character varying, 'ruby'::character varying]::text[])", name: "setup_recipe_dependencies_ecosystem"
+  end
+
+  create_table "setup_recipes", id: :uuid, default: -> { "uuidv7()" }, force: :cascade do |t|
+    t.string "schema_version", default: "commitkin.setup_recipe.v1", null: false
+    t.string "ecosystem", null: false
+    t.string "consumer_repo", null: false
+    t.string "pinned_sha", null: false
+    t.string "base_image", null: false
+    t.jsonb "apt_packages", default: [], null: false
+    t.jsonb "env", default: {}, null: false
+    t.jsonb "setup_cmds", default: [], null: false
+    t.string "test_cmd", null: false
+    t.jsonb "green_tests", default: [], null: false
+    t.jsonb "swap_hooks", default: {}, null: false
+    t.string "immutability_sha256", null: false
+    t.string "admitted_via", null: false
+    t.integer "base_pass_count", null: false
+    t.float "median_runtime_s", null: false
+    t.datetime "verified_at", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index "ecosystem, lower((consumer_repo)::text), pinned_sha", name: "index_setup_recipes_on_ecosystem_repo_and_sha", unique: true
+    t.index "ecosystem, lower((consumer_repo)::text), verified_at DESC", name: "index_setup_recipes_on_ecosystem_lower_repo_verified_at"
+    t.index ["ecosystem", "verified_at"], name: "index_setup_recipes_on_ecosystem_and_verified_at"
+    t.check_constraint "admitted_via::text = ANY (ARRAY['deterministic'::character varying, 'quarantine'::character varying, 'ai_turn_1'::character varying, 'ai_turn_2'::character varying, 'ai_turn_3'::character varying, 'manual'::character varying]::text[])", name: "setup_recipes_admitted_via"
+    t.check_constraint "base_pass_count > 0", name: "setup_recipes_positive_pass_count"
+    t.check_constraint "ecosystem::text = ANY (ARRAY['npm'::character varying, 'python'::character varying, 'go'::character varying, 'rust'::character varying, 'ruby'::character varying]::text[])", name: "setup_recipes_ecosystem"
+    t.check_constraint "median_runtime_s >= 0::double precision", name: "setup_recipes_non_negative_runtime"
+    t.check_constraint "schema_version::text = 'commitkin.setup_recipe.v1'::text", name: "setup_recipes_schema_version"
   end
 
   create_table "users", id: :uuid, default: -> { "uuidv7()" }, force: :cascade do |t|
@@ -374,4 +414,5 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_120000) do
   add_foreign_key "public_consumer_suggestions", "libraries", on_delete: :cascade
   add_foreign_key "repositories", "github_installations"
   add_foreign_key "sessions", "users", on_delete: :cascade
+  add_foreign_key "setup_recipe_dependencies", "setup_recipes", on_delete: :cascade
 end

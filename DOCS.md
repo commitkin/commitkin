@@ -6,6 +6,7 @@ Commitkin reads lockfiles in connected repositories to find apps that depend on 
 - [Connect your agent with MCP](#connect-an-agent-with-mcp) to search public Findings or review PR results.
 - [Discover downstream tests](#discover-downstream-tests-before-editing), [test edits locally](#check-a-working-tree-locally) or [read the GitHub check](#read-a-pr-check).
 - [Investigate a failure](#investigate-a-failed-check), [install the agent skill](#give-your-agent-the-skill) or [inspect the evidence yourself](#read-the-evidence).
+- [Share verified consumer setup recipes](#shared-setup-registry) across every upstream library with `commitkin.setup_recipe.v1` and `commitkin recipe`.
 - [Verify a patch](#reproduce-and-verify-a-patch), [interpret the result](#interpret-local-results) or [review a custom Docker build](#replay-a-reviewed-docker-build), including [reusing a retained image](#reusing-an-immutable-image).
 
 ## Connect a library
@@ -688,6 +689,63 @@ For connected consumers, run the same command from the package checkout with `--
 ### Run in CI
 
 For your own CI, run the reference command on a trusted disposable worker with reviewed inputs and a private results directory. Capture JSON even on nonzero exits and propagate the exit status. Keep provider credentials out of untrusted pull request jobs. Run authorized agent experiments separately. No report is posted to a PR or Findings. Remove the run directory, temporary checkout and any exported copies when finished. Revoke provider access through your provider. Local deletion cannot retract material already sent.
+
+## Shared Setup Registry
+
+Commitkin’s Shared Setup Registry stores verified, offline-tested downstream consumer setup recipes in a portable, versioned format (`commitkin.setup_recipe.v1`) across npm, Python, Go, Rust and Ruby. Once Commitkin verifies a downstream consumer’s setup recipe at a pinned commit SHA (for example `webpack/postcss-loader`, `jazzband/tablib`, `homeport/dyff`, `1Password/typeshare` or `spandx/spandx`), every upstream library that consumer depends on inherits the verified recipe automatically without re-running discovery or setup debugging.
+
+### Portable recipe schema (`commitkin.setup_recipe.v1`)
+
+A recipe bundle carries `schema_version`, an optional `exported_at` timestamp, and a `recipes` array (or a single recipe object). Each recipe declares:
+
+| Field | Contract |
+| --- | --- |
+| `schema_version` | Exact literal `"commitkin.setup_recipe.v1"`. |
+| `ecosystem` | One of `npm`, `python`, `go`, `rust`, `ruby` (queries for `rubygems` normalize to `ruby`). |
+| `consumer_repo` | Downstream `owner/repo` identifier without path traversal segments. |
+| `pinned_sha` | Exact 40-character lowercase Git commit SHA for the verified consumer snapshot. |
+| `upstream_packages` | Non-empty unique list of upstream packages served by this consumer recipe (multi-upstream inheritance). |
+| `base_image` | Safe OCI image reference without whitespace, traversal (`..`) or shell metacharacters. |
+| `apt_packages` | Optional list of Debian package names matching `^[a-z0-9][a-z0-9+.-]{0,127}$`. |
+| `env` | Map of POSIX environment variable names to single-line, control-character-free values. |
+| `setup_cmds` | List of single-line setup commands (no control characters, up to 512 chars each). |
+| `test_cmd` | Required single-line test command (no control characters, up to 512 chars). |
+| `green_tests` | Non-empty list of verified passing test targets harvested during admission. |
+| `swap_hooks` | Upstream swap strategy (`node_modules_mount`, `pythonpath_sitecustomize`, `gowork_replace`, `cargo_config_patch`, `rubylib_prepend`) and optional `proof_path`. |
+| `immutability_sha256` | 64-character lowercase SHA-256 digest proving consumer source and tests were verified unmodified. |
+| `admitted_via` | Admission stage: `deterministic`, `quarantine`, `ai_turn_1`, `ai_turn_2`, `ai_turn_3` or `manual`. |
+| `base_pass_count` | Positive integer count of verified passing tests on the offline baseline. |
+| `median_runtime_s` | Finite, non-negative median offline runtime in seconds. |
+| `verified_at` | RFC 3339 / ISO-8601 UTC verification timestamp. |
+
+Treat `setup_cmds`, `test_cmd`, `env` and `green_tests` as inspected data. Commitkin escapes all values on web display and JSON export, rejects malformed OCI image references and shell-injection characters in structured fields (`base_image`, `apt_packages`, `env`), and enforces the immutable consumer code guarantee via `immutability_sha256` and exact `pinned_sha` pinning.
+
+### Web UI and JSON API
+
+- **Registry UI:** Browse and filter verified recipes by ecosystem and upstream package at `/setup_recipes`, and inspect full metadata, covered upstream packages, verified green test targets and canonical JSON at `/setup_recipes/:id`.
+- **Cross-library inheritance in package and consumer views:** Package pages (`/packages/:id`) automatically list verified shared recipes matching that library and mark matching consumers, enrollments and public suggestions with a **Verified recipe** badge. Consumer pages (`/consumers/:id`) surface the matching shared setup recipe when available.
+- **Read-only JSON API:**
+  - `GET /api/setup_recipes?ecosystem=<eco>&package=<pkg>` exports a canonical `commitkin.setup_recipe.v1` bundle indexed by `(ecosystem, upstream_package)`.
+  - `GET /api/setup_recipes/:id` returns the canonical JSON document for a single verified recipe.
+- **Authenticated CLI API:**
+  - `GET /api/cli/setup_recipes` queries verified recipes with a CLI Bearer token (`commitkin login`).
+  - `POST /api/cli/setup_recipes/import` atomically validates and upserts a `commitkin.setup_recipe.v1` bundle (up to 2 MiB / 500 recipes), merging additional `upstream_packages` into an existing `(ecosystem, consumer_repo, pinned_sha)` recipe so multi-upstream coverage accumulates without duplicating consumer recipes.
+
+### Manage recipes with `commitkin recipe`
+
+```sh
+# Export verified entries from a local SQLite registry into portable v1 JSON
+commitkin recipe export --db tmp/setup_registry/registry.sqlite --out recipes.json --human
+
+# Validate a portable commitkin.setup_recipe.v1 bundle or single recipe file
+commitkin recipe validate recipes.json --human
+
+# Look up verified recipes covering an upstream package (local JSON, SQLite DB, or Commitkin URL)
+commitkin recipe lookup --ecosystem npm --package postcss --registry recipes.json --human
+commitkin recipe lookup --ecosystem go --package github.com/spf13/pflag --registry https://app.commitkin.com
+```
+
+`commitkin recipe export` opens the local SQLite database read-only, groups rows by `(ecosystem, repo, sha)` so multiple upstream pairings merge into a single multi-upstream recipe, parses `base_image`, `apt_packages` and `setup_cmds` from the recorded Dockerfile, and validates every exported entry against `commitkin.setup_recipe.v1` before writing output.
 
 ## Run in native GitHub Actions CI
 
