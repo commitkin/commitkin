@@ -274,6 +274,70 @@ func TestExportRecipesFromSQLiteAndMultiUpstreamLookup(t *testing.T) {
 	}
 }
 
+func TestExportPreservesRecordedImmutabilitySHAAndMixedRunSetupCmds(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "registry_with_digest.sqlite")
+	recordedDigest := strings.Repeat("e", 64)
+	script := `
+import sqlite3, sys
+con = sqlite3.connect(sys.argv[1])
+con.executescript("""
+CREATE TABLE recipes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ecosystem TEXT NOT NULL,
+    repo TEXT NOT NULL,
+    sha TEXT NOT NULL,
+    upstream_pkg TEXT NOT NULL,
+    image_tag TEXT NOT NULL,
+    dockerfile_text TEXT NOT NULL,
+    green_tests_json TEXT NOT NULL,
+    swap_hook TEXT NOT NULL,
+    test_cmd TEXT NOT NULL,
+    env_json TEXT NOT NULL DEFAULT '{}',
+    base_pass_count INTEGER NOT NULL,
+    base_runtime_s REAL NOT NULL,
+    admitted_via TEXT NOT NULL,
+    swap_proof_path TEXT NOT NULL DEFAULT '',
+    verified_at TEXT NOT NULL,
+    immutability_sha256 TEXT NOT NULL DEFAULT ''
+);
+""")
+con.execute(
+    "INSERT INTO recipes (ecosystem, repo, sha, upstream_pkg, image_tag, dockerfile_text, green_tests_json, swap_hook, test_cmd, env_json, base_pass_count, base_runtime_s, admitted_via, swap_proof_path, verified_at, immutability_sha256) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+    (
+        "ruby", "spandx/spandx", "78c6a0801234567890abcdef1234567890abcdef", "public_suffix",
+        "ck-frozen-ruby-spandx:78c6a08",
+        "FROM ck-setup-base-ruby:v1\nRUN apt-get update && apt-get install -y --no-install-recommends libyaml-dev && rm -rf /var/lib/apt/lists/* && bundle install --local\n",
+        '{"green_targets": ["spec/unit/core_spec.rb"]}',
+        "rubylib_prepend", "bundle exec rspec", '{"RAILS_ENV": "test"}',
+        77, 15.4, "quarantine", "/upstream/lib/public_suffix.rb", "2026-12-30T01:24:42Z", sys.argv[2]
+    ),
+)
+con.commit()
+con.close()
+`
+	if out, err := exec.Command("python3", "-c", script, dbPath, recordedDigest).CombinedOutput(); err != nil {
+		t.Fatalf("failed to create sqlite db: %v\n%s", err, string(out))
+	}
+
+	bundle, err := exportRecipesFromSQLite(context.Background(), dbPath, "ruby")
+	if err != nil {
+		t.Fatalf("export failed: %v", err)
+	}
+	if len(bundle.Recipes) != 1 {
+		t.Fatalf("expected 1 recipe, got %d", len(bundle.Recipes))
+	}
+	r := bundle.Recipes[0]
+	if r.ImmutabilitySHA256 != recordedDigest {
+		t.Fatalf("expected recorded immutability_sha256 %q, got %q", recordedDigest, r.ImmutabilitySHA256)
+	}
+	if !slices.Equal(r.AptPackages, []string{"libyaml-dev"}) {
+		t.Fatalf("unexpected apt_packages %v", r.AptPackages)
+	}
+	if !slices.Equal(r.SetupCmds, []string{"bundle install --local"}) {
+		t.Fatalf("expected mixed RUN non-apt command to be preserved, got %v", r.SetupCmds)
+	}
+}
+
 func TestLookupSetupRecipesFromHTTPRegistry(t *testing.T) {
 	rubyRecipe := sampleSetupRecipe("ruby", "spandx/spandx", strings.Repeat("b", 40), []string{"public_suffix"})
 	expected := setupRecipeBundle{

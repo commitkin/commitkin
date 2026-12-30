@@ -309,6 +309,14 @@ const sqliteReadRecipesSQL = `SELECT
 FROM recipes
 ORDER BY ecosystem, repo, sha, upstream_pkg;`
 
+const sqliteReadRecipesWithDigestSQL = `SELECT
+  ecosystem, repo, sha, upstream_pkg, image_tag, dockerfile_text,
+  green_tests_json, swap_hook, test_cmd, env_json,
+  base_pass_count, base_runtime_s, admitted_via, swap_proof_path, verified_at,
+  immutability_sha256
+FROM recipes
+ORDER BY ecosystem, repo, sha, upstream_pkg;`
+
 const sqliteReadRecipesPy = `
 import json, sqlite3, sys
 uri = "file:" + sys.argv[1] + "?mode=ro"
@@ -340,7 +348,22 @@ func readSQLiteRecipeRows(ctx context.Context, dbPath string) ([]sqliteRecipeRow
 
 	var out []byte
 	if sqliteBin, lookErr := exec.LookPath("sqlite3"); lookErr == nil {
-		cmd := exec.CommandContext(ctx, sqliteBin, "-readonly", "-json", absPath, sqliteReadRecipesSQL)
+		query := sqliteReadRecipesSQL
+		pragmaCmd := exec.CommandContext(ctx, sqliteBin, "-readonly", "-json", absPath, "PRAGMA table_info(recipes);")
+		if pragmaOut, pragmaErr := pragmaCmd.Output(); pragmaErr == nil {
+			var cols []struct {
+				Name string `json:"name"`
+			}
+			if json.Unmarshal(bytes.TrimSpace(pragmaOut), &cols) == nil {
+				for _, col := range cols {
+					if col.Name == "immutability_sha256" {
+						query = sqliteReadRecipesWithDigestSQL
+						break
+					}
+				}
+			}
+		}
+		cmd := exec.CommandContext(ctx, sqliteBin, "-readonly", "-json", absPath, query)
 		var stderr bytes.Buffer
 		cmd.Stderr = &stderr
 		if raw, runErr := cmd.Output(); runErr == nil {
@@ -425,11 +448,15 @@ func parseDockerfileRecipe(dockerfile string) (baseImage string, aptPackages []s
 			continue
 		}
 		if strings.Contains(cmd, "apt-get install") {
-			for _, pkg := range extractAptPackages(cmd) {
+			pkgs, remaining := splitAptAndSetupSegments(cmd)
+			for _, pkg := range pkgs {
 				if !seenApt[pkg] {
 					seenApt[pkg] = true
 					aptPackages = append(aptPackages, pkg)
 				}
+			}
+			if remaining != "" && len(remaining) <= maxSetupRecipeCmdLen && !hasControlChars(remaining) {
+				setupCmds = append(setupCmds, remaining)
 			}
 			continue
 		}
@@ -440,11 +467,22 @@ func parseDockerfileRecipe(dockerfile string) (baseImage string, aptPackages []s
 	return baseImage, aptPackages, setupCmds
 }
 
-func extractAptPackages(cmd string) []string {
-	var pkgs []string
+func splitAptAndSetupSegments(cmd string) (pkgs []string, remaining string) {
 	segments := strings.Split(cmd, "&&")
-	for _, seg := range segments {
+	var kept []string
+	for _, rawSeg := range segments {
+		seg := strings.TrimSpace(rawSeg)
+		if seg == "" {
+			continue
+		}
 		fields := strings.Fields(seg)
+		if len(fields) == 0 {
+			continue
+		}
+		// Detect apt-get update or rm -rf /var/lib/apt/lists/* housekeeping.
+		if isAptHousekeeping(fields) {
+			continue
+		}
 		installIdx := -1
 		for i, f := range fields {
 			if f == "install" && i > 0 && strings.Contains(fields[i-1], "apt-get") {
@@ -452,22 +490,42 @@ func extractAptPackages(cmd string) []string {
 				break
 			}
 		}
-		if installIdx < 0 {
+		if installIdx >= 0 {
+			hasExtraShell := false
+			for _, tok := range fields[installIdx+1:] {
+				if tok == ";" || tok == "||" || tok == "|" {
+					hasExtraShell = true
+					break
+				}
+				if strings.HasPrefix(tok, "-") {
+					continue
+				}
+				if recipeAptPkgRe.MatchString(tok) {
+					pkgs = append(pkgs, tok)
+				}
+			}
+			if hasExtraShell {
+				kept = append(kept, seg)
+			}
 			continue
 		}
-		for _, tok := range fields[installIdx+1:] {
-			if strings.HasPrefix(tok, "-") {
-				continue
-			}
-			if tok == ";" || tok == "||" || tok == "|" {
-				break
-			}
-			if recipeAptPkgRe.MatchString(tok) {
-				pkgs = append(pkgs, tok)
+		kept = append(kept, seg)
+	}
+	return pkgs, strings.Join(kept, " && ")
+}
+
+func isAptHousekeeping(fields []string) bool {
+	if len(fields) >= 2 && strings.Contains(fields[0], "apt-get") && fields[1] == "update" {
+		return true
+	}
+	if len(fields) >= 2 && fields[0] == "rm" {
+		for _, f := range fields[1:] {
+			if strings.Contains(f, "/var/lib/apt/lists") {
+				return true
 			}
 		}
 	}
-	return pkgs
+	return false
 }
 
 func parseGreenTestsJSON(raw string) []string {
