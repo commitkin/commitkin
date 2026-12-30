@@ -1308,6 +1308,24 @@ func findNpmInstalledTargets(workdir, pkg string) []string {
 	primary := filepath.Join(nmRoot, pkgRel)
 	seen := map[string]bool{}
 	var targets []string
+	addTarget := func(cand string) {
+		target := filepath.Clean(cand)
+		if linfo, lerr := os.Lstat(target); lerr == nil && linfo.Mode()&os.ModeSymlink != 0 {
+			// Preserve pnpm-style directory symlinks so Node keeps resolving sibling
+			// dependencies from .pnpm/<pkg>/node_modules instead of the consumer root.
+			if real, rerr := filepath.EvalSymlinks(target); rerr == nil {
+				if rinfo, serr := os.Stat(real); serr == nil && rinfo.IsDir() &&
+					(isPathWithin(real, workdir) || strings.Contains(filepath.ToSlash(real), "/node_modules/.pnpm/")) {
+					target = filepath.Clean(real)
+				}
+			}
+		}
+		key := canonicalPath(target)
+		if !seen[key] {
+			seen[key] = true
+			targets = append(targets, target)
+		}
+	}
 
 	if st, err := os.Stat(nmRoot); err == nil && st.IsDir() {
 		_ = filepath.WalkDir(nmRoot, func(path string, d fs.DirEntry, err error) error {
@@ -1320,11 +1338,7 @@ func findNpmInstalledTargets(workdir, pkg string) []string {
 			if d.Name() == "node_modules" {
 				cand := filepath.Join(path, pkgRel)
 				if info, statErr := os.Stat(cand); statErr == nil && info.IsDir() {
-					clean := filepath.Clean(cand)
-					if !seen[clean] {
-						seen[clean] = true
-						targets = append(targets, clean)
-					}
+					addTarget(cand)
 				}
 			}
 			return nil

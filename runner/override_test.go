@@ -384,14 +384,18 @@ func TestOverrideNpmPnpmDirectorySymlinkAndRevert(t *testing.T) {
 	root := t.TempDir()
 	upstreamDir := filepath.Join(root, "upstream-pnpm")
 	consumerDir := filepath.Join(root, "consumer-pnpm")
-	pnpmStoreDir := filepath.Join(consumerDir, "node_modules", ".pnpm", "demo-lib@1.0.0", "node_modules", "demo-lib")
+	pnpmNodeModules := filepath.Join(consumerDir, "node_modules", ".pnpm", "demo-lib@1.0.0", "node_modules")
+	pnpmStoreDir := filepath.Join(pnpmNodeModules, "demo-lib")
+	pnpmSiblingDep := filepath.Join(pnpmNodeModules, "strict-sibling-dep")
 
 	writeTestFile(t, filepath.Join(upstreamDir, "package.json"), `{"name":"demo-lib","version":"2.0.0","main":"index.js"}`)
-	writeTestFile(t, filepath.Join(upstreamDir, "index.js"), `module.exports = () => "from-override";`)
+	writeTestFile(t, filepath.Join(upstreamDir, "index.js"), `const sib = require("strict-sibling-dep"); module.exports = () => "from-override:" + sib();`)
 
 	writeTestFile(t, filepath.Join(consumerDir, "package.json"), `{"name":"consumer","version":"1.0.0","dependencies":{"demo-lib":"1.0.0"}}`)
+	writeTestFile(t, filepath.Join(pnpmSiblingDep, "package.json"), `{"name":"strict-sibling-dep","version":"1.0.0","main":"index.js"}`)
+	writeTestFile(t, filepath.Join(pnpmSiblingDep, "index.js"), `module.exports = () => "from-pnpm-sibling";`)
 	writeTestFile(t, filepath.Join(pnpmStoreDir, "package.json"), `{"name":"demo-lib","version":"1.0.0","main":"index.js"}`)
-	writeTestFile(t, filepath.Join(pnpmStoreDir, "index.js"), `module.exports = () => "from-pnpm-old";`)
+	writeTestFile(t, filepath.Join(pnpmStoreDir, "index.js"), `const sib = require("strict-sibling-dep"); module.exports = () => "from-pnpm-old:" + sib();`)
 
 	linkPath := filepath.Join(consumerDir, "node_modules", "demo-lib")
 	relTarget := filepath.Join(".pnpm", "demo-lib@1.0.0", "node_modules", "demo-lib")
@@ -412,7 +416,12 @@ func TestOverrideNpmPnpmDirectorySymlinkAndRevert(t *testing.T) {
 	if !res.Verified {
 		t.Fatalf("expected verified override, got %+v", res)
 	}
-	cmd := exec.Command("node", "-e", `if (require("demo-lib")() !== "from-override") process.exit(1);`)
+	// Symlink must stay intact so Node resolves non-hoisted sibling dependencies in .pnpm/.../node_modules.
+	infoDuring, err := os.Lstat(linkPath)
+	if err != nil || infoDuring.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("expected pnpm symlink preserved during override at %s, err=%v mode=%v", linkPath, err, infoDuring)
+	}
+	cmd := exec.Command("node", "-e", `const out = require("demo-lib")(); if (out !== "from-override:from-pnpm-sibling") { console.error(out); process.exit(1); }`)
 	cmd.Dir = consumerDir
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("node check failed under pnpm override: %v\n%s", err, out)
@@ -428,6 +437,11 @@ func TestOverrideNpmPnpmDirectorySymlinkAndRevert(t *testing.T) {
 	gotTarget, err := os.Readlink(linkPath)
 	if err != nil || gotTarget != relTarget {
 		t.Fatalf("restored symlink target = %q, want %q (err=%v)", gotTarget, relTarget, err)
+	}
+	cmdRevert := exec.Command("node", "-e", `const out = require("demo-lib")(); if (out !== "from-pnpm-old:from-pnpm-sibling") { console.error(out); process.exit(1); }`)
+	cmdRevert.Dir = consumerDir
+	if out, err := cmdRevert.CombinedOutput(); err != nil {
+		t.Fatalf("node check failed after pnpm revert: %v\n%s", err, out)
 	}
 }
 
