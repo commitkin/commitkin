@@ -544,3 +544,167 @@ jobs:
 		}
 	}
 }
+
+func TestShadowWorkflowRetainsTransitivePrerequisiteJobs(t *testing.T) {
+	wf := `name: CI
+on: [push]
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: ruff check .
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      python_versions: ${{ steps.vers.outputs.list }}
+    steps:
+      - id: vers
+        run: echo 'list=["3.11","3.12"]' >> "$GITHUB_OUTPUT"
+  setup:
+    needs: prepare
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.gen.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: gen
+        env:
+          VERSIONS: ${{ needs.prepare.outputs.python_versions }}
+        run: echo 'matrix={"python":["3.12"]}' >> "$GITHUB_OUTPUT"
+  test:
+    needs: [setup, lint]
+    runs-on: ubuntu-latest
+    strategy:
+      matrix: ${{ fromJSON(needs.setup.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: pytest
+`
+	res, err := generateShadowWorkflowFromBytes([]byte(wf), "ci.yml", "python", "pydantic", "", defaultShadowActionRef, "")
+	if err != nil {
+		t.Fatalf("generateShadowWorkflowFromBytes: %v", err)
+	}
+	if len(res.PrerequisiteJobs) != 2 || res.PrerequisiteJobs[0] != "prepare" || res.PrerequisiteJobs[1] != "setup" {
+		t.Fatalf("expected PrerequisiteJobs [prepare setup], got %+v", res.PrerequisiteJobs)
+	}
+	if len(res.KeptJobs) != 1 || res.KeptJobs[0].SourceJob != "test" {
+		t.Fatalf("expected 1 kept test job, got %+v", res.KeptJobs)
+	}
+	var out struct {
+		Jobs map[string]struct {
+			Needs    any            `yaml:"needs"`
+			Outputs  map[string]any `yaml:"outputs"`
+			Strategy map[string]any `yaml:"strategy"`
+			Steps    []struct {
+				Uses string `yaml:"uses"`
+			} `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	if err := yaml.Unmarshal([]byte(res.YAML), &out); err != nil {
+		t.Fatalf("parse generated shadow YAML: %v\n%s", err, res.YAML)
+	}
+	if len(out.Jobs) != 4 {
+		t.Fatalf("expected 4 jobs (prepare, setup, test_base, test_candidate), got %d:\n%s", len(out.Jobs), res.YAML)
+	}
+	if _, ok := out.Jobs["lint"]; ok {
+		t.Fatalf("unreferenced lint job should remain stripped:\n%s", res.YAML)
+	}
+	for _, prereq := range []string{"prepare", "setup"} {
+		job, ok := out.Jobs[prereq]
+		if !ok {
+			t.Fatalf("missing retained prerequisite job %q:\n%s", prereq, res.YAML)
+		}
+		for _, st := range job.Steps {
+			if st.Uses == defaultShadowActionRef {
+				t.Fatalf("prerequisite job %q should not inject override step", prereq)
+			}
+		}
+	}
+	if out.Jobs["setup"].Needs != "prepare" {
+		t.Fatalf("setup.needs = %#v, want prepare", out.Jobs["setup"].Needs)
+	}
+	for _, side := range []string{"test_base", "test_candidate"} {
+		job, ok := out.Jobs[side]
+		if !ok {
+			t.Fatalf("missing comparison job %q", side)
+		}
+		if job.Needs != "setup" {
+			t.Errorf("%s.needs = %#v, want setup", side, job.Needs)
+		}
+		if job.Strategy["matrix"] != "${{ fromJSON(needs.setup.outputs.matrix) }}" {
+			t.Errorf("%s.strategy.matrix = %#v", side, job.Strategy["matrix"])
+		}
+	}
+}
+
+func TestShadowWorkflowRejectsUnsafeReferencedPrerequisiteJob(t *testing.T) {
+	wf := `name: CI
+on: [push]
+jobs:
+  setup_matrix:
+    uses: org/shared/.github/workflows/matrix.yml@main
+  test:
+    needs: setup_matrix
+    runs-on: ubuntu-latest
+    strategy:
+      matrix: ${{ fromJSON(needs.setup_matrix.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: go test ./...
+`
+	_, err := generateShadowWorkflowFromBytes([]byte(wf), "ci.yml", "go", "example.com/mod", "", defaultShadowActionRef, "")
+	if err == nil {
+		t.Fatalf("expected error when test job references needs outputs from an unretainable reusable workflow job")
+	}
+	if !strings.Contains(err.Error(), "setup_matrix") || !strings.Contains(err.Error(), "reusable workflow") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestShadowWorkflowNeedsRewriteAvoidsHyphenPrefixCollision(t *testing.T) {
+	wf := `name: CI
+on: [push]
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    outputs:
+      v: ${{ steps.s.outputs.v }}
+    steps:
+      - id: s
+        run: echo "v=1" >> "$GITHUB_OUTPUT"
+      - run: go test ./a/...
+  a-setup:
+    runs-on: ubuntu-latest
+    outputs:
+      m: ${{ steps.m.outputs.m }}
+    steps:
+      - id: m
+        run: echo 'm=["1"]' >> "$GITHUB_OUTPUT"
+  b:
+    needs: [a, a-setup]
+    runs-on: ubuntu-latest
+    env:
+      A_VAL: ${{ needs.a.outputs.v }}
+      SETUP_VAL: ${{ needs.a-setup.outputs.m }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: go test ./b/...
+`
+	res, err := generateShadowWorkflowFromBytes([]byte(wf), "ci.yml", "go", "example.com/mod", "", defaultShadowActionRef, "")
+	if err != nil {
+		t.Fatalf("generateShadowWorkflowFromBytes: %v", err)
+	}
+	if strings.Contains(res.YAML, "a_base-setup") || strings.Contains(res.YAML, "a_candidate-setup") {
+		t.Fatalf("hyphenated prerequisite ID was corrupted by prefix rewrite:\n%s", res.YAML)
+	}
+	for _, want := range []string{
+		"needs.a_base.outputs.v",
+		"needs.a_candidate.outputs.v",
+		"needs.a-setup.outputs.m",
+	} {
+		if !strings.Contains(res.YAML, want) {
+			t.Errorf("expected %q in generated YAML:\n%s", want, res.YAML)
+		}
+	}
+}

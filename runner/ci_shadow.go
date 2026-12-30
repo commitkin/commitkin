@@ -50,16 +50,17 @@ type shadowJobReport struct {
 }
 
 type shadowWorkflowResult struct {
-	Version        int                  `json:"version"`
-	SourceWorkflow string               `json:"source_workflow"`
-	Ecosystem      string               `json:"ecosystem"`
-	Package        string               `json:"package"`
-	ActionRef      string               `json:"action_ref"`
-	KeptJobs       []shadowJobReport    `json:"kept_jobs"`
-	StrippedJobs   []shadowStrippedItem `json:"stripped_jobs,omitempty"`
-	Warnings       []string             `json:"warnings,omitempty"`
-	YAML           string               `json:"yaml"`
-	Error          string               `json:"error,omitempty"`
+	Version          int                  `json:"version"`
+	SourceWorkflow   string               `json:"source_workflow"`
+	Ecosystem        string               `json:"ecosystem"`
+	Package          string               `json:"package"`
+	ActionRef        string               `json:"action_ref"`
+	PrerequisiteJobs []string             `json:"prerequisite_jobs,omitempty"`
+	KeptJobs         []shadowJobReport    `json:"kept_jobs"`
+	StrippedJobs     []shadowStrippedItem `json:"stripped_jobs,omitempty"`
+	Warnings         []string             `json:"warnings,omitempty"`
+	YAML             string               `json:"yaml"`
+	Error            string               `json:"error,omitempty"`
 }
 
 func runShadowWorkflow(args []string) int {
@@ -312,8 +313,8 @@ func generateShadowWorkflowFromBytes(data []byte, sourcePath, ecosystem, pkg, wo
 		mapSet(outRoot, "defaults", cloneYAMLNode(topDefaults))
 	}
 
-	// First pass: decide which jobs are kept vs stripped.
-	type plannedJob struct {
+	// First pass: inspect every job for safety, sanitized steps, and test-job eligibility.
+	type parsedJob struct {
 		id            string
 		node          *yaml.Node
 		steps         []*yaml.Node
@@ -321,76 +322,86 @@ func generateShadowWorkflowFromBytes(data []byte, sourcePath, ecosystem, pkg, wo
 		testStepLabel string
 		workdir       string
 		strippedSteps []shadowStrippedItem
+		warnings      []string
+		unsafeReason  string
+		skipReason    string
+		isTestJob     bool
 	}
-	var planned []plannedJob
-	keptSet := map[string]bool{}
+	var allJobs []*parsedJob
+	jobsByID := map[string]*parsedJob{}
 	topDefaultWorkdir := extractDefaultWorkdir(root)
 
 	for i := 0; i+1 < len(jobsNode.Content); i += 2 {
 		jobID := jobsNode.Content[i].Value
 		jobNode := jobsNode.Content[i+1]
+		pj := &parsedJob{id: jobID, node: jobNode}
+		allJobs = append(allJobs, pj)
+		jobsByID[jobID] = pj
 
-		if jobFilter != "" && jobID != jobFilter {
-			res.StrippedJobs = append(res.StrippedJobs, shadowStrippedItem{Name: jobID, Reason: "excluded by --job filter"})
-			continue
-		}
 		if jobNode.Kind != yaml.MappingNode {
-			res.StrippedJobs = append(res.StrippedJobs, shadowStrippedItem{Name: jobID, Reason: "non-mapping job definition"})
+			pj.unsafeReason = "non-mapping job definition"
 			continue
 		}
 		if mapLookup(jobNode, "uses") != nil && mapLookup(jobNode, "steps") == nil {
-			res.StrippedJobs = append(res.StrippedJobs, shadowStrippedItem{Name: jobID, Reason: "reusable workflow call has no inline steps"})
+			pj.unsafeReason = "reusable workflow call has no inline steps"
 			continue
 		}
 		if reason := classifySideEffectJob(jobID, jobNode); reason != "" {
-			res.StrippedJobs = append(res.StrippedJobs, shadowStrippedItem{Name: jobID, Reason: reason})
+			pj.unsafeReason = reason
 			continue
 		}
 
 		stepsNode := mapLookup(jobNode, "steps")
 		if stepsNode == nil || stepsNode.Kind != yaml.SequenceNode || len(stepsNode.Content) == 0 {
-			res.StrippedJobs = append(res.StrippedJobs, shadowStrippedItem{Name: jobID, Reason: "job has no steps"})
+			pj.unsafeReason = "job has no steps"
 			continue
 		}
 
 		// Filter unsafe / secret-dependent / upload steps first.
-		var keptSteps []*yaml.Node
-		var strippedSteps []shadowStrippedItem
 		for idx, st := range stepsNode.Content {
 			if st.Kind != yaml.MappingNode {
 				continue
 			}
 			label := stepLabel(st, idx)
 			if reason := classifyUnsafeStep(st, ecosystem); reason != "" {
-				strippedSteps = append(strippedSteps, shadowStrippedItem{Name: label, Reason: reason})
+				pj.strippedSteps = append(pj.strippedSteps, shadowStrippedItem{Name: label, Reason: reason})
 				continue
 			}
 			cleaned, stepWarnings := sanitizeStepNode(st)
 			for _, w := range stepWarnings {
-				res.Warnings = append(res.Warnings, fmt.Sprintf("job %s step %q: %s", jobID, label, w))
+				pj.warnings = append(pj.warnings, fmt.Sprintf("job %s step %q: %s", jobID, label, w))
 			}
-			keptSteps = append(keptSteps, cleaned)
+			pj.steps = append(pj.steps, cleaned)
+		}
+		if len(pj.steps) == 0 {
+			pj.unsafeReason = "no safe steps remained after sanitization"
+			continue
 		}
 
-		testIdx := findTestStepIndex(keptSteps, ecosystem)
+		if jobFilter != "" && jobID != jobFilter {
+			pj.skipReason = "excluded by --job filter"
+			continue
+		}
+
+		testIdx := findTestStepIndex(pj.steps, ecosystem)
 		if testIdx < 0 {
 			if jobFilter == "" {
-				res.StrippedJobs = append(res.StrippedJobs, shadowStrippedItem{Name: jobID, Reason: "no test step detected"})
+				pj.skipReason = "no test step detected"
 				continue
 			}
 			// Explicit --job filter: inject before the final run step if one exists.
-			testIdx = findLastRunStepIndex(keptSteps)
+			testIdx = findLastRunStepIndex(pj.steps)
 			if testIdx < 0 {
-				res.StrippedJobs = append(res.StrippedJobs, shadowStrippedItem{Name: jobID, Reason: "no run step available for override injection"})
+				pj.skipReason = "no run step available for override injection"
 				continue
 			}
 		}
 
 		effectiveWorkdir := strings.TrimSpace(workdir)
 		if effectiveWorkdir == "" {
-			if stepWD := scalarValue(mapLookup(keptSteps[testIdx], "working-directory")); stepWD != "" {
+			if stepWD := scalarValue(mapLookup(pj.steps[testIdx], "working-directory")); stepWD != "" {
 				effectiveWorkdir = stepWD
-			} else if goDir := extractGoDashCWorkdir(keptSteps[testIdx], ecosystem); goDir != "" {
+			} else if goDir := extractGoDashCWorkdir(pj.steps[testIdx], ecosystem); goDir != "" {
 				effectiveWorkdir = goDir
 			} else if jobWD := extractDefaultWorkdir(jobNode); jobWD != "" {
 				effectiveWorkdir = jobWD
@@ -399,42 +410,132 @@ func generateShadowWorkflowFromBytes(data []byte, sourcePath, ecosystem, pkg, wo
 			}
 		}
 
-		keptSet[jobID] = true
-		planned = append(planned, plannedJob{
-			id:            jobID,
-			node:          jobNode,
-			steps:         keptSteps,
-			testStepIdx:   testIdx,
-			testStepLabel: stepLabel(keptSteps[testIdx], testIdx),
-			workdir:       effectiveWorkdir,
-			strippedSteps: strippedSteps,
-		})
+		pj.isTestJob = true
+		pj.testStepIdx = testIdx
+		pj.testStepLabel = stepLabel(pj.steps[testIdx], testIdx)
+		pj.workdir = effectiveWorkdir
 	}
 
-	if len(planned) == 0 {
+	pairedSet := map[string]bool{}
+	var worklist []*parsedJob
+	for _, pj := range allJobs {
+		if pj.isTestJob {
+			pairedSet[pj.id] = true
+			worklist = append(worklist, pj)
+		}
+	}
+	if len(worklist) == 0 {
+		for _, pj := range allJobs {
+			reason := pj.unsafeReason
+			if reason == "" {
+				reason = pj.skipReason
+			}
+			if reason != "" {
+				res.StrippedJobs = append(res.StrippedJobs, shadowStrippedItem{Name: pj.id, Reason: reason})
+			}
+		}
 		return res, fmt.Errorf("no testable jobs remained in %s after stripping side-effect jobs", sourcePath)
 	}
 
+	// Transitively retain safe prerequisite jobs referenced via needs.<job> expressions
+	// (for example, setup jobs computing dynamic strategy.matrix outputs), or fail
+	// explicitly if a required prerequisite cannot be safely included.
+	prereqSet := map[string]bool{}
+	for len(worklist) > 0 {
+		cur := worklist[0]
+		worklist = worklist[1:]
+		for _, depID := range collectReferencedNeeds(cur.node, cur.steps) {
+			if pairedSet[depID] || prereqSet[depID] {
+				continue
+			}
+			dep, ok := jobsByID[depID]
+			if !ok {
+				return res, fmt.Errorf("job %q references needs.%s, which is not defined in %s", cur.id, depID, sourcePath)
+			}
+			if dep.unsafeReason != "" {
+				return res, fmt.Errorf("job %q references needs.%s, but prerequisite job %q cannot be safely retained: %s", cur.id, depID, depID, dep.unsafeReason)
+			}
+			if outputsNode := mapLookup(dep.node, "outputs"); outputsNode != nil && containsSecretRef(outputsNode) {
+				return res, fmt.Errorf("job %q references needs.%s, but prerequisite job %q outputs reference secrets", cur.id, depID, depID)
+			}
+			prereqSet[depID] = true
+			worklist = append(worklist, dep)
+		}
+	}
+
+	// If a retained prerequisite job itself depends on a paired test job, pair it per side
+	// so its base/candidate dependencies remain isolated.
+	pairedPrereqSet := map[string]bool{}
+	for {
+		changed := false
+		for _, pj := range allJobs {
+			if !prereqSet[pj.id] {
+				continue
+			}
+			deps := append(extractJobNeeds(pj.node), collectReferencedNeeds(pj.node, pj.steps)...)
+			for _, depID := range deps {
+				if pairedSet[depID] {
+					delete(prereqSet, pj.id)
+					pairedPrereqSet[pj.id] = true
+					pairedSet[pj.id] = true
+					changed = true
+					break
+				}
+			}
+		}
+		if !changed {
+			break
+		}
+	}
+
 	outJobs := &yaml.Node{Kind: yaml.MappingNode}
-	for _, p := range planned {
-		baseID := p.id + "_base"
-		candID := p.id + "_candidate"
+	for _, pj := range allJobs {
+		switch {
+		case prereqSet[pj.id]:
+			res.Warnings = append(res.Warnings, pj.warnings...)
+			jobOut, jobWarn := buildPrerequisiteJobNode(pj.id, pj.node, pj.steps, "", pairedSet, prereqSet)
+			res.Warnings = append(res.Warnings, jobWarn...)
+			mapSet(outJobs, pj.id, jobOut)
+			res.PrerequisiteJobs = append(res.PrerequisiteJobs, pj.id)
+		case pairedPrereqSet[pj.id]:
+			res.Warnings = append(res.Warnings, pj.warnings...)
+			baseID := pj.id + "_base"
+			candID := pj.id + "_candidate"
+			baseNode, baseWarn := buildPrerequisiteJobNode(pj.id, pj.node, pj.steps, "base", pairedSet, prereqSet)
+			candNode, _ := buildPrerequisiteJobNode(pj.id, pj.node, pj.steps, "candidate", pairedSet, prereqSet)
+			res.Warnings = append(res.Warnings, baseWarn...)
+			mapSet(outJobs, baseID, baseNode)
+			mapSet(outJobs, candID, candNode)
+			res.PrerequisiteJobs = append(res.PrerequisiteJobs, pj.id)
+		case pj.isTestJob:
+			res.Warnings = append(res.Warnings, pj.warnings...)
+			baseID := pj.id + "_base"
+			candID := pj.id + "_candidate"
 
-		baseNode, baseWarn := buildSideJobNode(p.id, p.node, p.steps, p.testStepIdx, "base", "${{ inputs.upstream_base_ref }}", ecosystem, pkg, p.workdir, actionRef, keptSet)
-		candNode, _ := buildSideJobNode(p.id, p.node, p.steps, p.testStepIdx, "candidate", "${{ inputs.upstream_head_ref }}", ecosystem, pkg, p.workdir, actionRef, keptSet)
-		res.Warnings = append(res.Warnings, baseWarn...)
+			baseNode, baseWarn := buildSideJobNode(pj.id, pj.node, pj.steps, pj.testStepIdx, "base", "${{ inputs.upstream_base_ref }}", ecosystem, pkg, pj.workdir, actionRef, pairedSet, prereqSet)
+			candNode, _ := buildSideJobNode(pj.id, pj.node, pj.steps, pj.testStepIdx, "candidate", "${{ inputs.upstream_head_ref }}", ecosystem, pkg, pj.workdir, actionRef, pairedSet, prereqSet)
+			res.Warnings = append(res.Warnings, baseWarn...)
 
-		mapSet(outJobs, baseID, baseNode)
-		mapSet(outJobs, candID, candNode)
+			mapSet(outJobs, baseID, baseNode)
+			mapSet(outJobs, candID, candNode)
 
-		res.KeptJobs = append(res.KeptJobs, shadowJobReport{
-			SourceJob:     p.id,
-			BaseJob:       baseID,
-			CandidateJob:  candID,
-			InjectBefore:  p.testStepLabel,
-			Workdir:       p.workdir,
-			StrippedSteps: p.strippedSteps,
-		})
+			res.KeptJobs = append(res.KeptJobs, shadowJobReport{
+				SourceJob:     pj.id,
+				BaseJob:       baseID,
+				CandidateJob:  candID,
+				InjectBefore:  pj.testStepLabel,
+				Workdir:       pj.workdir,
+				StrippedSteps: pj.strippedSteps,
+			})
+		default:
+			reason := pj.unsafeReason
+			if reason == "" {
+				reason = pj.skipReason
+			}
+			if reason != "" {
+				res.StrippedJobs = append(res.StrippedJobs, shadowStrippedItem{Name: pj.id, Reason: reason})
+			}
+		}
 	}
 	mapSet(outRoot, "jobs", outJobs)
 
@@ -462,9 +563,9 @@ func buildSideJobNode(
 	pkg string,
 	workdir string,
 	actionRef string,
-	keptSet map[string]bool,
+	pairedSet map[string]bool,
+	prereqSet map[string]bool,
 ) (*yaml.Node, []string) {
-	var warnings []string
 	out := &yaml.Node{Kind: yaml.MappingNode}
 
 	displayName := scalarValue(mapLookup(sourceJob, "name"))
@@ -473,6 +574,62 @@ func buildSideJobNode(
 	}
 	mapSet(out, "name", scalarNode(fmt.Sprintf("%s (%s)", displayName, side)))
 
+	warnings := copySanitizedJobProperties(out, sourceJob, sourceJobID, side, pairedSet, prereqSet)
+
+	// Build steps sequence with Commitkin override step injected directly before testStepIdx.
+	stepsSeq := &yaml.Node{Kind: yaml.SequenceNode}
+	for idx, st := range keptSteps {
+		if idx == testStepIdx {
+			stepsSeq.Content = append(stepsSeq.Content, buildOverrideStepNode(side, refExpr, ecosystem, pkg, workdir, actionRef))
+		}
+		stepsSeq.Content = append(stepsSeq.Content, cloneYAMLNode(st))
+	}
+	mapSet(out, "steps", stepsSeq)
+	rewriteNeedsExpressions(out, pairedSet, side)
+	return out, warnings
+}
+
+func buildPrerequisiteJobNode(
+	sourceJobID string,
+	sourceJob *yaml.Node,
+	keptSteps []*yaml.Node,
+	side string,
+	pairedSet map[string]bool,
+	prereqSet map[string]bool,
+) (*yaml.Node, []string) {
+	out := &yaml.Node{Kind: yaml.MappingNode}
+	if side != "" {
+		displayName := scalarValue(mapLookup(sourceJob, "name"))
+		if displayName == "" {
+			displayName = sourceJobID
+		}
+		mapSet(out, "name", scalarNode(fmt.Sprintf("%s (%s)", displayName, side)))
+	} else if nameNode := mapLookup(sourceJob, "name"); nameNode != nil {
+		mapSet(out, "name", cloneYAMLNode(nameNode))
+	}
+
+	warnings := copySanitizedJobProperties(out, sourceJob, sourceJobID, side, pairedSet, prereqSet)
+
+	stepsSeq := &yaml.Node{Kind: yaml.SequenceNode}
+	for _, st := range keptSteps {
+		stepsSeq.Content = append(stepsSeq.Content, cloneYAMLNode(st))
+	}
+	mapSet(out, "steps", stepsSeq)
+	if side != "" {
+		rewriteNeedsExpressions(out, pairedSet, side)
+	}
+	return out, warnings
+}
+
+func copySanitizedJobProperties(
+	out *yaml.Node,
+	sourceJob *yaml.Node,
+	sourceJobID string,
+	side string,
+	pairedSet map[string]bool,
+	prereqSet map[string]bool,
+) []string {
+	var warnings []string
 	// Copy safe job-level properties in source order while sanitizing env/needs/if and stripping environment/permissions.
 	for i := 0; i+1 < len(sourceJob.Content); i += 2 {
 		key := sourceJob.Content[i].Value
@@ -489,7 +646,7 @@ func buildSideJobNode(
 				mapSet(out, "if", cloneYAMLNode(val))
 			}
 		case "needs":
-			rewritten := rewriteJobNeeds(val, keptSet, side)
+			rewritten := rewriteJobNeeds(val, pairedSet, prereqSet, side)
 			if rewritten != nil {
 				mapSet(out, "needs", rewritten)
 			}
@@ -498,7 +655,11 @@ func buildSideJobNode(
 				warnings = append(warnings, fmt.Sprintf("job %s: omitted concurrency referencing secrets", sourceJobID))
 				continue
 			}
-			mapSet(out, "concurrency", namespaceConcurrencyNode(val, side))
+			if side != "" {
+				mapSet(out, "concurrency", namespaceConcurrencyNode(val, side))
+			} else {
+				mapSet(out, "concurrency", cloneYAMLNode(val))
+			}
 		case "env":
 			if val.Kind == yaml.MappingNode {
 				sanitized, stripped := sanitizeEnvNode(val)
@@ -523,18 +684,99 @@ func buildSideJobNode(
 			mapSet(out, key, cloneYAMLNode(val))
 		}
 	}
+	return warnings
+}
 
-	// Build steps sequence with Commitkin override step injected directly before testStepIdx.
-	stepsSeq := &yaml.Node{Kind: yaml.SequenceNode}
-	for idx, st := range keptSteps {
-		if idx == testStepIdx {
-			stepsSeq.Content = append(stepsSeq.Content, buildOverrideStepNode(side, refExpr, ecosystem, pkg, workdir, actionRef))
-		}
-		stepsSeq.Content = append(stepsSeq.Content, cloneYAMLNode(st))
+var (
+	needsDotPattern         = regexp.MustCompile(`\bneeds\.([A-Za-z_][A-Za-z0-9_-]*)`)
+	needsSingleQuotePattern = regexp.MustCompile(`\bneeds\['([A-Za-z_][A-Za-z0-9_-]*)'\]`)
+	needsDoubleQuotePattern = regexp.MustCompile(`\bneeds\["([A-Za-z_][A-Za-z0-9_-]*)"\]`)
+)
+
+func extractJobNeeds(jobNode *yaml.Node) []string {
+	needsNode := mapLookup(jobNode, "needs")
+	if needsNode == nil {
+		return nil
 	}
-	mapSet(out, "steps", stepsSeq)
-	rewriteNeedsExpressions(out, keptSet, side)
-	return out, warnings
+	var deps []string
+	switch needsNode.Kind {
+	case yaml.ScalarNode:
+		if v := strings.TrimSpace(needsNode.Value); v != "" {
+			deps = append(deps, v)
+		}
+	case yaml.SequenceNode:
+		for _, item := range needsNode.Content {
+			if item.Kind == yaml.ScalarNode {
+				if v := strings.TrimSpace(item.Value); v != "" {
+					deps = append(deps, v)
+				}
+			}
+		}
+	}
+	return deps
+}
+
+func collectReferencedNeeds(jobNode *yaml.Node, keptSteps []*yaml.Node) []string {
+	seen := map[string]bool{}
+	var refs []string
+	addRef := func(id string) {
+		if id != "" && !seen[id] {
+			seen[id] = true
+			refs = append(refs, id)
+		}
+	}
+	var walk func(n *yaml.Node)
+	walk = func(n *yaml.Node) {
+		if n == nil {
+			return
+		}
+		if n.Kind == yaml.ScalarNode && strings.Contains(n.Value, "needs") {
+			for _, m := range needsDotPattern.FindAllStringSubmatch(n.Value, -1) {
+				addRef(m[1])
+			}
+			for _, m := range needsSingleQuotePattern.FindAllStringSubmatch(n.Value, -1) {
+				addRef(m[1])
+			}
+			for _, m := range needsDoubleQuotePattern.FindAllStringSubmatch(n.Value, -1) {
+				addRef(m[1])
+			}
+			return
+		}
+		for _, child := range n.Content {
+			walk(child)
+		}
+	}
+
+	if jobNode != nil && jobNode.Kind == yaml.MappingNode {
+		for i := 0; i+1 < len(jobNode.Content); i += 2 {
+			key := jobNode.Content[i].Value
+			val := jobNode.Content[i+1]
+			switch key {
+			case "name", "steps", "permissions", "environment", "needs":
+				continue
+			case "if":
+				if cond := scalarValue(val); cond != "" && !isEventBlockingCondition(cond) && !referencesSecrets(cond) {
+					walk(val)
+				}
+			case "env":
+				if val.Kind == yaml.MappingNode {
+					sanitized, _ := sanitizeEnvNode(val)
+					walk(sanitized)
+				}
+			case "services", "container":
+				cleaned, _ := stripSecretsFromNode(val)
+				walk(cleaned)
+			default:
+				if !containsSecretRef(val) {
+					walk(val)
+				}
+			}
+		}
+	}
+	for _, st := range keptSteps {
+		walk(st)
+	}
+	return refs
 }
 
 func namespaceConcurrencyNode(val *yaml.Node, side string) *yaml.Node {
@@ -550,26 +792,37 @@ func namespaceConcurrencyNode(val *yaml.Node, side string) *yaml.Node {
 	return cloned
 }
 
-func rewriteNeedsExpressions(node *yaml.Node, keptSet map[string]bool, side string) {
-	if node == nil || len(keptSet) == 0 {
+func rewriteNeedsExpressions(node *yaml.Node, pairedSet map[string]bool, side string) {
+	if node == nil || len(pairedSet) == 0 || side == "" {
 		return
 	}
 	if node.Kind == yaml.ScalarNode && strings.Contains(node.Value, "needs") {
-		updated := node.Value
-		for jobID := range keptSet {
-			target := jobID + "_" + side
-			reDot := regexp.MustCompile(`\bneeds\.` + regexp.QuoteMeta(jobID) + `\b`)
-			updated = reDot.ReplaceAllString(updated, "needs."+target)
-			reSingle := regexp.MustCompile(`\bneeds\['` + regexp.QuoteMeta(jobID) + `'\]`)
-			updated = reSingle.ReplaceAllString(updated, "needs['"+target+"']")
-			reDouble := regexp.MustCompile(`\bneeds\["` + regexp.QuoteMeta(jobID) + `"\]`)
-			updated = reDouble.ReplaceAllString(updated, `needs["`+target+`"]`)
-		}
+		updated := needsDotPattern.ReplaceAllStringFunc(node.Value, func(match string) string {
+			id := strings.TrimPrefix(match, "needs.")
+			if pairedSet[id] {
+				return "needs." + id + "_" + side
+			}
+			return match
+		})
+		updated = needsSingleQuotePattern.ReplaceAllStringFunc(updated, func(match string) string {
+			id := strings.TrimSuffix(strings.TrimPrefix(match, "needs['"), "']")
+			if pairedSet[id] {
+				return "needs['" + id + "_" + side + "']"
+			}
+			return match
+		})
+		updated = needsDoubleQuotePattern.ReplaceAllStringFunc(updated, func(match string) string {
+			id := strings.TrimSuffix(strings.TrimPrefix(match, `needs["`), `"]`)
+			if pairedSet[id] {
+				return `needs["` + id + "_" + side + `"]`
+			}
+			return match
+		})
 		node.Value = updated
 		return
 	}
 	for _, child := range node.Content {
-		rewriteNeedsExpressions(child, keptSet, side)
+		rewriteNeedsExpressions(child, pairedSet, side)
 	}
 }
 
@@ -922,17 +1175,23 @@ func isEventBlockingCondition(cond string) bool {
 		strings.Contains(lower, "github.event.pull_request")
 }
 
-func rewriteJobNeeds(needsNode *yaml.Node, keptSet map[string]bool, side string) *yaml.Node {
+func rewriteJobNeeds(needsNode *yaml.Node, pairedSet, prereqSet map[string]bool, side string) *yaml.Node {
 	var deps []string
+	appendDep := func(id string) {
+		switch {
+		case pairedSet[id] && side != "":
+			deps = append(deps, id+"_"+side)
+		case prereqSet[id]:
+			deps = append(deps, id)
+		}
+	}
 	switch needsNode.Kind {
 	case yaml.ScalarNode:
-		if keptSet[needsNode.Value] {
-			deps = append(deps, needsNode.Value+"_"+side)
-		}
+		appendDep(needsNode.Value)
 	case yaml.SequenceNode:
 		for _, item := range needsNode.Content {
-			if item.Kind == yaml.ScalarNode && keptSet[item.Value] {
-				deps = append(deps, item.Value+"_"+side)
+			if item.Kind == yaml.ScalarNode {
+				appendDep(item.Value)
 			}
 		}
 	}
