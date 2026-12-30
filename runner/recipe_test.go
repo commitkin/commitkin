@@ -368,6 +368,72 @@ func TestParseDockerfileRecipeRejectsOversizedSetupCmds(t *testing.T) {
 	}
 }
 
+func TestExportRejectsIncompatibleMergedRows(t *testing.T) {
+	cases := []struct {
+		name      string
+		secondRow string
+		wantErr   string
+	}{
+		{
+			name:      "conflicting swap_proof_path",
+			secondRow: `("python", "jazzband/tablib", "9e86078060556057921ee99926b0aa45e1ec8258", "odfpy", "ck-frozen-python-jazzband-tablib:9e860780", "FROM ck-setup-base-python:v1\nRUN uv pip install --system pytest\n", '["tests/test_tablib.py"]', "pythonpath_sitecustomize", "pytest -q", '{}', 23, 18.0, "ai_turn_2", "/upstream/odfpy/__init__.py", "2026-12-30T01:36:31Z")`,
+			wantErr:   "conflicting swap_hooks",
+		},
+		{
+			name:      "conflicting test_cmd",
+			secondRow: `("python", "jazzband/tablib", "9e86078060556057921ee99926b0aa45e1ec8258", "odfpy", "ck-frozen-python-jazzband-tablib:9e860780", "FROM ck-setup-base-python:v1\nRUN uv pip install --system pytest\n", '["tests/test_tablib.py"]', "pythonpath_sitecustomize", "pytest -m unit", '{}', 23, 18.0, "ai_turn_2", "/upstream/tabulate/__init__.py", "2026-12-30T01:36:31Z")`,
+			wantErr:   "conflicting test_cmd",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dbPath := filepath.Join(t.TempDir(), "conflict.sqlite")
+			script := `
+import sqlite3, sys
+con = sqlite3.connect(sys.argv[1])
+con.executescript("""
+CREATE TABLE recipes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ecosystem TEXT NOT NULL,
+    repo TEXT NOT NULL,
+    sha TEXT NOT NULL,
+    upstream_pkg TEXT NOT NULL,
+    image_tag TEXT NOT NULL,
+    dockerfile_text TEXT NOT NULL,
+    green_tests_json TEXT NOT NULL,
+    swap_hook TEXT NOT NULL,
+    test_cmd TEXT NOT NULL,
+    env_json TEXT NOT NULL DEFAULT '{}',
+    base_pass_count INTEGER NOT NULL,
+    base_runtime_s REAL NOT NULL,
+    admitted_via TEXT NOT NULL,
+    swap_proof_path TEXT NOT NULL DEFAULT '',
+    verified_at TEXT NOT NULL
+);
+""")
+rows = [
+    ("python", "jazzband/tablib", "9e86078060556057921ee99926b0aa45e1ec8258", "tabulate", "ck-frozen-python-jazzband-tablib:9e860780", "FROM ck-setup-base-python:v1\nRUN uv pip install --system pytest\n", '["tests/test_tablib.py"]', "pythonpath_sitecustomize", "pytest -q", '{}', 23, 18.0, "ai_turn_2", "/upstream/tabulate/__init__.py", "2026-12-30T01:36:31Z"),
+    ` + tc.secondRow + `,
+]
+con.executemany("INSERT INTO recipes (ecosystem, repo, sha, upstream_pkg, image_tag, dockerfile_text, green_tests_json, swap_hook, test_cmd, env_json, base_pass_count, base_runtime_s, admitted_via, swap_proof_path, verified_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", rows)
+con.commit()
+con.close()
+`
+			if out, err := exec.Command("python3", "-c", script, dbPath).CombinedOutput(); err != nil {
+				t.Fatalf("failed to create sqlite db: %v\n%s", err, string(out))
+			}
+			_, err := exportRecipesFromSQLite(context.Background(), dbPath, "")
+			if err == nil {
+				t.Fatalf("expected error containing %q, got nil", tc.wantErr)
+			}
+			if !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("expected error containing %q, got %v", tc.wantErr, err)
+			}
+		})
+	}
+}
+
 func TestLookupSetupRecipesFromHTTPRegistry(t *testing.T) {
 	rubyRecipe := sampleSetupRecipe("ruby", "spandx/spandx", strings.Repeat("b", 40), []string{"public_suffix"})
 	expected := setupRecipeBundle{

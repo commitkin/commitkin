@@ -10,6 +10,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"net/http"
 	"net/url"
@@ -577,6 +578,27 @@ func medianFloat64(values []float64) float64 {
 	return math.Round(((cp[mid-1]+cp[mid])/2)*1000) / 1000
 }
 
+func ensureCompatibleMergedRecipe(existing, candidate setupRecipe) error {
+	switch {
+	case existing.BaseImage != candidate.BaseImage:
+		return fmt.Errorf("conflicting base_image (%q vs %q)", existing.BaseImage, candidate.BaseImage)
+	case !slices.Equal(existing.AptPackages, candidate.AptPackages):
+		return errors.New("conflicting apt_packages")
+	case !slices.Equal(existing.SetupCmds, candidate.SetupCmds):
+		return errors.New("conflicting setup_cmds")
+	case !maps.Equal(existing.Env, candidate.Env):
+		return errors.New("conflicting env")
+	case existing.TestCmd != candidate.TestCmd:
+		return fmt.Errorf("conflicting test_cmd (%q vs %q)", existing.TestCmd, candidate.TestCmd)
+	case !maps.Equal(existing.SwapHooks, candidate.SwapHooks):
+		return errors.New("conflicting swap_hooks")
+	case existing.ImmutabilitySHA256 != candidate.ImmutabilitySHA256:
+		return errors.New("conflicting immutability_sha256")
+	default:
+		return nil
+	}
+}
+
 func exportRecipesFromSQLite(ctx context.Context, dbPath, ecosystemFilter string) (setupRecipeBundle, error) {
 	rows, err := readSQLiteRecipeRows(ctx, dbPath)
 	if err != nil {
@@ -629,31 +651,35 @@ func exportRecipesFromSQLite(ctx context.Context, dbPath, ecosystemFilter string
 			verifiedAt = time.Now().UTC().Format(time.RFC3339)
 		}
 
+		candidate := setupRecipe{
+			SchemaVersion:      setupRecipeSchemaVersion,
+			Ecosystem:          eco,
+			ConsumerRepo:       repo,
+			PinnedSHA:          sha,
+			BaseImage:          baseImage,
+			AptPackages:        aptPkgs,
+			Env:                envMap,
+			SetupCmds:          setupCmds,
+			TestCmd:            strings.TrimSpace(row.TestCmd),
+			SwapHooks:          swapHooks,
+			ImmutabilitySHA256: strings.ToLower(strings.TrimSpace(row.ImmutabilitySHA256)),
+			AdmittedVia:        strings.TrimSpace(row.AdmittedVia),
+			BasePassCount:      row.BasePassCount,
+			VerifiedAt:         verifiedAt,
+		}
+
 		acc, exists := groups[key]
 		if !exists {
 			order = append(order, key)
 			acc = &groupAcc{
-				recipe: setupRecipe{
-					SchemaVersion:      setupRecipeSchemaVersion,
-					Ecosystem:          eco,
-					ConsumerRepo:       repo,
-					PinnedSHA:          sha,
-					BaseImage:          baseImage,
-					AptPackages:        aptPkgs,
-					Env:                envMap,
-					SetupCmds:          setupCmds,
-					TestCmd:            strings.TrimSpace(row.TestCmd),
-					SwapHooks:          swapHooks,
-					ImmutabilitySHA256: strings.ToLower(strings.TrimSpace(row.ImmutabilitySHA256)),
-					AdmittedVia:        strings.TrimSpace(row.AdmittedVia),
-					BasePassCount:      row.BasePassCount,
-					VerifiedAt:         verifiedAt,
-				},
+				recipe:     candidate,
 				upstreams:  map[string]bool{},
 				greens:     map[string]bool{},
 				dockerfile: row.DockerfileText,
 			}
 			groups[key] = acc
+		} else if err := ensureCompatibleMergedRecipe(acc.recipe, candidate); err != nil {
+			return setupRecipeBundle{}, fmt.Errorf("incompatible rows for %s %s@%s: %w", eco, repo, sha, err)
 		}
 		if pkg := strings.TrimSpace(row.UpstreamPkg); pkg != "" {
 			acc.upstreams[pkg] = true
