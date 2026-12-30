@@ -3,7 +3,11 @@ class SessionsController < ApplicationController
   rate_limit to: 10, within: 3.minutes, only: :create, with: -> { redirect_to new_session_path, alert: t(".rate_limited") }
 
   def new
-    return redirect_to libraries_path if authenticated?
+    no_store
+    if authenticated?
+      flash.clear
+      return redirect_to libraries_path
+    end
 
     measure_page
   end
@@ -57,6 +61,31 @@ class SessionsController < ApplicationController
   end
 
   def failure
-    redirect_to new_session_path, alert: t(".default")
+    if authenticated?
+      if account_verification_origin?
+        redirect_to account_path, alert: t(".verification")
+      else
+        redirect_to libraries_path
+      end
+    else
+      redirect_to new_session_path, alert: t(".default")
+    end
+  end
+
+  private
+
+  def account_verification_origin?
+    same_origin_account_path?(params[:origin]) || same_origin_account_path?(request.referer)
+  end
+
+  def same_origin_account_path?(value)
+    return false unless value.is_a?(String) && value.present?
+
+    uri = URI.parse(value)
+    same_origin = (uri.scheme.nil? && uri.host.nil?) ||
+      (%w[ http https ].include?(uri.scheme&.downcase) && uri.host&.downcase == request.host.downcase)
+    same_origin && uri.path == account_path
+  rescue URI::InvalidURIError
+    false
   end
 end

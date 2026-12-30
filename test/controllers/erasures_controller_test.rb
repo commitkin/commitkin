@@ -49,6 +49,28 @@ class ErasuresControllerTest < ActionDispatch::IntegrationTest
     ActionController::Base.allow_forgery_protection = previous
   end
 
+  test "a denied verification callback returns to account settings without verifying the session" do
+    previous = ActionController::Base.allow_forgery_protection
+    ActionController::Base.allow_forgery_protection = true
+    get account_path
+    fields = response.parsed_body.css("form[action='/auth/github'] input[name]").to_h { |field| [ field["name"], field["value"] ] }
+    assert_equal account_path, fields["origin"]
+
+    post "/auth/github", params: fields
+    assert_response :redirect
+    state = Rack::Utils.parse_query(URI(response.location).query).fetch("state")
+
+    get "/auth/github/callback", params: { error: "access_denied", state: }
+    assert_equal "/auth/failure", URI(response.location).path
+
+    follow_redirect!
+    assert_redirected_to account_path
+    assert_equal I18n.t("sessions.failure.verification"), flash[:alert]
+    assert_not @session.reload.verified_for_erasure?
+  ensure
+    ActionController::Base.allow_forgery_protection = previous
+  end
+
   test "personal deletion requires fresh verification and yields a private status receipt after sign-out" do
     post erasures_path, params: { scope: "personal" }
     assert User.exists?(@user.id)

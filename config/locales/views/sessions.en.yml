@@ -21,3 +21,4 @@ en:
       demo_unavailable: Run bin/rails db:seed and use the prefilled demo login.
     failure:
       default: GitHub sign-in did not complete. Try again.
+      verification: GitHub verification did not complete. Try again.

@@ -9,6 +9,7 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
     get new_session_path
 
     assert_response :success
+    assert_equal "no-store", response.headers["Cache-Control"]
     assert_select ".site-header a[href=?]", new_session_path, count: 0
     assert_select "footer a[href=?][aria-label=?]", "https://www.commitkin.com/", I18n.t("layouts.home")
     assert_select "main p", text: I18n.t("sessions.new.explanation")
@@ -85,6 +86,72 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
     cookies[authentication_cookie_name] = old_cookie
     get libraries_path
     assert_redirected_to new_session_path
+  end
+
+  test "new clears sign-in flash alerts before redirecting an authenticated user" do
+    get "/auth/failure", params: { message: "authenticity_error", strategy: "github" }
+    assert_redirected_to new_session_path
+    assert_equal I18n.t("sessions.failure.default"), flash[:alert]
+
+    sign_in_as users(:one)
+    stub_github_access(users(:one))
+
+    get new_session_path
+
+    assert_redirected_to libraries_path
+    assert_nil flash[:alert]
+    follow_redirect!
+    assert_response :success
+    assert_select ".flash--alert", count: 0
+  end
+
+  test "submitting a stale sign-in form while already authenticated redirects to packages without an alert" do
+    previous = ActionController::Base.allow_forgery_protection
+    ActionController::Base.allow_forgery_protection = true
+    user = users(:one)
+    stub_github_access(user)
+
+    get new_session_path
+    stale_token = response.parsed_body.at_css("form[action='/auth/github'] input[name='authenticity_token']")["value"]
+
+    with_github_sign_in(user) { get "/auth/github/callback" }
+    assert_redirected_to libraries_path
+
+    post "/auth/github", params: { authenticity_token: stale_token }
+    assert_equal "/auth/failure", URI(response.location).path
+
+    follow_redirect!
+    assert_redirected_to libraries_path
+    assert_nil flash[:alert]
+
+    follow_redirect!
+    assert_response :success
+    assert_select ".flash--alert", count: 0
+  ensure
+    ActionController::Base.allow_forgery_protection = previous
+  end
+
+  test "an authenticated auth failure from account verification returns to account with a verification alert" do
+    user = users(:one)
+    sign_in_as user
+    stub_github_access(user)
+    stub_github_organization_membership(user, github_installations(:one).account.login, role: "admin")
+
+    get "/auth/failure", params: { message: "access_denied", origin: account_path, strategy: "github" }
+    assert_redirected_to account_path
+    assert_equal I18n.t("sessions.failure.verification"), flash[:alert]
+    follow_redirect!
+    assert_select "p.flash--alert[role=alert]", text: I18n.t("sessions.failure.verification")
+
+    get "/auth/failure", params: { message: "authenticity_error", strategy: "github" }, headers: { "Referer" => account_url }
+    assert_redirected_to account_path
+    assert_equal I18n.t("sessions.failure.verification"), flash[:alert]
+    follow_redirect!
+    assert_select "p.flash--alert[role=alert]", text: I18n.t("sessions.failure.verification")
+
+    get "/auth/failure", params: { message: "access_denied", origin: "https://evil.example/account", strategy: "github" }
+    assert_redirected_to libraries_path
+    assert_nil flash[:alert]
   end
 
   test "a denied GitHub callback returns to sign-in without creating a session" do

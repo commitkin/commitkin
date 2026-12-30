@@ -43,6 +43,7 @@
     <section class="stack">
       <p><%= t(".verify_hint") %></p>
       <%= form_tag("/auth/github", method: :post, data: { turbo: false }) do %>
+        <%= hidden_field_tag :origin, account_path %>
         <%= hidden_field_tag :erasure_session, Current.session.signed_id(purpose: :verify_erasure, expires_in: 10.minutes) %>
         <%= button_tag t(".verify"), class: "btn btn--secondary" %>
       <% end %>
