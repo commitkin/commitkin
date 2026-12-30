@@ -4,6 +4,8 @@ class CLISetupRecipesController < ActionController::API
 
   MAX_IMPORT_BYTES = 2.megabytes
 
+  before_action :require_recipe_publisher, only: :create
+
   def create
     raw_body = request.raw_post
     return head :content_too_large if raw_body.bytesize > MAX_IMPORT_BYTES
@@ -17,5 +19,13 @@ class CLISetupRecipesController < ActionController::API
     }, status: result[:created_count].positive? ? :created : :ok
   rescue SetupRecipe::InvalidBundle, ActiveRecord::RecordInvalid => e
     render json: { error: e.message }, status: :unprocessable_content
+  end
+
+  private
+
+  def require_recipe_publisher
+    return if Rails.configuration.x.setup_recipe_publisher_github_ids.include?(@cli_session.user.github_id.to_s)
+
+    head :forbidden
   end
 end
