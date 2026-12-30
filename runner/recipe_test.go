@@ -486,6 +486,41 @@ con.close()
 	}
 }
 
+func TestParseDockerfileRecipePreservesWorkdirContext(t *testing.T) {
+	dockerfile := strings.Join([]string{
+		"FROM ck-setup-base-ruby:v1",
+		"WORKDIR /work/consumer",
+		"RUN bundle config set --local deployment true",
+		"WORKDIR /work/consumer/subproject",
+		"RUN apt-get update && apt-get install -y libyaml-dev && bundle install",
+		"WORKDIR nested",
+		"RUN rake build || true",
+	}, "\n")
+
+	baseImage, aptPkgs, setupCmds, err := parseDockerfileRecipe(dockerfile)
+	if err != nil {
+		t.Fatalf("parseDockerfileRecipe failed: %v", err)
+	}
+	if baseImage != "ck-setup-base-ruby:v1" {
+		t.Fatalf("unexpected baseImage %q", baseImage)
+	}
+	if !slices.Equal(aptPkgs, []string{"libyaml-dev"}) {
+		t.Fatalf("unexpected aptPkgs %v", aptPkgs)
+	}
+	wantCmds := []string{
+		"bundle config set --local deployment true",
+		"cd subproject && bundle install",
+		"cd subproject/nested && { rake build || true; }",
+	}
+	if !slices.Equal(setupCmds, wantCmds) {
+		t.Fatalf("expected setupCmds %v, got %v", wantCmds, setupCmds)
+	}
+
+	if _, _, _, err := parseDockerfileRecipe("FROM ck-setup-base-ruby:v1\nWORKDIR $APP_DIR\nRUN bundle install\n"); err == nil {
+		t.Fatal("expected error for variable WORKDIR")
+	}
+}
+
 func TestLookupSetupRecipesFromHTTPRegistry(t *testing.T) {
 	rubyRecipe := sampleSetupRecipe("ruby", "spandx/spandx", strings.Repeat("b", 40), []string{"public_suffix"})
 	expected := setupRecipeBundle{

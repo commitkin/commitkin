@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -26,6 +27,7 @@ import (
 
 const (
 	setupRecipeSchemaVersion = "commitkin.setup_recipe.v1"
+	defaultConsumerWorkdir   = "/work/consumer"
 	maxSetupRecipeFileBytes  = 16 << 20
 	maxSetupRecipeCmdLen     = 512
 	maxSetupRecipeImageLen   = 255
@@ -397,10 +399,66 @@ func readSQLiteRecipeRows(ctx context.Context, dbPath string) ([]sqliteRecipeRow
 	return rows, nil
 }
 
+func resolveDockerfileWorkdir(current, rawArg string) (string, error) {
+	arg := strings.TrimSpace(rawArg)
+	if len(arg) >= 2 && arg[0] == '"' && arg[len(arg)-1] == '"' {
+		arg = arg[1 : len(arg)-1]
+	}
+	if arg == "" || hasControlChars(arg) || strings.Contains(arg, "$") {
+		return "", fmt.Errorf("unsupported WORKDIR %q", rawArg)
+	}
+	if strings.HasPrefix(arg, "/") {
+		return path.Clean(arg), nil
+	}
+	base := current
+	if base == "" {
+		base = defaultConsumerWorkdir
+	}
+	return path.Clean(path.Join(base, arg)), nil
+}
+
+func shellQuoteWorkdir(dir string) string {
+	for i := 0; i < len(dir); i++ {
+		c := dir[i]
+		isSafe := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
+			c == '_' || c == '.' || c == '/' || c == '+' || c == '-'
+		if !isSafe {
+			return "'" + strings.ReplaceAll(dir, "'", `'\''`) + "'"
+		}
+	}
+	return dir
+}
+
+func applyWorkdirToSetupCmd(workdir, cmd string) string {
+	if workdir == "" || workdir == defaultConsumerWorkdir {
+		return cmd
+	}
+	target := workdir
+	if rel, ok := strings.CutPrefix(workdir, defaultConsumerWorkdir+"/"); ok {
+		target = rel
+	}
+	prefix := "cd " + shellQuoteWorkdir(target) + " && "
+	if strings.Contains(cmd, ";") || strings.Contains(cmd, "||") {
+		return prefix + "{ " + cmd + "; }"
+	}
+	return prefix + cmd
+}
+
+func validateExportedSetupCmd(cmd string) error {
+	if len(cmd) > maxSetupRecipeCmdLen {
+		return fmt.Errorf("setup command exceeds %d characters (%d chars)", maxSetupRecipeCmdLen, len(cmd))
+	}
+	if hasControlChars(cmd) {
+		return errors.New("setup command contains control characters")
+	}
+	return nil
+}
+
 func parseDockerfileRecipe(dockerfile string) (baseImage string, aptPackages []string, setupCmds []string, err error) {
 	aptPackages = []string{}
 	setupCmds = []string{}
 	seenApt := map[string]bool{}
+	workdir := ""
 
 	// Join backslash-continued lines first.
 	rawLines := strings.Split(strings.ReplaceAll(dockerfile, "\r\n", "\n"), "\n")
@@ -441,6 +499,14 @@ func parseDockerfileRecipe(dockerfile string) (baseImage string, aptPackages []s
 			}
 			continue
 		}
+		if strings.HasPrefix(upper, "WORKDIR ") {
+			resolved, dirErr := resolveDockerfileWorkdir(workdir, line[len("WORKDIR "):])
+			if dirErr != nil {
+				return "", nil, nil, dirErr
+			}
+			workdir = resolved
+			continue
+		}
 		if !strings.HasPrefix(upper, "RUN ") {
 			continue
 		}
@@ -457,23 +523,19 @@ func parseDockerfileRecipe(dockerfile string) (baseImage string, aptPackages []s
 				}
 			}
 			if remaining != "" {
-				if len(remaining) > maxSetupRecipeCmdLen {
-					return "", nil, nil, fmt.Errorf("setup command exceeds %d characters (%d chars)", maxSetupRecipeCmdLen, len(remaining))
+				scoped := applyWorkdirToSetupCmd(workdir, remaining)
+				if err := validateExportedSetupCmd(scoped); err != nil {
+					return "", nil, nil, err
 				}
-				if hasControlChars(remaining) {
-					return "", nil, nil, errors.New("setup command contains control characters")
-				}
-				setupCmds = append(setupCmds, remaining)
+				setupCmds = append(setupCmds, scoped)
 			}
 			continue
 		}
-		if len(cmd) > maxSetupRecipeCmdLen {
-			return "", nil, nil, fmt.Errorf("setup command exceeds %d characters (%d chars)", maxSetupRecipeCmdLen, len(cmd))
+		scoped := applyWorkdirToSetupCmd(workdir, cmd)
+		if err := validateExportedSetupCmd(scoped); err != nil {
+			return "", nil, nil, err
 		}
-		if hasControlChars(cmd) {
-			return "", nil, nil, errors.New("setup command contains control characters")
-		}
-		setupCmds = append(setupCmds, cmd)
+		setupCmds = append(setupCmds, scoped)
 	}
 	return baseImage, aptPackages, setupCmds, nil
 }
