@@ -2,6 +2,10 @@
 
 Commitkin checks pull requests for npm packages, Python distributions, PHP Composer packages, Go modules, Rust crates and Ruby gems against the existing tests of confirmed downstream applications. Rails coordinates installations, discovery and GitHub Checks. Customer GitHub Actions runners build and test repository code.
 
+## Naming
+
+- Always write `Commitkin` / `commitkin` in full across code, identifiers, docs, and user-facing copy; do not abbreviate it as `ck`.
+
 ## Commitkin MCP
 
 The optional `commitkin` server reads hosted evidence. Development and tests

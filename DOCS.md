@@ -2,7 +2,7 @@
 
 Commitkin reads lockfiles in connected repositories to find apps that depend on your package. For each verified test command, it runs the same app revision against the target branch and the proposed merge, once per side by default. A passing baseline and a recognized candidate failure with verified artifacts and unchanged unrelated dependencies indicate a regression. Checks support npm packages, Python distributions, PHP Composer packages, Go modules, Rust crates and Ruby gems.
 
-- [Connect a library](#connect-a-library) or [enroll an independently owned app](#connect-independently-owned-repositories).
+- [Connect a library](#connect-a-library), [enroll an independently owned app](#connect-independently-owned-repositories) or [run inside native GitHub Actions CI](#run-in-native-github-actions-ci).
 - [Connect your agent with MCP](#connect-an-agent-with-mcp) to search public Findings or review PR results.
 - [Discover downstream tests](#discover-downstream-tests-before-editing), [test edits locally](#check-a-working-tree-locally) or [read the GitHub check](#read-a-pr-check).
 - [Investigate a failure](#investigate-a-failed-check), [install the agent skill](#give-your-agent-the-skill) or [inspect the evidence yourself](#read-the-evidence).
@@ -746,6 +746,68 @@ commitkin recipe lookup --ecosystem go --package github.com/spf13/pflag --regist
 ```
 
 `commitkin recipe export` opens the local SQLite database read-only, groups rows by `(ecosystem, repo, sha)` so multiple upstream pairings merge into a single multi-upstream recipe, parses `base_image`, `apt_packages` and `setup_cmds` from the recorded Dockerfile, and validates every exported entry against `commitkin.setup_recipe.v1` before writing output.
+
+## Run in native GitHub Actions CI
+
+When a downstream repository depends on custom service containers, native C/CUDA/Xcode toolchains, Bazel builds or bespoke CI runners, Commitkin can run compatibility tests directly inside that repository’s own native GitHub Actions environment across **npm, Python, Go, Rust and Ruby**.
+
+### Enrolled consumers: `commitkin/commitkin/actions/override`
+
+Add the reusable composite action right before your existing test step to deterministically swap one upstream dependency without maintaining custom shell glue:
+
+```yaml
+- uses: commitkin/commitkin/actions/override@master
+  with:
+    ecosystem: go
+    package: github.com/owner/pkg
+    repo: owner/pkg
+    ref: ${{ inputs.upstream_ref }}
+```
+
+Or point at an already-checked-out local path using `source-path: ../upstream` and optional `workdir` (default `.`) and `verify-load` (default `true`). See [actions/override/README.md](actions/override/README.md) for the complete input and output reference.
+
+All override and verification logic lives in the tested `commitkin override` CLI subcommand, which can also be invoked directly outside GitHub Actions:
+
+```sh
+commitkin override apply \
+  --ecosystem npm \
+  --package @scope/pkg \
+  --source-path ../upstream \
+  --workdir . \
+  --verify-load=true \
+  --human
+
+commitkin override revert --state-file /path/to/state.json --human
+```
+
+Each ecosystem applies a deterministic, reversible override and verifies that the consumer’s toolchain loads the overridden code:
+
+- **npm:** Builds the upstream package when `scripts.build` is defined (unless `--skip-build` is set), injects `overrides` (and `resolutions` for Yarn) into `package.json`, swaps installed copies in `node_modules/<pkg>`, and verifies via `require.resolve` (with ESM `import.meta.resolve` fallback) and SHA-256 content checks.
+- **Python:** Installs upstream with `pip install --no-deps --no-build-isolation` (or `uv pip`, falling back to a reversible `.pth` + `PYTHONPATH` hook exported via `GITHUB_ENV`), and verifies `import <module>` `__file__`.
+- **Go:** Runs `go mod edit -replace <mod>=<path>` (or `go work edit -replace` when `go.work` is present) and verifies with `go list -m -json`.
+- **Rust:** Writes or merges `[patch.crates-io]` in `.cargo/config.toml` (supporting single crates and workspace members) and verifies with `cargo metadata --format-version 1`.
+- **Ruby:** Uses `bundle config set --local local.<gem> <path>` for git-sourced gems or a scoped `.commitkin.Gemfile` + `BUNDLE_GEMFILE` path override (exported via `GITHUB_ENV`) for registry gems, and verifies via Bundler specs and `$LOADED_FEATURES`.
+
+### Public consumers: `commitkin shadow-workflow`
+
+To test against any public repository’s existing GitHub Actions CI setup without manually authoring a workflow, generate a deterministic shadow workflow from its `.github/workflows/*.yml`:
+
+```sh
+commitkin shadow-workflow \
+  --ecosystem go \
+  --package github.com/owner/pkg \
+  --repo-dir /path/to/downstream-repo \
+  --output /path/to/downstream-repo/.github/workflows/commitkin-shadow.yml \
+  --human
+```
+
+`commitkin shadow-workflow` reads a specific `--workflow` file or automatically selects the primary CI test workflow under `.github/workflows/`, and emits a `workflow_dispatch` workflow with `upstream_repo`, `upstream_base_ref` and `upstream_head_ref` inputs:
+
+- **Preserves native CI fidelity:** Keeps exact OS runners (`runs-on`), service containers (`postgres`, `redis`, etc.), `strategy.matrix` definitions, language setup steps, build steps, working directories and test commands.
+- **Strips side effects and secrets:** Drops `deploy`, `release`, `publish`, `docker-push`, `pages`, lint-only and reusable-workflow jobs; removes coverage/artifact upload steps and `${{ secrets.* }}` references; and enforces read-only `permissions: { contents: read }`.
+- **Runs isolated base vs. candidate pairs:** Emits paired `<job>_base` and `<job>_candidate` jobs and injects `commitkin/commitkin/actions/override` immediately before each job’s test step.
+
+Pass `--json` for structured metadata listing kept jobs, stripped jobs, stripped steps, warnings and the generated YAML.
 
 ## Verification
 
