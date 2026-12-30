@@ -434,6 +434,58 @@ con.close()
 	}
 }
 
+func TestExportRejectsInvalidVerifiedAtAndNormalizesSQLiteTimestamps(t *testing.T) {
+	for _, bad := range []string{"", "not-a-timestamp"} {
+		t.Run("reject_"+bad, func(t *testing.T) {
+			dbPath := filepath.Join(t.TempDir(), "bad_ts.sqlite")
+			script := `
+import sqlite3, sys
+con = sqlite3.connect(sys.argv[1])
+con.executescript("""
+CREATE TABLE recipes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ecosystem TEXT NOT NULL,
+    repo TEXT NOT NULL,
+    sha TEXT NOT NULL,
+    upstream_pkg TEXT NOT NULL,
+    image_tag TEXT NOT NULL,
+    dockerfile_text TEXT NOT NULL,
+    green_tests_json TEXT NOT NULL,
+    swap_hook TEXT NOT NULL,
+    test_cmd TEXT NOT NULL,
+    env_json TEXT NOT NULL DEFAULT '{}',
+    base_pass_count INTEGER NOT NULL,
+    base_runtime_s REAL NOT NULL,
+    admitted_via TEXT NOT NULL,
+    swap_proof_path TEXT NOT NULL DEFAULT '',
+    verified_at TEXT NOT NULL
+);
+""")
+con.execute(
+    "INSERT INTO recipes (ecosystem, repo, sha, upstream_pkg, image_tag, dockerfile_text, green_tests_json, swap_hook, test_cmd, env_json, base_pass_count, base_runtime_s, admitted_via, swap_proof_path, verified_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+    ("go", "homeport/dyff", "c9fbb041f0f075c2949bc04af8b10eb6009a756b", "github.com/spf13/pflag", "ck-frozen-go:1", "FROM ck-setup-base-go:v1\nRUN go mod download\n", '["./pkg/dyff"]', "gowork_replace", "go test", '{}', 2, 12.0, "deterministic", "/upstream", sys.argv[2]),
+)
+con.commit()
+con.close()
+`
+			if out, err := exec.Command("python3", "-c", script, dbPath, bad).CombinedOutput(); err != nil {
+				t.Fatalf("failed to create sqlite db: %v\n%s", err, string(out))
+			}
+			if _, err := exportRecipesFromSQLite(context.Background(), dbPath, ""); err == nil {
+				t.Fatalf("expected error for verified_at=%q, got nil", bad)
+			}
+		})
+	}
+
+	parsed, err := parseSQLiteVerifiedAt("2026-12-30 01:24:42")
+	if err != nil {
+		t.Fatalf("expected SQLite UTC timestamp to parse, got %v", err)
+	}
+	if got := parsed.Format("2006-01-02T15:04:05Z"); got != "2026-12-30T01:24:42Z" {
+		t.Fatalf("unexpected normalized timestamp %q", got)
+	}
+}
+
 func TestLookupSetupRecipesFromHTTPRegistry(t *testing.T) {
 	rubyRecipe := sampleSetupRecipe("ruby", "spandx/spandx", strings.Repeat("b", 40), []string{"public_suffix"})
 	expected := setupRecipeBundle{

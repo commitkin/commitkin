@@ -599,6 +599,19 @@ func ensureCompatibleMergedRecipe(existing, candidate setupRecipe) error {
 	}
 }
 
+func parseSQLiteVerifiedAt(raw string) (time.Time, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return time.Time{}, errors.New("missing verified_at timestamp")
+	}
+	for _, layout := range []string{time.RFC3339Nano, time.RFC3339, "2006-01-02 15:04:05"} {
+		if parsed, err := time.Parse(layout, trimmed); err == nil {
+			return parsed.UTC(), nil
+		}
+	}
+	return time.Time{}, fmt.Errorf("invalid verified_at timestamp %q", trimmed)
+}
+
 func exportRecipesFromSQLite(ctx context.Context, dbPath, ecosystemFilter string) (setupRecipeBundle, error) {
 	rows, err := readSQLiteRecipeRows(ctx, dbPath)
 	if err != nil {
@@ -617,6 +630,7 @@ func exportRecipesFromSQLite(ctx context.Context, dbPath, ecosystemFilter string
 		greens     map[string]bool
 		runtimes   []float64
 		dockerfile string
+		verifiedAt time.Time
 	}
 	order := []string{}
 	groups := map[string]*groupAcc{}
@@ -646,10 +660,11 @@ func exportRecipesFromSQLite(ctx context.Context, dbPath, ecosystemFilter string
 		if p := strings.TrimSpace(row.SwapProofPath); p != "" {
 			swapHooks["proof_path"] = p
 		}
-		verifiedAt := strings.TrimSpace(row.VerifiedAt)
-		if _, err := time.Parse(time.RFC3339, verifiedAt); err != nil {
-			verifiedAt = time.Now().UTC().Format(time.RFC3339)
+		verifiedTime, err := parseSQLiteVerifiedAt(row.VerifiedAt)
+		if err != nil {
+			return setupRecipeBundle{}, fmt.Errorf("recipe %s %s@%s: %w", eco, repo, sha, err)
 		}
+		verifiedAt := verifiedTime.Format(time.RFC3339)
 
 		candidate := setupRecipe{
 			SchemaVersion:      setupRecipeSchemaVersion,
@@ -676,6 +691,7 @@ func exportRecipesFromSQLite(ctx context.Context, dbPath, ecosystemFilter string
 				upstreams:  map[string]bool{},
 				greens:     map[string]bool{},
 				dockerfile: row.DockerfileText,
+				verifiedAt: verifiedTime,
 			}
 			groups[key] = acc
 		} else if err := ensureCompatibleMergedRecipe(acc.recipe, candidate); err != nil {
@@ -694,7 +710,8 @@ func exportRecipesFromSQLite(ctx context.Context, dbPath, ecosystemFilter string
 		if row.BasePassCount > acc.recipe.BasePassCount {
 			acc.recipe.BasePassCount = row.BasePassCount
 		}
-		if verifiedAt > acc.recipe.VerifiedAt {
+		if verifiedTime.After(acc.verifiedAt) {
+			acc.verifiedAt = verifiedTime
 			acc.recipe.VerifiedAt = verifiedAt
 		}
 	}
