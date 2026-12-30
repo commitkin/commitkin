@@ -37,6 +37,18 @@ class ComparisonTest < ActiveSupport::TestCase
     assert_equal [ consumer, "comparison", "m" * 40, consumer.locked_version ], [ execution.consumer, execution.kind, execution.candidate_sha, execution.locked_version ]
   end
 
+  test "dispatching a comparison keeps an enabled consumer's explicit command ahead of a matched setup recipe" do
+    consumer = create(:consumer, :enabled, library: @library, command: "bundle exec rspec spec/explicit")
+    create(:setup_recipe, ecosystem: "ruby", consumer_repo: consumer.repository.full_name,
+      test_cmd: "bundle exec rspec", upstream_packages: [ @library.name ])
+    stub_pull_request
+
+    Comparison.refresh(@library, 31)
+
+    execution = @library.comparisons.sole.executions.sole
+    assert_equal "bundle exec rspec spec/explicit", execution.command
+  end
+
   test "a Go PR dispatches direct consumers ahead of indirect ones while keeping full coverage" do
     go_repo = create(:repository, github_installation: @repository.github_installation, default_branch: "main")
     go_library = create(:library, ecosystem: "go", name: "example.com/lib", manifest_path: "go.mod", repository: go_repo)

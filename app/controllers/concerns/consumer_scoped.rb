@@ -15,6 +15,10 @@ module ConsumerScoped
     @repository_name = @consumer.repository.full_name
     @default_image = RunnerRelease.default_image(@consumer.library)
     @verification = @consumer.latest_verification
-    @setup_recipe = SetupRecipe.latest_for_consumer_repo(@consumer.library.ecosystem, @repository_name)
+    @setup_recipe = @consumer.matched_setup_recipe
+    if @setup_recipe && @consumer.command.blank? && @consumer.errors.empty? && @consumer.accepts_recipe_command?(@setup_recipe)
+      @prefill_command = @setup_recipe.test_cmd
+      @prefill_framework = @consumer.effective_framework(setup_recipe: @setup_recipe)
+    end
   end
 end

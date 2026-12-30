@@ -65,6 +65,7 @@
       <div class="execution-list">
         <% @executions.each do |execution| %>
           <% app = execution.consumer.repository %>
+          <% recipe = @recipes_by_consumer[app.full_name.downcase] %>
           <% sides = %w[base candidate].filter_map do |side|
                attempts = execution.attempts(side)
                retry_reason = execution.evidence.dig("retries", side)
@@ -72,10 +73,18 @@
              end %>
           <article class="execution-list__item stack">
             <div class="cluster execution__header">
-              <h3><%= app.full_name %></h3>
+              <div class="cluster">
+                <h3><%= app.full_name %></h3>
+                <% if recipe %>
+                  <%= link_to verified_recipe_badge, setup_recipe_path(recipe), class: "recipe-badge-link" %>
+                <% end %>
+              </div>
               <%= execution_badge(execution.status) %>
             </div>
             <p class="meta"><%= t(@comparison.library.requires_minimum_version? ? ".go_execution_meta_html" : ".execution_meta_html", version: execution.locked_version, command: tag.code(execution.command)) %></p>
+            <% if recipe %>
+              <%= render "recipe_summary", recipe:, max_targets: 3 %>
+            <% end %>
             <% if @comparison.library.requires_minimum_version? && (version = execution.selected_version) %>
               <p class="meta"><%= t(".go_selected", version:) %></p>
             <% end %>

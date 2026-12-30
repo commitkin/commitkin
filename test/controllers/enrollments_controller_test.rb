@@ -87,6 +87,27 @@ class EnrollmentsControllerTest < ActionDispatch::IntegrationTest
     assert_equal @user, enrollment.producer_approved_by
   end
 
+  test "an active enrollment surfaces matching verified setup recipes for public apps and active matches" do
+    library = create(:library, repository: @producer)
+    app = create(:repository, private: false)
+    enrollment = create(:enrollment, producer: @producer, app:)
+    create(:consumer, library:, repository: app, enrollment:)
+    recipe = create(:setup_recipe, ecosystem: "ruby", consumer_repo: app.full_name,
+      base_pass_count: 33, median_runtime_s: 9.4, green_tests: [ "spec/app_spec.rb" ],
+      upstream_packages: [ library.name ])
+    stub_github_access(@user, repositories: [ @producer, app ], installations: [ @producer.github_installation, app.github_installation ])
+    stub_github_organization_membership(@user, app.owner, role: "admin")
+    stub_github_installation_token(app.github_installation)
+    stub_request(:get, "https://api.github.com/repos/#{app.full_name}").to_return_json(body: { private: false })
+
+    get enrollment_path(enrollment)
+
+    assert_response :success
+    assert_select "a.recipe-badge-link[href=?]", setup_recipe_path(recipe), minimum: 1
+    assert_includes response.body, "33 passing tests"
+    assert_includes response.body, "spec/app_spec.rb"
+  end
+
   test "cached admin status can display producer approval but cannot authorize it after demotion" do
     create(:library, repository: @producer)
     enrollment = create(:enrollment, producer: @producer, app: create(:repository, private: true), producer_approved_at: nil)

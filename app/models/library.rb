@@ -1,4 +1,5 @@
 require "pathname"
+require "shellwords"
 
 class Library < ApplicationRecord
   self.inheritance_column = :ecosystem
@@ -96,6 +97,59 @@ class Library < ApplicationRecord
   # The runner workflow reads each ecosystem's settings as COMMITKIN_<ECOSYSTEM>_*.
   def workflow_variable(name)
     name.sub("COMMITKIN_", "COMMITKIN_#{ecosystem.upcase}_")
+  end
+
+  def native_ci_ecosystem
+    SetupRecipe.supported_ecosystem(ecosystem)
+  end
+
+  def native_ci_supported?
+    native_ci_ecosystem.present?
+  end
+
+  def native_ci_override_snippet(workdir: nil)
+    target_ecosystem = native_ci_ecosystem
+    return unless target_ecosystem
+
+    lines = [
+      "- uses: commitkin/commitkin/actions/override@master",
+      "  with:",
+      "    ecosystem: #{target_ecosystem}",
+      "    package: #{yaml_inline_scalar(name)}",
+      "    repo: #{yaml_inline_scalar(repository.full_name)}",
+      "    ref: ${{ inputs.commitkin_ref }}"
+    ]
+    normalized_workdir = workdir.to_s.strip.presence
+    lines << "    workdir: #{yaml_inline_scalar(normalized_workdir)}" if normalized_workdir && normalized_workdir != "."
+    lines.join("\n")
+  end
+
+  def native_ci_workflow_dispatch_snippet
+    return unless native_ci_supported?
+
+    <<~YAML.chomp
+      on:
+        workflow_dispatch:
+          inputs:
+            commitkin_ref:
+              description: Upstream ref or commit SHA to test
+              required: true
+    YAML
+  end
+
+  def native_ci_shadow_workflow_command(workdir: nil)
+    target_ecosystem = native_ci_ecosystem
+    return unless target_ecosystem
+
+    parts = [
+      "commitkin shadow-workflow",
+      "--ecosystem #{target_ecosystem}",
+      "--package #{Shellwords.escape(name)}"
+    ]
+    normalized_workdir = workdir.to_s.strip.presence
+    parts << "--workdir #{Shellwords.escape(normalized_workdir)}" if normalized_workdir && normalized_workdir != "."
+    parts << "--output .github/workflows/commitkin-shadow.yml"
+    parts.join(" ")
   end
 
   # Whether each setup step is done: the App reaches another repository, a lockfile there uses
@@ -218,6 +272,13 @@ class Library < ApplicationRecord
   # Workspace globs may start with ./ or end with /, which File.fnmatch? would match literally.
   def workspace_glob?(pattern, relative)
     File.fnmatch?(Pathname.new(pattern).cleanpath.to_s, relative, WORKSPACE_GLOB)
+  end
+
+  def yaml_inline_scalar(value)
+    text = value.to_s
+    return text if text.match?(/\A[A-Za-z0-9][A-Za-z0-9_.\/-]*\z/) && !%w[true false null yes no on off].include?(text.downcase)
+
+    text.to_json
   end
 end
 

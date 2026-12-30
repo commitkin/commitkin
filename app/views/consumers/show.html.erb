@@ -46,7 +46,23 @@
             · <%= t("setup_recipes.shared.runtime_seconds", seconds: format("%.1f", @setup_recipe.median_runtime_s)) %>
           </dd>
         </div>
+        <div>
+          <dt><%= t(".shared_recipe.green_tests") %></dt>
+          <dd>
+            <div class="recipe-packages">
+              <% @setup_recipe.green_tests.first(4).each do |target| %>
+                <code><%= target %></code>
+              <% end %>
+              <% if @setup_recipe.green_tests.size > 4 %>
+                <%= link_to t("setup_recipes.shared.more_targets", count: @setup_recipe.green_tests.size - 4), setup_recipe_path(@setup_recipe), class: "text-link" %>
+              <% end %>
+            </div>
+          </dd>
+        </div>
       </dl>
+      <% if @consumer.command.present? %>
+        <p class="meta"><%= t(".shared_recipe.explicit_precedence_html", command: tag.code(@consumer.command)) %></p>
+      <% end %>
     </section>
   <% end %>
 
@@ -89,16 +105,23 @@
       <% end %>
       <%= form_with model: @consumer, url: consumer_verification_path(@consumer), method: :post, class: "form" do |form| %>
         <% if @consumer.frameworks.any? %>
-          <%= render "field", form:, attribute: :framework, choices: @consumer.frameworks.map { |key| [ t(".verify.frameworks.#{key}"), key ] } %>
+          <% selected_framework = @consumer.framework.presence || @prefill_framework %>
+          <%= render "field", form:, attribute: :framework,
+            choices: options_for_select(@consumer.frameworks.map { |key| [ t(".verify.frameworks.#{key}"), key ] }, selected_framework) %>
         <% end %>
-        <%= render "field", form:, attribute: :command, hint: t(".verify.#{@consumer.library.ecosystem}_hint"), required: true,
-          placeholder: t(".verify.#{@consumer.library.ecosystem}_placeholder"), autocomplete: "off", spellcheck: false %>
+        <% command_hint = @prefill_command ? t(".verify.recipe_prefill_hint", hint: t(".verify.#{@consumer.library.ecosystem}_hint")) : t(".verify.#{@consumer.library.ecosystem}_hint") %>
+        <% command_options = { hint: command_hint, required: true,
+          placeholder: t(".verify.#{@consumer.library.ecosystem}_placeholder"), autocomplete: "off", spellcheck: false } %>
+        <% command_options[:value] = @prefill_command if @prefill_command %>
+        <%= render "field", form:, attribute: :command, **command_options %>
         <div class="form__actions">
           <%= form.submit t(".verify.submit"), disabled: @consumer.discovery_issue?, class: "btn btn--primary" %>
         </div>
       <% end %>
     </section>
   <% end %>
+
+  <%= render "native_ci_action", library: @consumer.library, consumer: @consumer %>
 
   <% if @verification %>
     <section class="stack" aria-labelledby="attempt">

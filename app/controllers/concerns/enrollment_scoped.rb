@@ -22,13 +22,17 @@ module EnrollmentScoped
 
   def load_enrollment_page
     @active = @enrollment.active?
+    library = @enrollment.producer&.library
     if @producer
       @public_app_name = @enrollment.public_app_name
       @can_approve = !@enrollment.producer_approved? && @producer.library.present?
+      @producer_setup_recipe = SetupRecipe.latest_for_consumer_repo(library.ecosystem, @public_app_name) if library && @public_app_name
     end
+    @recipes_by_consumer = {}
     return unless @active && @apps.any?
 
     @matches = @enrollment.consumers.where(repository: @apps).includes(repository: { github_installation: :account }).to_a
+    @recipes_by_consumer = SetupRecipe.latest_by_consumer_repo(library.ecosystem, @matches.map { it.repository.full_name }) if library
   end
 
   def consent_options

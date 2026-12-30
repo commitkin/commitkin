@@ -60,4 +60,34 @@
 		display: grid;
 		gap: var(--space-xs);
 	}
+
+	.recipe-inline-meta {
+		overflow-wrap: anywhere;
+	}
+
+	.native-ci__header {
+		align-items: flex-start;
+		justify-content: space-between;
+	}
+
+	.native-ci__copy {
+		--stack-space: var(--space-2xs);
+		max-width: 48rem;
+	}
+
+	.native-ci__step,
+	.native-ci__shadow {
+		--stack-space: var(--space-xs);
+	}
+
+	.native-ci__shadow {
+		padding-block-start: var(--space-m);
+		border-block-start: 1px solid var(--line);
+	}
+
+	.native-ci__label {
+		font-size: var(--font-size-small);
+		font-weight: 600;
+		color: var(--text-strong);
+	}
 }

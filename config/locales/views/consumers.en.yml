@@ -10,6 +10,8 @@ en:
         image: Base image
         test_cmd: Verified test command
         metrics: Verified suite
+        green_tests: Green test targets
+        explicit_precedence_html: "Configured test command %{command} takes precedence over the shared recipe default."
         inspect: Inspect full recipe
       php_selected: "Composer selected the packaged library at %{version}."
       go_selected: "Go selected %{version} during this verification."
@@ -81,6 +83,7 @@ en:
         rust_placeholder: cargo test
         rubygems_hint: Start with bundle exec rspec, bin/rails test, bundle exec rails test, or bundle exec rake test.
         rubygems_placeholder: bundle exec rspec spec/billing
+        recipe_prefill_hint: "Pre-filled from the verified shared setup recipe — edit anytime. %{hint}"
         submit: Verify command
         disable: Stop testing this app
         disable_confirm: Stop testing this app? Running checks for it are cancelled.

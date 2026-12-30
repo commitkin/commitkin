@@ -44,6 +44,37 @@ class Consumer < ApplicationRecord
     Shellwords.split(command)
   end
 
+  def matched_setup_recipe
+    SetupRecipe.latest_for_consumer_repo(library.ecosystem, repository.full_name)
+  end
+
+  # Explicit consumer configuration always takes precedence over shared setup recipe defaults.
+  def effective_command(setup_recipe: matched_setup_recipe)
+    command.presence || setup_recipe&.test_cmd.presence
+  end
+
+  def effective_framework(setup_recipe: matched_setup_recipe)
+    return framework if framework.present?
+    return if frameworks.empty? || setup_recipe.nil?
+
+    inferred_framework(setup_recipe.test_cmd)
+  end
+
+  def accepts_recipe_command?(setup_recipe)
+    return false if setup_recipe&.test_cmd.blank?
+
+    args = Shellwords.split(setup_recipe.test_cmd)
+    candidate_framework = effective_framework(setup_recipe:) || frameworks.first
+    library.test_command?(args, candidate_framework)
+  rescue ArgumentError
+    false
+  end
+
+  def native_ci_workdir
+    dir = File.dirname(lockfile.to_s)
+    dir unless dir.blank? || dir == "."
+  end
+
   def latest_verification
     executions.verification.order(created_at: :desc).first
   end
@@ -100,6 +131,19 @@ class Consumer < ApplicationRecord
 
   def erase_execution_details
     Execution.erase_consumer_details!(executions)
+  end
+
+  def inferred_framework(test_cmd)
+    args = Shellwords.split(test_cmd.to_s)
+    if library.ecosystem == "python"
+      return "pytest" if args.first == "pytest" || args.first(3) == %w[python -m pytest]
+      return "unittest" if args.first(3) == %w[python -m unittest]
+    elsif library.ecosystem == "npm"
+      return "node" if args.first(2) == %w[node --test]
+    end
+    nil
+  rescue ArgumentError
+    nil
   end
 end
 

@@ -59,6 +59,25 @@ class ComparisonsControllerTest < ActionDispatch::IntegrationTest
     get comparison_path(comparison)
 
     assert_select "p", "#{I18n.t("checks.success", count: 1)} #{I18n.t("checks.untested", count: 1)}"
+    assert_select ".recipe-badge-link", count: 0
+  end
+
+  test "a run page surfaces matched verified setup recipes on executions" do
+    comparison = create(:comparison, library: @library, status: "completed", conclusion: "success", completed_at: Time.current)
+    consumer = create(:consumer, :enabled, library: @library)
+    create(:execution, kind: "comparison", comparison:, consumer:, status: "pass", finished_at: Time.current, candidate_sha: comparison.merge_sha)
+    recipe = create(:setup_recipe, ecosystem: "ruby", consumer_repo: consumer.repository.full_name,
+      base_pass_count: 42, median_runtime_s: 11.5, green_tests: [ "spec/checkout_spec.rb" ],
+      upstream_packages: [ @library.name ])
+    stub_github_access(@user, repositories: [ @producer, consumer.repository ])
+
+    get comparison_path(comparison)
+
+    assert_response :success
+    assert_select "a.recipe-badge-link[href=?]", setup_recipe_path(recipe)
+    assert_includes response.body, "42 passing tests"
+    assert_includes response.body, "11.5s offline"
+    assert_includes response.body, "spec/checkout_spec.rb"
   end
 
   test "a run of an invisible package is not found" do

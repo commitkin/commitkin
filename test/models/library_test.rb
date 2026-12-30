@@ -169,6 +169,48 @@ class LibraryTest < ActiveSupport::TestCase
     end
   end
 
+  test "native CI action snippets and shadow-workflow commands render valid YAML for every supported ecosystem" do
+    cases = [
+      { ecosystem: "npm", name: "@acme/tool", manifest_path: "package.json", expected_eco: "npm" },
+      { ecosystem: "python", name: "checkout-prices", manifest_path: "pyproject.toml", expected_eco: "python" },
+      { ecosystem: "go", name: "example.org/prices", manifest_path: "go.mod", expected_eco: "go" },
+      { ecosystem: "rust", name: "chrono", manifest_path: "Cargo.toml", expected_eco: "rust" },
+      { ecosystem: "rubygems", name: "pricing", manifest_path: "pricing.gemspec", expected_eco: "ruby" }
+    ]
+
+    cases.each do |entry|
+      library = build(:library, repository: repositories(:one), ecosystem: entry[:ecosystem], name: entry[:name], manifest_path: entry[:manifest_path])
+      assert library.native_ci_supported?, entry[:ecosystem]
+
+      snippet = library.native_ci_override_snippet
+      parsed = YAML.safe_load(snippet)
+      assert_equal 1, parsed.size
+      step = parsed.first
+      assert_equal "commitkin/commitkin/actions/override@master", step["uses"]
+      assert_equal entry[:expected_eco], step.dig("with", "ecosystem")
+      assert_equal entry[:name], step.dig("with", "package")
+      assert_equal repositories(:one).full_name, step.dig("with", "repo")
+      assert_equal "${{ inputs.commitkin_ref }}", step.dig("with", "ref")
+      assert_nil step.dig("with", "workdir")
+
+      shadow_cmd = library.native_ci_shadow_workflow_command
+      assert_includes shadow_cmd, "commitkin shadow-workflow"
+      assert_includes shadow_cmd, "--ecosystem #{entry[:expected_eco]}"
+      assert_includes shadow_cmd, "--package #{Shellwords.escape(entry[:name])}"
+      assert_includes shadow_cmd, "--output .github/workflows/commitkin-shadow.yml"
+    end
+
+    nested = build(:library, repository: repositories(:one), ecosystem: "go", name: "example.org/prices", manifest_path: "go.mod")
+    nested_step = YAML.safe_load(nested.native_ci_override_snippet(workdir: "services/api")).first
+    assert_equal "services/api", nested_step.dig("with", "workdir")
+    assert_includes nested.native_ci_shadow_workflow_command(workdir: "services/api"), "--workdir services/api"
+
+    php_library = build(:library, repository: repositories(:one), ecosystem: "php", name: "acme/prices", manifest_path: "composer.json")
+    assert_not php_library.native_ci_supported?
+    assert_nil php_library.native_ci_override_snippet
+    assert_nil php_library.native_ci_shadow_workflow_command
+  end
+
   private
 
   # A nil body stubs a file that does not exist.

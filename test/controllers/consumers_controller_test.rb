@@ -95,8 +95,10 @@ class ConsumersControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "a consumer with a matching verified shared recipe surfaces it with a link to inspect" do
-    stub_github_organization_membership(@user, @producer.owner, role: "member")
+    stub_github_organization_membership(@user, @producer.owner, role: "admin")
     recipe = create(:setup_recipe, ecosystem: "ruby", consumer_repo: @app.full_name,
+      test_cmd: "bundle exec rspec", base_pass_count: 48, median_runtime_s: 15.2,
+      green_tests: [ "spec/checkout_spec.rb", "spec/pricing_spec.rb" ],
       upstream_packages: [ @consumer.library.name ])
 
     get consumer_path(@consumer)
@@ -104,5 +106,80 @@ class ConsumersControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "#shared-recipe", I18n.t("consumers.show.shared_recipe.heading")
     assert_select "a[href=?]", setup_recipe_path(recipe), text: I18n.t("consumers.show.shared_recipe.inspect")
+    assert_includes response.body, "48 passing tests"
+    assert_includes response.body, "15.2s offline"
+    assert_select "section[aria-labelledby=shared-recipe] code", text: "spec/checkout_spec.rb"
+    assert_select "section[aria-labelledby=shared-recipe] code", text: "spec/pricing_spec.rb"
+    assert_select "input#consumer_command[value=?]", "bundle exec rspec"
+  end
+
+  test "an already-configured consumer preserves its explicit command ahead of a matched shared recipe" do
+    stub_github_organization_membership(@user, @producer.owner, role: "admin")
+    @consumer.update!(state: "enabled", configuration_key: SecureRandom.uuid, command: "bundle exec rspec spec/custom")
+    create(:setup_recipe, ecosystem: "ruby", consumer_repo: @app.full_name,
+      test_cmd: "bundle exec rspec", upstream_packages: [ @consumer.library.name ])
+
+    get consumer_path(@consumer)
+
+    assert_response :success
+    assert_select "input#consumer_command[value=?]", "bundle exec rspec spec/custom"
+    assert_includes response.body, "bundle exec rspec spec/custom"
+    assert_includes response.body, "takes precedence"
+  end
+
+  test "a consumer without a matching setup recipe omits the shared recipe card" do
+    stub_github_organization_membership(@user, @producer.owner, role: "member")
+
+    get consumer_path(@consumer)
+
+    assert_response :success
+    assert_select "#shared-recipe", count: 0
+  end
+
+  test "consumer setup renders the pre-filled Native CI Action snippet for npm, Python, Go, Rust, and Ruby and omits it for PHP" do
+    stub_github_organization_membership(@user, @producer.owner, role: "admin")
+    cases = [
+      { ecosystem: "npm", klass: Library::Npm, name: "@acme/tool", manifest_path: "package.json", lockfile: "apps/web/package-lock.json", expected_eco: "npm", expected_workdir: "apps/web" },
+      { ecosystem: "python", klass: Library::Python, name: "gridformat", manifest_path: "pyproject.toml", lockfile: "uv.lock", expected_eco: "python" },
+      { ecosystem: "go", klass: Library::Go, name: "example.org/prices", manifest_path: "go.mod", lockfile: "go.mod", expected_eco: "go" },
+      { ecosystem: "rust", klass: Library::Rust, name: "chrono", manifest_path: "Cargo.toml", lockfile: "Cargo.lock", expected_eco: "rust" },
+      { ecosystem: "rubygems", klass: Library::RubyGems, name: "pricing", manifest_path: "pricing.gemspec", lockfile: "Gemfile.lock", expected_eco: "ruby" }
+    ]
+
+    cases.each do |entry|
+      @consumer.library.becomes!(entry[:klass]).update!(ecosystem: entry[:ecosystem], name: entry[:name], manifest_path: entry[:manifest_path])
+      @consumer.reload.update!(lockfile: entry[:lockfile], command: nil, framework: nil, state: "discovered", configuration_key: nil)
+
+      get consumer_path(@consumer)
+
+      assert_response :success
+      assert_select "section[aria-labelledby=native-ci]" do
+        assert_select "[data-controller=clipboard]", count: 3
+        assert_select "button[data-action='clipboard#copy']", count: 3
+        assert_select "details.disclosure code", text: /commitkin_ref:/
+      end
+      snippet = css_select("section[aria-labelledby=native-ci] .native-ci__step > .code-block code").sole.text
+      parsed = YAML.safe_load(snippet).sole
+      assert_equal "commitkin/commitkin/actions/override@master", parsed["uses"]
+      assert_equal entry[:expected_eco], parsed.dig("with", "ecosystem")
+      assert_equal entry[:name], parsed.dig("with", "package")
+      assert_equal "${{ inputs.commitkin_ref }}", parsed.dig("with", "ref")
+      if entry[:expected_workdir]
+        assert_equal entry[:expected_workdir], parsed.dig("with", "workdir")
+      else
+        assert_nil parsed.dig("with", "workdir")
+      end
+      shadow = css_select("section[aria-labelledby=native-ci] .native-ci__shadow code").sole.text
+      assert_includes shadow, "commitkin shadow-workflow"
+      assert_includes shadow, "--ecosystem #{entry[:expected_eco]}"
+    end
+
+    @consumer.library.becomes!(Library::PHP).update!(ecosystem: "php", name: "acme/prices", manifest_path: "composer.json")
+    @consumer.reload.update!(lockfile: "composer.lock")
+
+    get consumer_path(@consumer)
+
+    assert_response :success
+    assert_select "section[aria-labelledby=native-ci]", count: 0
   end
 end
