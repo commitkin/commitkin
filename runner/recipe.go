@@ -36,7 +36,7 @@ const (
 
 var (
 	setupRecipeEcosystems = []string{"npm", "python", "go", "rust", "ruby"}
-	setupRecipeAdmissions = []string{"deterministic", "quarantine", "ai_turn_1", "ai_turn_2", "ai_turn_3", "manual"}
+	setupRecipeAdmissions = []string{"deterministic", "quarantine", "micro_slice", "ai_turn_1", "ai_turn_2", "ai_turn_3", "manual"}
 	setupRecipeSwapHooks  = []string{
 		"node_modules_mount",
 		"pythonpath_sitecustomize",
@@ -97,6 +97,7 @@ type sqliteRecipeRow struct {
 	SwapProofPath      string  `json:"swap_proof_path"`
 	VerifiedAt         string  `json:"verified_at"`
 	ImmutabilitySHA256 string  `json:"immutability_sha256,omitempty"`
+	SliceMetaJSON      string  `json:"slice_meta_json,omitempty"`
 }
 
 type setupRecipeIndex map[string]map[string][]setupRecipe
@@ -305,20 +306,20 @@ func isSQLiteFile(path string) bool {
 	return err == nil && n == 16 && bytes.Equal(header, []byte("SQLite format 3\x00"))
 }
 
-const sqliteReadRecipesSQL = `SELECT
-  ecosystem, repo, sha, upstream_pkg, image_tag, dockerfile_text,
+const sqliteBaseRecipeColumns = `ecosystem, repo, sha, upstream_pkg, image_tag, dockerfile_text,
   green_tests_json, swap_hook, test_cmd, env_json,
-  base_pass_count, base_runtime_s, admitted_via, swap_proof_path, verified_at
-FROM recipes
-ORDER BY ecosystem, repo, sha, upstream_pkg;`
+  base_pass_count, base_runtime_s, admitted_via, swap_proof_path, verified_at`
 
-const sqliteReadRecipesWithDigestSQL = `SELECT
-  ecosystem, repo, sha, upstream_pkg, image_tag, dockerfile_text,
-  green_tests_json, swap_hook, test_cmd, env_json,
-  base_pass_count, base_runtime_s, admitted_via, swap_proof_path, verified_at,
-  immutability_sha256
-FROM recipes
-ORDER BY ecosystem, repo, sha, upstream_pkg;`
+func buildSQLiteReadRecipesSQL(hasDigest, hasSliceMeta bool) string {
+	cols := sqliteBaseRecipeColumns
+	if hasDigest {
+		cols += ", immutability_sha256"
+	}
+	if hasSliceMeta {
+		cols += ", slice_meta_json"
+	}
+	return "SELECT " + cols + " FROM recipes ORDER BY ecosystem, repo, sha, upstream_pkg;"
+}
 
 const sqliteReadRecipesPy = `
 import json, sqlite3, sys
@@ -326,7 +327,11 @@ uri = "file:" + sys.argv[1] + "?mode=ro"
 con = sqlite3.connect(uri, uri=True)
 con.row_factory = sqlite3.Row
 cols = {r[1] for r in con.execute("PRAGMA table_info(recipes)")}
-extra = ", immutability_sha256" if "immutability_sha256" in cols else ""
+extra = ""
+if "immutability_sha256" in cols:
+    extra += ", immutability_sha256"
+if "slice_meta_json" in cols:
+    extra += ", slice_meta_json"
 rows = con.execute(
     "SELECT ecosystem, repo, sha, upstream_pkg, image_tag, dockerfile_text, "
     "green_tests_json, swap_hook, test_cmd, env_json, base_pass_count, "
@@ -351,7 +356,8 @@ func readSQLiteRecipeRows(ctx context.Context, dbPath string) ([]sqliteRecipeRow
 
 	var out []byte
 	if sqliteBin, lookErr := exec.LookPath("sqlite3"); lookErr == nil {
-		query := sqliteReadRecipesSQL
+		hasDigest := false
+		hasSliceMeta := false
 		pragmaCmd := exec.CommandContext(ctx, sqliteBin, "-readonly", "-json", absPath, "PRAGMA table_info(recipes);")
 		if pragmaOut, pragmaErr := pragmaCmd.Output(); pragmaErr == nil {
 			var cols []struct {
@@ -359,13 +365,16 @@ func readSQLiteRecipeRows(ctx context.Context, dbPath string) ([]sqliteRecipeRow
 			}
 			if json.Unmarshal(bytes.TrimSpace(pragmaOut), &cols) == nil {
 				for _, col := range cols {
-					if col.Name == "immutability_sha256" {
-						query = sqliteReadRecipesWithDigestSQL
-						break
+					switch col.Name {
+					case "immutability_sha256":
+						hasDigest = true
+					case "slice_meta_json":
+						hasSliceMeta = true
 					}
 				}
 			}
 		}
+		query := buildSQLiteReadRecipesSQL(hasDigest, hasSliceMeta)
 		cmd := exec.CommandContext(ctx, sqliteBin, "-readonly", "-json", absPath, query)
 		var stderr bytes.Buffer
 		cmd.Stderr = &stderr
@@ -601,6 +610,16 @@ func isAptHousekeeping(fields []string) bool {
 	return false
 }
 
+func compactNonEmptyStrings(items []string) []string {
+	var out []string
+	for _, item := range items {
+		if trimmed := strings.TrimSpace(item); trimmed != "" {
+			out = append(out, trimmed)
+		}
+	}
+	return out
+}
+
 func parseGreenTestsJSON(raw string) []string {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
@@ -609,12 +628,52 @@ func parseGreenTestsJSON(raw string) []string {
 	var obj struct {
 		GreenTargets []string `json:"green_targets"`
 	}
-	if err := json.Unmarshal([]byte(trimmed), &obj); err == nil && len(obj.GreenTargets) > 0 {
-		return obj.GreenTargets
+	if err := json.Unmarshal([]byte(trimmed), &obj); err == nil {
+		if targets := compactNonEmptyStrings(obj.GreenTargets); len(targets) > 0 {
+			return targets
+		}
 	}
 	var arr []string
-	if err := json.Unmarshal([]byte(trimmed), &arr); err == nil && len(arr) > 0 {
-		return arr
+	if err := json.Unmarshal([]byte(trimmed), &arr); err == nil {
+		if targets := compactNonEmptyStrings(arr); len(targets) > 0 {
+			return targets
+		}
+	}
+	return nil
+}
+
+func parseMicroSliceTestFiles(greenTestsJSON, sliceMetaJSON string) []string {
+	if trimmed := strings.TrimSpace(greenTestsJSON); trimmed != "" {
+		var obj struct {
+			MicroSlice struct {
+				TestFiles []string `json:"test_files"`
+			} `json:"micro_slice"`
+		}
+		if err := json.Unmarshal([]byte(trimmed), &obj); err == nil {
+			if files := compactNonEmptyStrings(obj.MicroSlice.TestFiles); len(files) > 0 {
+				return files
+			}
+		}
+	}
+	if trimmed := strings.TrimSpace(sliceMetaJSON); trimmed != "" {
+		var meta struct {
+			TestFiles []string `json:"test_files"`
+		}
+		if err := json.Unmarshal([]byte(trimmed), &meta); err == nil {
+			if files := compactNonEmptyStrings(meta.TestFiles); len(files) > 0 {
+				return files
+			}
+		}
+	}
+	return nil
+}
+
+func extractSQLiteRowGreenTargets(row sqliteRecipeRow) []string {
+	if targets := parseGreenTestsJSON(row.GreenTestsJSON); len(targets) > 0 {
+		return targets
+	}
+	if strings.TrimSpace(row.AdmittedVia) == "micro_slice" {
+		return parseMicroSliceTestFiles(row.GreenTestsJSON, row.SliceMetaJSON)
 	}
 	return nil
 }
@@ -717,7 +776,7 @@ func exportRecipesFromSQLite(ctx context.Context, dbPath, ecosystemFilter string
 		if strings.TrimSpace(row.EnvJSON) != "" {
 			_ = json.Unmarshal([]byte(row.EnvJSON), &envMap)
 		}
-		greenTargets := parseGreenTestsJSON(row.GreenTestsJSON)
+		greenTargets := extractSQLiteRowGreenTargets(row)
 		swapHooks := map[string]string{"strategy": strings.TrimSpace(row.SwapHook)}
 		if p := strings.TrimSpace(row.SwapProofPath); p != "" {
 			swapHooks["proof_path"] = p

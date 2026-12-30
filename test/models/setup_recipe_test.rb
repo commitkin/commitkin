@@ -181,4 +181,28 @@ class SetupRecipeTest < ActiveSupport::TestCase
     assert_equal 99, existing.reload.base_pass_count
     assert_equal [ "github.com/spf13/cobra", "github.com/spf13/pflag" ], existing.upstream_packages
   end
+
+  test "accepts micro_slice admission stage through validations, database constraint, and bundle import" do
+    payload = {
+      "schema_version" => SetupRecipe::SCHEMA_VERSION,
+      "recipes" => [
+        build(:setup_recipe,
+          ecosystem: "go",
+          consumer_repo: "go-dev-frame/sponge",
+          admitted_via: "micro_slice",
+          green_tests: [ "pkg/goredis/goredis_test.go" ]).to_recipe_hash
+          .merge("upstream_packages" => [ "github.com/redis/go-redis/v9" ])
+      ]
+    }
+
+    result = SetupRecipe.import_bundle!(payload)
+    recipe = result[:recipes].sole
+    assert_equal 1, result[:created_count]
+    assert_equal "micro_slice", recipe.reload.admitted_via
+    assert_equal [ "pkg/goredis/goredis_test.go" ], recipe.green_tests
+
+    assert_raises(ActiveRecord::StatementInvalid) do
+      recipe.update_column(:admitted_via, "invalid_stage")
+    end
+  end
 end

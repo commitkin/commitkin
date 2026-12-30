@@ -9,6 +9,7 @@ en:
     admission_stages:
       deterministic: Deterministic
       quarantine: Quarantined
+      micro_slice: Micro-slice
       ai_turn_1: AI turn 1
       ai_turn_2: AI turn 2
       ai_turn_3: AI turn 3

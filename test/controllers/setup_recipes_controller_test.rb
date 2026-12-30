@@ -54,4 +54,20 @@ class SetupRecipesControllerTest < ActionDispatch::IntegrationTest
     get setup_recipe_path(SecureRandom.uuid)
     assert_response :not_found
   end
+
+  test "index and show display Micro-slice badge for micro_slice recipes" do
+    recipe = create(:setup_recipe,
+      ecosystem: "ruby",
+      consumer_repo: "jnunemaker/httparty",
+      admitted_via: "micro_slice",
+      upstream_packages: [ "erb" ])
+
+    get setup_recipes_path
+    assert_response :success
+    assert_select ".badge--caution", text: I18n.t("setup_recipes.admission_stages.micro_slice")
+
+    get setup_recipe_path(recipe)
+    assert_response :success
+    assert_select ".badge--caution", text: "Micro-slice"
+  end
 end
