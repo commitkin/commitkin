@@ -431,6 +431,70 @@ func TestOverrideNpmPnpmDirectorySymlinkAndRevert(t *testing.T) {
 	}
 }
 
+func TestOverrideNpmPreservesNestedNodeModulesAndRevert(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("node not installed")
+	}
+	root := t.TempDir()
+	upstreamDir := filepath.Join(root, "upstream-nested")
+	consumerDir := filepath.Join(root, "consumer-nested")
+
+	// Upstream package requires two dependencies that live in the installed package's nested node_modules.
+	writeTestFile(t, filepath.Join(upstreamDir, "package.json"), `{"name":"demo-lib","version":"2.0.0","main":"index.js"}`)
+	writeTestFile(t, filepath.Join(upstreamDir, "index.js"), `
+const shared = require("shared-dep");
+const onlyNested = require("only-nested-dep");
+module.exports = () => "override:" + shared() + ":" + onlyNested();
+`)
+
+	// Consumer root has shared-dep@1.0.0 hoisted; demo-lib has shared-dep@2.0.0 and only-nested-dep nested inside its own node_modules.
+	writeTestFile(t, filepath.Join(consumerDir, "package.json"), `{"name":"consumer","version":"1.0.0","dependencies":{"demo-lib":"1.0.0","shared-dep":"1.0.0"}}`)
+	writeTestFile(t, filepath.Join(consumerDir, "node_modules", "shared-dep", "package.json"), `{"name":"shared-dep","version":"1.0.0","main":"index.js"}`)
+	writeTestFile(t, filepath.Join(consumerDir, "node_modules", "shared-dep", "index.js"), `module.exports = () => "hoisted-v1";`)
+
+	installedPkg := filepath.Join(consumerDir, "node_modules", "demo-lib")
+	writeTestFile(t, filepath.Join(installedPkg, "package.json"), `{"name":"demo-lib","version":"1.0.0","main":"index.js"}`)
+	writeTestFile(t, filepath.Join(installedPkg, "index.js"), `
+const shared = require("shared-dep");
+const onlyNested = require("only-nested-dep");
+module.exports = () => "original:" + shared() + ":" + onlyNested();
+`)
+	writeTestFile(t, filepath.Join(installedPkg, "node_modules", "shared-dep", "package.json"), `{"name":"shared-dep","version":"2.0.0","main":"index.js"}`)
+	writeTestFile(t, filepath.Join(installedPkg, "node_modules", "shared-dep", "index.js"), `module.exports = () => "nested-v2";`)
+	writeTestFile(t, filepath.Join(installedPkg, "node_modules", "only-nested-dep", "package.json"), `{"name":"only-nested-dep","version":"1.0.0","main":"index.js"}`)
+	writeTestFile(t, filepath.Join(installedPkg, "node_modules", "only-nested-dep", "index.js"), `module.exports = () => "nested-only";`)
+
+	res, err := applyOverride(context.Background(), overrideOptions{
+		Ecosystem:  "npm",
+		Package:    "demo-lib",
+		SourcePath: upstreamDir,
+		Workdir:    consumerDir,
+		VerifyLoad: true,
+	})
+	if err != nil {
+		t.Fatalf("applyOverride(npm nested node_modules): %v", err)
+	}
+	if !res.Verified {
+		t.Fatalf("expected verified override, got %+v", res)
+	}
+
+	cmd := exec.Command("node", "-e", `const out = require("demo-lib")(); if (out !== "override:nested-v2:nested-only") { console.error(out); process.exit(1); }`)
+	cmd.Dir = consumerDir
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("node runtime check failed under nested node_modules override: %v\n%s", err, out)
+	}
+
+	if _, err := revertOverride(res.StateFile); err != nil {
+		t.Fatalf("revertOverride(npm nested node_modules): %v", err)
+	}
+
+	cmdRevert := exec.Command("node", "-e", `const out = require("demo-lib")(); if (out !== "original:nested-v2:nested-only") { console.error(out); process.exit(1); }`)
+	cmdRevert.Dir = consumerDir
+	if out, err := cmdRevert.CombinedOutput(); err != nil {
+		t.Fatalf("node runtime check failed after revert: %v\n%s", err, out)
+	}
+}
+
 func TestOverridePythonAndRevert(t *testing.T) {
 	pyBin, err := exec.LookPath("python3")
 	if err != nil {

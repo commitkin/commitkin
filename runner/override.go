@@ -1228,6 +1228,9 @@ func applyNpmOverride(ctx context.Context, opts overrideOptions, state *override
 		if err := copyDirFiltered(state.SourcePath, target, skip); err != nil {
 			return "", fmt.Errorf("copy upstream package into %s: %w", target, err)
 		}
+		if err := restorePreservedNpmNodeModules(state, target); err != nil {
+			return "", fmt.Errorf("preserve installed dependencies in %s: %w", target, err)
+		}
 	}
 	state.Method = "npm overrides + node_modules swap"
 
@@ -1332,6 +1335,52 @@ func findNpmInstalledTargets(workdir, pkg string) []string {
 	}
 	sort.Strings(targets)
 	return targets
+}
+
+func (s *overrideState) backupForPath(absPath string) (overrideFileBackup, bool) {
+	clean := filepath.Clean(absPath)
+	for _, b := range s.Backups {
+		if filepath.Clean(b.Path) == clean {
+			return b, true
+		}
+	}
+	return overrideFileBackup{}, false
+}
+
+func restorePreservedNpmNodeModules(state *overrideState, target string) error {
+	b, ok := state.backupForPath(target)
+	if !ok || !b.Existed {
+		return nil
+	}
+	var origRoot string
+	switch {
+	case b.IsDir && b.BackupPath != "":
+		origRoot = b.BackupPath
+	case b.IsSymlink && b.LinkTarget != "":
+		resolved := b.LinkTarget
+		if !filepath.IsAbs(resolved) {
+			resolved = filepath.Clean(filepath.Join(filepath.Dir(target), resolved))
+		}
+		if linkedBackup, ok := state.backupForPath(resolved); ok && linkedBackup.IsDir && linkedBackup.BackupPath != "" {
+			origRoot = linkedBackup.BackupPath
+		} else {
+			origRoot = resolved
+		}
+	default:
+		return nil
+	}
+	origNM := filepath.Join(origRoot, "node_modules")
+	info, err := os.Stat(origNM)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() {
+		return nil
+	}
+	return copyDirFiltered(origNM, filepath.Join(target, "node_modules"), nil)
 }
 
 // --- 4. Python Override ---
