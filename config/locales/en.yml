@@ -53,6 +53,9 @@ en:
       docs_link: Native CI docs
       snippet_label: 1. Add the override step before your existing test step
       copy_snippet: Copy Native CI Action snippet
+      snippet_hint_html: "Declare a required %{input} under %{trigger} (or replace it with a specific branch, tag, or commit SHA) so the action does not fall back to the default branch HEAD."
+      dispatch_summary: Required workflow_dispatch input declaration
+      copy_dispatch: Copy workflow_dispatch input snippet
       shadow_label: 2. Or generate a shadow workflow from existing CI
       shadow_description_html: "Use %{cli} to generate a safe workflow_dispatch shadow workflow from your existing .github/workflows/*.yml files."
       cli_link: commitkin shadow-workflow

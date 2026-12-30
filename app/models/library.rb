@@ -124,6 +124,19 @@ class Library < ApplicationRecord
     lines.join("\n")
   end
 
+  def native_ci_workflow_dispatch_snippet
+    return unless native_ci_supported?
+
+    <<~YAML.chomp
+      on:
+        workflow_dispatch:
+          inputs:
+            commitkin_ref:
+              description: Upstream ref or commit SHA to test
+              required: true
+    YAML
+  end
+
   def native_ci_shadow_workflow_command(workdir: nil)
     target_ecosystem = native_ci_ecosystem
     return unless target_ecosystem

@@ -154,10 +154,11 @@ class ConsumersControllerTest < ActionDispatch::IntegrationTest
 
       assert_response :success
       assert_select "section[aria-labelledby=native-ci]" do
-        assert_select "[data-controller=clipboard]", count: 2
-        assert_select "button[data-action='clipboard#copy']", count: 2
+        assert_select "[data-controller=clipboard]", count: 3
+        assert_select "button[data-action='clipboard#copy']", count: 3
+        assert_select "details.disclosure code", text: /commitkin_ref:/
       end
-      snippet = css_select("section[aria-labelledby=native-ci] .native-ci__step code").sole.text
+      snippet = css_select("section[aria-labelledby=native-ci] .native-ci__step > .code-block code").sole.text
       parsed = YAML.safe_load(snippet).sole
       assert_equal "commitkin/commitkin/actions/override@master", parsed["uses"]
       assert_equal entry[:expected_eco], parsed.dig("with", "ecosystem")

@@ -16,6 +16,13 @@
     <div class="stack native-ci__step">
       <p class="native-ci__label"><%= t("shared.native_ci.snippet_label") %></p>
       <%= render "code_block", code: library.native_ci_override_snippet(workdir:), copy_label: t("shared.native_ci.copy_snippet") %>
+      <p class="meta">
+        <%= t("shared.native_ci.snippet_hint_html", input: tag.code("commitkin_ref"), trigger: tag.code("on.workflow_dispatch.inputs")) %>
+      </p>
+      <details class="disclosure">
+        <summary><%= t("shared.native_ci.dispatch_summary") %></summary>
+        <%= render "code_block", code: library.native_ci_workflow_dispatch_snippet, copy_label: t("shared.native_ci.copy_dispatch") %>
+      </details>
     </div>
 
     <div class="stack native-ci__shadow">
