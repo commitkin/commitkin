@@ -40,7 +40,7 @@ dependencies:
   example-rates: npm test
 ```
 
-Use one ecosystem, one shared setup and one test command per package. The CLI defaults to Python when `--ecosystem` is omitted. Quote numeric runtime strings and scoped package keys. The optional `workdir` is relative to the consumer root and applies to installation and tests. The optional `services: [postgres:18]` adds a fresh database and `DATABASE_URL` for each test attempt. Review and pull that image separately. Setup runs without this service.
+Use one ecosystem, one shared setup and one test command per package. Pass `--ecosystem` with `npm`, `python`, `go`, `rust` or `ruby`. Quote numeric runtime strings and scoped package keys. The optional `workdir` is relative to the consumer root and applies to installation and tests. The optional `services: [postgres:18]` adds a fresh database and `DATABASE_URL` for each test attempt. Review and pull that image separately. Setup runs without this service.
 
 | Ecosystem | Default image | Setup | Full suite or scoped command |
 | --- | --- | --- | --- |

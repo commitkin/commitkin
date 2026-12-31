@@ -62,7 +62,7 @@ def test_invoice():
     assert measures.units * rates.units == 6
 """)
     commit(app, "Existing consumer tests")
-    common = ["--consumer", "example/invoices", "--consumer-dir", str(app)]
+    common = ["--ecosystem", "python", "--consumer", "example/invoices", "--consumer-dir", str(app)]
     execution = ["--allow-setup", "--cache-dir", str(work / "cache")]
     if image:
         execution += ["--image", image]

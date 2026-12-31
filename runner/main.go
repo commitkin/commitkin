@@ -300,7 +300,7 @@ const usage = `Usage:
   commitkin ci
   commitkin version
 
-For account-free commands use --ecosystem npm (including TypeScript), python (default), go, rust or ruby.
+For account-free commands pass --ecosystem npm (including TypeScript), python, go, rust or ruby.
 Add --help to login, consumers, init, verify, discover, check, investigate, migrate, recipe, override, shadow-workflow or skills for options.`
 
 // version is set at build time from runner/VERSION.

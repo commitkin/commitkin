@@ -37,7 +37,7 @@ type downstreamTarget struct {
 type downstreamReport struct {
 	Version   int                 `json:"version"`
 	Command   string              `json:"command"`
-	Ecosystem string              `json:"ecosystem"`
+	Ecosystem string              `json:"ecosystem,omitempty"`
 	Package   string              `json:"package,omitempty"`
 	Targets   []downstreamTarget  `json:"targets"`
 	Producer  *downstreamProducer `json:"producer,omitempty"`
@@ -69,7 +69,7 @@ func anonymousDownstream(args []string) bool {
 func runDownstream(ctx context.Context, client *http.Client, args []string) int {
 	o := downstreamOptions{command: args[0]}
 	fs := flag.NewFlagSet(o.command, flag.ContinueOnError)
-	fs.StringVar(&o.eco, "ecosystem", "python", "consumer ecosystem: npm (including TypeScript), python, go, rust, ruby")
+	fs.StringVar(&o.eco, "ecosystem", "", "consumer ecosystem: npm (including TypeScript), python, go, rust, ruby")
 	fs.Func("package", "upstream package (repeat for init)", func(s string) error { o.packages = append(o.packages, s); return nil })
 	fs.Func("consumer", "owner/repo (repeat for discovery)", func(s string) error {
 		if !validRepo(s) {
@@ -136,6 +136,9 @@ func runDownstream(ctx context.Context, client *http.Client, args []string) int 
 }
 
 func (r *downstreamReport) run(ctx context.Context, client *http.Client, o downstreamOptions) error {
+	if o.eco == "" {
+		return errors.New("supply --ecosystem npm, python, go, rust or ruby")
+	}
 	if !slices.Contains(setupRecipeEcosystems, o.eco) {
 		return errors.New("unsupported ecosystem")
 	}

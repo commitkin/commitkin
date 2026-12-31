@@ -22,8 +22,8 @@ Add `--edge-cases` to the script to exercise missing and wrong installations, al
 From the consumer Git root, preview what Commitkin can infer from literal install and pytest steps in GitHub Actions. It never runs workflows. Review the proposal, then use `--write` to create a new file. Both commands refuse to replace an existing file. Use `--human` for a terminal summary or omit it for JSON including the preview.
 
 ```sh
-commitkin init --package example-measures --package example-rates --human
-commitkin init --package example-measures --package example-rates --write
+commitkin init --ecosystem python --package example-measures --package example-rates --human
+commitkin init --ecosystem python --package example-measures --package example-rates --write
 ```
 
 Edit and review `.commitkin.yml` at the repository root. A complete version 1 example follows.
@@ -49,8 +49,8 @@ dependencies:
 After reviewing the files, verify that setup installs the intended distribution and that the selected tests actually import it. Run once for each distribution.
 
 ```sh
-commitkin verify --package example-measures --release 1.0 --allow-setup --human
-commitkin verify --package example-rates --allow-setup
+commitkin verify --ecosystem python --package example-measures --release 1.0 --allow-setup --human
+commitkin verify --ecosystem python --package example-rates --allow-setup
 ```
 
 `--release` requires that exact PyPI release to have been installed by the declared setup. It never adds a missing dependency. Without it, the result records the selected version, including local fixture packages. SCM-derived version metadata can be missing in archives. Use `--consumer-version 1.2.0` or `--producer-version 2.0.0.dev0` only when the reviewed backend accepts `SETUPTOOLS_SCM_PRETEND_VERSION`. The producer override applies to both builds. Report any supplied values alongside the SHAs.
@@ -58,8 +58,8 @@ commitkin verify --package example-rates --allow-setup
 ## Find tests and compare a producer change
 
 ```sh
-commitkin discover --package example-measures
-commitkin discover --package example-measures --consumer example/invoices --human
+commitkin discover --ecosystem python --package example-measures
+commitkin discover --ecosystem python --package example-measures --consumer example/invoices --human
 ```
 
 Without names, discovery examines up to 25 public GitHub repositories tagged with the optional `commitkin` topic. This is a bounded search and may miss consumers. Alternatively repeat `--consumer owner/repo` up to 25 times. It resolves public HEADs, reads the pinned files and reports targets and gaps without running code, checking Docker readiness or using credentials. GitHub’s anonymous request limits apply. A repository name, topic or setup recipe alone cannot authorize execution.
@@ -67,9 +67,9 @@ Without names, discovery examines up to 25 public GitHub repositories tagged wit
 From the producer Git root, use the returned full consumer SHA and config SHA-256. Review that exact checkout, file, dependency inputs, test code and producer changes before granting `--allow-setup`. The following names are fictional. Substitute the actual values.
 
 ```sh
-commitkin check --public --consumer example/invoices \
+commitkin check --ecosystem python --public --consumer example/invoices \
   --consumer-sha "$CONSUMER_SHA" --expect-config "$CONFIG_SHA256" --allow-setup
-commitkin check --public --consumer example/invoices \
+commitkin check --ecosystem python --public --consumer example/invoices \
   --consumer-sha "$CONSUMER_SHA" --expect-config "$CONFIG_SHA256" \
   --base "$BASE_SHA" --head "$HEAD_SHA" --allow-setup
 ```
@@ -81,9 +81,9 @@ The default base is local HEAD. The candidate is the current working tree includ
 Use an explicit local consumer checkout, or overlay one local file on a reviewed public pin. Both paths mark the inputs as local or overlaid. They provide no evidence of published opt-in. An existing origin must agree with the requested owner and name. In a Git checkout with no origin the supplied name is a local label.
 
 ```sh
-commitkin discover --package example-measures --consumer-dir ../invoices
-commitkin check --consumer example/invoices --consumer-dir ../invoices --allow-setup
-commitkin verify --package example-measures --public --consumer example/invoices \
+commitkin discover --ecosystem python --package example-measures --consumer-dir ../invoices
+commitkin check --ecosystem python --consumer example/invoices --consumer-dir ../invoices --allow-setup
+commitkin verify --ecosystem python --package example-measures --public --consumer example/invoices \
   --consumer-sha "$CONSUMER_SHA" --config ../proposal/.commitkin.yml --allow-setup
 ```
 

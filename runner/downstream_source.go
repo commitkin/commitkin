@@ -257,8 +257,8 @@ func producerInputs(ctx context.Context, o downstreamOptions) (downstreamProduce
 		o.base = strings.TrimSpace(string(sha))
 	}
 	pkg := o.pkg
-	if o.eco == "" {
-		o.eco = "python"
+	if !slices.Contains(setupRecipeEcosystems, o.eco) {
+		return p, "", errors.New("supply --ecosystem npm, python, go, rust or ruby")
 	}
 	if o.eco == "python" {
 		pkg = distributionKey(o.pkg)

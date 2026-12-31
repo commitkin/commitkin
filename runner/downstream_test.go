@@ -67,7 +67,7 @@ jobs:
 	root := releaseCheckout(t, tree{".github/workflows/ci.yml": regularFile([]byte(ci))})
 	t.Chdir(root)
 	t.Setenv("COMMITKIN_URL", "invalid")
-	args := []string{"init", "--package", "sample-cost", "--package", "other-math"}
+	args := []string{"init", "--ecosystem", "python", "--package", "sample-cost", "--package", "other-math"}
 	code, out, _ := cliOutput(t, args...)
 	var report downstreamReport
 	if code != 0 || json.Unmarshal([]byte(out), &report) != nil || report.Targets[0].Source != "ci" || fileExists(downstreamFile) || fileExists("should-not-exist") {
@@ -87,17 +87,17 @@ jobs:
 	if err != nil || string(data) != report.Preview {
 		t.Fatal(err, string(data))
 	}
-	discover := []string{"discover", "--consumer-dir", ".", "--package", "Sample.Cost"}
+	discover := []string{"discover", "--ecosystem", "python", "--consumer-dir", ".", "--package", "Sample.Cost"}
 	if code, out, _ = cliOutput(t, discover...); code != 0 || !strings.Contains(out, checksum(data)) {
 		t.Fatal(code, out)
 	}
-	if code, out, _ = cliOutput(t, "verify", "--package", "sample-cost"); code != 2 || !strings.Contains(out, "--allow-setup") {
+	if code, out, _ = cliOutput(t, "verify", "--ecosystem", "python", "--package", "sample-cost"); code != 2 || !strings.Contains(out, "--allow-setup") {
 		t.Fatal(out)
 	}
 	if err = os.WriteFile(downstreamFile, append(data, []byte("# edited")...), 0644); err != nil {
 		t.Fatal(err)
 	}
-	if code, out, _ = cliOutput(t, "verify", "--package", "sample-cost", "--allow-setup", "--expect-config", checksum(data)); code != 2 || !strings.Contains(out, "stale") {
+	if code, out, _ = cliOutput(t, "verify", "--ecosystem", "python", "--package", "sample-cost", "--allow-setup", "--expect-config", checksum(data)); code != 2 || !strings.Contains(out, "stale") {
 		t.Fatal(out)
 	}
 	if err = os.WriteFile(downstreamFile, []byte("unsupported: true"), 0644); err != nil {
@@ -299,7 +299,7 @@ func TestDownstreamRecipeCLI(t *testing.T) {
 			if err := createJSON(stale, recipe); err != nil {
 				t.Fatal(err)
 			}
-			code, out, _ = cliOutput(t, "init", "--consumer-dir", root, "--consumer", "example/invoices", "--registry", stale, "--package", "other-math", "--package", name)
+			code, out, _ = cliOutput(t, "init", "--ecosystem", "python", "--consumer-dir", root, "--consumer", "example/invoices", "--registry", stale, "--package", "other-math", "--package", name)
 			if code != 2 || !strings.Contains(out, "stale setup recipe") {
 				t.Fatal(code, out)
 			}
@@ -430,21 +430,21 @@ func TestDownstreamProducerSources(t *testing.T) {
 	if err := os.WriteFile("cost.py", []byte("value=2\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	p, pkg, err := producerInputs(t.Context(), downstreamOptions{})
+	p, pkg, err := producerInputs(t.Context(), downstreamOptions{eco: "python"})
 	if err != nil || p.Base.Digest == p.Candidate.Digest || pkg != "sample-cost" || !p.Candidate.Local {
 		t.Fatal(p, pkg, err)
 	}
-	if _, _, err = producerInputs(t.Context(), downstreamOptions{pkg: "wrong"}); err == nil {
+	if _, _, err = producerInputs(t.Context(), downstreamOptions{eco: "python", pkg: "wrong"}); err == nil {
 		t.Fatal("accepted another package")
 	}
-	pinned, _, err := producerInputs(t.Context(), downstreamOptions{base: p.Base.Revision, head: p.Base.Revision})
+	pinned, _, err := producerInputs(t.Context(), downstreamOptions{eco: "python", base: p.Base.Revision, head: p.Base.Revision})
 	if err != nil || pinned.Base.Digest != pinned.Candidate.Digest {
 		t.Fatal(pinned, err)
 	}
 	if err = os.Symlink("../outside", "link"); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err = producerInputs(t.Context(), downstreamOptions{}); err == nil {
+	if _, _, err = producerInputs(t.Context(), downstreamOptions{eco: "python"}); err == nil {
 		t.Fatal("accepted escaping link")
 	}
 }
@@ -456,7 +456,7 @@ func TestDownstreamBuildRequirementsByRevision(t *testing.T) {
 	if err := os.WriteFile("pyproject.toml", []byte(strings.Replace(manifest, "==1", "==2", 1)), 0644); err != nil {
 		t.Fatal(err)
 	}
-	p, _, err := producerInputs(t.Context(), downstreamOptions{})
+	p, _, err := producerInputs(t.Context(), downstreamOptions{eco: "python"})
 	if err != nil || !slices.Equal(p.Base.Build, []string{"example-backend==1"}) || !slices.Equal(p.Candidate.Build, []string{"example-backend==2"}) {
 		t.Fatal(p.Base.Build, p.Candidate.Build, err)
 	}
@@ -590,7 +590,7 @@ func TestDownstreamNativeSelectorsAndProposals(t *testing.T) {
       - run: pytest
 `
 	pyRoot := releaseCheckout(t, tree{".github/workflows/ci.yml": regularFile([]byte(pyCI))})
-	code, out, _ := cliOutput(t, "init", "--consumer-dir", pyRoot, "--package", "Sample_Cost")
+	code, out, _ := cliOutput(t, "init", "--ecosystem", "python", "--consumer-dir", pyRoot, "--package", "Sample_Cost")
 	var pyReport downstreamReport
 	if code != 0 || json.Unmarshal([]byte(out), &pyReport) != nil {
 		t.Fatalf("python init failed: %d %s", code, out)
@@ -602,7 +602,7 @@ func TestDownstreamNativeSelectorsAndProposals(t *testing.T) {
 
 	oldPyCI := strings.Replace(pyCI, `"3.13.1"`, `"3.10"`, 1)
 	oldRoot := releaseCheckout(t, tree{".github/workflows/ci.yml": regularFile([]byte(oldPyCI))})
-	code, out, _ = cliOutput(t, "init", "--consumer-dir", oldRoot, "--package", "sample-cost")
+	code, out, _ = cliOutput(t, "init", "--ecosystem", "python", "--consumer-dir", oldRoot, "--package", "sample-cost")
 	if code != 0 || json.Unmarshal([]byte(out), &pyReport) != nil {
 		t.Fatalf("unsupported python CI version broke init: %d %s", code, out)
 	}
@@ -671,5 +671,20 @@ func TestDownstreamSandboxSkipsUnusedSuiteAndSetsReadablePerms(t *testing.T) {
 func TestDownstreamAdapterHelpers(t *testing.T) {
 	if out, err := exec.Command("python3", "-B", "downstream_adapter_test.py").CombinedOutput(); err != nil {
 		t.Fatalf("adapter helper tests failed:\n%s", out)
+	}
+}
+
+func TestDownstreamRequiresEcosystem(t *testing.T) {
+	for _, args := range [][]string{
+		{"init", "--package", "sample-cost"},
+		{"discover", "--package", "sample-cost", "--consumer", "example/invoices"},
+		{"verify", "--package", "sample-cost"},
+		{"check", "--public", "--consumer", "example/invoices"},
+	} {
+		code, out, _ := cliOutput(t, args...)
+		var report downstreamReport
+		if code != 2 || json.Unmarshal([]byte(out), &report) != nil || !strings.Contains(report.Error, "supply --ecosystem") || report.Ecosystem != "" {
+			t.Fatalf("%v: expected missing-ecosystem error, got code=%d out=%s", args, code, out)
+		}
 	}
 }
