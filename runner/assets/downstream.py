@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -121,12 +122,18 @@ def run_pytest(pytest, reports, files):
     # Pytest may have imported the distribution itself. Count an already-loaded
     # module only when consumer code explicitly imports it during this run.
     preloaded = set(target_modules(files))
+    runner_files = set(files)
+    if preloaded:
+        for dist in metadata.distributions():
+            if suite.normalized(dist.name) in {"pytest", "pluggy", "iniconfig", "packaging", "pygments", "colorama"}:
+                runner_files.update(Path(dist.locate_file(f)).resolve() for f in dist.files or [])
     original = builtins.__import__
 
     def observe(name, globals=None, locals=None, fromlist=(), level=0):
         module = original(name, globals, locals, fromlist, level)
         if not level and name in preloaded and globals and globals.get("__file__"):
-            if Path(globals["__file__"]).resolve().is_relative_to(ROOT):
+            caller = Path(globals["__file__"]).resolve()
+            if caller.is_relative_to(ROOT) or (caller.is_relative_to(VENV) and caller not in runner_files):
                 preloaded.discard(name)
         return module
 
@@ -185,8 +192,12 @@ def main():
                 for file in (VENV, ROOT, Path("/tmp/selected.json")):
                     archive.add(file, arcname=file.name)
         elif mode == "backends":
+            reqs = list(OPTIONS["build"])
+            names = {suite.normalized(m.group(0)) for r in reqs if (m := re.match(r"^[A-Za-z0-9._-]+", r.strip()))}
+            if "setuptools" in names and "wheel" not in names:
+                reqs.insert(0, "wheel")
             suite.run(sys.executable, "-I", "-m", "pip", "download", "--only-binary=:all:",
-                      "-d", "/tmp/wheels", "wheel", *OPTIONS["build"])
+                      "-d", "/tmp/wheels", *reqs)
             with tarfile.open(fileobj=output, mode="w|") as archive:
                 archive.add("/tmp/wheels", arcname="wheels")
         elif mode == "build":

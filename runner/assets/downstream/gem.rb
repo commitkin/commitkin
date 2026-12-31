@@ -35,6 +35,12 @@ end
 
 require "minitest/autorun"
 class DownstreamReporter < Minitest::AbstractReporter
+  @preloaded = {}
+
+  def self.preloaded
+    @preloaded
+  end
+
   def self.minitest_plugin_init(options)
     Minitest.reporter << new
   end
@@ -57,8 +63,10 @@ class DownstreamReporter < Minitest::AbstractReporter
   end
 
   def report
-    root = ENV.fetch("COMMITKIN_TARGET") + "/"
-    @results[:loaded] = $LOADED_FEATURES.select { |file| file.start_with?(root) && File.realpath(file).start_with?(root) }.sort.take(3)
+    root = File.realpath(ENV.fetch("COMMITKIN_TARGET")) + "/"
+    @results[:loaded] = $LOADED_FEATURES.select do |file|
+      !self.class.preloaded[file] && file.start_with?(root) && File.realpath(file).start_with?(root)
+    end.sort.take(3)
     File.write("/tmp/results.json", JSON.generate(@results))
   end
 end
@@ -73,5 +81,33 @@ else
     end
   end
   Minitest.extensions << "commitkin"
+end
+
+target_root = File.realpath(ENV.fetch("COMMITKIN_TARGET")) + "/"
+consumer_root = File.realpath("/tmp/consumer") + "/"
+$LOADED_FEATURES.each do |file|
+  if file.start_with?(target_root) && File.realpath(file).start_with?(target_root)
+    DownstreamReporter.preloaded[file] = true
+  end
+end
+unless DownstreamReporter.preloaded.empty?
+  preloaded = DownstreamReporter.preloaded
+  Kernel.prepend(Module.new do
+    define_method(:require) do |path|
+      result = super(path)
+      loc = caller_locations(1, 1)&.first&.absolute_path
+      if loc && File.exist?(loc) && File.realpath(loc).start_with?(consumer_root)
+        req = path.to_s
+        $LOAD_PATH.each do |dir|
+          [req, "#{req}.rb", "#{req}.so"].each do |suffix|
+            candidate = File.expand_path(suffix, dir)
+            break if preloaded.delete(candidate)
+            preloaded.delete(File.realpath(candidate)) if File.exist?(candidate)
+          end
+        end
+      end
+      result
+    end
+  end)
 end
 ARGV.shift(ARGV.length).each { |file| require file }

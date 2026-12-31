@@ -273,6 +273,9 @@ func producerInputs(ctx context.Context, o downstreamOptions) (downstreamProduce
 			side.Revision = sha
 			side.links = map[string]bool{}
 			side.files, err = readCommittedSource(ctx, ".", sha, side.links)
+			if err != nil {
+				return p, pkg, err
+			}
 			for name := range side.links {
 				if err := side.validateLink(name, string(side.files[name].data)); err != nil {
 					return p, pkg, err

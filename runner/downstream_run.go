@@ -179,7 +179,10 @@ func writeDownstreamArchive(dir, name, root string, source downstreamSource) err
 			return err
 		}
 	}
-	return writer.Close()
+	if err := writer.Close(); err != nil {
+		return err
+	}
+	return f.Chmod(0444)
 }
 
 type downstreamInput struct {
@@ -274,6 +277,9 @@ func (r runtime) downstreamArtifact(ctx context.Context, stage string, input dow
 	hash := sha256.New()
 	out := &downstreamOutput{io.MultiWriter(f, hash), 2 << 30}
 	err = r.downstreamStage(ctx, stage, input, scm, mounts, out)
+	if err == nil {
+		err = f.Chmod(0444)
+	}
 	if err = errors.Join(err, f.Close()); err != nil {
 		return "", err
 	}
@@ -311,11 +317,16 @@ func (run *downstreamRun) execute(ctx context.Context, o downstreamOptions, t do
 		}
 		r.dbImage = env.Postgres
 	}
-	if r.suite, err = r.eco().installSuite(work); err != nil {
-		return err
+	if o.eco == "python" || o.eco == "rust" || o.eco == "ruby" {
+		if r.suite, err = r.eco().installSuite(work); err != nil {
+			return err
+		}
 	}
 	if o.eco == "python" {
-		err = os.WriteFile(filepath.Join(work, "downstream.py"), downstreamPython, 0444)
+		script := filepath.Join(work, "downstream.py")
+		if err = os.WriteFile(script, downstreamPython, 0444); err == nil {
+			err = os.Chmod(script, 0444)
+		}
 	} else {
 		run.adapter, err = installAdapters(work)
 	}
@@ -423,7 +434,7 @@ func (run *downstreamRun) execute(ctx context.Context, o downstreamOptions, t do
 	if err = test("candidate", "candidate.artifact", candidate); err != nil || run.Attempts[1].Status != "fail" {
 		return err
 	}
-	if err = test("repeat", "candidate.artifact", candidate); err != nil {
+	if err = test("repeat", "candidate.artifact", candidate); err != nil || run.Attempts[2].Status != "fail" || run.Attempts[2].Failure != run.Attempts[1].Failure {
 		return err
 	}
 	return test("rollback", "base.artifact", base)

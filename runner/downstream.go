@@ -188,6 +188,9 @@ func (r *downstreamReport) run(ctx context.Context, client *http.Client, o downs
 	if o.dir != "" && len(o.repos) == 0 {
 		o.repos = []string{""}
 	}
+	if o.registry != "" && o.dir == "" && (len(o.repos) != 1 || !revisionPattern.MatchString(o.sha)) {
+		return errors.New("--registry requires --consumer-dir DIR or --consumer owner/repo with a full --consumer-sha")
+	}
 	if len(o.repos) == 0 && o.command == "discover" && o.sha == "" && o.config == "" {
 		// Repository search is only a source of names. Opt-in requires the actual file.
 		resp, err := request(ctx, client, "GET", "https://api.github.com/search/repositories?q="+url.QueryEscape("topic:commitkin archived:false")+"&per_page=25", "", nil)
@@ -355,7 +358,11 @@ func (r *downstreamReport) selectTarget(ctx context.Context, t *downstreamTarget
 	}
 	if !exists {
 		if t.Source == "ci" || t.Source == "fallback" {
-			proposal, source, err := downstreamProposal(o.eco, t.files, o.packages, nil)
+			pkgs := o.packages
+			if len(pkgs) == 0 || o.command != "init" {
+				pkgs = []string{o.pkg}
+			}
+			proposal, source, err := downstreamProposal(o.eco, t.files, pkgs, nil)
 			if err != nil {
 				return err
 			}

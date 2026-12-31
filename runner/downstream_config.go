@@ -277,31 +277,44 @@ func downstreamProposal(eco string, files tree, packages []string, recipe *setup
 			if workdir == "" {
 				workdir = extractDefaultWorkdir(root)
 			}
+			if workdir != "" {
+				workdir = path.Clean(workdir)
+			}
 			runtime := ""
 			for _, step := range steps.Content {
 				if classifyUnsafeStep(step, eco) != "" || containsSecretRef(step) || mapLookup(step, "if") != nil {
 					continue
 				}
 				if strings.HasPrefix(scalarValue(mapLookup(step, "uses")), adapter.action+"@") {
-					if v := scalarValue(mapLookup(mapLookup(step, "with"), adapter.versionKey)); runtimeVersion.MatchString(v) {
+					if v := proposalRuntime(eco, scalarValue(mapLookup(mapLookup(step, "with"), adapter.versionKey))); v != "" {
 						runtime = v
 					}
 				}
-				if dir := scalarValue(mapLookup(step, "working-directory")); dir != "" && dir != workdir {
-					if len(setup) != 0 {
-						break
+				if dir := scalarValue(mapLookup(step, "working-directory")); dir != "" {
+					dir = path.Clean(dir)
+					if dir != workdir {
+						if len(setup) != 0 {
+							break
+						}
+						workdir = dir
 					}
-					workdir = dir
 				}
 				for line := range strings.Lines(scalarValue(mapLookup(step, "run"))) {
 					line = strings.TrimSpace(line)
 					if _, err := commandArgs(eco, line, true); err == nil {
-						setup = append(setup, line)
+						if eco != "python" {
+							setup = []string{line}
+						} else {
+							setup = append(setup, line)
+						}
 						continue
 					}
 					if _, err := commandArgs(eco, line, false); err == nil {
 						if len(setup) > 0 {
 							c.Setup = setup
+						}
+						if workdir == "." || !safePath(workdir) {
+							workdir = ""
 						}
 						c.Workdir, c.Runtime, command, source = workdir, runtime, line, "ci"
 						break
@@ -317,7 +330,28 @@ func downstreamProposal(eco string, files tree, packages []string, recipe *setup
 		}
 	}
 	for _, pkg := range packages {
+		if eco == "python" {
+			pkg = distributionKey(pkg)
+		}
 		c.Dependencies[pkg] = command
 	}
 	return c, source, nil
+}
+
+func proposalRuntime(eco, v string) string {
+	if !runtimeVersion.MatchString(v) {
+		return ""
+	}
+	if eco != "python" {
+		return v
+	}
+	parts := strings.Split(v, ".")
+	if len(parts) < 2 {
+		return ""
+	}
+	minor := parts[0] + "." + parts[1]
+	if !slices.Contains([]string{"3.11", "3.12", "3.13", "3.14"}, minor) {
+		return ""
+	}
+	return minor
 }

@@ -24,7 +24,7 @@ func (run *downstreamRun) prepare(ctx context.Context, r runtime, o downstreamOp
 	if err != nil || !info.IsDir() || info.Mode().Perm()&0077 != 0 {
 		return "", errors.New("use a private cache directory (mode 0700)")
 	}
-	identity, err := json.Marshal([]any{run.Stage, checksum(PythonSuite), checksum(downstreamPython), run.adapter, checksum(RustSuite), checksum(NpmSuite), checksum(RubySuite), r.image, r.platform, treeDigest, input, scm})
+	identity, err := json.Marshal([]any{run.Stage, checksum(PythonSuite), checksum(downstreamPython), run.adapter, checksum(RustSuite), checksum(RubySuite), r.image, r.platform, treeDigest, input, scm})
 	if err != nil {
 		return "", err
 	}
@@ -61,10 +61,7 @@ func (run *downstreamRun) prepare(ctx context.Context, r runtime, o downstreamOp
 	if err = copyDependencyArchive(local, archive, digest); err != nil {
 		return "", err
 	}
-	if err = os.Link(archive, prefix+".tar"); err != nil {
-		if errors.Is(err, os.ErrExist) {
-			return digest, nil
-		}
+	if err = os.Rename(archive, prefix+".tar"); err != nil {
 		return "", err
 	}
 	return digest, saveSnapshot(prefix+".sha256", []byte(digest))
@@ -86,6 +83,9 @@ func copyDependencyArchive(src, dst, digest string) error {
 	}
 	h := sha256.New()
 	_, err = io.Copy(io.MultiWriter(h, target), io.LimitReader(f, 2<<30))
+	if err == nil {
+		err = target.Chmod(0444)
+	}
 	if err = errors.Join(err, target.Close()); err != nil {
 		return err
 	}

@@ -7,6 +7,7 @@ import sys
 from run import CHANGE, DEPS, NAME, ROOT, TESTS, digest, require, run, tree
 
 sys.path.insert(0, "/")
+BUILD_APP = Path("/tmp/build-app")
 
 
 def configure(stage):
@@ -28,7 +29,9 @@ def selection():
     host = re.search(r"^host: (.+)$", run("rustc", "-vV"), re.M)[1]
     tests, features, harness = cargo.selection([a for a in TESTS if a != "--locked"])
     graph = cargo.metadata("--frozen", "--filter-platform", host, *features)
-    target, = [pkg for pkg in graph["packages"] if pkg["name"] == NAME]
+    matches = [pkg for pkg in graph["packages"] if pkg["name"] == NAME]
+    require(len(matches) == 1, "Expected one locked version of " + NAME)
+    target = matches[0]
     require(target["source"] == cargo.REGISTRY, "Expected one registry crate")
     return host, tests, features, harness, graph, target
 
@@ -38,7 +41,9 @@ def prepare():
     cargo.standalone()
     cargo.cargo("fetch", "--locked")
     *_, target = selection()
-    lock, = [p for p in cargo.toml(Path("Cargo.lock"))["package"] if p["name"] == NAME]
+    locks = [p for p in cargo.toml(Path("Cargo.lock"))["package"] if p["name"] == NAME]
+    require(len(locks) == 1, "Expected one Cargo.lock entry for " + NAME)
+    lock = locks[0]
     version = target["version"]
     archive, = (DEPS / "cargo/registry/cache").glob(f"*/{NAME}-{version}.crate")
     require(lock["checksum"] == digest(archive), "Unexpected registry archive")
@@ -48,7 +53,7 @@ def prepare():
 def test(selected):
     import cargo_suite as cargo
     # Cargo may rewrite its lock when selecting the patch. Keep the original snapshot separate.
-    copy = Path("/tmp/build-app")
+    copy = BUILD_APP
     shutil.copytree(ROOT, copy, symlinks=True)
     os.chdir(copy / Path.cwd().relative_to(ROOT))
     host, tests, features, harness, graph, target = selection()
@@ -70,7 +75,9 @@ def test(selected):
     installed = tree(root)
     source = tree(copy)
     passed, failed, skipped, loaded = [], [], [], set()
-    lib, = [t["name"] for t in target["targets"] if "lib" in t["kind"] or "rlib" in t["kind"]]
+    libs = [t["name"] for t in target["targets"] if "lib" in t["kind"] or "rlib" in t["kind"]]
+    require(len(libs) == 1, "Expected a Rust library crate (proc-macro crates are unsupported)")
+    lib = libs[0].replace("-", "_")
 
     def observe(unit, binary, eligible, names, output, ignored):
         prefix = unit["name"] + "::"
@@ -78,7 +85,7 @@ def test(selected):
         require(len(skips) == ignored, "Incomplete skip evidence")
         skipped.extend(prefix + name for name in skips)
         # Cargo may supply --extern even when the binary never links the crate.
-        linked = eligible and names and re.search(r"\b" + re.escape(lib) + "::", run("nm", "-C", binary))
+        linked = eligible and names and re.search(r"(?<![:\w])" + re.escape(lib) + "::", run("nm", "-C", binary))
         if linked:
             loaded.add(str(root) + " -> " + unit["name"])
         for name, status in names:
@@ -89,6 +96,8 @@ def test(selected):
                 passed.append(prefix + name)
 
     report = cargo.run_tests(host, patch, tests, harness, migration_target=root, observe=observe)
+    if report["failures"] and not failed:
+        raise ValueError("Downstream compilation failed: " + "; ".join(report["failures"]))
     require(installed == tree(root) and source == tree(copy), "Cargo sources changed during testing")
     require(cargo.graph_evidence(active, NAME, active["resolve"]["root"])[0] == dependencies,
             "Cargo dependencies changed during testing")

@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -458,5 +459,130 @@ func TestDownstreamExistingRoutes(t *testing.T) {
 	}
 	if !anonymousDownstream([]string{"check", "--public", "--consumer", "example/invoices"}) {
 		t.Fatal("missing anonymous route")
+	}
+}
+
+func TestDownstreamNativeSelectorsAndProposals(t *testing.T) {
+	for _, cmd := range []string{
+		"cargo test --features a,b",
+		`cargo test --features "a b"`,
+		"cargo test --features=a,b",
+		"cargo test --test=invoice",
+		"cargo test billing::test_total -- --exact",
+		"cargo test -- --ignored",
+	} {
+		if _, err := commandArgs("rust", cmd, false); err != nil {
+			t.Errorf("rejected valid Cargo command %q: %v", cmd, err)
+		}
+	}
+	for _, cmd := range []string{
+		"cargo test foo bar",
+		"cargo test -- --nocapture",
+		"cargo test --features=-bad",
+		"cargo test --lib=1",
+	} {
+		if _, err := commandArgs("rust", cmd, false); err == nil {
+			t.Errorf("accepted invalid Cargo command %q", cmd)
+		}
+	}
+	if _, err := commandArgs("ruby", "bundle exec ruby -Ilib:test test/invoice_test.rb", false); err != nil {
+		t.Fatalf("rejected valid Ruby -Ilib:test command: %v", err)
+	}
+
+	// Patch Python version, ./workdir/, and repeated native setup steps should still produce valid manifests.
+	pyCI := `jobs:
+  test:
+    defaults:
+      run:
+        working-directory: ./apps/billing/
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13.1"
+      - run: pip install -e ".[test]"
+      - run: pytest
+`
+	pyRoot := releaseCheckout(t, tree{".github/workflows/ci.yml": regularFile([]byte(pyCI))})
+	code, out, _ := cliOutput(t, "init", "--consumer-dir", pyRoot, "--package", "Sample_Cost")
+	var pyReport downstreamReport
+	if code != 0 || json.Unmarshal([]byte(out), &pyReport) != nil {
+		t.Fatalf("python init failed: %d %s", code, out)
+	}
+	pyCfg, err := parseDownstream([]byte(pyReport.Preview))
+	if err != nil || pyCfg.Runtime != "3.13" || pyCfg.Workdir != "apps/billing" || pyCfg.Dependencies["sample-cost"] != "pytest" {
+		t.Fatalf("unexpected python proposal: %+v %v", pyCfg, err)
+	}
+
+	oldPyCI := strings.Replace(pyCI, `"3.13.1"`, `"3.10"`, 1)
+	oldRoot := releaseCheckout(t, tree{".github/workflows/ci.yml": regularFile([]byte(oldPyCI))})
+	code, out, _ = cliOutput(t, "init", "--consumer-dir", oldRoot, "--package", "sample-cost")
+	if code != 0 || json.Unmarshal([]byte(out), &pyReport) != nil {
+		t.Fatalf("unsupported python CI version broke init: %d %s", code, out)
+	}
+	if pyCfg, err := parseDownstream([]byte(pyReport.Preview)); err != nil || pyCfg.Runtime != "3.12" {
+		t.Fatalf("expected default runtime fallback, got %+v %v", pyCfg, err)
+	}
+
+	npmCI := `jobs:
+  test:
+    steps:
+      - run: npm ci
+      - run: npm ci
+      - run: npm test
+`
+	npmRoot := releaseCheckout(t, tree{".github/workflows/ci.yml": regularFile([]byte(npmCI))})
+	code, out, _ = cliOutput(t, "init", "--ecosystem", "npm", "--consumer-dir", npmRoot, "--package", "@example/measures")
+	var npmReport downstreamReport
+	if code != 0 || json.Unmarshal([]byte(out), &npmReport) != nil {
+		t.Fatalf("npm init with repeated setup failed: %d %s", code, out)
+	}
+	if cfg, err := parseDownstream([]byte(npmReport.Preview)); err != nil || len(cfg.Setup) != 1 {
+		t.Fatalf("expected single npm setup step, got %+v %v", cfg, err)
+	}
+
+	// check without --package against a consumer lacking .commitkin.yml should still populate the inferred package in the proposal.
+	producer := releaseCheckout(t, tree{"package.json": regularFile([]byte(`{"name":"@example/measures"}`))})
+	t.Chdir(producer)
+	code, out, _ = cliOutput(t, "check", "--ecosystem", "npm", "--consumer", "example/invoices", "--consumer-dir", npmRoot)
+	var checkReport downstreamReport
+	if code != 2 || json.Unmarshal([]byte(out), &checkReport) != nil || len(checkReport.Targets) != 1 || checkReport.Targets[0].Config == nil ||
+		checkReport.Targets[0].Config.Dependencies["@example/measures"] != "npm test" {
+		t.Fatalf("expected inferred package in missing-manifest proposal, got %d %s", code, out)
+	}
+}
+
+func TestDownstreamRegistryRequiresPinBeforeSearch(t *testing.T) {
+	called := false
+	client := &http.Client{Transport: transportFunc(func(req *http.Request) (*http.Response, error) {
+		called = true
+		return nil, fmt.Errorf("unexpected network request: %s", req.URL)
+	})}
+	var r downstreamReport
+	err := r.run(t.Context(), client, downstreamOptions{command: "discover", eco: "python", packages: []string{"sample-cost"}, registry: "recipes.json"})
+	if err == nil || called {
+		t.Fatalf("expected fast error without network call, got err=%v called=%v", err, called)
+	}
+}
+
+func TestDownstreamSandboxSkipsUnusedSuiteAndSetsReadablePerms(t *testing.T) {
+	r := runtime{label: "test", config: inputs{packageFields: packageFields{Ecosystem: "npm"}}}
+	args := r.sandbox("c", "none", "4g")
+	if slices.Contains(args, "-v") {
+		t.Fatalf("expected no suite bind mount when r.suite is empty, got %v", args)
+	}
+	dir := t.TempDir()
+	src := downstreamSource{files: tree{"a.txt": regularFile([]byte("hello"))}, links: map[string]bool{}}
+	if err := writeDownstreamArchive(dir, "consumer.tar", "consumer", src); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(filepath.Join(dir, "consumer.tar"))
+	if err != nil || info.Mode().Perm() != 0444 {
+		t.Fatalf("expected 0444 mode on archive, got %v %v", info, err)
+	}
+}
+
+func TestDownstreamAdapterHelpers(t *testing.T) {
+	if out, err := exec.Command("python3", "-B", "downstream_adapter_test.py").CombinedOutput(); err != nil {
+		t.Fatalf("adapter helper tests failed:\n%s", out)
 	}
 }

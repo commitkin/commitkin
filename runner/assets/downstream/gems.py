@@ -48,7 +48,7 @@ def test(selected):
             "Bundler selected a different target or changed other dependencies")
     installed = tree(root)
     args = TESTS[3:]
-    flags = ["-Itest"] if args[0] == "-Itest" else []
+    flags = [args[0]] if args[0] in ("-Itest", "-Ilib:test") else []
     files = []
     for pattern in args[len(flags):]:
         matches = sorted(Path.cwd().glob(pattern))

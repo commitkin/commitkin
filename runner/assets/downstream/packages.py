@@ -42,18 +42,55 @@ def prepare_build():
     shutil.rmtree(DEPS / "cache", ignore_errors=True)
 
 
+def has_typescript_source():
+    skip_dirs = {"node_modules", "test", "tests", "__tests__"}
+    for file in Path(".").rglob("*"):
+        if not file.is_file() or any(part in skip_dirs for part in file.parts):
+            continue
+        if file.name.endswith((".d.ts", ".d.mts", ".d.cts")) or file.suffix not in (".ts", ".mts", ".cts", ".tsx"):
+            continue
+        if file.stem.endswith((".test", ".spec", ".config")):
+            continue
+        return True
+    return False
+
+
+def tsconfig_out_dir():
+    cfg = Path("tsconfig.json")
+    if not cfg.is_file():
+        return None
+    try:
+        out = (json.loads(cfg.read_text()).get("compilerOptions") or {}).get("outDir")
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(out, str) or not out.strip():
+        return None
+    target = Path(out)
+    cwd = Path.cwd().resolve()
+    resolved = target.resolve()
+    if target.is_absolute() or resolved == cwd or not resolved.is_relative_to(cwd):
+        return None
+    return target
+
+
 def build():
     pkg = read(Path("package.json"))
     require(pkg["name"] == NAME and not pkg.get("workspaces"), "Wrong npm producer")
-    typed = any(not file.name.endswith((".d.ts", ".d.mts", ".d.cts")) for file in Path(".").rglob("*")
-                if file.suffix in (".ts", ".mts", ".cts", ".tsx"))
+    typed = has_typescript_source()
     if (DEPS / MODULES).exists():
         shutil.move(DEPS / MODULES, MODULES)
     scripts = pkg.get("scripts", {})
+    before = {}
     if "build" in scripts:
-        # A build must regenerate tracked output, never fall back to a stale dist tree.
-        if Path("dist").exists():
-            shutil.rmtree("dist")
+        # A build must regenerate tracked output, never fall back to a stale build tree.
+        for out_dir in (Path("dist"), tsconfig_out_dir()):
+            if out_dir and out_dir.is_dir():
+                shutil.rmtree(out_dir)
+        before = {
+            f.as_posix(): (f.stat().st_mtime_ns, digest(f))
+            for f in Path(".").rglob("*")
+            if f.is_file() and "node_modules" not in f.parts and f.suffix in (".js", ".mjs", ".cjs")
+        }
         run("npm", "run", "build", "--ignore-scripts")
     else:
         require(not typed and not set(scripts).intersection(("prepare", "prepack")), "Use an explicit npm build script")
@@ -61,8 +98,13 @@ def build():
     require(file["name"] == NAME, "Wrong packed package")
     if typed:
         outputs = [f["path"] for f in file["files"] if Path(f["path"]).suffix in (".js", ".mjs", ".cjs")]
-        require(outputs and all(name.startswith("dist/") for name in outputs),
-                "TypeScript packages must build fresh JavaScript under dist/")
+        fresh = [
+            name for name in outputs
+            if (prev := before.get(Path(name).as_posix())) is None
+            or (Path(name).is_file() and (Path(name).stat().st_mtime_ns != prev[0] or digest(Path(name)) != prev[1]))
+        ]
+        require(outputs and len(fresh) == len(outputs),
+                "TypeScript packages must build fresh JavaScript outputs")
     return Path("/tmp") / file["filename"]
 
 

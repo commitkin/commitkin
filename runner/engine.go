@@ -266,7 +266,11 @@ func (r runtime) sandbox(name, network, memory string) []string {
 	if r.settings.Build != nil {
 		args = append(args, "--cpus=2")
 	}
-	return append(args, "--name", name, "--label", "commitkin.execution="+r.label, "--network", network, "--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=512", "--memory="+memory, "-v", r.suite+":"+r.eco().mount+":ro")
+	args = append(args, "--name", name, "--label", "commitkin.execution="+r.label, "--network", network, "--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=512", "--memory="+memory)
+	if r.suite != "" {
+		args = append(args, "-v", r.suite+":"+r.eco().mount+":ro")
+	}
+	return args
 }
 
 func (r runtime) side(ctx context.Context, side, archive, consumer string) ([]attempt, error) {

@@ -103,6 +103,9 @@ func downstreamPackage(eco string, files tree) (string, error) {
 }
 
 var testPath = regexp.MustCompile(`^[a-zA-Z0-9_./@*+-]+$`)
+var cargoTestName = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_-]*$`)
+var cargoTestFilter = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_:-]*$`)
+var cargoFeatures = regexp.MustCompile(`^[a-zA-Z0-9_./+,-]+( [a-zA-Z0-9_./+,-]+)*$`)
 
 func nativeArgs(eco string, args []string, setup bool) ([]string, error) {
 	if setup {
@@ -121,7 +124,7 @@ func nativeArgs(eco string, args []string, setup bool) ([]string, error) {
 		rest = args[2:]
 	case eco == "ruby" && len(args) >= 4 && args[0] == "bundle" && args[1] == "exec" && args[2] == "ruby":
 		rest = args[3:]
-		if rest[0] == "-Itest" {
+		if rest[0] == "-Itest" || rest[0] == "-Ilib:test" {
 			rest = rest[1:]
 		}
 		if len(rest) == 0 {
@@ -129,19 +132,44 @@ func nativeArgs(eco string, args []string, setup bool) ([]string, error) {
 		}
 	case eco == "rust" && len(args) >= 2 && args[0] == "cargo" && args[1] == "test":
 		rest = args[2:]
+		positional := false
 		for i := 0; i < len(rest); i++ {
-			switch rest[i] {
+			if rest[i] == "--" {
+				for _, opt := range rest[i+1:] {
+					if !slices.Contains([]string{"--exact", "--ignored", "--include-ignored"}, opt) {
+						return nil, errors.New("unsupported libtest option")
+					}
+				}
+				return args, nil
+			}
+			flag, val, sep := strings.Cut(rest[i], "=")
+			switch flag {
 			case "--lib", "--tests", "--locked", "--all-features", "--no-default-features":
+				if sep {
+					return nil, errors.New("unsupported Cargo selector")
+				}
 				continue
 			case "--test", "--features", "-F":
-				i++
-				if i >= len(rest) {
-					return nil, errors.New("missing Cargo selector")
+				if !sep {
+					i++
+					if i >= len(rest) {
+						return nil, errors.New("missing Cargo selector")
+					}
+					val = rest[i]
 				}
+				if flag == "--test" {
+					if !cargoTestName.MatchString(val) {
+						return nil, errors.New("unsupported Cargo selector")
+					}
+				} else if !cargoFeatures.MatchString(val) || strings.HasPrefix(val, "-") || strings.Contains(val, "..") {
+					return nil, errors.New("unsupported Cargo selector")
+				}
+				continue
 			}
-			if !safePath(rest[i]) || strings.HasPrefix(rest[i], "-") {
+			if strings.HasPrefix(rest[i], "-") || positional || !cargoTestFilter.MatchString(rest[i]) {
 				return nil, errors.New("unsupported Cargo selector")
 			}
+			positional = true
 		}
 		return args, nil
 	case eco == "go" && len(args) >= 2 && args[0] == "go" && args[1] == "test":
