@@ -1,0 +1,134 @@
+"""Exercise anonymous Python checks in two disposable Git repositories."""
+import argparse
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+
+
+def git(directory, *args):
+    return subprocess.check_output(
+        ["git", "-c", "user.name=Example", "-c", "user.email=example@example.invalid",
+         "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false", *args],
+        cwd=directory, text=True,
+    ).strip()
+
+
+def commit(directory, message):
+    git(directory, "add", ".")
+    git(directory, "commit", "-qm", message)
+    return git(directory, "rev-parse", "HEAD")
+
+
+def package(directory, module, value):
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / "pyproject.toml").write_text(f"""[build-system]
+requires = ["setuptools==84.2.1", "wheel==0.48.0"]
+build-backend = "setuptools.build_meta"
+[project]
+name = "example-{module}"
+version = "1.0"
+[tool.setuptools]
+py-modules = ["{module}"]
+""")
+    (directory / f"{module}.py").write_text(f"units = {value}\n")
+
+
+def demo(binary, work, image, edge_cases):
+    app = work / "consumer"
+    library = work / "producer"
+    package(library, "measures", 2)
+    package(app / "fixtures/measures", "measures", 2)
+    package(app / "fixtures/rates", "rates", 3)
+    for directory in (app, library):
+        git(directory, "init", "-q")
+    base = commit(library, "Initial release")
+    (app / ".commitkin.yml").write_text("""version: 1
+ecosystem: python
+runtime: "3.13"
+setup:
+  - pip install pytest==9.0.2 setuptools==84.2.1 wheel==0.48.0
+  - pip install --no-build-isolation ./fixtures/measures ./fixtures/rates
+dependencies:
+  example-measures: pytest -q
+  example-rates: python -m pytest -q test_invoice.py::test_invoice
+""")
+    (app / "test_invoice.py").write_text("""import measures
+import rates
+
+
+def test_invoice():
+    assert measures.units * rates.units == 6
+""")
+    commit(app, "Existing consumer tests")
+    common = ["--consumer", "example/invoices", "--consumer-dir", str(app)]
+    execution = ["--allow-setup", "--cache-dir", str(work / "cache")]
+    if image:
+        execution += ["--image", image]
+
+    def check(expected, *args):
+        result = subprocess.run([binary, *args], cwd=library, text=True, stdout=subprocess.PIPE)
+        print(result.stdout.strip(), flush=True)
+        report = json.loads(result.stdout)
+        if (report["verdict"] != expected or
+                result.returncode != {"pass": 0, "discovered": 0, "regression": 1}.get(expected, 2)):
+            raise RuntimeError(f"Expected {expected}")
+        return report
+
+    target = check("discovered", "discover", *common, "--package", "example-measures")["targets"][0]
+    manifest = target["config_sha256"]
+    for name in ("example-measures", "example-rates"):
+        check("pass", "verify", *common, "--package", name, *execution)
+    check("pass", "check", *common, *execution, "--expect-config", manifest)
+    # Change only a fictional producer. All four attempts use the same consumer tests.
+    package(library, "measures", 4)
+    head = commit(library, "Deliberate fixture incompatibility")
+    tested = check("regression", "check", *common, "--base", base, "--head", head,
+                   *execution, "--offline-setup")
+    attempts = tested["execution"]["attempts"]
+    if [a["status"] for a in attempts] != ["pass", "fail", "fail", "pass"]:
+        raise RuntimeError("Missing repeat or rollback")
+    if git(app, "status", "--porcelain"):
+        raise RuntimeError("Consumer checkout changed")
+    # Deliberately change the config after verification. No setup should run.
+    config = app / ".commitkin.yml"
+    config.write_text(config.read_text() + "# Edited\n")
+    check("incomplete", "verify", *common, "--package", "example-measures", "--expect-config", manifest)
+    config.write_text("version: 2\n")
+    check("gaps", "discover", *common, "--package", "example-measures")
+    if edge_cases:
+        verify = ["verify", *common, "--package", "example-measures", *execution]
+        config.write_text("""version: 1
+ecosystem: python
+runtime: "3.13"
+setup:
+  - pip install pytest==9.0.2
+dependencies:
+  example-measures: pytest
+""")
+        missing = check("setup_error", *verify)
+        if "did not install" not in missing["error"]:
+            raise RuntimeError("Missing dependency went undetected")
+        config.write_text(config.read_text().replace("pytest==9.0.2", "pytest==9.0.2 ./fixtures/measures"))
+        wrong = check("setup_error", *verify, "--release", "2.0")
+        if "Wrong upstream release" not in wrong["error"]:
+            raise RuntimeError("Wrong release went undetected")
+        for expected, test in [
+            ("skipped", "import pytest\nimport measures\ndef test_invoice():\n    pytest.skip()\n"),
+            ("unverified_load", "def test_invoice():\n    assert True\n"),
+            ("inconclusive", "import measures\n"),
+        ]:
+            (app / "test_invoice.py").write_text(test)
+            check(expected, *verify)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("binary", type=Path)
+    parser.add_argument("--image", help="local Python 3.13 image ID")
+    parser.add_argument("--edge-cases", action="store_true", help="also check missing/wrong installations and inconclusive tests")
+    args = parser.parse_args()
+    os.environ.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
+    with tempfile.TemporaryDirectory() as tmp:
+        demo(args.binary.resolve(), Path(tmp), args.image, args.edge_cases)

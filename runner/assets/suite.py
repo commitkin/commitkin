@@ -102,15 +102,15 @@ def prepare(lock):
     run(sys.executable, "-m", "pip", "download", "--only-binary=:all:", "-d", WHEELS, "setuptools", "wheel", "hatchling", "flit-core", "uv-build")
 
 
-def build(name):
+def build(name, wheels=WHEELS, output="/output/change.whl"):
     if normalized(manifest(Path.cwd())["project"]["name"]) != name:
         raise ValueError("Producer manifest has a different distribution name")
     if command := os.environ.get("COMMITKIN_BUILD_SETUP"):
         run("sh", "-ec", command)
     with tempfile.TemporaryDirectory() as folder:
-        run(sys.executable, "-m", "pip", "wheel", "--no-deps", "--no-index", "--find-links", WHEELS, "-w", folder, ".")
+        run(sys.executable, "-m", "pip", "wheel", "--no-deps", "--no-index", "--find-links", wheels, "-w", folder, ".")
         wheel, = Path(folder).glob("*.whl")
-        shutil.copyfile(wheel, "/output/change.whl")
+        shutil.copyfile(wheel, output)
 
 
 def wheel_identity(archive, name):
@@ -205,7 +205,7 @@ def installed_contents(dist):
     return [(file, digest(path) if path.is_file() else None) for file, path in paths]
 
 
-def verify(name):
+def verify_wheel(name):
     archive = Path("/inputs/change.whl")
     target = metadata.distribution(name)
     installed = json.loads(target.read_text("direct_url.json"))["archive_info"]["hashes"]["sha256"]
@@ -243,9 +243,19 @@ def verify(name):
                 actual = hashlib.file_digest(source, algorithm).digest()
             if base64.urlsafe_b64encode(actual).decode().rstrip("=") != expected:
                 raise ValueError("Installed file differs from wheel: " + filename)
+    return installed
+
+
+def dependency_digest(name):
     siblings = sorted((normalized(dist.metadata["Name"]), dist.version, installed_contents(dist)) for dist in metadata.distributions()
                       if normalized(dist.metadata["Name"]) != name)
-    dependencies = hashlib.sha256(json.dumps(siblings).encode()).hexdigest()
+    return hashlib.sha256(json.dumps(siblings).encode()).hexdigest()
+
+
+def verify(name):
+    archive = Path("/inputs/change.whl")
+    installed = verify_wheel(name)
+    dependencies = dependency_digest(name)
     print("COMMITKIN_PACKAGE " + json.dumps(dict(installed=installed, artifact=digest(archive), dependencies=dependencies)))
 
 

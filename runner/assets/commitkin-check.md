@@ -11,6 +11,10 @@ Use the read-only tools available on the connected server. Use `search_findings`
 
 ## Commitkin CLI
 
+For an explicitly requested anonymous Python check, use a build with `commitkin init` and `commitkin verify`. Run `commitkin discover --package NAME --consumer owner/repo` for public opt-ins and stop for discovery. A local unmerged config uses `--consumer-dir DIR` or a pinned `--consumer-sha SHA --config FILE` overlay. Identify local proposals separately from published opt-ins. Missing, changed and unsupported inputs are gaps. Never switch consumers or fall back to a connected account.
+
+Only after authorization and source review, use `commitkin verify --package NAME --release VERSION --consumer-dir DIR --allow-setup` for real selected tests. In the producer checkout use `commitkin check --public --consumer owner/repo --consumer-sha SHA --expect-config DIGEST --allow-setup` with optional full `--base SHA --head SHA`. Networked preparation can execute dependency and checkout code in Docker. Use only reviewed inputs without secrets. Report the actual loaded files, test counts, skips, versions and attempt evidence. A regression requires the same candidate test failure twice and passing base and rollback. See docs/reusable-python.md.
+
 For connected commands, use the saved Commitkin login. If authentication is missing, ask the user to run `commitkin login` and approve their device. Never request tokens or device codes in chat.
 
 In the package checkout, choose one. Both accept `--consumer owner/repo` for all eligible lockfiles in one app.

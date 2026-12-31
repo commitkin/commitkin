@@ -134,6 +134,12 @@ func safeSource(path string) bool {
 
 // Use committed regular files only. Neither an index nor repository history goes to the agent.
 func readMigrationSource(ctx context.Context, root, rev string) (tree, error) {
+	return readCommittedSource(ctx, root, rev, nil)
+}
+
+// Only archive consumers can opt in to preserving links. Workspaces written
+// on the host and migration submissions still require regular files.
+func readCommittedSource(ctx context.Context, root, rev string, links map[string]bool) (tree, error) {
 	if !revisionPattern.MatchString(rev) {
 		return nil, errors.New("pin the application to a full commit SHA")
 	}
@@ -159,7 +165,11 @@ func readMigrationSource(ctx context.Context, root, rev string) (tree, error) {
 		}
 		meta, path, _ := strings.Cut(record, "\t")
 		mode, id, _ := strings.Cut(meta, " blob ")
-		if (mode != "100644" && mode != "100755") || !revisionPattern.MatchString(id) || !safeSource(path) || len(entries) >= 50000 {
+		link := mode == "120000" && links != nil
+		if link {
+			links[path] = true
+		}
+		if (mode != "100644" && mode != "100755" && !link) || !revisionPattern.MatchString(id) || !safeSource(path) || len(entries) >= 50000 {
 			return nil, fmt.Errorf("unsupported or oversized source: %s", path)
 		}
 		entries = append(entries, entry{path, id, mode == "100755"})

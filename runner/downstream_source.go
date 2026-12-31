@@ -1,0 +1,298 @@
+package main
+
+import (
+	"archive/tar"
+	"compress/gzip"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"maps"
+	"net/http"
+	"os"
+	"path"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/BurntSushi/toml"
+)
+
+// Leave room for scientific test data while bounding memory per checkout.
+const downstreamSourceLimit = 384 << 20
+
+type downstreamSource struct {
+	Repository string `json:"repository,omitempty"`
+	Revision   string `json:"revision,omitempty"`
+	Digest     string `json:"tree_sha256,omitempty"`
+	Local      bool   `json:"local,omitempty"`
+	Overlay    bool   `json:"overlay,omitempty"`
+	files      tree
+	links      map[string]bool
+}
+
+func (s downstreamSource) digest() string {
+	if len(s.links) == 0 {
+		return s.files.digest()
+	}
+	return checksum([]byte(s.files.digest() + "\x00" + strings.Join(slices.Sorted(maps.Keys(s.links)), "\x00")))
+}
+
+func (s downstreamSource) validateLink(name, target string) error {
+	dest := path.Join(path.Dir(name), target)
+	if path.IsAbs(target) || !downstreamPath(dest) || name == downstreamFile || name == "pyproject.toml" {
+		return fmt.Errorf("unsafe source link %q", name)
+	}
+	s.links[name] = true
+	return nil
+}
+
+func downstreamPath(name string) bool {
+	if !safeSource(name) {
+		return false
+	}
+	switch strings.ToLower(path.Base(name)) {
+	case ".netrc", ".git-credentials", "id_rsa", "id_ed25519", "credentials", "pip.conf":
+		return false
+	}
+	return !strings.HasSuffix(name, ".key") && !strings.HasSuffix(name, ".pem")
+}
+
+func localDownstream(ctx context.Context, dir, repo string) (downstreamSource, error) {
+	s := downstreamSource{Repository: repo, Local: true, links: map[string]bool{}}
+	prefix, err := git(ctx, dir, nil, "rev-parse", "--show-prefix")
+	if err != nil || len(strings.TrimSpace(string(prefix))) > 0 {
+		return s, errors.New("use the root of a local Git checkout")
+	}
+	if raw, err := git(ctx, dir, nil, "config", "--get", "remote.origin.url"); err == nil {
+		name, _, err := remoteName(strings.TrimSpace(string(raw)))
+		if repo != "" && (err != nil || !strings.EqualFold(name, repo)) {
+			return s, errors.New("--consumer does not match the local GitHub origin")
+		}
+		if err == nil {
+			s.Repository = name
+		}
+	}
+	rev, err := git(ctx, dir, nil, "rev-parse", "HEAD")
+	if err != nil {
+		return s, errors.New("expected a committed checkout")
+	}
+	s.Revision = strings.TrimSpace(string(rev))
+	conflicts, err := git(ctx, dir, nil, "-c", "core.fsmonitor=false", "ls-files", "--unmerged", "-z")
+	if err != nil || len(conflicts) > 0 {
+		return s, errors.New("resolve Git index conflicts first")
+	}
+	var listing limitedLog
+	cmd := gitCommand(ctx, dir, nil, "-c", "core.fsmonitor=false", "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+	cmd.Stdout = &listing
+	if err := cmd.Run(); err != nil || listing.overflow {
+		return s, errors.New("cannot read Git file list")
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return s, err
+	}
+	defer root.Close()
+	s.files = tree{}
+	left := int64(downstreamSourceLimit)
+	for file := range strings.SplitSeq(strings.TrimSuffix(listing.String(), "\x00"), "\x00") {
+		if file == "" {
+			continue
+		}
+		info, err := root.Lstat(file)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil || !downstreamPath(file) || info.Size() > left || len(s.files) >= 50000 {
+			return s, fmt.Errorf("unsupported or oversized source %q", file)
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			dest, err := root.Readlink(file)
+			if err != nil || s.validateLink(file, dest) != nil {
+				return s, fmt.Errorf("unsupported source link %q", file)
+			}
+			s.files[file] = regularFile([]byte(dest))
+			left -= info.Size()
+			continue
+		}
+		if !info.Mode().IsRegular() {
+			return s, fmt.Errorf("unsupported source %q", file)
+		}
+		data, err := root.ReadFile(file)
+		if err != nil || int64(len(data)) != info.Size() {
+			return s, fmt.Errorf("cannot snapshot %q", file)
+		}
+		left -= info.Size()
+		s.files[file] = sourceFile{data, info.Mode()&0111 != 0}
+	}
+	s.Digest = s.digest()
+	return s, nil
+}
+
+// No local Git transports, credential helpers or repository-controlled URLs.
+func publicDownstream(ctx context.Context, client *http.Client, repo, sha string, discover bool) (downstreamSource, error) {
+	s := downstreamSource{Repository: repo, Revision: sha, files: tree{}, links: map[string]bool{}}
+	if !validRepo(repo) {
+		return s, errors.New("expected --consumer owner/repo")
+	}
+	if sha == "" && discover {
+		resp, err := request(ctx, client, "GET", "https://api.github.com/repos/"+repo+"/commits/HEAD", "", nil)
+		if err != nil {
+			return s, err
+		}
+		defer resp.Body.Close()
+		var head struct{ SHA string }
+		if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&head); err != nil {
+			return s, errors.New("cannot resolve the public default branch")
+		}
+		sha, s.Revision = head.SHA, head.SHA
+	}
+	if !revisionPattern.MatchString(sha) {
+		return s, errors.New("review and supply --consumer-sha with a full commit SHA")
+	}
+	if discover {
+		resp, err := request(ctx, client, "GET", "https://raw.githubusercontent.com/"+repo+"/"+sha+"/"+downstreamFile, "", nil, http.StatusNotFound)
+		if err != nil {
+			return s, err
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode == http.StatusNotFound {
+			return s, errors.New("no public .commitkin.yml found at this revision or revision unavailable")
+		}
+		data, err := io.ReadAll(io.LimitReader(resp.Body, maxDownstreamConfig+1))
+		if err != nil {
+			return s, err
+		}
+		s.files[downstreamFile] = regularFile(data)
+		return s, nil
+	}
+	// Large fixture archives can take longer than a metadata request.
+	archiveClient := *client
+	archiveClient.Timeout = 5 * time.Minute
+	resp, err := request(ctx, &archiveClient, "GET", "https://codeload.github.com/"+repo+"/tar.gz/"+sha, "", nil)
+	if err != nil {
+		return s, err
+	}
+	defer resp.Body.Close()
+	gz, err := gzip.NewReader(io.LimitReader(resp.Body, downstreamSourceLimit))
+	if err != nil {
+		return s, err
+	}
+	defer gz.Close()
+	stream := &io.LimitedReader{R: gz, N: downstreamSourceLimit + (32 << 20)}
+	archive := tar.NewReader(stream)
+	left := int64(downstreamSourceLimit)
+	for {
+		h, err := archive.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return s, err
+		}
+		if h.Typeflag == tar.TypeXGlobalHeader && h.PAXRecords["comment"] == sha {
+			continue
+		}
+		root, name, ok := strings.Cut(h.Name, "/")
+		if !ok || !strings.EqualFold(root, path.Base(repo)+"-"+sha) {
+			return s, errors.New("archive revision mismatch")
+		}
+		if h.Typeflag == tar.TypeDir {
+			continue
+		}
+		_, duplicate := s.files[name]
+		if duplicate || !downstreamPath(name) || len(s.files) >= 50000 || h.Size > left {
+			return s, fmt.Errorf("unsupported or oversized archive entry %q", name)
+		}
+		if h.Typeflag == tar.TypeSymlink {
+			if err := s.validateLink(name, h.Linkname); err != nil {
+				return s, err
+			}
+			s.files[name] = regularFile([]byte(h.Linkname))
+			continue
+		}
+		if h.Typeflag != tar.TypeReg {
+			return s, fmt.Errorf("unsupported archive entry %q", name)
+		}
+		data := make([]byte, h.Size)
+		if _, err := io.ReadFull(archive, data); err != nil {
+			return s, err
+		}
+		left -= h.Size
+		s.files[name] = sourceFile{data, h.Mode&0111 != 0}
+	}
+	if _, err := io.Copy(io.Discard, stream); err != nil || stream.N == 0 || len(s.files) == 0 {
+		return s, errors.New("empty, corrupt or oversized public source")
+	}
+	s.Digest = s.digest()
+	return s, nil
+}
+
+type downstreamProducer struct {
+	Base      downstreamSource `json:"base"`
+	Candidate downstreamSource `json:"candidate"`
+	Build     []string         `json:"build_requirements"`
+}
+
+func producerInputs(ctx context.Context, o downstreamOptions) (downstreamProducer, string, error) {
+	var p downstreamProducer
+	if o.head != "" && o.base == "" {
+		return p, "", errors.New("supply both --base and --head for a pinned comparison")
+	}
+	if o.base == "" {
+		sha, err := git(ctx, ".", nil, "rev-parse", "HEAD")
+		if err != nil {
+			return p, "", err
+		}
+		o.base = strings.TrimSpace(string(sha))
+	}
+	pkg := distributionKey(o.pkg)
+	for i, side := range []*downstreamSource{&p.Base, &p.Candidate} {
+		sha := []string{o.base, o.head}[i]
+		var err error
+		if sha == "" {
+			*side, err = localDownstream(ctx, ".", "")
+		} else {
+			side.Revision = sha
+			side.links = map[string]bool{}
+			side.files, err = readCommittedSource(ctx, ".", sha, side.links)
+			for name := range side.links {
+				if err := side.validateLink(name, string(side.files[name].data)); err != nil {
+					return p, pkg, err
+				}
+			}
+			for name := range side.files {
+				if !downstreamPath(name) {
+					return p, pkg, fmt.Errorf("unsupported source %q", name)
+				}
+			}
+			side.Digest = side.digest()
+		}
+		if err != nil {
+			return p, pkg, err
+		}
+		var manifest struct {
+			Project struct{ Name string }
+			Build   struct{ Requires []string } `toml:"build-system"`
+		}
+		if toml.Unmarshal(side.files["pyproject.toml"].data, &manifest) != nil || !pythonPackage.MatchString(manifest.Project.Name) {
+			return p, pkg, errors.New("expected [project].name in producer pyproject.toml")
+		}
+		name := distributionKey(manifest.Project.Name)
+		if pkg != "" && name != pkg {
+			return p, pkg, errors.New("producer distribution mismatch")
+		}
+		pkg = name
+		if len(manifest.Build.Requires) == 0 {
+			manifest.Build.Requires = []string{"setuptools>=68"}
+		}
+		for _, dep := range manifest.Build.Requires {
+			if len(dep) > 512 || hasControlChars(dep) || strings.ContainsAny(dep, "@/:\\") || strings.HasPrefix(dep, "-") {
+				return p, pkg, errors.New("expected registry build requirements")
+			}
+			p.Build = append(p.Build, dep)
+		}
+	}
+	return p, pkg, nil
+}

@@ -13,6 +13,10 @@ Commitkin is free and open source. It supports npm packages, Python distribution
 
 ## Get started
 
+For a local Python check, [try the anonymous two-dependency demo](docs/reusable-python.md). A consumer can offer existing pytest targets to several producers in one `.commitkin.yml`. Each producer supplies the compute.
+
+For connected checks on pull requests, follow these steps.
+
 1. [Sign in](https://app.commitkin.com/session/new), [register your package](DOCS.md#connect-a-library) and connect a downstream app. For public packages, [independently owned apps can opt in](DOCS.md#connect-independently-owned-repositories) to a separate advisory check with both maintainers’ approval.
 2. Review the generated workflow in the app and verify its existing test command. The [PR check](DOCS.md#read-a-pr-check) uses the app’s own GitHub Actions minutes. Commitkin runs each side once by default. If the baseline passes and the proposed merge fails a test or downstream compilation with stable dependencies, the check reports a regression.
 
