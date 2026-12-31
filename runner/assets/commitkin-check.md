@@ -11,6 +11,10 @@ Use the read-only tools available on the connected server. Use `search_findings`
 
 ## Commitkin CLI
 
+For an explicitly requested account-free check, pass `--ecosystem` with `npm` (including TypeScript), `python`, `go`, `rust` or `ruby`. From the consumer root, `commitkin init --ecosystem TYPE --package NAME` previews a proposal. Repeat `--package` for multiple dependencies. Write only when requested. For discovery, run `commitkin discover --ecosystem TYPE --package NAME --consumer owner/repo` and stop. Identify local checkouts (`--consumer-dir DIR`) and reviewed overlays (`--consumer-sha SHA --config FILE`) separately from published opt-ins. Missing, changed and unsupported inputs are gaps. Never switch consumers or fall back to a connected account.
+
+Only after authorization and source review, use `commitkin verify --ecosystem TYPE --package NAME --release VERSION --consumer-dir DIR --expect-config DIGEST --allow-setup`. In the producer checkout use `commitkin check --ecosystem TYPE --public --consumer owner/repo --consumer-sha SHA --expect-config DIGEST --allow-setup` with optional full `--base SHA --head SHA`. Networked preparation can execute dependency and checkout code in Docker. Use only reviewed inputs without secrets. Report observed loading or linkage, actual test counts, skips, versions and attempt evidence. A regression requires the same candidate test failure twice and passing base and rollback with matching tests and other dependencies. See docs/reusable-downstream.md and docs/reusable-python.md.
+
 For connected commands, use the saved Commitkin login. If authentication is missing, ask the user to run `commitkin login` and approve their device. Never request tokens or device codes in chat.
 
 In the package checkout, choose one. Both accept `--consumer owner/repo` for all eligible lockfiles in one app.

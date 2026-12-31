@@ -266,7 +266,11 @@ func (r runtime) sandbox(name, network, memory string) []string {
 	if r.settings.Build != nil {
 		args = append(args, "--cpus=2")
 	}
-	return append(args, "--name", name, "--label", "commitkin.execution="+r.label, "--network", network, "--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=512", "--memory="+memory, "-v", r.suite+":"+r.eco().mount+":ro")
+	args = append(args, "--name", name, "--label", "commitkin.execution="+r.label, "--network", network, "--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=512", "--memory="+memory)
+	if r.suite != "" {
+		args = append(args, "-v", r.suite+":"+r.eco().mount+":ro")
+	}
+	return args
 }
 
 func (r runtime) side(ctx context.Context, side, archive, consumer string) ([]attempt, error) {
@@ -378,22 +382,21 @@ func (l *limitedLog) Write(p []byte) (int, error) {
 	return n, nil
 }
 
-func (r runtime) test(ctx context.Context, artifact, digest, consumer string) (result attempt, testErr error) {
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
-	defer cancel()
-	name := randomName()
-	net := "none"
-	password := randomName()
+func (r runtime) testSandbox(ctx context.Context, name string) ([]string, func(), error) {
+	net, password := "none", randomName()
+	cleanup := func() {}
 	if r.dbImage != "" {
 		net = name + "-net"
 		db := name + "-db"
-		defer cleanupDocker("network", "rm", net)
 		if err := docker(ctx, "network", "create", "--internal", net); err != nil {
-			return attempt{}, fail("database_unavailable", err)
+			return nil, cleanup, fail("database_unavailable", err)
 		}
-		defer cleanupDocker("rm", "-fv", db)
+		cleanup = func() {
+			cleanupDocker("rm", "-fv", db)
+			cleanupDocker("network", "rm", net)
+		}
 		if err := docker(ctx, postgresArgs(db, r.label, net, password, r.dbImage)...); err != nil {
-			return attempt{}, fail("database_unavailable", err)
+			return nil, cleanup, fail("database_unavailable", err)
 		}
 		ready, stop := context.WithTimeout(ctx, time.Minute)
 		err := docker(ready, "exec", db, "sh", "-ec", "until pg_isready -U postgres; do sleep 1; done")
@@ -402,12 +405,24 @@ func (r runtime) test(ctx context.Context, artifact, digest, consumer string) (r
 		}
 		stop()
 		if err != nil {
-			return attempt{}, fail("database_unavailable", err)
+			return nil, cleanup, fail("database_unavailable", err)
 		}
 	}
 	args := append(r.sandbox(name, net, "4g"), "--rm")
 	if net != "none" {
 		args = append(args, "-e", "DATABASE_URL=postgres://postgres:"+password+"@db/consumer_test")
+	}
+	return args, cleanup, nil
+}
+
+func (r runtime) test(ctx context.Context, artifact, digest, consumer string) (result attempt, testErr error) {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
+	defer cancel()
+	name := randomName()
+	args, cleanup, err := r.testSandbox(ctx, name)
+	defer cleanup()
+	if err != nil {
+		return attempt{}, err
 	}
 	command, err := json.Marshal(r.config.Command)
 	if err != nil {

@@ -285,6 +285,10 @@ const usage = `Usage:
   commitkin login           Sign in or check your login with commitkin login status
   commitkin logout          Revoke this device's saved login
   commitkin consumers       List downstream apps and setup gaps without running tests
+  commitkin init            Preview a consumer .commitkin.yml (--write to create)
+  commitkin verify          Verify a reviewed consumer locally in Docker
+  commitkin discover --package NAME   Find account-free opt-ins without running tests
+  commitkin check --public --consumer owner/repo   Compare a pinned consumer locally
   commitkin discover        Discover diverse public Go consumers via static API analysis
   commitkin check           Discover apps and test local changes in Docker
   commitkin investigate     Read evidence from a hosted check
@@ -296,7 +300,8 @@ const usage = `Usage:
   commitkin ci
   commitkin version
 
-Add --help to login, consumers, discover, check, investigate, migrate, recipe, override, shadow-workflow or skills for options.`
+For account-free commands pass --ecosystem npm (including TypeScript), python, go, rust or ruby.
+Add --help to login, consumers, init, verify, discover, check, investigate, migrate, recipe, override, shadow-workflow or skills for options.`
 
 // version is set at build time from runner/VERSION.
 var version = "dev"
@@ -305,6 +310,9 @@ func run(ctx context.Context, args []string, client *http.Client) int {
 	if len(args) == 0 {
 		fmt.Fprintln(os.Stderr, usage)
 		return 2
+	}
+	if args[0] == "init" || args[0] == "verify" || (args[0] == "check" || args[0] == "discover") && anonymousDownstream(args) {
+		return runDownstream(ctx, client, args)
 	}
 	switch args[0] {
 	case "version", "--version":
@@ -361,6 +369,7 @@ func run(ctx context.Context, args []string, client *http.Client) int {
 			fs.Usage = func() {
 				fmt.Fprintln(fs.Output(), "Usage: commitkin check [--consumer owner/repo] [--human] [--verbose] [--discover-gaps]")
 				fmt.Fprintln(fs.Output(), "Discover downstream apps and run their tests locally against the base and your changes in Docker.")
+				fmt.Fprintln(fs.Output(), "For account-free checks use commitkin check --public --help.")
 				fs.PrintDefaults()
 			}
 		} else {

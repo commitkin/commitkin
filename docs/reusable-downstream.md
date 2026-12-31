@@ -1,0 +1,112 @@
+# Run downstream tests without a Commitkin account
+
+An app can offer its existing tests to several dependencies in one `.commitkin.yml`. A producer can then run those tests in Docker against two builds of its library. The app needs no CI changes, GitHub App, runner or AI service. The CLI does not publish results.
+
+## Try the examples
+
+Use Git, Python 3, Linux containers in Docker and the Go toolchain in [runner/go.mod](../runner/go.mod). Build from this checkout. Read the [native examples](../script/compatibility/reusable_native.py), [lockfiles](../script/compatibility/downstream) and [Python example](../script/compatibility/reusable_python.py) before running them. Preparation downloads registry dependencies. Pull only the images you intend to use.
+
+```sh
+mkdir -p tmp
+mise exec -- go -C runner build -o ../tmp/commitkin .
+docker pull node:24-bookworm
+python3 script/compatibility/reusable_native.py tmp/commitkin --ecosystem npm
+```
+
+For Go, Rust or Ruby, pull the image below and replace `npm` with `go`, `rust` or `ruby`. For [the two-dependency Python example](reusable-python.md), pull `python:3.13-bookworm` and run `python3 script/compatibility/reusable_python.py tmp/commitkin --edge-cases`.
+
+Each demo creates temporary Git checkouts and prints JSON for each command. A successful script exits 0 after checking the expected outcomes, including a deliberate break. The fictional invoice app keeps the same test during the comparison. The four native examples use small synthetic implementations under real registry names to exercise substitution. They are only local fixtures. The npm producer recompiles a TypeScript file, replacing deliberately stale JavaScript, and the consumer runs a TypeScript test.
+
+## Offer tests from a consumer
+
+From a committed app's Git root, preview a proposal. Review it before creating the file. Existing files are never overwritten.
+
+```sh
+commitkin init --ecosystem npm --package @example/measures --package example-rates --human
+commitkin init --ecosystem npm --package @example/measures --package example-rates --write
+```
+
+For example, offer one TypeScript file to the measures package and the full suite to the rates package.
+
+```yaml
+version: 1
+ecosystem: npm
+runtime: "24"
+workdir: .
+setup:
+  - npm ci
+dependencies:
+  "@example/measures": node --test test/quantity.test.ts
+  example-rates: npm test
+```
+
+Use one ecosystem, one shared setup and one test command per package. Pass `--ecosystem` with `npm`, `python`, `go`, `rust` or `ruby`. Quote numeric runtime strings and scoped package keys. The optional `workdir` is relative to the consumer root and applies to installation and tests. The optional `services: [postgres:18]` adds a fresh database and `DATABASE_URL` for each test attempt. Review and pull that image separately. Setup runs without this service.
+
+| Ecosystem | Default image | Setup | Full suite or scoped command |
+| --- | --- | --- | --- |
+| npm | `node:24-bookworm` | `npm ci` | `npm test` or `node --test test/quantity.test.ts` |
+| Python | `python:3.12-bookworm` | `pip install -e ".[test]"` | `pytest` or `python -m pytest tests/test_invoice.py` |
+| Go | `golang:1.27.5-bookworm` | `go mod download` | `go test ./...` or `go test -run TestInvoice ./billing` |
+| Rust | `rust:1.100.1-bookworm` | `cargo fetch --locked` | `cargo test` or `cargo test --test invoice` |
+| Ruby | `ruby:4.0.10-bookworm` | `bundle install` | `bundle exec ruby -Itest test/**/*_test.rb` or `bundle exec ruby -Itest test/invoice_test.rb` |
+
+Use literal commands. The file accepts up to 128 dependencies, one setup command (up to 32 for pip) and 512 bytes per command. Unknown fields, expressions, chained commands and unsupported options are errors. Adjust the test selection to the files your app actually runs. For example, the Ruby proposal selects only `test/*_test.rb` until you broaden it.
+
+The maintained file takes priority, even if invalid or missing the selected dependency. Without it, `--registry FILE` can supply a [verified setup recipe](../DOCS.md#shared-setup-registry) for that repository, package and exact revision. A stale match is a gap. If a recipe matches any requested package, review that package separately. Otherwise `init` pairs literal setup and test steps that share a GitHub Actions job and working directory, or uses ecosystem defaults. Review the directory, runtime, matrix, dependency versions and test selection. Suggestions alone never authorize a run.
+
+## Discover and verify
+
+```sh
+commitkin discover --ecosystem npm --package @example/measures --consumer example/invoices
+commitkin discover --ecosystem npm --package @example/measures --consumer-dir ../invoices
+```
+
+Discovery reads files without running setup or tests. Without a pin, public discovery resolves the current default branch. Use `--consumer-sha` for a specific full commit SHA. Repeat `--consumer` for up to 25 unpinned public names, or omit names to search up to 25 public GitHub repositories with the `commitkin` topic. GitHub's anonymous rate limits apply. A topic cannot establish opt-in.
+
+Review the selected revision, setup, tests, dependency code and images before running anything. Set `CONSUMER_SHA` and `CONFIG_SHA256` from the reviewed target's `revision` and `config_sha256`. Use the exact release that the consumer should install.
+
+```sh
+commitkin verify --ecosystem npm --package @example/measures --release 1.2.3 \
+  --public --consumer example/invoices --consumer-sha "$CONSUMER_SHA" \
+  --expect-config "$CONFIG_SHA256" --allow-setup
+```
+
+Use `--consumer-dir ../invoices` instead of `--public --consumer-sha "$CONSUMER_SHA"` for a local checkout. Include `--consumer example/invoices` for checks. Local inputs include tracked and unignored working changes. Use `--config FILE` to try a reviewed local overlay on either source. Report it as a local proposal. A changed config digest stops selection. The optional `--release` checks what setup actually installed. It never adds a missing dependency.
+
+## Check a producer change
+
+Run from the producer Git root. The package is inferred from both revisions. An explicit `--package` must match. The default compares HEAD with the working tree. Add `--base "$BASE_SHA" --head "$HEAD_SHA"` to compare exact commits available locally.
+
+```sh
+commitkin check --ecosystem npm --public --consumer example/invoices \
+  --consumer-sha "$CONSUMER_SHA" --expect-config "$CONFIG_SHA256" \
+  --release 1.2.3 --allow-setup
+```
+
+Connected `check --consumer owner/repo`, Go `discover --module` and `migrate` retain their existing behavior.
+
+### What the adapters verify
+
+- **npm** requires a standalone package, a v2 or v3 npm lockfile and checksummed npm registry dependencies. Setup includes dev dependencies and disables install scripts. The selected package must be unique and top-level with no nested dependencies or changed dependency declarations. The producer uses `npm pack` after an optional explicit offline build. Include the producer lockfile for build tools. TypeScript producers must rebuild fresh JavaScript outputs. The test script must be a literal `node --test` command, optionally with file selectors. Use a Node version supporting synchronous module hooks and, for TypeScript tests, built-in type stripping. The adapter matches package loads to the entry file of a completed test, including tests registered by imported helpers. Test identities include the enclosing suites and source locations. Hook failures and cancelled tests leave the result inconclusive.
+- **Python** supports 3.11–3.14, pip and pytest. The producer needs `[project].name` in `pyproject.toml`. Each revision builds a wheel offline with its own prepared build requirements. Installed files and observed imports must agree. See [Python details and SCM version overrides](reusable-python.md).
+- **Go** requires one unvendored module, `go.sum`, and no existing replacements. Use the module path including any major version suffix and a release such as `v2.0.0`. A disposable modfile replaces the module with the selected source. The selected version remains the consumer's version label. The source digest identifies the replacement. Uncached tests must execute statements in that module according to Go coverage. Nested target modules and changes to the rest of the module graph are unsupported.
+- **Rust** requires a standalone package with a locked, checksummed crates.io library. The adapter packages the producer, patches a disposable consumer and runs frozen Cargo tests. It checks resolution and compiler inputs. A test binary must produce named libtest results and contain a linked symbol whose debug location points into the selected crate. Inlining, missing line information, custom harnesses and doctest-only suites can leave insufficient evidence.
+- **Ruby** requires a frozen bundle, a RubyGems release, Minitest and a pure Ruby producer with a single root gemspec named after the gem. The adapter builds and extracts a gem, resolves a temporary Gemfile offline, preserves the consumer’s groups and `require` options, checks Bundler’s selected path and fingerprints the other gems. Tests must load files under the selected gem.
+
+Load, execution and linkage evidence cannot establish that a particular changed line ran. A compile error alone cannot confirm a regression.
+
+### Isolation and replay
+
+Use reviewed repositories and dependencies without secrets. Networked setup can execute project or dependency code. The CLI uses local Linux images by ID, never pulls images, and accepts a reviewed `--image sha256:…` matching the selected runtime. Use full Bookworm images with Python 3.11 or later for the native adapters. Each stage uses disposable copies, a non-root user, a read-only root filesystem, two CPUs, 4 GiB of memory, a 3 GiB temporary filesystem and a 15-minute deadline. The host checkout, credentials and Docker socket are never mounted. Producer builds and comparison attempts have no external network.
+
+Use `--cache-dir DIR` outside both checkouts with mode 0700. Only prepared dependencies are cached. Inputs include the image, platform, adapter code and preparation inputs. Run a complete check before adding `--offline-setup` so build dependencies are available too. A miss or corrupt entry stops offline replay. Public source downloads still require GitHub access. Use local checkouts for a fully offline run.
+
+### Read the result
+
+Read JSON on every exit. Inspect target and producer digests, the execution stage, image, runtime, selected versions, artifact and dependency hashes, test identities by digest, counts, skips and observed files or binaries. `--human` summarizes the evidence. Keep `--verbose` logs private.
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | Preview, write, complete static discovery or passing measured tests. Only verify and check run tests. |
+| 1 | Regression. Both the artifact and installed files differed between builds. The same consumer, test selection and other dependencies produced a green base, two matching candidate failures and a green rollback. |
+| 2 | Inspect the verdict, gaps, stage and error. Examples include stale inputs, setup failure, timeout, failed verification or base, all skipped, no observed load, empty tests or an inconclusive comparison. |

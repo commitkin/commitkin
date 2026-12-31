@@ -53,7 +53,7 @@ def hook(variable):
         subprocess.run(["sh", "-ec", script], stdout=sys.stderr, check=True)
 
 
-def build(name):
+def build(name, output="/output/change.crate"):
     hook("COMMITKIN_BUILD_SETUP")
     pkg = standalone()["package"]
     if pkg["name"] != name:
@@ -62,7 +62,7 @@ def build(name):
     # publisher lockfile would require unrelated, potentially uncached dev crates.
     cargo("package", "--offline", "--no-verify", "--allow-dirty", "--exclude-lockfile")
     artifact = Path(os.environ["CARGO_TARGET_DIR"]) / "package" / f"{name}-{pkg['version']}.crate"
-    shutil.copyfile(artifact, "/output/change.crate")
+    shutil.copyfile(artifact, output)
 
 
 def selection(args):
@@ -256,7 +256,7 @@ def build_evidence(output):
     raise SetupError("Missing Cargo build result")
 
 
-def evaluate(code, output, *, migration_target=None):
+def evaluate(code, output, *, migration_target=None, observe=None):
     built, script_outputs = build_evidence(output)
     records = [json.loads(p.read_text()) for p in RECORDS.iterdir()]
     compiles = {}
@@ -310,6 +310,8 @@ def evaluate(code, output, *, migration_target=None):
         names = re.findall(r"^test (\S+)(?: - should panic)? \.\.\. (ok|FAILED)$", output, re.M)
         if passed != sum(s == "ok" for _, s in names) or failed != sum(s == "FAILED" for _, s in names):
             raise SetupError("Incomplete named test evidence")
+        if observe:
+            observe(unit, key, key in eligible, names, output, int(ignored))
         if migration_target:
             passed_ids.extend(f"{unit['name']}::{name}" for name, status in names if status == "ok")
             skipped += int(ignored)
@@ -328,14 +330,14 @@ def evaluate(code, output, *, migration_target=None):
                 failures.append(f"{unit['name']}::{test} · {cause}")
     if bool(code) != bool(failures):
         raise SetupError("Cargo did not produce a conclusive result")
-    if not failures and not passes:
+    if not observe and not failures and not passes:
         raise SetupError("No named unit or integration test ran in a downstream target linked to the packaged crate")
     if migration_target:
         return dict(passed=sorted(passed_ids), failures=failures, skipped=skipped)
     return dict(passed=passes, failures=failures)
 
 
-def run_tests(host, patch, tests, harness, *, migration_target=None):
+def run_tests(host, patch, tests, harness, *, migration_target=None, observe=None):
     RECORDS.mkdir()
     suite = Path(__file__).resolve()
     for operation, variable in [("rustc", "RUSTC_WRAPPER"), ("binary", "CARGO_TARGET_" + host.upper().replace("-", "_") + "_RUNNER")]:
@@ -353,7 +355,7 @@ def run_tests(host, patch, tests, harness, *, migration_target=None):
     if result.returncode:
         for line in result.stderr.decode(errors="replace").splitlines()[-30:]:
             print("cargo |", line, file=sys.stderr)
-    return evaluate(result.returncode, result.stdout, migration_target=migration_target)
+    return evaluate(result.returncode, result.stdout, migration_target=migration_target, observe=observe)
 
 
 def main():
