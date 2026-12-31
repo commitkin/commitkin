@@ -47,7 +47,7 @@ jobs:
       COMMITKIN_RUBYGEMS_POSTGRES: "postgres:18"
       COMMITKIN_RUBYGEMS_SETUP: "bundle exec rails db:prepare"
       COMMITKIN_RUBYGEMS_BUILD_SETUP: ""
-      COMMITKIN_BINARY_SHA256: 95f12b836e1afdb45cef7cd1bc6ccff48f7f7240905c712bbb1bc5e5781ca653
+      COMMITKIN_BINARY_SHA256: 1eb5cbbd2dd472accd99d35ded16b832714fbf44c050f251b324f1d655a81e98
     steps:
       - name: Run downstream tests
         shell: bash
