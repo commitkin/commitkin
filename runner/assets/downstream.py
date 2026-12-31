@@ -1,4 +1,5 @@
 """Anonymous Python adapter. Only Docker invokes this file, once per stage."""
+import builtins
 import hashlib
 import importlib.metadata as metadata
 import json
@@ -111,6 +112,38 @@ class Reports(suite.PytestResults):
             self.skips.append(report.nodeid)
 
 
+def target_modules(files):
+    return {name: str(path) for name, module in tuple(sys.modules.items())
+            if getattr(module, "__file__", None) and (path := Path(module.__file__).resolve()) in files}
+
+
+def run_pytest(pytest, reports, files):
+    # Pytest may have imported the distribution itself. Count an already-loaded
+    # module only when consumer code explicitly imports it during this run.
+    preloaded = set(target_modules(files))
+    original = builtins.__import__
+
+    def observe(name, globals=None, locals=None, fromlist=(), level=0):
+        module = original(name, globals, locals, fromlist, level)
+        if not level and name in preloaded and globals and globals.get("__file__"):
+            if Path(globals["__file__"]).resolve().is_relative_to(ROOT):
+                preloaded.discard(name)
+        return module
+
+    paths = sys.path.copy()
+    sys.path.insert(0, os.getcwd())
+    if preloaded:
+        builtins.__import__ = observe
+    try:
+        code = pytest.main(OPTIONS["tests"], plugins=[reports])
+    finally:
+        builtins.__import__ = original
+        # Collection can add checkout directories containing generated egg-info.
+        sys.path[:] = paths
+    loaded = sorted({path for key, path in target_modules(files).items() if key not in preloaded})
+    return code, loaded
+
+
 def measure():
     import pytest
 
@@ -125,19 +158,8 @@ def measure():
     files = {Path(target.locate_file(f)).resolve() for f in target.files or [] if f.hash}
     installed = checksum(suite.installed_contents(target))
     dependencies = suite.dependency_digest(NAME)
-    initial = set(sys.modules)
-    paths = sys.path.copy()
-    sys.path.insert(0, os.getcwd())
     reports = Reports()
-    code = pytest.main(OPTIONS["tests"], plugins=[reports])
-    # Collection can add checkout directories containing generated egg-info.
-    # Inventory the same installed distributions on both sides of the test.
-    sys.path[:] = paths
-    # Observe imports made by the actual test process. Never import a target
-    # just to manufacture proof, or guess its module name from its distribution.
-    loaded = sorted(str(Path(module.__file__).resolve()) for key, module in tuple(sys.modules.items())
-                    if key not in initial and getattr(module, "__file__", None)
-                    and Path(module.__file__).resolve() in files)
+    code, loaded = run_pytest(pytest, reports, files)
     if installed != checksum(suite.installed_contents(target)) or dependencies != suite.dependency_digest(NAME):
         raise ValueError("Installed files changed during tests")
     preserve_source()

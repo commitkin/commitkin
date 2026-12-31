@@ -15,7 +15,7 @@ python3 script/compatibility/reusable_python.py tmp/commitkin > tmp/reusable-dem
 
 With Go already on PATH, omit `mise exec --`. To use a reviewed Python 3.13 image already on disk, omit the pull and pass `--image sha256:…` to the script. The CLI uses local image IDs and never pulls or builds an image. The demo creates two disposable Git checkouts, verifies both dependencies of the fictional invoice app and checks the unchanged working tree. It then changes a fixture producer from two units to four. The original invoice assertion passes on base, fails twice on the candidate and passes on rollback. A stale config and an invalid file produce two final gaps. Each line is independent JSON. A successful demo exits 0 after checking the expected command exit codes.
 
-Add `--edge-cases` to the script to exercise five more Docker checks covering missing and wrong installations, all tests skipped, no observed import and no tests collected.
+Add `--edge-cases` to the script to exercise missing and wrong installations, all tests skipped, no observed import and no tests collected. It also checks that a module already loaded by pytest counts only when the consumer explicitly imports it.
 
 ## Offer tests from an application
 

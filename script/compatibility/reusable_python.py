@@ -121,6 +121,24 @@ dependencies:
         ]:
             (app / "test_invoice.py").write_text(test)
             check(expected, *verify)
+        # Pytest imports iniconfig itself, even for a test that never uses it.
+        config.write_text("""version: 1
+ecosystem: python
+runtime: "3.13"
+setup:
+  - pip install pytest==9.0.2 iniconfig==2.3.1
+dependencies:
+  iniconfig: pytest -q
+""")
+        verify = ["verify", *common, "--package", "iniconfig", *execution]
+        test = app / "test_invoice.py"
+        test.write_text("def test_invoice():\n    assert True\n")
+        check("unverified_load", *verify)
+        test.write_text("""def test_invoice():
+    from iniconfig import IniConfig
+    assert IniConfig("invoice.ini", data="[cart]\\nunits=3")["cart"]["units"] == "3"
+""")
+        check("pass", *verify)
 
 
 if __name__ == "__main__":
