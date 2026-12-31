@@ -39,6 +39,15 @@ func (s downstreamSource) digest() string {
 	return checksum([]byte(s.files.digest() + "\x00" + strings.Join(slices.Sorted(maps.Keys(s.links)), "\x00")))
 }
 
+func (s *downstreamSource) applyOverlay(data []byte) {
+	s.Overlay = true
+	s.files[downstreamFile] = regularFile(data)
+	// Public metadata has no tree digest until the full archive is available.
+	if s.Digest != "" {
+		s.Digest = s.digest()
+	}
+}
+
 func (s downstreamSource) validateLink(name, target string) error {
 	dest := path.Join(path.Dir(name), target)
 	switch path.Base(name) {
@@ -135,12 +144,12 @@ func localDownstream(ctx context.Context, dir, repo string) (downstreamSource, e
 }
 
 // No local Git transports, credential helpers or repository-controlled URLs.
-func publicDownstream(ctx context.Context, client *http.Client, repo, sha string, discover bool) (downstreamSource, error) {
+func publicDownstreamMetadata(ctx context.Context, client *http.Client, repo, sha string, fetchConfig bool) (downstreamSource, error) {
 	s := downstreamSource{Repository: repo, Revision: sha, files: tree{}, links: map[string]bool{}}
 	if !validRepo(repo) {
 		return s, errors.New("expected --consumer owner/repo")
 	}
-	if sha == "" && discover {
+	if sha == "" {
 		resp, err := request(ctx, client, "GET", "https://api.github.com/repos/"+repo+"/commits/HEAD", "", nil)
 		if err != nil {
 			return s, err
@@ -155,21 +164,36 @@ func publicDownstream(ctx context.Context, client *http.Client, repo, sha string
 	if !revisionPattern.MatchString(sha) {
 		return s, errors.New("review and supply --consumer-sha with a full commit SHA")
 	}
-	if discover {
-		resp, err := request(ctx, client, "GET", "https://raw.githubusercontent.com/"+repo+"/"+sha+"/"+downstreamFile, "", nil, http.StatusNotFound)
-		if err != nil {
-			return s, err
-		}
-		defer resp.Body.Close()
-		if resp.StatusCode == http.StatusNotFound {
-			return s, errors.New("no public .commitkin.yml found at this revision or revision unavailable")
-		}
-		data, err := io.ReadAll(io.LimitReader(resp.Body, maxDownstreamConfig+1))
-		if err != nil {
-			return s, err
-		}
-		s.files[downstreamFile] = regularFile(data)
+	if !fetchConfig {
 		return s, nil
+	}
+	resp, err := request(ctx, client, "GET", "https://raw.githubusercontent.com/"+repo+"/"+sha+"/"+downstreamFile, "", nil, http.StatusNotFound)
+	if err != nil {
+		return s, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		return s, errors.New("no public .commitkin.yml found at this revision or revision unavailable")
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxDownstreamConfig+1))
+	if err != nil {
+		return s, err
+	}
+	s.files[downstreamFile] = regularFile(data)
+	return s, nil
+}
+
+// No local Git transports, credential helpers or repository-controlled URLs.
+func publicDownstream(ctx context.Context, client *http.Client, repo, sha string, discover bool) (downstreamSource, error) {
+	if discover {
+		return publicDownstreamMetadata(ctx, client, repo, sha, true)
+	}
+	s := downstreamSource{Repository: repo, Revision: sha, files: tree{}, links: map[string]bool{}}
+	if !validRepo(repo) {
+		return s, errors.New("expected --consumer owner/repo")
+	}
+	if !revisionPattern.MatchString(sha) {
+		return s, errors.New("review and supply --consumer-sha with a full commit SHA")
 	}
 	// Large fixture archives can take longer than a metadata request.
 	archiveClient := *client
@@ -244,18 +268,41 @@ type downstreamProducer struct {
 	Candidate downstreamRevision `json:"candidate"`
 }
 
+func producerBaseRevision(ctx context.Context, o downstreamOptions) (string, error) {
+	if o.head != "" && o.base == "" {
+		return "", errors.New("supply both --base and --head for a pinned comparison")
+	}
+	if o.head == "" {
+		prefix, err := git(ctx, ".", nil, "rev-parse", "--show-prefix")
+		if err != nil || len(strings.TrimSpace(string(prefix))) > 0 {
+			return "", errors.New("use the root of a local Git checkout")
+		}
+	}
+	if o.base != "" {
+		return o.base, nil
+	}
+	sha, err := git(ctx, ".", nil, "rev-parse", "HEAD")
+	if err != nil {
+		return "", errors.New("expected a committed checkout")
+	}
+	return strings.TrimSpace(string(sha)), nil
+}
+
+func producerBaseFiles(ctx context.Context, o downstreamOptions) (tree, error) {
+	base, err := producerBaseRevision(ctx, o)
+	if err != nil {
+		return nil, err
+	}
+	return readCommittedSource(ctx, ".", base, map[string]bool{})
+}
+
 func producerInputs(ctx context.Context, o downstreamOptions) (downstreamProducer, string, error) {
 	var p downstreamProducer
-	if o.head != "" && o.base == "" {
-		return p, "", errors.New("supply both --base and --head for a pinned comparison")
+	base, err := producerBaseRevision(ctx, o)
+	if err != nil {
+		return p, "", err
 	}
-	if o.base == "" {
-		sha, err := git(ctx, ".", nil, "rev-parse", "HEAD")
-		if err != nil {
-			return p, "", err
-		}
-		o.base = strings.TrimSpace(string(sha))
-	}
+	o.base = base
 	pkg := o.pkg
 	if !slices.Contains(setupRecipeEcosystems, o.eco) {
 		return p, "", errors.New("supply --ecosystem npm, python, go, rust or ruby")

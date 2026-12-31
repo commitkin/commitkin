@@ -64,14 +64,13 @@ commitkin discover --ecosystem python --package example-measures --consumer exam
 
 Without names, discovery examines up to 25 public GitHub repositories tagged with the optional `commitkin` topic. This is a bounded search and may miss consumers. Alternatively repeat `--consumer owner/repo` up to 25 times. It resolves public HEADs, reads the pinned files and reports targets and gaps without running code, checking Docker readiness or using credentials. GitHub’s anonymous request limits apply. A repository name, topic or setup recipe alone cannot authorize execution.
 
-From the producer Git root, use the returned full consumer SHA and config SHA-256. Review that exact checkout, file, dependency inputs, test code and producer changes before granting `--allow-setup`. The following names are fictional. Substitute the actual values.
+From the producer Git root, in an interactive terminal you can pass the public repository or local checkout directly (`commitkin check example/invoices` or `commitkin check ../invoices`) to infer the ecosystem, review the pinned revision and `.commitkin.yml`, verify the local Docker image, and approve setup interactively. For non-interactive runs, use the returned full consumer SHA and config SHA-256. Review that exact checkout, file, dependency inputs, test code and producer changes before granting `--allow-setup`. The following names are fictional. Substitute the actual values.
 
 ```sh
-commitkin check --ecosystem python --public --consumer example/invoices \
-  --consumer-sha "$CONSUMER_SHA" --expect-config "$CONFIG_SHA256" --allow-setup
-commitkin check --ecosystem python --public --consumer example/invoices \
-  --consumer-sha "$CONSUMER_SHA" --expect-config "$CONFIG_SHA256" \
-  --base "$BASE_SHA" --head "$HEAD_SHA" --allow-setup
+commitkin check example/invoices --consumer-sha "$CONSUMER_SHA" \
+  --expect-config "$CONFIG_SHA256" --allow-setup
+commitkin check example/invoices --consumer-sha "$CONSUMER_SHA" \
+  --expect-config "$CONFIG_SHA256" --base "$BASE_SHA" --head "$HEAD_SHA" --allow-setup
 ```
 
 The default base is local HEAD. The candidate is the current working tree including non-ignored new files. A pinned pair uses full lowercase 40-character commit IDs available in the local repository. The producer must have a root `pyproject.toml` with the same `[project].name` on both sides. An explicit `--package` must agree. Use a fresh checkout with no credentials, sensitive files, uncommitted conflicts, submodules or sparse paths. Inputs are bounded to 50,000 files per checkout, 384 MiB per consumer and 128 MiB per committed producer. Unsupported paths and unavailable commits produce gaps. A public source uses GitHub’s archive for the selected SHA. Git export rules can affect its contents.

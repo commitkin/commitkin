@@ -75,15 +75,27 @@ Use `--consumer-dir ../invoices` instead of `--public --consumer-sha "$CONSUMER_
 
 ## Check a producer change
 
-Run from the producer Git root. The package is inferred from both revisions. An explicit `--package` must match. The default compares HEAD with the working tree. Add `--base "$BASE_SHA" --head "$HEAD_SHA"` to compare exact commits available locally.
+Run from the producer Git root. The ecosystem is inferred from the consumer's `.commitkin.yml` (falling back to the producer checkout if needed), and the package is inferred from both revisions. An explicit `--ecosystem` or `--package` must match. The default compares HEAD with the working tree. Use `--base "$BASE_SHA"` to compare an earlier commit with the working tree. Add `--head "$HEAD_SHA"` to compare two exact commits available locally.
+
+In an interactive terminal, pass a public GitHub `owner/repo` or a local consumer checkout path directly:
 
 ```sh
-commitkin check --ecosystem npm --public --consumer example/invoices \
-  --consumer-sha "$CONSUMER_SHA" --expect-config "$CONFIG_SHA256" \
-  --release 1.2.3 --allow-setup
+commitkin check example/invoices
+commitkin check ../invoices
 ```
 
-Connected `check --consumer owner/repo`, Go `discover --module` and `migrate` retain their existing behavior.
+For a public repository, Commitkin resolves the default branch commit and fetches `.commitkin.yml` for review. It downloads the full source archive only after approval, so the consumer tree digest is unavailable until then. For a local checkout, the prompt shows the directory, HEAD and a digest of the working tree, including any uncommitted changes and new files that Git doesn't ignore.
+
+Commitkin checks the local Docker images and shows the config SHA-256, image ID, setup mode and test command before asking for approval. With `--offline-setup`, dependency preparation requires a cache hit. Public source downloads still contact GitHub. Interactive terminals print a human-readable summary by default. Pass `--json` for versioned JSON or pipe stdout.
+
+For non-interactive shells, CI, and agents, pin the reviewed public revision and config digest explicitly with `--allow-setup`. If you omit approval, Commitkin suggests a pinned command that preserves your execution options.
+
+```sh
+commitkin check example/invoices --consumer-sha "$CONSUMER_SHA" \
+  --expect-config "$CONFIG_SHA256" --release 1.2.3 --allow-setup
+```
+
+The explicit flag form (`commitkin check --ecosystem npm --public --consumer example/invoices ...`), connected `check --consumer owner/repo`, Go `discover --module` and `migrate` retain their existing behavior.
 
 ### What the adapters verify
 
@@ -103,7 +115,7 @@ Use `--cache-dir DIR` outside both checkouts with mode 0700. Only prepared depen
 
 ### Read the result
 
-Read JSON on every exit. Inspect target and producer digests, the execution stage, image, runtime, selected versions, artifact and dependency hashes, test identities by digest, counts, skips and observed files or binaries. `--human` summarizes the evidence. Keep `--verbose` logs private.
+Non-TTY stdout (pipes, scripts and agents) prints versioned JSON on every exit; pass `--json` to force JSON on a terminal. Interactive terminals default to a readable summary (`--human` forces it on non-TTY stdout). Inspect target and producer digests, the execution stage, image, runtime, selected versions, artifact and dependency hashes, test identities by digest, counts, skips and observed files or binaries. Keep `--verbose` logs private.
 
 | Exit | Meaning |
 | --- | --- |

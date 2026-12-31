@@ -21,7 +21,8 @@ import (
 type downstreamOptions struct {
 	command, dir, config, expected, sha, registry, eco, pkg, cache string
 	base, head, release, image, consumerVersion, producerVersion   string
-	public, allow, write, human, verbose, offline                  bool
+	public, allow, write, human, jsonOut, verbose, offline         bool
+	positional                                                     bool
 	repos, packages                                                []string
 }
 
@@ -48,12 +49,33 @@ type downstreamReport struct {
 	Error     string              `json:"error,omitempty"`
 }
 
+func isExplicitLocalPath(target string) bool {
+	return target == "." || target == ".." ||
+		strings.HasPrefix(target, "./") || strings.HasPrefix(target, "../") ||
+		filepath.IsAbs(target)
+}
+
+func looksLikeCheckTarget(target string) bool {
+	if isExplicitLocalPath(target) || validRepo(target) {
+		return true
+	}
+	info, err := os.Stat(target)
+	return err == nil && info.IsDir()
+}
+
 func anonymousDownstream(args []string) bool {
-	for _, arg := range args[1:] {
-		if !strings.HasPrefix(arg, "-") {
+	for i := 1; i < len(args); i++ {
+		arg := args[i]
+		if arg == "--" {
+			return args[0] == "check" && i+1 < len(args) && looksLikeCheckTarget(args[i+1])
+		}
+		if !strings.HasPrefix(arg, "-") || arg == "-" {
+			if args[0] == "check" && looksLikeCheckTarget(arg) {
+				return true
+			}
 			continue
 		}
-		key, _, _ := strings.Cut(strings.TrimLeft(arg, "-"), "=")
+		key, _, hasEq := strings.Cut(strings.TrimLeft(arg, "-"), "=")
 		switch key {
 		case "public", "consumer-dir", "consumer-sha", "config", "expect-config", "allow-setup", "package", "ecosystem", "base", "head", "release", "image", "consumer-version", "producer-version", "registry", "cache-dir", "offline-setup":
 			return true
@@ -61,9 +83,96 @@ func anonymousDownstream(args []string) bool {
 			if args[0] == "discover" {
 				return true
 			}
+			if !hasEq && i+1 < len(args) {
+				i++
+			}
 		}
 	}
 	return false
+}
+
+func parseDownstreamArgs(fs *flag.FlagSet, args []string) ([]string, error) {
+	var flags, positional []string
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		if arg == "--" {
+			positional = append(positional, args[i+1:]...)
+			break
+		}
+		if !strings.HasPrefix(arg, "-") || arg == "-" {
+			positional = append(positional, arg)
+			continue
+		}
+		flags = append(flags, arg)
+		name, _, hasEq := strings.Cut(strings.TrimLeft(arg, "-"), "=")
+		if hasEq {
+			continue
+		}
+		f := fs.Lookup(name)
+		if f == nil {
+			continue
+		}
+		if bf, ok := f.Value.(interface{ IsBoolFlag() bool }); ok && bf.IsBoolFlag() {
+			continue
+		}
+		if i+1 < len(args) {
+			i++
+			flags = append(flags, args[i])
+		}
+	}
+	if err := fs.Parse(flags); err != nil {
+		return nil, err
+	}
+	return positional, nil
+}
+
+func resolveCheckTarget(o *downstreamOptions, positional []string) error {
+	if len(positional) == 0 {
+		return nil
+	}
+	if o.command != "check" {
+		return errors.New("unexpected positional argument")
+	}
+	if len(positional) > 1 {
+		return errors.New("expected at most one consumer target")
+	}
+	target := positional[0]
+	o.positional = true
+	isLocalPath := isExplicitLocalPath(target)
+	if o.public {
+		if isLocalPath {
+			return errors.New("choose a local checkout or a public revision")
+		}
+		if len(o.repos) > 0 {
+			return errors.New("specify the consumer once (positional target or --consumer)")
+		}
+		if !validRepo(target) {
+			return errors.New("expected owner/repo")
+		}
+		o.repos = []string{target}
+		return nil
+	}
+	if !isLocalPath {
+		if info, err := os.Stat(target); err == nil && info.IsDir() {
+			isLocalPath = true
+		}
+	}
+	if isLocalPath {
+		if o.dir != "" {
+			return errors.New("specify the consumer directory once (positional target or --consumer-dir)")
+		}
+		o.dir = target
+		return nil
+	}
+	if validRepo(target) {
+		if len(o.repos) > 0 || o.dir != "" {
+			return errors.New("specify the consumer once (positional target or --consumer / --consumer-dir)")
+		}
+		o.public = true
+		o.repos = []string{target}
+		return nil
+	}
+	return errors.New("expected owner/repo or an existing local directory")
 }
 
 func runDownstream(ctx context.Context, client *http.Client, args []string) int {
@@ -79,6 +188,7 @@ func runDownstream(ctx context.Context, client *http.Client, args []string) int 
 		return nil
 	})
 	fs.BoolVar(&o.human, "human", false, "readable summary instead of JSON")
+	fs.BoolVar(&o.jsonOut, "json", false, "output versioned JSON even on a terminal")
 	fs.StringVar(&o.dir, "consumer-dir", "", "local consumer Git root, including uncommitted changes")
 	if o.command == "init" || o.command == "discover" {
 		fs.StringVar(&o.registry, "registry", "", "local setup recipe JSON for selection only")
@@ -105,21 +215,43 @@ func runDownstream(ctx context.Context, client *http.Client, args []string) int 
 		fs.StringVar(&o.head, "head", "", "producer candidate commit SHA (default working tree)")
 		fs.StringVar(&o.producerVersion, "producer-version", "", "explicit producer SCM archive version for both builds")
 	}
-	err := fs.Parse(args[1:])
+	fs.Usage = func() {
+		switch o.command {
+		case "check":
+			fmt.Fprintln(fs.Output(), "Usage: commitkin check <owner/repo | dir> [flags]")
+			fmt.Fprintln(fs.Output(), "       commitkin check --public --consumer owner/repo --consumer-sha SHA --expect-config DIGEST --allow-setup")
+			fmt.Fprintln(fs.Output(), "Compare local producer changes against a downstream app's .commitkin.yml in Docker without an account.")
+		case "discover":
+			fmt.Fprintln(fs.Output(), "Usage: commitkin discover --ecosystem TYPE --package NAME [--consumer owner/repo | --consumer-dir DIR]")
+			fmt.Fprintln(fs.Output(), "Find account-free downstream opt-ins and review targets without running tests.")
+		case "verify":
+			fmt.Fprintln(fs.Output(), "Usage: commitkin verify --ecosystem TYPE --package NAME [--consumer-dir DIR | --public --consumer owner/repo --consumer-sha SHA] --allow-setup")
+			fmt.Fprintln(fs.Output(), "Verify a reviewed consumer's .commitkin.yml locally in Docker.")
+		case "init":
+			fmt.Fprintln(fs.Output(), "Usage: commitkin init --ecosystem TYPE --package NAME [--consumer-dir DIR] [--write]")
+			fmt.Fprintln(fs.Output(), "Preview or create a consumer .commitkin.yml without replacing an existing file.")
+		}
+		fs.PrintDefaults()
+	}
+	positional, err := parseDownstreamArgs(fs, args[1:])
 	if errors.Is(err, flag.ErrHelp) {
 		return 0
 	}
-	report := downstreamReport{Version: 1, Command: o.command, Ecosystem: o.eco, Verdict: "incomplete", Targets: []downstreamTarget{}}
-	if err == nil && fs.NArg() != 0 {
-		err = errors.New("unexpected positional argument")
+	if err == nil && o.human && o.jsonOut {
+		err = errors.New("choose either --human or --json")
 	}
+	if err == nil {
+		err = resolveCheckTarget(&o, positional)
+	}
+	report := downstreamReport{Version: 1, Command: o.command, Ecosystem: o.eco, Verdict: "incomplete", Targets: []downstreamTarget{}}
 	if err == nil {
 		err = report.run(localOutput(ctx, o.verbose), client, o)
 	}
 	if err != nil {
 		report.Error = err.Error()
 	}
-	if o.human {
+	human := (o.human && !o.jsonOut) || (!o.jsonOut && isTerminal(os.Stdout))
+	if human {
 		report.printHuman()
 	} else if json.NewEncoder(os.Stdout).Encode(report) != nil {
 		return 2
@@ -136,6 +268,9 @@ func runDownstream(ctx context.Context, client *http.Client, args []string) int 
 }
 
 func (r *downstreamReport) run(ctx context.Context, client *http.Client, o downstreamOptions) error {
+	if o.command == "check" {
+		return r.runCheck(ctx, client, o)
+	}
 	if o.eco == "" {
 		return errors.New("supply --ecosystem npm, python, go, rust or ruby")
 	}
@@ -148,37 +283,8 @@ func (r *downstreamReport) run(ctx context.Context, client *http.Client, o downs
 	if o.dir != "" && (o.public || o.sha != "") {
 		return errors.New("choose a local checkout or a public revision")
 	}
-	if o.command == "check" && (len(o.repos) != 1 || o.dir == "" && !o.public) {
-		return errors.New("use --consumer owner/repo with --public or --consumer-dir DIR")
-	}
-	if len(o.packages) > 0 {
-		o.pkg = o.packages[0]
-	}
-	seen := map[string]bool{}
-	for _, pkg := range o.packages {
-		// Registry-only discovery accepts the existing recipe key syntax.
-		if !recipePkgNameRe.MatchString(pkg) || (o.command != "discover" || o.eco == "python") && !validDownstreamPackage(o.eco, pkg) {
-			return errors.New("invalid package name")
-		}
-		if o.eco == "python" {
-			pkg = distributionKey(pkg)
-		}
-		if seen[pkg] {
-			return errors.New("duplicate package name")
-		}
-		seen[pkg] = true
-	}
-	if o.eco == "python" {
-		o.pkg = distributionKey(o.pkg)
-	}
-	if o.command == "check" {
-		p, pkg, err := producerInputs(ctx, o)
-		if err != nil {
-			return err
-		}
-		r.Producer = &p
-		o.pkg = pkg
-		o.packages = []string{pkg}
+	if err := normalizeDownstreamPackages(&o); err != nil {
+		return err
 	}
 	if o.pkg == "" {
 		return errors.New("supply --package NAME")
@@ -258,6 +364,37 @@ func (r *downstreamReport) run(ctx context.Context, client *http.Client, o downs
 	if !o.allow {
 		return errors.New("review the pinned sources and setup before using --allow-setup")
 	}
+	if err := validateDownstreamExecOptions(o); err != nil {
+		return err
+	}
+	return r.executeDownstream(ctx, o, environment{})
+}
+
+func normalizeDownstreamPackages(o *downstreamOptions) error {
+	if len(o.packages) > 0 {
+		o.pkg = o.packages[0]
+	}
+	seen := map[string]bool{}
+	for _, pkg := range o.packages {
+		// Registry-only discovery accepts the existing recipe key syntax.
+		if !recipePkgNameRe.MatchString(pkg) || (o.command != "discover" || o.eco == "python") && !validDownstreamPackage(o.eco, pkg) {
+			return errors.New("invalid package name")
+		}
+		if o.eco == "python" {
+			pkg = distributionKey(pkg)
+		}
+		if seen[pkg] {
+			return errors.New("duplicate package name")
+		}
+		seen[pkg] = true
+	}
+	if o.eco == "python" {
+		o.pkg = distributionKey(o.pkg)
+	}
+	return nil
+}
+
+func validateDownstreamExecOptions(o downstreamOptions) error {
 	if o.offline && o.cache == "" {
 		return errors.New("--offline-setup requires --cache-dir")
 	}
@@ -272,10 +409,18 @@ func (r *downstreamReport) run(ctx context.Context, client *http.Client, o downs
 			return errors.New("invalid Python release or SCM version")
 		}
 	}
+	return nil
+}
+
+var executeDownstreamRun = func(run *downstreamRun, ctx context.Context, o downstreamOptions, t downstreamTarget, p *downstreamProducer, preflight environment) error {
+	return run.execute(ctx, o, t, p, preflight)
+}
+
+func (r *downstreamReport) executeDownstream(ctx context.Context, o downstreamOptions, preflight environment) error {
 	started := time.Now()
 	run := &downstreamRun{Release: o.release, ConsumerVersion: o.consumerVersion, ProducerVersion: o.producerVersion, Started: started.UTC()}
 	r.Execution = run
-	err := run.execute(ctx, o, r.Targets[0], r.Producer)
+	err := executeDownstreamRun(run, ctx, o, r.Targets[0], r.Producer, preflight)
 	run.Millis = time.Since(started).Milliseconds()
 	if err != nil {
 		r.Verdict = "setup_error"
@@ -290,15 +435,203 @@ func (r *downstreamReport) run(ctx context.Context, client *http.Client, o downs
 	return nil
 }
 
-func (r *downstreamReport) selectTarget(ctx context.Context, t *downstreamTarget, o downstreamOptions) error {
+func pinnedCheckCommand(o downstreamOptions, t downstreamTarget) string {
+	parts := []string{"commitkin", "check", "--public", "--consumer", t.Repository, "--consumer-sha", t.Revision}
+	for _, option := range []struct{ flag, value string }{
+		{"--ecosystem", o.eco}, {"--package", o.pkg}, {"--config", o.config},
+		{"--base", o.base}, {"--head", o.head}, {"--release", o.release},
+		{"--consumer-version", o.consumerVersion}, {"--producer-version", o.producerVersion},
+		{"--image", o.image}, {"--cache-dir", o.cache},
+	} {
+		if option.value != "" {
+			parts = append(parts, option.flag, option.value)
+		}
+	}
+	if o.offline {
+		parts = append(parts, "--offline-setup")
+	}
+	if o.human {
+		parts = append(parts, "--human")
+	} else if o.jsonOut {
+		parts = append(parts, "--json")
+	}
+	if o.verbose {
+		parts = append(parts, "--verbose")
+	}
+	parts = append(parts, "--expect-config", t.Manifest, "--allow-setup")
+	for i, part := range parts {
+		parts[i] = shellQuoteArg(part)
+	}
+	return strings.Join(parts, " ")
+}
+
+func (r *downstreamReport) runCheck(ctx context.Context, client *http.Client, o downstreamOptions) error {
+	if o.eco != "" && !slices.Contains(setupRecipeEcosystems, o.eco) {
+		return errors.New("unsupported ecosystem")
+	}
+	if len(o.packages) > 1 || len(o.repos) > 1 {
+		return errors.New("select one consumer and package")
+	}
+	if o.dir != "" && (o.public || o.sha != "") {
+		return errors.New("choose a local checkout or a public revision")
+	}
+	if o.dir == "" && (!o.public || len(o.repos) != 1) {
+		return errors.New("use owner/repo, a local directory, or --consumer owner/repo with --public or --consumer-dir DIR")
+	}
+	if o.sha != "" && !revisionPattern.MatchString(o.sha) {
+		return errors.New("review and supply --consumer-sha with a full commit SHA")
+	}
+	if o.public && o.allow {
+		if !revisionPattern.MatchString(o.sha) {
+			return errors.New("--allow-setup with a public consumer requires --consumer-sha and --expect-config (or omit --allow-setup in an interactive terminal)")
+		}
+		if o.expected == "" && o.config == "" {
+			return errors.New("--allow-setup with a public consumer requires --expect-config (or --config), or omit --allow-setup in an interactive terminal")
+		}
+	}
+	if o.offline && o.cache == "" {
+		return errors.New("--offline-setup requires --cache-dir")
+	}
+	if _, err := producerBaseRevision(ctx, o); err != nil {
+		return err
+	}
+	var overlayData []byte
 	if o.config != "" {
+		var err error
+		overlayData, err = readBoundedFile(o.config, maxDownstreamConfig)
+		if err != nil {
+			return err
+		}
+	}
+
+	var s downstreamSource
+	var err error
+	if o.dir != "" {
+		repo := ""
+		if len(o.repos) == 1 {
+			repo = o.repos[0]
+		}
+		s, err = localDownstream(ctx, o.dir, repo)
+	} else {
+		s, err = publicDownstreamMetadata(ctx, client, o.repos[0], o.sha, o.config == "")
+	}
+	if err != nil {
+		r.Targets = append(r.Targets, downstreamTarget{downstreamSource: s, Gap: err.Error()})
+		return err
+	}
+	if o.config != "" {
+		s.applyOverlay(overlayData)
+	}
+
+	if o.eco == "" {
+		var parseErr error
+		data, exists := s.files[downstreamFile]
+		if exists {
+			var cfg downstreamConfig
+			cfg, parseErr = parseDownstream(data.data)
+			if parseErr == nil {
+				o.eco = cfg.Ecosystem
+			}
+		}
+		if o.eco == "" {
+			baseFiles, baseErr := producerBaseFiles(ctx, o)
+			if baseErr == nil {
+				if detected, detectErr := detectProducerEcosystem(baseFiles); detectErr == nil {
+					o.eco = detected
+				} else if !exists {
+					r.Targets = append(r.Targets, downstreamTarget{downstreamSource: s, Gap: detectErr.Error()})
+					return detectErr
+				} else {
+					r.Targets = append(r.Targets, downstreamTarget{downstreamSource: s, Source: "manifest", Manifest: checksum(data.data), Gap: parseErr.Error()})
+					return parseErr
+				}
+			} else if exists && parseErr != nil {
+				r.Targets = append(r.Targets, downstreamTarget{downstreamSource: s, Source: "manifest", Manifest: checksum(data.data), Gap: parseErr.Error()})
+				return parseErr
+			} else {
+				return baseErr
+			}
+		}
+		r.Ecosystem = o.eco
+	}
+
+	if err := normalizeDownstreamPackages(&o); err != nil {
+		return err
+	}
+	p, pkg, err := producerInputs(ctx, o)
+	if err != nil {
+		return err
+	}
+	r.Producer = &p
+	o.pkg = pkg
+	o.packages = []string{pkg}
+	r.Package = pkg
+
+	target := downstreamTarget{downstreamSource: s}
+	err = r.selectTarget(ctx, &target, o)
+	if err != nil {
+		target.Gap = err.Error()
+	}
+	r.Targets = append(r.Targets, target)
+	if err != nil {
+		return err
+	}
+	if err := validateDownstreamExecOptions(o); err != nil {
+		return err
+	}
+
+	var env environment
+	if !o.allow {
+		if !isInteractive() {
+			if o.public {
+				return fmt.Errorf("interactive approval requires a terminal; review the pinned config and run:\n  %s", pinnedCheckCommand(o, r.Targets[0]))
+			}
+			return errors.New("review the pinned sources and setup before using --allow-setup")
+		}
+		env, err = resolveDownstreamEnv(ctx, o.eco, r.Targets[0].Config, o.image)
+		if err != nil {
+			return err
+		}
+		approved, err := confirmDownstreamSetup(ctx, *r, r.Targets[0], env, o)
+		if err != nil {
+			return err
+		}
+		if !approved {
+			return errors.New("setup not approved")
+		}
+	} else {
+		env, err = resolveDownstreamEnv(ctx, o.eco, r.Targets[0].Config, o.image)
+		if err != nil {
+			return err
+		}
+	}
+
+	if o.public {
+		fullSource, err := publicDownstream(ctx, client, r.Targets[0].Repository, r.Targets[0].Revision, false)
+		if err != nil {
+			return err
+		}
+		if o.config != "" {
+			fullSource.applyOverlay(overlayData)
+		} else {
+			data, exists := fullSource.files[downstreamFile]
+			if !exists || checksum(data.data) != r.Targets[0].Manifest {
+				return errors.New("stale verification: .commitkin.yml changed")
+			}
+		}
+		r.Targets[0].downstreamSource = fullSource
+	}
+
+	return r.executeDownstream(ctx, o, env)
+}
+
+func (r *downstreamReport) selectTarget(ctx context.Context, t *downstreamTarget, o downstreamOptions) error {
+	if o.config != "" && !t.Overlay {
 		data, err := readBoundedFile(o.config, maxDownstreamConfig)
 		if err != nil {
 			return err
 		}
-		t.Overlay = true
-		t.files[downstreamFile] = regularFile(data)
-		t.Digest = t.digest()
+		t.applyOverlay(data)
 	}
 	data, exists := t.files[downstreamFile]
 	var registry setupRecipeBundle
@@ -392,11 +725,16 @@ func (r downstreamReport) printHuman() {
 		if t.Overlay {
 			origin += " with local config"
 		}
-		fmt.Printf("%s %s (%s) %s\n", t.Repository, t.Revision, origin, t.Source)
+		header := strings.TrimSpace(fmt.Sprintf("%s %s", t.Repository, t.Revision))
+		if header != "" {
+			fmt.Printf("%s (%s) %s\n", header, origin, t.Source)
+		} else {
+			fmt.Printf("(%s) %s\n", origin, t.Source)
+		}
 		if t.Manifest != "" {
 			fmt.Println("Config SHA-256", t.Manifest)
 		}
-		if t.Config != nil {
+		if t.Config != nil && r.Ecosystem != "" {
 			label := downstreamAdapters[r.Ecosystem].label
 			fmt.Printf("%s · %s %s · %s\n", r.Package, label, t.Config.Runtime, t.Config.Dependencies[r.Package])
 		}

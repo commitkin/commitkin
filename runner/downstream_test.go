@@ -4,7 +4,9 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -535,7 +537,9 @@ jobs:
 
 func TestDownstreamExistingRoutes(t *testing.T) {
 	for _, args := range [][]string{
+		{"check"},
 		{"check", "--consumer", "example/invoices", "--verbose"},
+		{"check", "--consumer=example/invoices", "--human"},
 		{"check", "--discover-gaps"},
 		{"discover", "--module", "example.org/cost"},
 		{"discover", "--analyze-stdin"},
@@ -544,8 +548,17 @@ func TestDownstreamExistingRoutes(t *testing.T) {
 			t.Fatal("changed legacy route", args)
 		}
 	}
-	if !anonymousDownstream([]string{"check", "--public", "--consumer", "example/invoices"}) {
-		t.Fatal("missing anonymous route")
+	for _, args := range [][]string{
+		{"check", "--public", "--consumer", "example/invoices"},
+		{"check", "acme/invoices"},
+		{"check", "../invoices"},
+		{"check", "--verbose", "acme/invoices"},
+		{"check", "acme/invoices", "--json"},
+		{"check", "--", "../invoices"},
+	} {
+		if !anonymousDownstream(args) {
+			t.Fatal("missing anonymous route", args)
+		}
 	}
 }
 
@@ -679,12 +692,559 @@ func TestDownstreamRequiresEcosystem(t *testing.T) {
 		{"init", "--package", "sample-cost"},
 		{"discover", "--package", "sample-cost", "--consumer", "example/invoices"},
 		{"verify", "--package", "sample-cost"},
-		{"check", "--public", "--consumer", "example/invoices"},
 	} {
 		code, out, _ := cliOutput(t, args...)
 		var report downstreamReport
 		if code != 2 || json.Unmarshal([]byte(out), &report) != nil || !strings.Contains(report.Error, "supply --ecosystem") || report.Ecosystem != "" {
 			t.Fatalf("%v: expected missing-ecosystem error, got code=%d out=%s", args, code, out)
+		}
+	}
+}
+
+func testTarGzArchive(t *testing.T, repo, sha string, files map[string]string) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gz)
+	if err := tw.WriteHeader(&tar.Header{Typeflag: tar.TypeXGlobalHeader, PAXRecords: map[string]string{"comment": sha}}); err != nil {
+		t.Fatal(err)
+	}
+	root := filepath.Base(repo) + "-" + sha
+	for name, content := range files {
+		if err := tw.WriteHeader(&tar.Header{Name: root + "/" + name, Mode: 0644, Size: int64(len(content))}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := io.WriteString(tw, content); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := gz.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func runDownstreamWithClient(t *testing.T, client *http.Client, args ...string) (int, string, string) {
+	t.Helper()
+	dir := t.TempDir()
+	capture := func(name string) *os.File {
+		t.Helper()
+		f, err := os.Create(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f
+	}
+	read := func(f *os.File) string {
+		t.Helper()
+		if err := f.Close(); err != nil {
+			t.Fatal(err)
+		}
+		data, err := os.ReadFile(f.Name())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	out, diagnostics := os.Stdout, os.Stderr
+	defer func() { os.Stdout, os.Stderr = out, diagnostics }()
+	os.Stdout, os.Stderr = capture("stdout"), capture("stderr")
+	code := run(t.Context(), args, client)
+	return code, read(os.Stdout), read(os.Stderr)
+}
+
+func TestDownstreamCheckPositionalAndFlagParsing(t *testing.T) {
+	producer := releaseCheckout(t, tree{"money.gemspec": regularFile([]byte("Gem::Specification.new\n"))})
+	t.Chdir(producer)
+
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"check", "acme/invoices", "other/app"}, "expected at most one consumer target"},
+		{[]string{"check", "acme/invoices", "--consumer", "other/app"}, "specify the consumer once"},
+		{[]string{"check", "../invoices", "--consumer-dir", "../other"}, "specify the consumer directory once"},
+		{[]string{"check", "--public", "../invoices"}, "choose a local checkout or a public revision"},
+		{[]string{"check", "--public", "not-a-repo"}, "expected owner/repo"},
+		{[]string{"check", "acme/invoices", "--human", "--json"}, "choose either --human or --json"},
+	} {
+		code, out, _ := cliOutput(t, tc.args...)
+		var report downstreamReport
+		if code != 2 || json.Unmarshal([]byte(out), &report) != nil || !strings.Contains(report.Error, tc.want) {
+			t.Fatalf("%v: want %q, got code=%d out=%s", tc.args, tc.want, code, out)
+		}
+	}
+
+	// Existing local directory with owner/repo shape is treated as local unless --public is specified.
+	localNamed := filepath.Join(producer, "acme", "invoices")
+	if err := os.MkdirAll(localNamed, 0755); err != nil {
+		t.Fatal(err)
+	}
+	opts := downstreamOptions{command: "check"}
+	if err := resolveCheckTarget(&opts, []string{"acme/invoices"}); err != nil || opts.dir != "acme/invoices" || opts.public {
+		t.Fatalf("expected existing local dir to resolve locally, got %+v %v", opts, err)
+	}
+	opts = downstreamOptions{command: "check", public: true}
+	if err := resolveCheckTarget(&opts, []string{"acme/invoices"}); err != nil || opts.dir != "" || !opts.public || !slices.Equal(opts.repos, []string{"acme/invoices"}) {
+		t.Fatalf("expected --public to force public repo, got %+v %v", opts, err)
+	}
+}
+
+func TestDownstreamCheckEcosystemAutoDetection(t *testing.T) {
+	const rubyConfig = `version: 1
+ecosystem: ruby
+runtime: "4.0.10"
+setup:
+  - bundle install
+dependencies:
+  money: bundle exec ruby -Itest test/invoice_test.rb
+`
+	// Producer has both money.gemspec and package.json (e.g. docs tooling); .commitkin.yml disambiguates to ruby.
+	producer := releaseCheckout(t, tree{
+		"money.gemspec": regularFile([]byte("Gem::Specification.new\n")),
+		"package.json":  regularFile([]byte(`{"name":"money-docs"}`)),
+	})
+	consumer := releaseCheckout(t, tree{downstreamFile: regularFile([]byte(rubyConfig))})
+	t.Chdir(producer)
+
+	code, out, _ := cliOutput(t, "check", consumer)
+	var report downstreamReport
+	if code != 2 || json.Unmarshal([]byte(out), &report) != nil {
+		t.Fatalf("expected JSON report, got code=%d out=%s", code, out)
+	}
+	if report.Ecosystem != "ruby" || report.Package != "money" || !strings.Contains(report.Error, "--allow-setup") {
+		t.Fatalf("expected ruby/money auto-detection, got %+v", report)
+	}
+
+	// Explicit --ecosystem mismatch must still be rejected.
+	code, out, _ = cliOutput(t, "check", consumer, "--ecosystem", "npm")
+	if code != 2 || json.Unmarshal([]byte(out), &report) != nil || !strings.Contains(report.Error, "does not opt in") {
+		t.Fatalf("expected mismatch error, got code=%d out=%s", code, out)
+	}
+
+	// Missing .commitkin.yml with ambiguous multi-manifest producer requires --ecosystem.
+	noManifest := releaseCheckout(t, tree{"README.md": regularFile([]byte("hello"))})
+	code, out, _ = cliOutput(t, "check", noManifest)
+	if code != 2 || json.Unmarshal([]byte(out), &report) != nil || !strings.Contains(report.Error, "multiple ecosystems detected") {
+		t.Fatalf("expected multiple ecosystems error, got code=%d out=%s", code, out)
+	}
+
+	// Missing .commitkin.yml with single-manifest producer infers ecosystem and builds proposal.
+	singleProducer := releaseCheckout(t, tree{"money.gemspec": regularFile([]byte("Gem::Specification.new\n"))})
+	t.Chdir(singleProducer)
+	code, out, _ = cliOutput(t, "check", noManifest)
+	if code != 2 || json.Unmarshal([]byte(out), &report) != nil || report.Ecosystem != "ruby" || report.Package != "money" ||
+		len(report.Targets) != 1 || report.Targets[0].Config == nil || report.Targets[0].Config.Dependencies["money"] == "" {
+		t.Fatalf("expected fallback ruby proposal, got code=%d out=%s", code, out)
+	}
+}
+
+func TestDownstreamCheckPinnedRetry(t *testing.T) {
+	producer := releaseCheckout(t, tree{"pyproject.toml": regularFile([]byte("[project]\nname='sample-cost'\n"))})
+	t.Chdir(producer)
+	base := strings.TrimSpace(mustGit(t, producer, "rev-parse", "HEAD"))
+	sha := strings.Repeat("a", 40)
+	config := filepath.Join(t.TempDir(), "team's config.yml")
+	cache := filepath.Join(t.TempDir(), "local $cache")
+	if err := os.WriteFile(config, []byte(downstreamSample), 0600); err != nil {
+		t.Fatal(err)
+	}
+	original := isInteractive
+	t.Cleanup(func() { isInteractive = original })
+	isInteractive = func() bool { return false }
+
+	args := []string{"check", "--public", "--consumer", "example/invoices", "--consumer-sha", sha,
+		"--ecosystem", "python", "--package", "sample-cost", "--config", config,
+		"--base", base, "--head", base, "--release", "1.2.3", "--consumer-version", "2.0", "--producer-version", "1.3",
+		"--image", "sha256:" + strings.Repeat("1", 64), "--cache-dir", cache, "--offline-setup", "--json", "--verbose"}
+	code, out, _ := cliOutput(t, args...)
+	var report downstreamReport
+	if code != 2 || json.Unmarshal([]byte(out), &report) != nil || len(report.Targets) != 1 {
+		t.Fatalf("expected an approval request, got %d %s", code, out)
+	}
+	target := report.Targets[0]
+	if !target.Overlay || target.Manifest != checksum([]byte(downstreamSample)) || target.Digest != "" {
+		t.Errorf("only the config is available before downloading the archive: %+v", target)
+	}
+	_, command, ok := strings.Cut(report.Error, "\n  ")
+	if !ok {
+		t.Fatal(report.Error)
+	}
+	// Parse the suggested arguments with a shell without invoking the CLI or Docker.
+	raw, err := exec.Command("sh", "-c", "printf '%s\\000' "+command).Output()
+	if err != nil {
+		t.Fatalf("cannot parse %q: %v", command, err)
+	}
+	got := strings.Split(strings.TrimSuffix(string(raw), "\x00"), "\x00")
+	want := append([]string{"commitkin"}, args...)
+	want = append(want, "--expect-config", target.Manifest, "--allow-setup")
+	if !slices.Equal(got, want) {
+		t.Fatalf("retry arguments:\n got %q\nwant %q", got, want)
+	}
+}
+
+func TestDownstreamCheckPublicInteractiveAndSecurity(t *testing.T) {
+	const rubyConfig = `version: 1
+ecosystem: ruby
+runtime: "4.0.10"
+setup:
+  - bundle install
+dependencies:
+  money: bundle exec ruby -Itest test/invoice_test.rb
+`
+	sha := strings.Repeat("a", 40)
+	digest := checksum([]byte(rubyConfig))
+	producer := releaseCheckout(t, tree{
+		"money.gemspec": regularFile([]byte("Gem::Specification.new\n")),
+		"lib/money.rb":  regularFile([]byte("module Money; end\n")),
+	})
+	t.Chdir(producer)
+	if err := os.WriteFile("lib/money.rb", []byte("module Money; VERSION = '2'; end\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	archiveBody := testTarGzArchive(t, "acme/invoices", sha, map[string]string{
+		downstreamFile:         rubyConfig,
+		"test/invoice_test.rb": "class InvoiceTest; end\n",
+	})
+	tamperedArchive := testTarGzArchive(t, "acme/invoices", sha, map[string]string{
+		downstreamFile:         strings.Replace(rubyConfig, "invoice_test.rb", "other_test.rb", 1),
+		"test/invoice_test.rb": "class InvoiceTest; end\n",
+	})
+
+	var mu sync.Mutex
+	var requests []string
+	useTampered := false
+	client := &http.Client{Transport: transportFunc(func(req *http.Request) (*http.Response, error) {
+		if req.Method != "GET" || req.Header.Get("Authorization") != "" {
+			t.Fatalf("unexpected request %s", req.URL)
+		}
+		mu.Lock()
+		requests = append(requests, req.URL.Host+req.URL.Path)
+		tampered := useTampered
+		mu.Unlock()
+		switch req.URL.Host + req.URL.Path {
+		case "api.github.com/repos/acme/invoices/commits/HEAD":
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(fmt.Sprintf(`{"sha":%q}`, sha)))}, nil
+		case "raw.githubusercontent.com/acme/invoices/" + sha + "/.commitkin.yml":
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(rubyConfig))}, nil
+		case "codeload.github.com/acme/invoices/tar.gz/" + sha:
+			body := archiveBody
+			if tampered {
+				body = tamperedArchive
+			}
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(bytes.NewReader(body))}, nil
+		default:
+			t.Fatalf("unexpected request %s", req.URL)
+			return nil, nil
+		}
+	})}
+	resetRequests := func() {
+		mu.Lock()
+		requests = nil
+		useTampered = false
+		mu.Unlock()
+	}
+
+	// 1. Strict --allow-setup rejection without pins (zero network requests).
+	resetRequests()
+	for _, args := range [][]string{
+		{"check", "acme/invoices", "--allow-setup"},
+		{"check", "acme/invoices", "--consumer-sha", sha, "--allow-setup"},
+	} {
+		code, out, _ := runDownstreamWithClient(t, client, args...)
+		var report downstreamReport
+		if code != 2 || json.Unmarshal([]byte(out), &report) != nil || !strings.Contains(report.Error, "--allow-setup with a public consumer requires") {
+			t.Fatalf("%v: expected strict pin error, got code=%d out=%s", args, code, out)
+		}
+	}
+	if len(requests) != 0 {
+		t.Fatalf("expected zero network requests on unpinned --allow-setup, got %v", requests)
+	}
+
+	// 2. Non-interactive public check discovers HEAD & .commitkin.yml without downloading tarball or checking Docker.
+	origInteractive := isInteractive
+	origEnv := resolveDownstreamEnv
+	origExec := executeDownstreamRun
+	origPromptIn, origPromptOut := promptInput, promptOutput
+	t.Cleanup(func() {
+		isInteractive = origInteractive
+		resolveDownstreamEnv = origEnv
+		executeDownstreamRun = origExec
+		promptInput, promptOutput = origPromptIn, origPromptOut
+	})
+
+	isInteractive = func() bool { return false }
+	envChecks := 0
+	resolveDownstreamEnv = func(ctx context.Context, eco string, c *downstreamConfig, imageOverride string) (environment, error) {
+		envChecks++
+		return environment{Image: "sha256:" + strings.Repeat("1", 64), Platform: "linux/arm64"}, nil
+	}
+	resetRequests()
+	code, out, _ := runDownstreamWithClient(t, client, "check", "acme/invoices")
+	var report downstreamReport
+	if code != 2 || json.Unmarshal([]byte(out), &report) != nil {
+		t.Fatalf("expected JSON report, got code=%d out=%s", code, out)
+	}
+	wantCmd := fmt.Sprintf("commitkin check --public --consumer acme/invoices --consumer-sha %s --ecosystem ruby --package money --expect-config %s --allow-setup", sha, digest)
+	if report.Ecosystem != "ruby" || report.Package != "money" || len(report.Targets) != 1 ||
+		report.Targets[0].Revision != sha || report.Targets[0].Manifest != digest ||
+		!strings.Contains(report.Error, wantCmd) || envChecks != 0 || len(requests) != 2 {
+		t.Fatalf("unexpected non-interactive result: report=%+v envChecks=%d requests=%v", report, envChecks, requests)
+	}
+
+	// 3. Interactive TTY: missing local Docker image fails BEFORE prompting and BEFORE tarball download.
+	isInteractive = func() bool { return true }
+	var promptBuf bytes.Buffer
+	promptOutput = &promptBuf
+	promptInput = strings.NewReader("y\n")
+	resolveDownstreamEnv = func(ctx context.Context, eco string, c *downstreamConfig, imageOverride string) (environment, error) {
+		envChecks++
+		return environment{}, errors.New("local Docker image not available; review and pull before running:\n  docker pull ruby:4.0.10-bookworm")
+	}
+	resetRequests()
+	code, out, _ = runDownstreamWithClient(t, client, "check", "acme/invoices")
+	if code != 2 || json.Unmarshal([]byte(out), &report) != nil || !strings.Contains(report.Error, "docker pull ruby:4.0.10-bookworm") || promptBuf.Len() != 0 || len(requests) != 2 {
+		t.Fatalf("expected early missing-image failure without prompt or tarball, got code=%d err=%q prompt=%q requests=%v", code, report.Error, promptBuf.String(), requests)
+	}
+
+	// 4. Interactive TTY: declined prompt exits cleanly without downloading tarball or executing Docker.
+	verifiedEnv := environment{Image: "sha256:" + strings.Repeat("2", 64), Platform: "linux/arm64"}
+	resolveDownstreamEnv = func(ctx context.Context, eco string, c *downstreamConfig, imageOverride string) (environment, error) {
+		return verifiedEnv, nil
+	}
+	executed := 0
+	executeDownstreamRun = func(run *downstreamRun, ctx context.Context, o downstreamOptions, target downstreamTarget, p *downstreamProducer, preflight environment) error {
+		executed++
+		return nil
+	}
+	for _, reply := range []string{"n\n", "\n", ""} {
+		promptBuf.Reset()
+		promptInput = strings.NewReader(reply)
+		resetRequests()
+		code, out, _ = runDownstreamWithClient(t, client, "check", "acme/invoices")
+		if code != 2 || json.Unmarshal([]byte(out), &report) != nil || report.Error != "setup not approved" || len(requests) != 2 || executed != 0 {
+			t.Fatalf("reply %q: expected setup not approved without tarball, got code=%d err=%q requests=%v executed=%d", reply, code, report.Error, requests, executed)
+		}
+		promptText := promptBuf.String()
+		for _, want := range []string{
+			"acme/invoices @ " + sha,
+			"https://github.com/acme/invoices/blob/" + sha + "/.commitkin.yml",
+			digest,
+			"ruby:4.0.10-bookworm",
+			"bundle install",
+			"bundle exec ruby -Itest test/invoice_test.rb",
+			"uncommitted changes",
+			"Run setup and tests in Docker? [y/N]:",
+		} {
+			if !strings.Contains(promptText, want) {
+				t.Fatalf("prompt missing %q:\n%s", want, promptText)
+			}
+		}
+	}
+
+	// 5. Interactive TTY: approved prompt downloads pinned tarball, verifies digest, and passes full source + preflight env.
+	promptBuf.Reset()
+	promptInput = strings.NewReader("yes\n")
+	resetRequests()
+	var gotTarget downstreamTarget
+	var gotEnv environment
+	executeDownstreamRun = func(run *downstreamRun, ctx context.Context, o downstreamOptions, target downstreamTarget, p *downstreamProducer, preflight environment) error {
+		executed++
+		gotTarget = target
+		gotEnv = preflight
+		pass := downstreamAttempt{Side: "base", Status: "pass", Passed: 1, Loaded: []string{"money.rb"}, Artifact: "a", Installed: "i", Dependencies: "d", Tests: "t", Selected: "1.0", ReleaseSHA: "r", Runtime: "4.0.10"}
+		cand := pass
+		cand.Side = "candidate"
+		run.Attempts = []downstreamAttempt{pass, cand}
+		return nil
+	}
+	code, out, _ = runDownstreamWithClient(t, client, "check", "acme/invoices")
+	if code != 0 || json.Unmarshal([]byte(out), &report) != nil || report.Verdict != "pass" || executed != 1 || len(requests) != 3 {
+		t.Fatalf("expected passing approved run, got code=%d out=%s executed=%d requests=%v", code, out, executed, requests)
+	}
+	if gotEnv != verifiedEnv || gotTarget.files["test/invoice_test.rb"].data == nil || gotTarget.Digest == "" {
+		t.Fatalf("expected pre-verified env and full tarball files, got env=%+v target=%+v", gotEnv, gotTarget)
+	}
+
+	// 6. Interactive TTY: TOCTOU mismatch between raw.githubusercontent.com and codeload tarball aborts before execution.
+	promptBuf.Reset()
+	promptInput = strings.NewReader("y\n")
+	resetRequests()
+	useTampered = true
+	executed = 0
+	code, out, _ = runDownstreamWithClient(t, client, "check", "acme/invoices")
+	if code != 2 || json.Unmarshal([]byte(out), &report) != nil || !strings.Contains(report.Error, "stale verification") || executed != 0 {
+		t.Fatalf("expected stale verification abort on TOCTOU mismatch, got code=%d out=%s executed=%d", code, out, executed)
+	}
+
+	// 7. Context cancellation during interactive prompt returns promptly.
+	pr, pw := io.Pipe()
+	t.Cleanup(func() { _ = pw.Close(); _ = pr.Close() })
+	promptBuf.Reset()
+	promptInput = pr
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if approved, err := confirmDownstreamSetup(ctx, report, report.Targets[0], verifiedEnv, downstreamOptions{command: "check", public: true}); approved || !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected context.Canceled, got approved=%v err=%v", approved, err)
+	}
+
+	// 8. Pinned non-interactive --allow-setup succeeds without prompting.
+	isInteractive = func() bool { return false }
+	promptBuf.Reset()
+	resetRequests()
+	executed = 0
+	code, out, _ = runDownstreamWithClient(t, client, "check", "acme/invoices", "--consumer-sha", sha, "--expect-config", digest, "--allow-setup")
+	if code != 0 || json.Unmarshal([]byte(out), &report) != nil || report.Verdict != "pass" || executed != 1 || promptBuf.Len() != 0 {
+		t.Fatalf("expected pinned non-interactive pass, got code=%d out=%s executed=%d prompt=%q", code, out, executed, promptBuf.String())
+	}
+
+	overlay := filepath.Join(t.TempDir(), "config.yml")
+	if err := os.WriteFile(overlay, []byte(rubyConfig), 0600); err != nil {
+		t.Fatal(err)
+	}
+	resetRequests()
+	useTampered = true
+	code, out, _ = runDownstreamWithClient(t, client, "check", "acme/invoices", "--consumer-sha", sha, "--config", overlay, "--allow-setup")
+	wantTree := tree{downstreamFile: regularFile([]byte(rubyConfig)), "test/invoice_test.rb": regularFile([]byte("class InvoiceTest; end\n"))}
+	if code != 0 || !gotTarget.Overlay || gotTarget.Digest != wantTree.digest() || len(requests) != 1 {
+		t.Fatalf("expected the full archive with the local config, got %d %s requests=%v", code, out, requests)
+	}
+}
+
+func TestDownstreamCheckLocalShorthandAndTTYOutput(t *testing.T) {
+	const rubyConfig = `version: 1
+ecosystem: ruby
+runtime: "4.0.10"
+setup:
+  - bundle install
+dependencies:
+  money: bundle exec ruby -Itest test/invoice_test.rb
+`
+	producer := releaseCheckout(t, tree{"money.gemspec": regularFile([]byte("Gem::Specification.new\n"))})
+	consumer := releaseCheckout(t, tree{downstreamFile: regularFile([]byte(rubyConfig))})
+	if _, err := git(t.Context(), consumer, nil, "remote", "add", "origin", "https://github.com/acme/invoices.git"); err != nil {
+		t.Fatal(err)
+	}
+	consumerNoOrigin := releaseCheckout(t, tree{downstreamFile: regularFile([]byte(rubyConfig))})
+	t.Chdir(producer)
+
+	origTerminal := isTerminal
+	origInteractive := isInteractive
+	origEnv := resolveDownstreamEnv
+	origExec := executeDownstreamRun
+	origPromptIn, origPromptOut := promptInput, promptOutput
+	t.Cleanup(func() {
+		isTerminal = origTerminal
+		isInteractive = origInteractive
+		resolveDownstreamEnv = origEnv
+		executeDownstreamRun = origExec
+		promptInput, promptOutput = origPromptIn, origPromptOut
+	})
+
+	resolveDownstreamEnv = func(ctx context.Context, eco string, c *downstreamConfig, imageOverride string) (environment, error) {
+		return environment{Image: "sha256:" + strings.Repeat("3", 64), Platform: "linux/arm64"}, nil
+	}
+	executeDownstreamRun = func(run *downstreamRun, ctx context.Context, o downstreamOptions, target downstreamTarget, p *downstreamProducer, preflight environment) error {
+		pass := downstreamAttempt{Side: "base", Status: "pass", Passed: 1, Loaded: []string{"money.rb"}, Artifact: "a", Installed: "i", Dependencies: "d", Tests: "t", Selected: "1.0", ReleaseSHA: "r", Runtime: "4.0.10"}
+		cand := pass
+		cand.Side = "candidate"
+		run.Attempts = []downstreamAttempt{pass, cand}
+		return nil
+	}
+
+	// Interactive TTY stdout defaults to human-readable output and infers repo from origin.
+	isTerminal = func(f *os.File) bool { return f == os.Stdout || f == os.Stderr || f == os.Stdin }
+	isInteractive = func() bool { return true }
+	var promptBuf bytes.Buffer
+	promptOutput = &promptBuf
+	promptInput = strings.NewReader("y\n")
+	code, out, _ := cliOutput(t, "check", consumer)
+	if code != 0 || strings.HasPrefix(strings.TrimSpace(out), "{") || !strings.Contains(out, "acme/invoices") || !strings.Contains(out, "pass") {
+		t.Fatalf("expected human output on TTY, got code=%d out=%q", code, out)
+	}
+
+	// --json forces valid JSON even when stdout is a TTY, while prompt stays on stderr.
+	promptBuf.Reset()
+	promptInput = strings.NewReader("y\n")
+	code, out, _ = cliOutput(t, "check", consumer, "--json")
+	var report downstreamReport
+	if code != 0 || json.Unmarshal([]byte(out), &report) != nil || report.Verdict != "pass" || report.Targets[0].Repository != "acme/invoices" || promptBuf.Len() == 0 {
+		t.Fatalf("expected JSON output with --json on TTY, got code=%d out=%q prompt=%q", code, out, promptBuf.String())
+	}
+	for _, want := range []string{consumer, "local working tree", "uncommitted changes", "unignored new files", report.Targets[0].Digest, "no uncommitted changes"} {
+		if !strings.Contains(promptBuf.String(), want) {
+			t.Errorf("local prompt missing %q:\n%s", want, promptBuf.String())
+		}
+	}
+
+	// Local checkout without GitHub origin also works with --allow-setup and interspersed flags.
+	isTerminal = func(f *os.File) bool { return false }
+	isInteractive = func() bool { return false }
+	code, out, _ = cliOutput(t, "check", consumerNoOrigin, "--allow-setup")
+	var noOriginReport downstreamReport
+	if code != 0 || json.Unmarshal([]byte(out), &noOriginReport) != nil || noOriginReport.Verdict != "pass" || noOriginReport.Targets[0].Repository != "" {
+		t.Fatalf("expected local checkout without origin to pass, got code=%d out=%q", code, out)
+	}
+}
+
+func TestDownstreamCheckOfflinePromptWithExplicitBase(t *testing.T) {
+	producer := releaseCheckout(t, tree{"pyproject.toml": regularFile([]byte("[project]\nname='sample-cost'\n"))})
+	consumer := releaseCheckout(t, tree{downstreamFile: regularFile([]byte(downstreamSample))})
+	t.Chdir(producer)
+	base := strings.TrimSpace(mustGit(t, producer, "rev-parse", "HEAD"))
+	if err := os.WriteFile("cost.py", []byte("value=2\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	mustGit(t, producer, "add", "cost.py")
+	mustGit(t, producer, "commit", "-qm", "newer commit")
+	head := strings.TrimSpace(mustGit(t, producer, "rev-parse", "HEAD"))
+
+	interactive, preflight := isInteractive, resolveDownstreamEnv
+	in, out := promptInput, promptOutput
+	t.Cleanup(func() {
+		isInteractive, resolveDownstreamEnv = interactive, preflight
+		promptInput, promptOutput = in, out
+	})
+	isInteractive = func() bool { return true }
+	resolveDownstreamEnv = func(context.Context, string, *downstreamConfig, string) (environment, error) {
+		return environment{}, nil
+	}
+	var prompt bytes.Buffer
+	promptInput, promptOutput = strings.NewReader("n\n"), &prompt
+	code, result, _ := cliOutput(t, "check", consumer, "--base", base, "--offline-setup", "--cache-dir", t.TempDir())
+	if code != 2 || !strings.Contains(result, "setup not approved") {
+		t.Fatalf("expected a declined prompt, got %d %s", code, result)
+	}
+	text := prompt.String()
+	for _, want := range []string{"base " + shortRev(base), "working tree (HEAD " + shortRev(head), "cache only", "cache miss", "Use cached dependencies"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("missing %q:\n%s", want, text)
+		}
+	}
+	if strings.Contains(strings.ToLower(text), "networked") || strings.Contains(text, "HEAD ("+shortRev(base)) || strings.Contains(text, "working tree (uncommitted changes)") {
+		t.Fatalf("incorrect preparation or producer description:\n%s", text)
+	}
+}
+
+func TestDownstreamDockerDiagnostics(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "docker"), []byte("#!/bin/sh\necho \"$DOCKER_ERROR\" >&2\nexit 1\n"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	for _, tc := range []struct{ message, want, unwanted string }{
+		{"Cannot connect to the Docker daemon at unix:///var/run/docker.sock: permission denied", "Docker access denied", "start Docker"},
+		{"Cannot connect to the Docker daemon", "start Docker", "docker pull"},
+		{"No such image", "docker pull", "start Docker"},
+	} {
+		t.Setenv("DOCKER_ERROR", tc.message)
+		_, err := checkDownstreamImages(t.Context(), "python", &downstreamConfig{Runtime: "3.12"}, "")
+		if err == nil || !strings.Contains(err.Error(), tc.want) || strings.Contains(err.Error(), tc.unwanted) {
+			t.Errorf("%q: expected %q without %q, got %v", tc.message, tc.want, tc.unwanted, err)
 		}
 	}
 }

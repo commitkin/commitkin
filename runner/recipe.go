@@ -426,16 +426,19 @@ func resolveDockerfileWorkdir(current, rawArg string) (string, error) {
 	return path.Clean(path.Join(base, arg)), nil
 }
 
-func shellQuoteWorkdir(dir string) string {
-	for i := 0; i < len(dir); i++ {
-		c := dir[i]
+func shellQuoteArg(arg string) string {
+	if arg == "" {
+		return "''"
+	}
+	for i := 0; i < len(arg); i++ {
+		c := arg[i]
 		isSafe := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
 			c == '_' || c == '.' || c == '/' || c == '+' || c == '-'
 		if !isSafe {
-			return "'" + strings.ReplaceAll(dir, "'", `'\''`) + "'"
+			return "'" + strings.ReplaceAll(arg, "'", `'\''`) + "'"
 		}
 	}
-	return dir
+	return arg
 }
 
 func applyWorkdirToSetupCmd(workdir, cmd string) string {
@@ -446,7 +449,7 @@ func applyWorkdirToSetupCmd(workdir, cmd string) string {
 	if rel, ok := strings.CutPrefix(workdir, defaultConsumerWorkdir+"/"); ok {
 		target = rel
 	}
-	prefix := "cd " + shellQuoteWorkdir(target) + " && "
+	prefix := "cd " + shellQuoteArg(target) + " && "
 	if strings.Contains(cmd, ";") || strings.Contains(cmd, "||") {
 		return prefix + "{ " + cmd + "; }"
 	}

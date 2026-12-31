@@ -288,7 +288,7 @@ const usage = `Usage:
   commitkin init            Preview a consumer .commitkin.yml (--write to create)
   commitkin verify          Verify a reviewed consumer locally in Docker
   commitkin discover --package NAME   Find account-free opt-ins without running tests
-  commitkin check --public --consumer owner/repo   Compare a pinned consumer locally
+  commitkin check owner/repo          Compare a public or local consumer in Docker without an account
   commitkin discover        Discover diverse public Go consumers via static API analysis
   commitkin check           Discover apps and test local changes in Docker
   commitkin investigate     Read evidence from a hosted check
@@ -368,8 +368,9 @@ func run(ctx context.Context, args []string, client *http.Client) int {
 			fs.BoolVar(&discoverGaps, "discover-gaps", false, "suggest public Go consumers for modified exported symbols with 0 enrolled hits")
 			fs.Usage = func() {
 				fmt.Fprintln(fs.Output(), "Usage: commitkin check [--consumer owner/repo] [--human] [--verbose] [--discover-gaps]")
+				fmt.Fprintln(fs.Output(), "       commitkin check <owner/repo | dir> [flags]  (account-free check)")
 				fmt.Fprintln(fs.Output(), "Discover downstream apps and run their tests locally against the base and your changes in Docker.")
-				fmt.Fprintln(fs.Output(), "For account-free checks use commitkin check --public --help.")
+				fmt.Fprintln(fs.Output(), "For account-free check options use commitkin check --public --help.")
 				fs.PrintDefaults()
 			}
 		} else {

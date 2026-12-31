@@ -2,6 +2,7 @@ package main
 
 import (
 	"archive/tar"
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"embed"
@@ -12,6 +13,7 @@ import (
 	"io/fs"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -143,11 +145,68 @@ func (r downstreamRun) verdict(command string) string {
 	return "inconclusive"
 }
 
+var resolveDownstreamEnv = checkDownstreamImages
+
+func checkDownstreamImages(ctx context.Context, eco string, c *downstreamConfig, imageOverride string) (environment, error) {
+	var env environment
+	var r runtime
+	ref := downstreamAdapters[eco].image + ":" + c.Runtime + "-bookworm"
+	if imageOverride != "" {
+		if !imageDigest.MatchString(imageOverride) {
+			return env, errors.New("use a local immutable --image sha256:...")
+		}
+		ref = imageOverride
+	}
+	var missing []string
+	var err error
+	if env.Image, env.Platform, err = r.downstreamImage(ctx, ref); err != nil {
+		if !errors.Is(err, errImageUnavailable) || strings.HasPrefix(ref, "sha256:") {
+			return env, err
+		}
+		missing = append(missing, ref)
+	}
+	if len(c.Services) > 0 {
+		svc := c.Services[0]
+		if env.Postgres, env.PostgresPlatform, err = r.downstreamImage(ctx, svc); err != nil {
+			if !errors.Is(err, errImageUnavailable) || strings.HasPrefix(svc, "sha256:") {
+				return env, err
+			}
+			missing = append(missing, svc)
+		}
+	}
+	if len(missing) > 0 {
+		var pulls []string
+		for _, img := range missing {
+			pulls = append(pulls, "  docker pull "+img)
+		}
+		return env, fmt.Errorf("local Docker image not available; review and pull before running:\n%s", strings.Join(pulls, "\n"))
+	}
+	return env, nil
+}
+
 func (r runtime) downstreamImage(ctx context.Context, ref string) (string, string, error) {
-	raw, err := r.dockerCommand(ctx, "image", "inspect", "--format", "{{.Id}}", ref).Output()
-	id := strings.TrimSpace(string(raw))
-	if err != nil || !imageDigest.MatchString(id) || strings.HasPrefix(ref, "sha256:") && id != ref {
-		return "", "", fmt.Errorf("review and pull %s locally before running", ref)
+	var stdout, stderr bytes.Buffer
+	cmd := r.dockerCommand(ctx, "image", "inspect", "--format", "{{.Id}}", ref)
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	err := cmd.Run()
+	if err != nil {
+		if errors.Is(err, exec.ErrNotFound) {
+			return "", "", fmt.Errorf("Docker is not installed; install Docker and pull %s locally before running", ref)
+		}
+		msg := strings.ToLower(stderr.String())
+		if strings.Contains(msg, "permission denied") || strings.Contains(msg, "access is denied") {
+			return "", "", fmt.Errorf("Docker access denied. Check your permissions for the Docker daemon socket (%s)", strings.TrimSpace(stderr.String()))
+		}
+		if strings.Contains(msg, "cannot connect to the docker daemon") ||
+			strings.Contains(msg, "daemon is not running") ||
+			strings.Contains(msg, "dockerdesktoplinuxengine") {
+			return "", "", fmt.Errorf("Docker is not running; start Docker before running (%s)", strings.TrimSpace(stderr.String()))
+		}
+		return "", "", fmt.Errorf("%w: review and pull %s locally before running", errImageUnavailable, ref)
+	}
+	id := strings.TrimSpace(stdout.String())
+	if !imageDigest.MatchString(id) || strings.HasPrefix(ref, "sha256:") && id != ref {
+		return "", "", fmt.Errorf("%w: review and pull %s locally before running", errImageUnavailable, ref)
 	}
 	_, platform := r.localImage(ctx, id, "")
 	if !strings.HasPrefix(platform, "linux/") {
@@ -289,7 +348,7 @@ func (r runtime) downstreamArtifact(ctx context.Context, stage string, input dow
 	return fmt.Sprintf("%x", hash.Sum(nil)), nil
 }
 
-func (run *downstreamRun) execute(ctx context.Context, o downstreamOptions, t downstreamTarget, p *downstreamProducer) error {
+func (run *downstreamRun) execute(ctx context.Context, o downstreamOptions, t downstreamTarget, p *downstreamProducer, preflight environment) error {
 	run.Stage = "image"
 	work, err := os.MkdirTemp("", "commitkin-downstream-")
 	if err != nil {
@@ -302,24 +361,14 @@ func (run *downstreamRun) execute(ctx context.Context, o downstreamOptions, t do
 	}
 	r := runtime{work: work, label: randomName(), config: inputs{packageFields: packageFields{Ecosystem: ecosystem}}}
 	c := t.Config
-	ref := downstreamAdapters[o.eco].image + ":" + c.Runtime + "-bookworm"
-	if o.image != "" {
-		if !imageDigest.MatchString(o.image) {
-			return errors.New("use a local immutable --image sha256:...")
-		}
-		ref = o.image
-	}
-	env := &run.Environment
-	if env.Image, env.Platform, err = r.downstreamImage(ctx, ref); err != nil {
-		return err
-	}
-	r.image, r.platform = env.Image, env.Platform
-	if len(c.Services) > 0 {
-		if env.Postgres, env.PostgresPlatform, err = r.downstreamImage(ctx, c.Services[0]); err != nil {
+	env := preflight
+	if env.Image == "" {
+		if env, err = resolveDownstreamEnv(ctx, o.eco, c, o.image); err != nil {
 			return err
 		}
-		r.dbImage = env.Postgres
 	}
+	run.Environment = env
+	r.image, r.platform, r.dbImage = env.Image, env.Platform, env.Postgres
 	if o.eco == "python" || o.eco == "rust" || o.eco == "ruby" {
 		if r.suite, err = r.eco().installSuite(work); err != nil {
 			return err

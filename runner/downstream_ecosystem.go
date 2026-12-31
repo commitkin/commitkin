@@ -102,6 +102,31 @@ func downstreamPackage(eco string, files tree) (string, error) {
 	return name, nil
 }
 
+func detectProducerEcosystem(files tree) (string, error) {
+	var matches []string
+	for _, eco := range []string{"npm", "python", "go", "rust", "ruby"} {
+		if eco == "python" {
+			var manifest struct {
+				Project struct{ Name string }
+			}
+			if data, ok := files["pyproject.toml"]; ok && toml.Unmarshal(data.data, &manifest) == nil && pythonPackage.MatchString(manifest.Project.Name) {
+				matches = append(matches, eco)
+			}
+			continue
+		}
+		if _, err := downstreamPackage(eco, files); err == nil {
+			matches = append(matches, eco)
+		}
+	}
+	if len(matches) == 1 {
+		return matches[0], nil
+	}
+	if len(matches) > 1 {
+		return "", fmt.Errorf("multiple ecosystems detected (%s); supply --ecosystem npm, python, go, rust or ruby", strings.Join(matches, ", "))
+	}
+	return "", errors.New("supply --ecosystem npm, python, go, rust or ruby")
+}
+
 var testPath = regexp.MustCompile(`^[a-zA-Z0-9_./@*+-]+$`)
 var cargoTestName = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_-]*$`)
 var cargoTestFilter = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_:-]*$`)
