@@ -197,9 +197,16 @@ func commandArgs(eco, line string, setup bool) ([]string, error) {
 
 // All five registry ecosystems use this ordering. Only a maintained target opts
 // into anonymous execution. Other sources are proposals for maintainer review.
-func selectDownstream(eco, repo, sha, pkg string, files tree, registry setupRecipeBundle) (string, *setupRecipe, error) {
+func selectDownstream(eco, repo, sha string, packages []string, files tree, registry setupRecipeBundle) (string, *setupRecipe, error) {
 	if _, ok := files[downstreamFile]; ok {
 		return "manifest", nil, nil
+	}
+	requested := make(map[string]bool, len(packages))
+	for _, pkg := range packages {
+		if eco == "python" {
+			pkg = distributionKey(pkg)
+		}
+		requested[pkg] = true
 	}
 	var matched *setupRecipe
 	stale := false
@@ -208,12 +215,18 @@ func selectDownstream(eco, repo, sha, pkg string, files tree, registry setupReci
 			continue
 		}
 		for _, name := range r.UpstreamPackages {
-			if name != pkg && !(eco == "python" && distributionKey(name) == distributionKey(pkg)) {
+			if eco == "python" {
+				name = distributionKey(name)
+			}
+			if !requested[name] {
 				continue
 			}
 			if r.PinnedSHA != sha {
 				stale = true
 				continue
+			}
+			if len(packages) > 1 {
+				return "registry", nil, errors.New("review registry targets one at a time")
 			}
 			if matched != nil {
 				return "registry", nil, errors.New("ambiguous setup recipes")
@@ -272,13 +285,10 @@ func downstreamProposal(eco string, files tree, packages []string, recipe *setup
 			if steps == nil || classifySideEffectJob(jobs.Content[i].Value, job) != "" {
 				continue
 			}
-			var setup []string
-			workdir := extractDefaultWorkdir(job)
-			if workdir == "" {
-				workdir = extractDefaultWorkdir(root)
-			}
-			if workdir != "" {
-				workdir = path.Clean(workdir)
+			setup := make(map[string][]string)
+			defaultDir := extractDefaultWorkdir(job)
+			if defaultDir == "" {
+				defaultDir = extractDefaultWorkdir(root)
 			}
 			runtime := ""
 			for _, step := range steps.Content {
@@ -290,30 +300,32 @@ func downstreamProposal(eco string, files tree, packages []string, recipe *setup
 						runtime = v
 					}
 				}
-				if dir := scalarValue(mapLookup(step, "working-directory")); dir != "" {
-					dir = path.Clean(dir)
-					if dir != workdir {
-						if len(setup) != 0 {
-							break
-						}
-						workdir = dir
-					}
+				workdir := scalarValue(mapLookup(step, "working-directory"))
+				if workdir == "" {
+					workdir = defaultDir
+				}
+				workdir = path.Clean(workdir)
+				if workdir != "." && !safePath(workdir) {
+					continue
 				}
 				for line := range strings.Lines(scalarValue(mapLookup(step, "run"))) {
 					line = strings.TrimSpace(line)
 					if _, err := commandArgs(eco, line, true); err == nil {
 						if eco != "python" {
-							setup = []string{line}
+							setup[workdir] = []string{line}
 						} else {
-							setup = append(setup, line)
+							setup[workdir] = append(setup[workdir], line)
 						}
 						continue
 					}
 					if _, err := commandArgs(eco, line, false); err == nil {
 						if len(setup) > 0 {
-							c.Setup = setup
+							if len(setup[workdir]) == 0 {
+								continue
+							}
+							c.Setup = setup[workdir]
 						}
-						if workdir == "." || !safePath(workdir) {
+						if workdir == "." {
 							workdir = ""
 						}
 						c.Workdir, c.Runtime, command, source = workdir, runtime, line, "ci"

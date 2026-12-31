@@ -106,11 +106,13 @@ def main(stage, output):
     passed, skipped, failed = (record.pop(key) for key in ("passed", "skipped", "failed"))
     failures = record.get("failures", [])
     require(len(failures) == len(failed), "Missing named failure evidence")
+    # A Node parent that only propagated a child failure still ran.
+    completed = passed + failed + record.pop("propagated", [])
     errors = record.pop("errors", 0)
     record.update(runtime=runtime, selected_version=version, release_sha256=release,
                   artifact=artifact, passed=len(passed), skipped=len(skipped), failed=len(failed),
                   errors=errors, code=2 if errors else int(bool(failed)),
-                  tests_sha256=fingerprint([sorted(passed + failed), sorted(skipped)]))
+                  tests_sha256=fingerprint([sorted(completed), sorted(skipped)]))
     output.write(json.dumps(record).encode())
 
 

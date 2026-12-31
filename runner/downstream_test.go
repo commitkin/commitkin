@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -219,7 +220,7 @@ func TestDownstreamRecipePrecedence(t *testing.T) {
 			files := tree{}
 			selectSource := func(expected string, stale bool) {
 				t.Helper()
-				source, found, err := selectDownstream(eco, "example/invoices", sha, "other-math", files, registry)
+				source, found, err := selectDownstream(eco, "example/invoices", sha, []string{"other-math"}, files, registry)
 				if (err != nil) != stale || source != expected || (!stale && expected == "registry") != (found != nil) {
 					t.Fatal(source, found, err)
 				}
@@ -273,6 +274,15 @@ func TestDownstreamRecipeCLI(t *testing.T) {
 			t.Fatal(eco, out)
 		}
 		if eco == "python" {
+			for _, packages := range [][]string{
+				{"--package", "other-math", "--package", "Sample.Cost"},
+				{"--package", "Sample.Cost", "--package", "other-math"},
+			} {
+				multi := append(append([]string{"init"}, packages...), args[2:]...)
+				if code, out, _ := cliOutput(t, multi...); code != 2 || !strings.Contains(out, "review registry targets one at a time") {
+					t.Fatal(code, out)
+				}
+			}
 			file := filepath.Join(root, "edit.py")
 			if err := os.WriteFile(file, []byte("cost=2"), 0600); err != nil {
 				t.Fatal(err)
@@ -283,6 +293,15 @@ func TestDownstreamRecipeCLI(t *testing.T) {
 			}
 			if err := os.Remove(file); err != nil {
 				t.Fatal(err)
+			}
+			recipe.PinnedSHA = strings.Repeat("b", 40)
+			stale := filepath.Join(t.TempDir(), "stale.json")
+			if err := createJSON(stale, recipe); err != nil {
+				t.Fatal(err)
+			}
+			code, out, _ = cliOutput(t, "init", "--consumer-dir", root, "--consumer", "example/invoices", "--registry", stale, "--package", "other-math", "--package", name)
+			if code != 2 || !strings.Contains(out, "stale setup recipe") {
+				t.Fatal(code, out)
 			}
 		}
 	}
@@ -356,8 +375,9 @@ func TestDownstreamAnonymousDiscovery(t *testing.T) {
 }
 
 func TestDownstreamRunEvidence(t *testing.T) {
-	pass := downstreamAttempt{Loaded: []string{"sample.py"}, Passed: 1, Artifact: "base", Status: "pass", Tests: "one", Dependencies: "same"}
+	pass := downstreamAttempt{Loaded: []string{"sample.py"}, Passed: 1, Artifact: "base", Installed: "base-files", Status: "pass", Tests: "one", Dependencies: "same"}
 	fail := pass
+	fail.Installed = "candidate-files"
 	fail.Artifact, fail.Status, fail.Failure, fail.Code, fail.Passed, fail.Failed, fail.Failures = "candidate", "fail", "assert", 1, 0, 1, []string{"assert"}
 	if pass.status() != "pass" || fail.status() != "fail" {
 		t.Fatal("bad completed test status")
@@ -387,6 +407,13 @@ func TestDownstreamRunEvidence(t *testing.T) {
 	check("inconclusive", pass, fail, pass, pass)
 	check("inconclusive", pass, fail, fail, fail)
 	check("regression", pass, fail, fail, pass)
+	unchanged := fail
+	unchanged.Installed = pass.Installed
+	check("inconclusive", pass, unchanged, unchanged, pass)
+	unchanged.Artifact = pass.Artifact
+	check("inconclusive", pass, unchanged, unchanged, pass)
+	unchanged.Installed = fail.Installed
+	check("inconclusive", pass, unchanged, unchanged, pass)
 	for _, change := range []func(*downstreamAttempt){
 		func(a *downstreamAttempt) { a.Tests = "other" }, func(a *downstreamAttempt) { a.Artifact = "other" }, func(a *downstreamAttempt) { a.Failure = "other" }, func(a *downstreamAttempt) { a.Dependencies = "other" },
 		func(a *downstreamAttempt) { a.Runtime = "other" }, func(a *downstreamAttempt) { a.ReleaseSHA = "other" },
@@ -443,6 +470,66 @@ func TestDownstreamCacheIntegrity(t *testing.T) {
 	}
 	if err := copyDependencyArchive(file, filepath.Join(dir, "copy"), checksum([]byte("original"))); err == nil {
 		t.Fatal("expected mismatch")
+	}
+}
+
+func TestDownstreamConcurrentCachePublication(t *testing.T) {
+	cache := t.TempDir()
+	entry := filepath.Join(cache, "same-key")
+	start := make(chan struct{})
+	var writers sync.WaitGroup
+	for i := range 12 {
+		payload := []byte(fmt.Sprintf("prepared archive %d", i))
+		file := filepath.Join(t.TempDir(), "local.tar")
+		if err := os.WriteFile(file, payload, 0600); err != nil {
+			t.Fatal(err)
+		}
+		writers.Go(func() {
+			<-start
+			if err := publishDependencyArchive(entry, file, checksum(payload)); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	close(start)
+	writers.Wait()
+	digest, err := readBoundedFile(filepath.Join(entry, "archive.sha256"), 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := copyDependencyArchive(filepath.Join(entry, "archive.tar"), filepath.Join(t.TempDir(), "copy"), string(digest)); err != nil {
+		t.Fatal(err)
+	}
+	if entries, err := os.ReadDir(cache); err != nil || len(entries) != 1 {
+		t.Fatal(entries, err)
+	}
+}
+
+func TestDownstreamWorkflowStepDirectories(t *testing.T) {
+	workflow := `defaults:
+  run:
+    working-directory: apps/invoices
+jobs:
+  test:
+    steps:
+      - run: pip install -r requirements.txt
+      - run: pip install -r tools.txt
+        working-directory: deps
+      - run: pytest tests
+`
+	for _, tc := range []struct{ ci, source, dir, setup, test string }{
+		{workflow, "ci", "apps/invoices", "pip install -r requirements.txt", "pytest tests"},
+		{strings.Replace(workflow, "    steps:", "    defaults:\n      run:\n        working-directory: ./billing/\n    steps:", 1),
+			"ci", "billing", "pip install -r requirements.txt", "pytest tests"},
+		{strings.Replace(strings.Replace(workflow, "apps/invoices", ".", 1), "      - run: pip install -r requirements.txt\n", "", 1),
+			"fallback", "", downstreamAdapters["python"].setup, "pytest"},
+		{workflow + "        working-directory: ./deps/\n", "ci", "deps", "pip install -r tools.txt", "pytest tests"},
+	} {
+		files := tree{".github/workflows/ci.yml": regularFile([]byte(tc.ci))}
+		c, source, err := downstreamProposal("python", files, []string{"sample-cost"}, nil)
+		if err != nil || source != tc.source || c.Workdir != tc.dir || !slices.Equal(c.Setup, []string{tc.setup}) || c.Dependencies["sample-cost"] != tc.test {
+			t.Fatalf("workflow %s got %+v %q %v", tc.ci, c, source, err)
+		}
 	}
 }
 

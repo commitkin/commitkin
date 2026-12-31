@@ -77,6 +77,8 @@ class CratesHelperTest(unittest.TestCase):
             (dep_root / "src").mkdir()
             (dep_root / "src/lib.rs").write_text("pub fn f() {}\n")
             (root / "Cargo.toml").write_text('[package]\nname="app"\nversion="1.0.0"\n')
+            (root / "tests").mkdir()
+            (root / "tests/foo_bar.rs").write_text("#[test] fn parse() {}\n")
 
             graph = {
                 "packages": [{
@@ -112,7 +114,7 @@ class CratesHelperTest(unittest.TestCase):
                     mock.patch.object(crates, "NAME", target_name),
                     mock.patch.object(crates, "CHANGE", base / "missing.crate"),
                     mock.patch.object(crates, "selection", return_value=("x86_64-unknown-linux-gnu", [], [], [], graph, graph["packages"][0])),
-                    mock.patch.object(crates, "run", return_value=nm_output),
+                    mock.patch.object(crates, "run", return_value=nm_output.format(dep=dep_root, app=build_app)),
                     mock.patch.dict(sys.modules, {"cargo_suite": fake_cargo}),
                 ):
                     return crates.test("1.0.0")
@@ -120,11 +122,16 @@ class CratesHelperTest(unittest.TestCase):
                 os.chdir(cwd)
 
     def test_hyphenated_crate_matches_underscored_symbol_and_rejects_submodule(self):
-        result = self._run_crates_test("foo-bar", "0000000000001000 T foo_bar::parse\n")
+        result = self._run_crates_test("foo-bar", "0000000000001000 T foo_bar::parse\t{dep}/src/lib.rs:1\n")
         self.assertEqual(len(result["loaded"]), 1)
 
-        false_match = self._run_crates_test("foo-bar", "0000000000001000 T consumer::foo_bar::parse\n")
+        false_match = self._run_crates_test("foo-bar", "0000000000001000 T consumer::foo_bar::parse\t{dep}/src/lib.rs:1\n")
         self.assertEqual(false_match["loaded"], [])
+
+    def test_same_named_test_or_unknown_source_is_not_linkage(self):
+        for location in ("\t{app}/tests/foo_bar.rs:1", ""):
+            result = self._run_crates_test("foo-bar", "0000000000001000 T foo_bar::parse" + location)
+            self.assertEqual(result["loaded"], [])
 
     def test_compile_failure_raises_clear_error(self):
         with self.assertRaisesRegex(ValueError, "Downstream compilation failed.*E0599"):

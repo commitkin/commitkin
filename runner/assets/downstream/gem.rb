@@ -27,8 +27,15 @@ if mode == "install"
     eval_gemfile #{File.expand_path("Gemfile").dump}
     declared = dependencies.select { |dep| dep.name == #{name.dump} }
     raise "Gem version outside requirement" unless declared.all? { |dep| dep.requirement.satisfied_by?(Gem::Version.new(#{gem.spec.version.to_s.dump})) }
-    dependencies.reject! { |dep| dep.name == #{name.dump} }
-    gem #{name.dump}, path: #{root.dump}
+    if declared.empty?
+      gem #{name.dump}, path: #{root.dump}, require: false
+    else
+      # Bundler includes the version in the lockfile source for an exact pin.
+      requirement = declared.first.requirement
+      options = requirement.exact? ? { name: #{name.dump}, version: requirement.requirements.first.last.to_s } : {}
+      replacement = path(#{root.dump}, options) {}
+      declared.each { |dep| dep.source = replacement }
+    end
   GEMFILE
   exit
 end
@@ -99,7 +106,7 @@ unless DownstreamReporter.preloaded.empty?
       if loc && File.exist?(loc) && File.realpath(loc).start_with?(consumer_root)
         req = path.to_s
         $LOAD_PATH.each do |dir|
-          [req, "#{req}.rb", "#{req}.so"].each do |suffix|
+          [ req, "#{req}.rb", "#{req}.so" ].each do |suffix|
             candidate = File.expand_path(suffix, dir)
             break if preloaded.delete(candidate)
             preloaded.delete(File.realpath(candidate)) if File.exist?(candidate)

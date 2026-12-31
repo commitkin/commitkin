@@ -78,6 +78,18 @@ def test(selected):
     libs = [t["name"] for t in target["targets"] if "lib" in t["kind"] or "rlib" in t["kind"]]
     require(len(libs) == 1, "Expected a Rust library crate (proc-macro crates are unsupported)")
     lib = libs[0].replace("-", "_")
+    symbol = re.compile(r"(?<![:\w])" + re.escape(lib) + "::")
+
+    def links_target(binary):
+        # An integration test may have the same crate name. Require a definition
+        # whose debug location belongs to the selected dependency's source tree.
+        for line in run("nm", "-C", "--defined-only", "--line-numbers", binary).splitlines():
+            name, _, location = line.partition("\t")
+            if location and symbol.search(name):
+                source = Path(location.rsplit(":", 1)[0])
+                if source.resolve().is_relative_to(root) and source.is_file():
+                    return True
+        return False
 
     def observe(unit, binary, eligible, names, output, ignored):
         prefix = unit["name"] + "::"
@@ -85,7 +97,7 @@ def test(selected):
         require(len(skips) == ignored, "Incomplete skip evidence")
         skipped.extend(prefix + name for name in skips)
         # Cargo may supply --extern even when the binary never links the crate.
-        linked = eligible and names and re.search(r"(?<![:\w])" + re.escape(lib) + "::", run("nm", "-C", binary))
+        linked = eligible and names and links_target(binary)
         if linked:
             loaded.add(str(root) + " -> " + unit["name"])
         for name, status in names:

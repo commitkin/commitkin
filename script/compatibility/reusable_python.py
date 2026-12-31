@@ -138,6 +138,12 @@ dependencies:
         ]:
             (app / "test_invoice.py").write_text(test)
             check(expected, *verify)
+        other = app / "test_other.py"
+        other.write_text("import measures\ndef test_other():\n    assert measures.units == 2\n")
+        (app / "test_invoice.py").write_text("def test_math():\n    assert 1 + 1 == 2\n")
+        config.write_text(config.read_text().replace("example-measures: pytest", "example-measures: pytest -k test_math"))
+        check("unverified_load", *verify)
+        other.unlink()
         # Pytest imports iniconfig itself, even for a test that never uses it.
         config.write_text("""version: 1
 ecosystem: python
@@ -151,6 +157,13 @@ dependencies:
         test = app / "test_invoice.py"
         test.write_text("def test_invoice():\n    assert True\n")
         check("unverified_load", *verify)
+        other.write_text("import iniconfig\nimport pytest\n@pytest.mark.slow\ndef test_other():\n    assert iniconfig\n")
+        config.write_text(config.read_text().replace("pytest -q", "pytest -q -k test_invoice"))
+        check("unverified_load", *verify)
+        config.write_text(config.read_text().replace("-k test_invoice", '-m "not slow"'))
+        check("unverified_load", *verify)
+        test.write_text("import iniconfig\ndef test_invoice():\n    assert iniconfig\n")
+        check("pass", *verify)
         test.write_text("""def test_invoice():
     from iniconfig import IniConfig
     assert IniConfig("invoice.ini", data="[cart]\\nunits=3")["cart"]["units"] == "3"

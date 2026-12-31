@@ -175,6 +175,7 @@ func (r *downstreamReport) run(ctx context.Context, client *http.Client, o downs
 		}
 		r.Producer = &p
 		o.pkg = pkg
+		o.packages = []string{pkg}
 	}
 	if o.pkg == "" {
 		return errors.New("supply --package NAME")
@@ -309,7 +310,7 @@ func (r *downstreamReport) selectTarget(ctx context.Context, t *downstreamTarget
 		}
 	}
 	var err error
-	t.Source, t.Recipe, err = selectDownstream(o.eco, t.Repository, t.Revision, o.pkg, t.files, registry)
+	t.Source, t.Recipe, err = selectDownstream(o.eco, t.Repository, t.Revision, o.packages, t.files, registry)
 	if err != nil {
 		return err
 	}
@@ -324,9 +325,6 @@ func (r *downstreamReport) selectTarget(ctx context.Context, t *downstreamTarget
 	if o.command == "init" {
 		if exists {
 			return errors.New(".commitkin.yml already exists, refusing to replace it")
-		}
-		if t.Recipe != nil && len(o.packages) > 1 {
-			return errors.New("review registry targets one at a time")
 		}
 		c, source, err := downstreamProposal(o.eco, t.files, o.packages, t.Recipe)
 		if err != nil {
@@ -358,11 +356,7 @@ func (r *downstreamReport) selectTarget(ctx context.Context, t *downstreamTarget
 	}
 	if !exists {
 		if t.Source == "ci" || t.Source == "fallback" {
-			pkgs := o.packages
-			if len(pkgs) == 0 || o.command != "init" {
-				pkgs = []string{o.pkg}
-			}
-			proposal, source, err := downstreamProposal(o.eco, t.files, pkgs, nil)
+			proposal, source, err := downstreamProposal(o.eco, t.files, o.packages, nil)
 			if err != nil {
 				return err
 			}

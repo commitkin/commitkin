@@ -1,5 +1,6 @@
 """Anonymous Python adapter. Only Docker invokes this file, once per stage."""
 import builtins
+from contextlib import contextmanager
 import hashlib
 import importlib.metadata as metadata
 import json
@@ -119,36 +120,74 @@ def target_modules(files):
 
 
 def run_pytest(pytest, reports, files):
-    # Pytest may have imported the distribution itself. Count an already-loaded
-    # module only when consumer code explicitly imports it during this run.
-    preloaded = set(target_modules(files))
+    # A module can already be cached by pytest or a deselected test module.
+    # Keep explicit consumer imports even when they add nothing to sys.modules.
     runner_files = set(files)
-    if preloaded:
-        for dist in metadata.distributions():
-            if suite.normalized(dist.name) in {"pytest", "pluggy", "iniconfig", "packaging", "pygments", "colorama"}:
-                runner_files.update(Path(dist.locate_file(f)).resolve() for f in dist.files or [])
-    original = builtins.__import__
+    for dist in metadata.distributions():
+        if suite.normalized(dist.name) in {"pytest", "pluggy", "iniconfig", "packaging", "pygments", "colorama"}:
+            runner_files.update(Path(dist.locate_file(f)).resolve() for f in dist.files or [])
+    collected = {}
+    executed = {}
 
-    def observe(name, globals=None, locals=None, fromlist=(), level=0):
-        module = original(name, globals, locals, fromlist, level)
-        if not level and name in preloaded and globals and globals.get("__file__"):
-            caller = Path(globals["__file__"]).resolve()
-            if caller.is_relative_to(ROOT) or (caller.is_relative_to(VENV) and caller not in runner_files):
-                preloaded.discard(name)
-        return module
+    @contextmanager
+    def capture():
+        before = set(sys.modules)
+        imports = set()
+        original = builtins.__import__
+
+        def observe(name, globals=None, locals=None, fromlist=(), level=0):
+            module = original(name, globals, locals, fromlist, level)
+            if not level and name in before and globals and globals.get("__file__"):
+                imports.add((name, globals["__file__"]))
+            return module
+
+        builtins.__import__ = observe
+        try:
+            yield imports
+        finally:
+            builtins.__import__ = original
+            # Include first loads through importlib and other indirect imports.
+            imports.update((name, None) for name in sys.modules.keys() - before)
+
+    class Imports:
+        @pytest.hookimpl(hookwrapper=True)
+        def pytest_make_collect_report(self, collector):
+            if isinstance(collector, pytest.Module):
+                with capture() as imports:
+                    collected[collector.path] = imports
+                    yield
+            else:
+                yield
+
+        @pytest.hookimpl(hookwrapper=True)
+        def pytest_runtest_protocol(self, item):
+            with capture() as imports:
+                executed[item.nodeid] = (item.path, imports)
+                yield
 
     paths = sys.path.copy()
     sys.path.insert(0, os.getcwd())
-    if preloaded:
-        builtins.__import__ = observe
     try:
-        code = pytest.main(OPTIONS["tests"], plugins=[reports])
+        code = pytest.main(OPTIONS["tests"], plugins=[reports, Imports()])
     finally:
-        builtins.__import__ = original
         # Collection can add checkout directories containing generated egg-info.
         sys.path[:] = paths
-    loaded = sorted({path for key, path in target_modules(files).items() if key not in preloaded})
-    return code, loaded
+    evidence = set()
+    for nodeid in reports.calls:
+        path, imports = executed[nodeid]
+        evidence.update(collected.get(path, ()))
+        evidence.update(imports)
+    modules = target_modules(files)
+    loaded = set()
+    for name, source in evidence:
+        if name not in modules:
+            continue
+        if source:
+            caller = Path(source).resolve()
+            if not (caller.is_relative_to(ROOT) or (caller.is_relative_to(VENV) and caller not in runner_files)):
+                continue
+        loaded.add(modules[name])
+    return code, sorted(loaded)
 
 
 def measure():

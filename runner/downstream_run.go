@@ -132,6 +132,9 @@ func (r downstreamRun) verdict(command string) string {
 	}
 	if len(r.Attempts) == 4 {
 		first, repeat, rollback := r.Attempts[1], r.Attempts[2], r.Attempts[3]
+		if first.Artifact == base.Artifact || first.Installed == base.Installed {
+			return "inconclusive"
+		}
 		if first.Status == "fail" && repeat.Status == "fail" && first.Failure != "" && repeat.Failure == first.Failure &&
 			first.Artifact == repeat.Artifact && first.Installed == repeat.Installed && rollback.Status == "pass" && base.Artifact == rollback.Artifact && base.Installed == rollback.Installed {
 			return "regression"

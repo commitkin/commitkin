@@ -38,7 +38,8 @@ def install():
 
 def prepare_build():
     install()
-    shutil.move(MODULES, DEPS / MODULES)
+    if MODULES.exists():
+        shutil.move(MODULES, DEPS / MODULES)
     shutil.rmtree(DEPS / "cache", ignore_errors=True)
 
 
@@ -152,11 +153,11 @@ def test(selected):
     options = "--import=/adapter/load.mjs --test-reporter=/adapter/reporter.mjs --test-reporter-destination=/tmp/results.json"
     result = subprocess.run(args, env=dict(os.environ, NODE_OPTIONS=options, COMMITKIN_TARGET=str(TARGET.resolve())))
     report = read(Path("/tmp/results.json"))
-    require(result.returncode == int(bool(report["failed"])) and not report["errors"],
+    require(result.returncode == int(bool(report["failed"] or report["errors"])),
             "Incomplete Node test run")
     require(installed == tree(TARGET) and others == tree(MODULES, [TARGET]), "Changed node_modules")
     proof = Path("/tmp/imports")
     imports = [json.loads(line) for line in proof.read_text().splitlines()] if proof.exists() else []
-    completed = report["passed"] + report["failed"]
-    loaded = sorted({file for test, file in imports if any(key.startswith(test + ":") for key in completed)})
+    completed = set(report.pop("entries"))
+    loaded = sorted({file for entry, file in imports if entry in completed})
     return dict(**report, installed=installed, version=pkg["version"], dependencies=others, loaded=loaded[:3])

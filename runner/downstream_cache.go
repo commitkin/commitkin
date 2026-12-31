@@ -28,15 +28,15 @@ func (run *downstreamRun) prepare(ctx context.Context, r runtime, o downstreamOp
 	if err != nil {
 		return "", err
 	}
-	prefix := filepath.Join(o.cache, checksum(identity))
+	entry := filepath.Join(o.cache, checksum(identity))
 	local := filepath.Join(r.work, name)
-	data, err := readBoundedFile(prefix+".sha256", 64)
+	data, err := readBoundedFile(filepath.Join(entry, "archive.sha256"), 64)
 	if err == nil {
 		digest := string(data)
 		if !digestPattern.MatchString(digest) {
 			return "", errors.New("invalid dependency cache record")
 		}
-		if err = copyDependencyArchive(prefix+".tar", local, digest); err != nil {
+		if err = copyDependencyArchive(filepath.Join(entry, "archive.tar"), local, digest); err != nil {
 			return "", err
 		}
 		run.Reused = append(run.Reused, run.Stage)
@@ -52,19 +52,27 @@ func (run *downstreamRun) prepare(ctx context.Context, r runtime, o downstreamOp
 	if err != nil {
 		return "", err
 	}
-	temp, err := os.MkdirTemp(o.cache, ".prepare-")
+	return digest, publishDependencyArchive(entry, local, digest)
+}
+
+// Publish both files in one rename. Concurrent preparations can produce
+// different bytes for the same inputs, so the first complete entry wins.
+func publishDependencyArchive(entry, local, digest string) error {
+	temp, err := os.MkdirTemp(filepath.Dir(entry), ".prepare-")
 	if err != nil {
-		return "", err
+		return err
 	}
 	defer os.RemoveAll(temp)
-	archive := filepath.Join(temp, name)
-	if err = copyDependencyArchive(local, archive, digest); err != nil {
-		return "", err
+	if err = copyDependencyArchive(local, filepath.Join(temp, "archive.tar"), digest); err != nil {
+		return err
 	}
-	if err = os.Rename(archive, prefix+".tar"); err != nil {
-		return "", err
+	if err = os.WriteFile(filepath.Join(temp, "archive.sha256"), []byte(digest), 0600); err != nil {
+		return err
 	}
-	return digest, saveSnapshot(prefix+".sha256", []byte(digest))
+	if err = os.Rename(temp, entry); errors.Is(err, os.ErrExist) {
+		_, err = os.Stat(filepath.Join(entry, "archive.sha256"))
+	}
+	return err
 }
 
 func copyDependencyArchive(src, dst, digest string) error {
