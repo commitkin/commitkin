@@ -27,7 +27,6 @@ type downstreamRun struct {
 	Stage           string              `json:"stage"`
 	Environment     environment         `json:"environment"`
 	Prepared        string              `json:"prepared_sha256,omitempty"`
-	Backends        string              `json:"backends_sha256,omitempty"`
 	Release         string              `json:"release,omitempty"`
 	ConsumerVersion string              `json:"consumer_version,omitempty"`
 	ProducerVersion string              `json:"producer_version,omitempty"`
@@ -318,28 +317,41 @@ func (run *downstreamRun) execute(ctx context.Context, o downstreamOptions, t do
 	if p == nil {
 		return test("verify", "", "")
 	}
-	buildInput := downstreamInput{Package: o.pkg, Runtime: c.Runtime, Build: p.Build}
 	run.Stage = "backends"
-	run.Backends, err = run.prepare(ctx, r, o, "", buildInput, "", nil, "backends.tar")
+	buildInput := func(revision downstreamRevision) downstreamInput {
+		return downstreamInput{Package: o.pkg, Runtime: c.Runtime, Build: revision.Build}
+	}
+	p.Base.Backends, err = run.prepare(ctx, r, o, "", buildInput(p.Base), "", nil, "base-backends.tar")
 	if err != nil {
 		return err
 	}
-	build := func(side string, files downstreamSource) (string, error) {
+	// Identical requirements should use the exact same downloads, even without a cache.
+	candidateBackends := "base-backends.tar"
+	if slices.Equal(p.Base.Build, p.Candidate.Build) {
+		p.Candidate.Backends = p.Base.Backends
+	} else {
+		candidateBackends = "candidate-backends.tar"
+		p.Candidate.Backends, err = run.prepare(ctx, r, o, "", buildInput(p.Candidate), "", nil, candidateBackends)
+		if err != nil {
+			return err
+		}
+	}
+	build := func(side string, revision downstreamRevision, backends string) (string, error) {
 		run.Stage = "build_" + side
-		if err := writeDownstreamArchive(work, side+".tar", "producer", files); err != nil {
+		if err := writeDownstreamArchive(work, side+".tar", "producer", revision.downstreamSource); err != nil {
 			return "", err
 		}
-		inputs := map[string]string{"producer.tar": side + ".tar", "backends.tar": "backends.tar"}
-		return r.downstreamArtifact(ctx, "build", buildInput, o.producerVersion, inputs, side+".whl")
+		inputs := map[string]string{"producer.tar": side + ".tar", "backends.tar": backends}
+		return r.downstreamArtifact(ctx, "build", buildInput(revision), o.producerVersion, inputs, side+".whl")
 	}
-	base, err := build("base", p.Base)
+	base, err := build("base", p.Base, "base-backends.tar")
 	if err != nil {
 		return err
 	}
 	if err = test("base", "base.whl", base); err != nil || run.Attempts[0].Status != "pass" {
 		return err
 	}
-	candidate, err := build("candidate", p.Candidate)
+	candidate, err := build("candidate", p.Candidate, candidateBackends)
 	if err != nil {
 		return err
 	}

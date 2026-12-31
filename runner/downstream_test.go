@@ -317,6 +317,19 @@ func TestDownstreamProducerSources(t *testing.T) {
 	}
 }
 
+func TestDownstreamBuildRequirementsByRevision(t *testing.T) {
+	manifest := "[project]\nname='sample-cost'\n[build-system]\nrequires=['example-backend==1']\n"
+	root := releaseCheckout(t, tree{"pyproject.toml": regularFile([]byte(manifest))})
+	t.Chdir(root)
+	if err := os.WriteFile("pyproject.toml", []byte(strings.Replace(manifest, "==1", "==2", 1)), 0644); err != nil {
+		t.Fatal(err)
+	}
+	p, _, err := producerInputs(t.Context(), downstreamOptions{})
+	if err != nil || !slices.Equal(p.Base.Build, []string{"example-backend==1"}) || !slices.Equal(p.Candidate.Build, []string{"example-backend==2"}) {
+		t.Fatal(p.Base.Build, p.Candidate.Build, err)
+	}
+}
+
 func TestDownstreamCacheIntegrity(t *testing.T) {
 	dir := t.TempDir()
 	file := filepath.Join(dir, "snapshot")

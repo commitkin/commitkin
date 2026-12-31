@@ -229,10 +229,15 @@ func publicDownstream(ctx context.Context, client *http.Client, repo, sha string
 	return s, nil
 }
 
+type downstreamRevision struct {
+	downstreamSource
+	Build    []string `json:"build_requirements"`
+	Backends string   `json:"backends_sha256,omitempty"`
+}
+
 type downstreamProducer struct {
-	Base      downstreamSource `json:"base"`
-	Candidate downstreamSource `json:"candidate"`
-	Build     []string         `json:"build_requirements"`
+	Base      downstreamRevision `json:"base"`
+	Candidate downstreamRevision `json:"candidate"`
 }
 
 func producerInputs(ctx context.Context, o downstreamOptions) (downstreamProducer, string, error) {
@@ -248,7 +253,8 @@ func producerInputs(ctx context.Context, o downstreamOptions) (downstreamProduce
 		o.base = strings.TrimSpace(string(sha))
 	}
 	pkg := distributionKey(o.pkg)
-	for i, side := range []*downstreamSource{&p.Base, &p.Candidate} {
+	for i, revision := range []*downstreamRevision{&p.Base, &p.Candidate} {
+		side := &revision.downstreamSource
 		sha := []string{o.base, o.head}[i]
 		var err error
 		if sha == "" {
@@ -291,8 +297,8 @@ func producerInputs(ctx context.Context, o downstreamOptions) (downstreamProduce
 			if len(dep) > 512 || hasControlChars(dep) || strings.ContainsAny(dep, "@/:\\") || strings.HasPrefix(dep, "-") {
 				return p, pkg, errors.New("expected registry build requirements")
 			}
-			p.Build = append(p.Build, dep)
 		}
+		revision.Build = manifest.Build.Requires
 	}
 	return p, pkg, nil
 }

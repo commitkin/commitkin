@@ -89,6 +89,17 @@ def test_invoice():
     attempts = tested["execution"]["attempts"]
     if [a["status"] for a in attempts] != ["pass", "fail", "fail", "pass"]:
         raise RuntimeError("Missing repeat or rollback")
+    if edge_cases:
+        package(library, "measures", 2)
+        project = library / "pyproject.toml"
+        project.write_text(project.read_text().replace("wheel==0.48.0", "wheel==0.45.1"))
+        changed = commit(library, "Change only the build dependency pin")
+        compare = ["check", *common, "--base", base, "--head", changed, *execution]
+        producer = check("pass", *compare)["producer"]
+        if producer["base"]["backends_sha256"] == producer["candidate"]["backends_sha256"]:
+            raise RuntimeError("Distinct build requirements used the same archive")
+        if check("pass", *compare, "--offline-setup")["producer"] != producer:
+            raise RuntimeError("Offline build inputs changed")
     if git(app, "status", "--porcelain"):
         raise RuntimeError("Consumer checkout changed")
     # Deliberately change the config after verification. No setup should run.
@@ -145,7 +156,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
     parser.add_argument("--image", help="local Python 3.13 image ID")
-    parser.add_argument("--edge-cases", action="store_true", help="also check missing/wrong installations and inconclusive tests")
+    parser.add_argument("--edge-cases", action="store_true", help="also check changed build pins, installations and import evidence")
     args = parser.parse_args()
     os.environ.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
     with tempfile.TemporaryDirectory() as tmp:
