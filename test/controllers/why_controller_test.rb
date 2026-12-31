@@ -62,7 +62,7 @@ class WhyControllerTest < ActionDispatch::IntegrationTest
 
   test "the app links to the marketing host and omits local ports from canonical URLs" do
     host! "app.commitkin.com:1355"
-    get new_session_path
+    get cli_path
     assert_select ".site-nav a[href=?]", "https://www.commitkin.com/why", count: 2
     assert_select "footer a[href=?]", "https://www.commitkin.com/why"
     assert_select "footer a[href=?]", "https://www.commitkin.com/findings", "Findings"

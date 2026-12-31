@@ -1,13 +1,17 @@
 <% content_for :title, t(".title") %>
-<div class="sign-in stack stack--loose" id="cli-login">
-  <h1><%= t(".title") %></h1>
-  <%= form_with url: cli_login_path, class: "card stack", data: { turbo: false } do |form| %>
+<section class="card auth-card stack stack--loose" id="cli-login" aria-labelledby="cli-login-heading">
+  <header class="auth-card__header stack">
+    <h1 id="cli-login-heading"><%= t(".title") %></h1>
+    <p class="auth-card__lead"><%= t(".request_html", name: @authorization.device_name, login: Current.user.login) %></p>
+  </header>
+
+  <%= form_with url: cli_login_path, data: { turbo: false } do |form| %>
     <%= form.hidden_field :cli_approval, value: @approval %>
-    <p><%= t(".request_html", name: @authorization.device_name, login: Current.user.login) %></p>
-    <p><%= t(".warning") %></p>
-    <div class="cluster">
+    <div class="auth-card__buttons">
       <%= form.button t(".approve"), name: "decision", value: "approve", class: "btn btn--primary" %>
       <%= form.button t(".deny"), name: "decision", value: "deny", class: "btn btn--secondary" %>
     </div>
   <% end %>
-</div>
+
+  <p class="auth-card__note"><%= t(".warning") %></p>
+</section>

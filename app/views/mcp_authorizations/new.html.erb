@@ -1,16 +1,23 @@
 <% content_for :title, t(".title", client: @client.name) %>
-<div class="sign-in stack stack--loose">
-  <h1><%= t(".title", client: mcp_connection_label(@client)) %></h1>
-  <%= form_with url: oauth_authorize_path, class: "card stack", data: { turbo: false } do |form| %>
+<section class="card auth-card stack stack--loose" aria-labelledby="mcp-authorize-heading">
+  <header class="auth-card__header stack">
+    <h1 id="mcp-authorize-heading"><%= t(".title", client: mcp_connection_label(@client)) %></h1>
+    <p class="auth-card__lead"><%= t(".access", login: Current.user.login, client: @client.name) %></p>
+  </header>
+
+  <%= form_with url: oauth_authorize_path, class: "stack", data: { turbo: false } do |form| %>
     <%= form.hidden_field :mcp_consent, value: @consent %>
-    <p><%= t(".access", login: Current.user.login, client: @client.name) %></p>
     <% if @diagnostics %>
-      <label><%= form.check_box :diagnostics %> <%= t(".diagnostics") %></label>
+      <label class="auth-card__option">
+        <%= form.check_box :diagnostics %>
+        <span><%= t(".diagnostics") %></span>
+      </label>
     <% end %>
-    <p><%= t(".warning") %></p>
-    <div class="cluster">
+    <div class="auth-card__buttons">
       <%= form.button t(".approve"), name: "decision", value: "approve", class: "btn btn--primary" %>
       <%= form.button t(".deny"), name: "decision", value: "deny", class: "btn btn--secondary" %>
     </div>
   <% end %>
-</div>
+
+  <p class="auth-card__note"><%= t(".warning") %></p>
+</section>

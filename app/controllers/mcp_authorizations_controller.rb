@@ -1,5 +1,5 @@
 class MCPAuthorizationsController < Doorkeeper::AuthorizationsController
-  layout "application"
+  layout "auth"
   before_action :no_store
   rate_limit to: 30, within: 1.minute
   content_security_policy only: :new do |policy|

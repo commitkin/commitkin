@@ -13,9 +13,17 @@ class CLILoginTest < ActionDispatch::IntegrationTest
     assert_equal 600, codes["expires_in"]
     assert_equal 5, codes["interval"]
     assert_equal "authorization_pending", poll(codes)["error"]
+    get cli_login_path
+    assert_response :success
+    assert_select ".site-header", count: 0
+    assert_select ".site-footer", count: 0
+    assert_select "a.auth-shell__home[href=?]", libraries_path
+    assert_select "section#cli-login.auth-card"
     proof = review(codes)
     post cli_login_path, params: { cli_approval: proof, decision: "approve" }
     assert_response :success
+    assert_select ".site-header", count: 0
+    assert_select "section#cli-login.auth-card"
     assert_no_match(/commitkin_cli_/, response.body)
     post cli_login_path, params: { cli_approval: proof, decision: "deny" }
     assert_response :unprocessable_content
@@ -176,7 +184,8 @@ class CLILoginTest < ActionDispatch::IntegrationTest
   def review(codes)
     post review_cli_login_path, params: { user_code: codes.fetch("user_code").downcase.delete("-") }
     assert_response :success
-    assert_select "strong", text: "Laptop"
+    assert_select ".site-header", count: 0
+    assert_select "section#cli-login.auth-card strong", text: "Laptop"
     css_select("#cli_approval").first["value"]
   end
 

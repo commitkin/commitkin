@@ -1,10 +1,13 @@
 <% content_for :title, t(".title") %>
-<div class="sign-in stack stack--loose" id="cli-login">
-  <h1><%= t(".title") %></h1>
-  <%= form_with url: review_cli_login_path, class: "form card", data: { turbo: false } do |form| %>
-    <p><%= t(".instructions_html") %></p>
-    <%= render "field", form:, attribute: :user_code, label: t(".code"), hint: t(".hint"), autocomplete: "off",
-        autocapitalize: "characters", spellcheck: false, maxlength: 12, required: true, autofocus: true %>
-    <%= form.submit t(".continue"), class: "btn btn--primary" %>
+<section class="card auth-card stack stack--loose" id="cli-login" aria-labelledby="cli-login-heading">
+  <header class="auth-card__header stack">
+    <h1 id="cli-login-heading"><%= t(".title") %></h1>
+    <p class="auth-card__lead"><%= t(".instructions_html") %></p>
+  </header>
+
+  <%= form_with url: review_cli_login_path, class: "stack", data: { turbo: false } do |form| %>
+    <%= render "field", form:, attribute: :user_code, label: t(".code"), hint: t(".hint"), class: "auth-card__code",
+        autocomplete: "off", autocapitalize: "characters", spellcheck: false, maxlength: 12, required: true, autofocus: true %>
+    <%= form.submit t(".continue"), class: "btn btn--primary auth-card__primary" %>
   <% end %>
-</div>
+</section>

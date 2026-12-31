@@ -1,29 +1,33 @@
 <% content_for :title, t(".title") %>
-<div class="sign-in stack stack--loose">
-  <div class="sign-in__logo">
-    <%= icon "commitkin", library: "brand", role: "img", "aria-label": t("layouts.app_name") %>
-  </div>
+<% content_for :auth_footer do %>
+  <p>
+    <%= t("layouts.auth.agreement_html",
+          terms: link_to(t("layouts.auth.terms"), marketing_link(terms_path), class: "text-link"),
+          privacy: link_to(t("layouts.auth.privacy"), marketing_link(privacy_path), class: "text-link")) %>
+  </p>
+<% end %>
+<section class="card auth-card stack stack--loose" aria-labelledby="sign-in-heading">
+  <header class="auth-card__header stack">
+    <h1 id="sign-in-heading"><%= t(".heading") %></h1>
+    <p class="auth-card__lead">
+      <%= t(".explanation_html", source: link_to(t("shared.open_source"), Rails.configuration.x.source_url, class: "text-link")) %>
+    </p>
+  </header>
 
-  <div class="card stack">
-    <h1><%= t(".heading") %></h1>
-    <p><%= t(".explanation") %></p>
-    <p><%= t("shared.hosted_cost_html", source: link_to(t("shared.open_source"), Rails.configuration.x.source_url, class: "text-link")) %> <%= link_to t("shared.privacy"), marketing_link(privacy_path), class: "text-link" %> · <%= link_to t("shared.terms"), marketing_link(terms_path), class: "text-link" %></p>
+  <div class="auth-card__actions stack">
     <% if session[:return_to_after_authenticating] %>
-      <p class="meta"><%= t(".return") %></p>
+      <p class="auth-card__return"><%= t(".return") %></p>
     <% end %>
     <%= form_tag("/auth/github", method: :post, data: { turbo: false, action: "submit->acquisition#capture", acquisition_event: "sign_in_started" }) do %>
-      <button type="submit" class="btn btn--primary sign-in__button">
+      <button type="submit" class="btn btn--primary auth-card__primary">
         <%= icon "github", library: "brand", class: "icon icon--control", "aria-hidden": true %>
         <%= t(".button") %>
       </button>
     <% end %>
     <% if Rails.env.development? %>
-      <%= button_to t(".demo_button"), "/auth/developer", params: { login: "demo" }, class: "btn btn--secondary sign-in__demo", form: { data: { turbo: false } } %>
+      <%= button_to t(".demo_button"), "/auth/developer", params: { login: "demo" }, class: "btn btn--secondary auth-card__secondary", form: { data: { turbo: false } } %>
     <% end %>
   </div>
 
-  <p class="cluster sign-in__links">
-    <%= link_to t(".docs"), docs_url, class: "text-link" %>
-    <%= link_to t(".home"), marketing_link(root_path), class: "text-link" %>
-  </p>
-</div>
+  <p class="auth-card__note"><%= t(".note") %></p>
+</section>

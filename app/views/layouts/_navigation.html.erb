@@ -10,8 +10,8 @@
     <%= nav_link_to t("navigation.why"), marketing_link(why_path), sections: %w[why] %>
     <%= nav_link_to t("navigation.findings"), marketing_link(findings_path), sections: %w[findings] %>
   <% end %>
-  <%= nav_link_to t("navigation.mcp"), marketing_link(mcp_guide_path), sections: %w[mcp_guide mcp_authorizations] %>
-  <%= nav_link_to t("navigation.cli"), app_link(cli_path), sections: %w[cli cli_logins] %>
+  <%= nav_link_to t("navigation.mcp"), marketing_link(mcp_guide_path), sections: %w[mcp_guide] %>
+  <%= nav_link_to t("navigation.cli"), app_link(cli_path), sections: %w[cli] %>
   <%= link_to t("navigation.docs"), docs_url, class: "nav-link" %>
 </nav>
 
@@ -32,7 +32,7 @@
   </div>
 <% elsif authenticated? %>
   <%= render "layouts/account" %>
-<% elsif controller_path != "sessions" %>
+<% else %>
   <%= link_to t("navigation.sign_in"), app_link(new_session_path), class: "btn btn--secondary btn--compact",
         data: sign_in_data %>
 <% end %>

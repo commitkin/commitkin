@@ -2,13 +2,12 @@ en:
   sessions:
     new:
       title: Sign in
-      heading: Sign in to Commitkin
-      explanation: Sign in with GitHub so Commitkin can see which repositories and organizations you can access. You choose where to install the GitHub App and which package to test.
+      heading: Continue to Commitkin
+      explanation_html: Sign in or create an account with GitHub — free and %{source}.
       return: After signing in, you'll return to the page you opened.
-      button: Sign in with GitHub
+      button: Continue with GitHub
       demo_button: Sign in as demo
-      docs: Documentation
-      home: Home
+      note: Signing in doesn’t install the GitHub App or change your repositories. You choose what to connect. Each downstream app uses its own GitHub Actions runners and minutes for PR checks.
     developer:
       title: Sign in as demo
       login: Login

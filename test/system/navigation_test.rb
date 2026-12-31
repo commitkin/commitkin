@@ -64,8 +64,12 @@ class NavigationTest < ApplicationSystemTestCase
     toggle.click
     within("#account-menu") { click_button "Sign out" }
     assert_current_path new_session_path
-    assert_header_order PUBLIC_LINKS
+    assert_no_selector ".site-header"
+    assert_no_selector "#account-menu"
     assert_button I18n.t("sessions.new.button")
+    find(".auth-shell__home").click
+    assert_current_path root_path
+    assert_header_order [ *PUBLIC_LINKS, "Sign in" ]
   end
 
   test "overflow menus open and dismiss on Escape and outside clicks" do

@@ -763,6 +763,10 @@ class MCPTest < ActionDispatch::IntegrationTest
     get oauth_authorize_path, params: @authorization
     assert_response :success
     assert_equal "no-store", response.headers["Cache-Control"]
+    assert_select ".site-header", count: 0
+    assert_select ".site-footer", count: 0
+    assert_select "a.auth-shell__home[href=?]", libraries_path
+    assert_select "section.auth-card"
     if @authorization[:scope].include?(MCPClient::DIAGNOSTICS)
       assert_select "input[name=diagnostics][type=checkbox]:not([checked])"
     else

@@ -10,14 +10,17 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_equal "no-store", response.headers["Cache-Control"]
-    assert_select ".site-header a[href=?]", new_session_path, count: 0
-    assert_select "footer a[href=?][aria-label=?]", "https://www.commitkin.com/", I18n.t("layouts.home")
-    assert_select "main p", text: I18n.t("sessions.new.explanation")
-    assert_select "main p", text: /Commitkin is free and open source/
-    assert_select "main a[href=?]", "https://www.commitkin.com/privacy"
-    assert_select "svg[aria-label=?] #commitkin-mark", I18n.t("layouts.app_name")
+    assert_select ".site-header", count: 0
+    assert_select ".site-footer", count: 0
+    assert_select "a.auth-shell__home[href=?][aria-label=?] #commitkin-mark", "https://www.commitkin.com/", I18n.t("layouts.home")
+    assert_select "footer.auth-shell__footer a[href=?]", "https://www.commitkin.com/terms", text: I18n.t("layouts.auth.terms")
+    assert_select "footer.auth-shell__footer a[href=?]", "https://www.commitkin.com/privacy", text: I18n.t("layouts.auth.privacy")
+    assert_select "main h1", text: I18n.t("sessions.new.heading")
+    assert_select "main p.auth-card__lead", text: /Sign in or create an account with GitHub/
+    assert_select "main a[href=?]", Rails.configuration.x.source_url, text: I18n.t("shared.open_source")
     assert_select "form[action='/auth/github'][method='post']"
     assert_select "form[action='/auth/developer']", count: 0
+    assert_select "main p.auth-card__note", text: I18n.t("sessions.new.note")
   end
 
   test "development offers a POST to start demo sign-in" do
@@ -55,6 +58,7 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
     get destination
     assert_redirected_to new_session_path
     follow_redirect!
+    assert_select ".auth-card__return", text: I18n.t("sessions.new.return")
 
     with_github_sign_in(users(:one)) { get "/auth/github/callback" }
 

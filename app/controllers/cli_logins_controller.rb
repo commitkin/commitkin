@@ -1,4 +1,6 @@
 class CLILoginsController < ApplicationController
+  layout "auth"
+
   before_action :no_store
   before_action :require_github_access, except: :destroy
   rate_limit to: 10, within: 10.minutes, only: :review, name: "account", by: -> { Current.user.id }

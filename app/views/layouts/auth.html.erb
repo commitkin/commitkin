@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="<%= I18n.locale %>">
+  <head>
+    <%= render "layouts/head" %>
+  </head>
+
+  <body class="auth-body" <%= acquisition_attributes %>>
+    <%= link_to t("layouts.skip"), "#main", class: "skip-link", data: { turbo: false } %>
+    <main id="main" class="container auth-page" tabindex="-1">
+      <div class="auth-shell">
+        <div class="auth-shell__brand">
+          <%= link_to authenticated? ? libraries_path : marketing_link(root_path), class: "auth-shell__home", "aria-label": t("layouts.home") do %>
+            <%= icon "commitkin", library: "brand", "aria-hidden": true %>
+          <% end %>
+        </div>
+
+        <%= render "flash" %>
+        <%= yield %>
+
+        <footer class="auth-shell__footer">
+          <% if content_for?(:auth_footer) %>
+            <%= yield :auth_footer %>
+          <% else %>
+            <nav class="auth-shell__links" aria-label="<%= t("layouts.footer.label") %>">
+              <%= link_to t("shared.terms"), marketing_link(terms_path), class: "text-link" %>
+              <span aria-hidden="true">·</span>
+              <%= link_to t("shared.privacy"), marketing_link(privacy_path), class: "text-link" %>
+            </nav>
+          <% end %>
+        </footer>
+      </div>
+    </main>
+  </body>
+</html>

@@ -15,6 +15,10 @@ en:
     footer:
       label: Footer
       github: GitHub
+    auth:
+      agreement_html: By continuing, you agree to the %{terms} and %{privacy}.
+      terms: Terms
+      privacy: Privacy Policy
   navigation:
     label: Main
     packages: Packages

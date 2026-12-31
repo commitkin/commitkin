@@ -1,7 +1,12 @@
 <% title = t(@approved ? ".approved" : ".denied") %>
 <% content_for :title, title %>
-<div class="sign-in stack stack--loose" id="cli-login">
-  <h1><%= title %></h1>
-  <p><%= t(".finish") %></p>
-  <%= link_to t(".devices"), cli_path(anchor: "cli-devices"), class: "text-link" %>
-</div>
+<section class="card auth-card stack stack--loose" id="cli-login" aria-labelledby="cli-login-heading">
+  <header class="auth-card__header stack">
+    <h1 id="cli-login-heading"><%= title %></h1>
+    <p class="auth-card__lead"><%= t(".finish") %></p>
+  </header>
+
+  <div class="auth-card__actions">
+    <%= link_to t(".devices"), cli_path(anchor: "cli-devices"), class: "btn btn--secondary auth-card__secondary" %>
+  </div>
+</section>
