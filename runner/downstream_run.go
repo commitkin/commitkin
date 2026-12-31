@@ -4,11 +4,12 @@ import (
 	"archive/tar"
 	"context"
 	"crypto/sha256"
-	_ "embed"
+	"embed"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -20,7 +21,38 @@ import (
 //go:embed assets/downstream.py
 var downstreamPython []byte
 
+//go:embed assets/downstream/*
+var nativeAdapters embed.FS
+
+func installAdapters(work string) (string, error) {
+	dir := filepath.Join(work, "adapter")
+	files, err := fs.Sub(nativeAdapters, "assets/downstream")
+	if err != nil {
+		return "", err
+	}
+	if err = os.CopyFS(dir, files); err != nil {
+		return "", err
+	}
+	if err = makeContainerReadable(dir); err != nil {
+		return "", err
+	}
+	h := sha256.New()
+	err = fs.WalkDir(files, ".", func(name string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		data, err := fs.ReadFile(files, name)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintln(h, name, checksum(data))
+		return nil
+	})
+	return fmt.Sprintf("%x", h.Sum(nil)), err
+}
+
 type downstreamRun struct {
+	adapter         string
 	Reused          []string            `json:"reused,omitempty"`
 	Started         time.Time           `json:"started_at"`
 	Millis          int64               `json:"elapsed_ms"`
@@ -36,9 +68,10 @@ type downstreamRun struct {
 type downstreamAttempt struct {
 	Side         string   `json:"side"`
 	Millis       int64    `json:"elapsed_ms"`
-	Python       string   `json:"python"`
-	Pip          string   `json:"pip"`
-	Pytest       string   `json:"pytest"`
+	Runtime      string   `json:"runtime,omitempty"`
+	Python       string   `json:"python,omitempty"`
+	Pip          string   `json:"pip,omitempty"`
+	Pytest       string   `json:"pytest,omitempty"`
 	Selected     string   `json:"selected_version"`
 	ReleaseSHA   string   `json:"release_sha256,omitempty"`
 	Version      string   `json:"version"`
@@ -63,6 +96,8 @@ func (a downstreamAttempt) status() string {
 		return "inconclusive"
 	case a.Passed+a.Failed == 0 && a.Skipped > 0:
 		return "skipped"
+	case a.Passed+a.Failed == 0:
+		return "inconclusive"
 	case len(a.Loaded) == 0:
 		return "unverified_load"
 	case a.Code == 0 && a.Passed > 0 && len(a.Failures) == 0 && a.Failed == 0:
@@ -88,7 +123,7 @@ func (r downstreamRun) verdict(command string) string {
 		return "pass"
 	}
 	for _, a := range r.Attempts[1:] {
-		if a.Dependencies != base.Dependencies || a.Tests != base.Tests || a.Selected != base.Selected || a.ReleaseSHA != base.ReleaseSHA || a.Python != base.Python {
+		if a.Dependencies != base.Dependencies || a.Tests != base.Tests || a.Selected != base.Selected || a.ReleaseSHA != base.ReleaseSHA || a.Python != base.Python || a.Runtime != base.Runtime {
 			return "inconclusive"
 		}
 	}
@@ -105,7 +140,7 @@ func (r downstreamRun) verdict(command string) string {
 	return "inconclusive"
 }
 
-func (r runtime) pythonImage(ctx context.Context, ref string) (string, string, error) {
+func (r runtime) downstreamImage(ctx context.Context, ref string) (string, string, error) {
 	raw, err := r.dockerCommand(ctx, "image", "inspect", "--format", "{{.Id}}", ref).Output()
 	id := strings.TrimSpace(string(raw))
 	if err != nil || !imageDigest.MatchString(id) || strings.HasPrefix(ref, "sha256:") && id != ref {
@@ -148,13 +183,14 @@ func writeDownstreamArchive(dir, name, root string, source downstreamSource) err
 }
 
 type downstreamInput struct {
-	Package string     `json:"package"`
-	Runtime string     `json:"runtime"`
-	Workdir string     `json:"workdir"`
-	Setup   [][]string `json:"setup"`
-	Tests   []string   `json:"tests"`
-	Build   []string   `json:"build"`
-	Release string     `json:"release"`
+	Ecosystem string     `json:"ecosystem"`
+	Package   string     `json:"package"`
+	Runtime   string     `json:"runtime"`
+	Workdir   string     `json:"workdir"`
+	Setup     [][]string `json:"setup"`
+	Tests     []string   `json:"tests"`
+	Build     []string   `json:"build"`
+	Release   string     `json:"release"`
 }
 
 // Only the two preparation stages have network access. Mounted files are
@@ -185,8 +221,14 @@ func (r runtime) downstreamStage(ctx context.Context, stage string, input downst
 	}
 	args = append(args, "--read-only", "--cpus=2", "--user=65534:65534", "--tmpfs", "/tmp:rw,exec,nosuid,nodev,size=3g",
 		"--workdir=/tmp", "--log-driver=none", "-e", "HOME=/tmp", "-e", "CI=true", "-e", "PIP_DISABLE_PIP_VERSION_CHECK=1",
-		"-e", "PIP_NO_CACHE_DIR=1", "-e", "COMMITKIN_BUILD_SETUP=", "-e", "COMMITKIN_INPUT="+string(data),
-		"-v", filepath.Join(r.work, "downstream.py")+":/downstream.py:ro")
+		"-e", "PIP_NO_CACHE_DIR=1", "-e", "COMMITKIN_BUILD_SETUP=", "-e", "COMMITKIN_SETUP=", "-e", "COMMITKIN_INPUT="+string(data))
+	interpreter, script := "python", "/downstream.py"
+	if input.Ecosystem == "python" {
+		args = append(args, "-v", filepath.Join(r.work, "downstream.py")+":/downstream.py:ro")
+	} else {
+		interpreter, script = "python3", "/adapter/run.py"
+		args = append(args, "-v", filepath.Join(r.work, "adapter")+":/adapter:ro")
+	}
 	// Docker's client can inject configured proxy URLs, including credentials.
 	for _, proxy := range []string{"HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "FTP_PROXY", "NO_PROXY"} {
 		args = append(args, "-e", proxy+"=", "-e", strings.ToLower(proxy)+"=")
@@ -197,7 +239,7 @@ func (r runtime) downstreamStage(ctx context.Context, stage string, input downst
 	for path, local := range mounts {
 		args = append(args, "-v", filepath.Join(r.work, local)+":/inputs/"+path+":ro")
 	}
-	args = append(args, "--entrypoint", "python", r.image, "-I", "/downstream.py", stage)
+	args = append(args, "--entrypoint", interpreter, r.image, "-I", script, stage)
 	cmd := r.dockerCommand(ctx, args...)
 	var tail logTail
 	cmd.Stdout, cmd.Stderr = out, io.MultiWriter(&tail, progress(ctx))
@@ -245,9 +287,13 @@ func (run *downstreamRun) execute(ctx context.Context, o downstreamOptions, t do
 		return err
 	}
 	defer os.RemoveAll(work)
-	r := runtime{work: work, label: randomName(), config: inputs{packageFields: packageFields{Ecosystem: "python"}}}
+	ecosystem := o.eco
+	if ecosystem == "ruby" {
+		ecosystem = "rubygems"
+	}
+	r := runtime{work: work, label: randomName(), config: inputs{packageFields: packageFields{Ecosystem: ecosystem}}}
 	c := t.Config
-	ref := "python:" + c.Runtime + "-bookworm"
+	ref := downstreamAdapters[o.eco].image + ":" + c.Runtime + "-bookworm"
 	if o.image != "" {
 		if !imageDigest.MatchString(o.image) {
 			return errors.New("use a local immutable --image sha256:...")
@@ -255,12 +301,12 @@ func (run *downstreamRun) execute(ctx context.Context, o downstreamOptions, t do
 		ref = o.image
 	}
 	env := &run.Environment
-	if env.Image, env.Platform, err = r.pythonImage(ctx, ref); err != nil {
+	if env.Image, env.Platform, err = r.downstreamImage(ctx, ref); err != nil {
 		return err
 	}
 	r.image, r.platform = env.Image, env.Platform
 	if len(c.Services) > 0 {
-		if env.Postgres, env.PostgresPlatform, err = r.pythonImage(ctx, c.Services[0]); err != nil {
+		if env.Postgres, env.PostgresPlatform, err = r.downstreamImage(ctx, c.Services[0]); err != nil {
 			return err
 		}
 		r.dbImage = env.Postgres
@@ -268,21 +314,26 @@ func (run *downstreamRun) execute(ctx context.Context, o downstreamOptions, t do
 	if r.suite, err = r.eco().installSuite(work); err != nil {
 		return err
 	}
-	if err = os.WriteFile(filepath.Join(work, "downstream.py"), downstreamPython, 0444); err != nil {
+	if o.eco == "python" {
+		err = os.WriteFile(filepath.Join(work, "downstream.py"), downstreamPython, 0444)
+	} else {
+		run.adapter, err = installAdapters(work)
+	}
+	if err != nil {
 		return err
 	}
 	if err = writeDownstreamArchive(work, "consumer.tar", "consumer", t.downstreamSource); err != nil {
 		return err
 	}
-	in := downstreamInput{Package: o.pkg, Runtime: c.Runtime, Workdir: c.Workdir, Release: o.release}
+	in := downstreamInput{Ecosystem: o.eco, Package: o.pkg, Runtime: c.Runtime, Workdir: c.Workdir, Release: o.release}
 	for _, step := range c.Setup {
-		args, err := downstreamArgs(step, true)
+		args, err := commandArgs(o.eco, step, true)
 		if err != nil {
 			return err
 		}
 		in.Setup = append(in.Setup, args)
 	}
-	if in.Tests, err = downstreamArgs(c.Dependencies[o.pkg], false); err != nil {
+	if in.Tests, err = commandArgs(o.eco, c.Dependencies[o.pkg], false); err != nil {
 		return err
 	}
 	run.Stage = "prepare"
@@ -292,10 +343,14 @@ func (run *downstreamRun) execute(ctx context.Context, o downstreamOptions, t do
 		return err
 	}
 	mounts["prepared.tar"] = "prepared.tar"
-	test := func(side, wheel, digest string) error {
+	artifact := "change.tar"
+	if o.eco == "python" {
+		artifact = "change.whl"
+	}
+	test := func(side, artifactFile, digest string) error {
 		run.Stage = "test"
-		if wheel != "" {
-			mounts["change.whl"] = wheel
+		if artifactFile != "" {
+			mounts[artifact] = artifactFile
 		}
 		start := time.Now()
 		var out limitedLog
@@ -303,8 +358,8 @@ func (run *downstreamRun) execute(ctx context.Context, o downstreamOptions, t do
 			return err
 		}
 		var a downstreamAttempt
-		if out.overflow || json.Unmarshal(out.Bytes(), &a) != nil || !digestPattern.MatchString(a.Dependencies) || !digestPattern.MatchString(a.Installed) || !digestPattern.MatchString(a.Tests) || a.Selected == "" ||
-			wheel != "" && a.Artifact != digest || run.Release != "" && (a.Selected != run.Release || !digestPattern.MatchString(a.ReleaseSHA)) {
+		if out.overflow || json.Unmarshal(out.Bytes(), &a) != nil || !digestPattern.MatchString(a.Dependencies) || !digestPattern.MatchString(a.Installed) || !digestPattern.MatchString(a.Tests) || a.Selected == "" || a.Version == "" || o.eco != "python" && (a.Runtime == "" || !digestPattern.MatchString(a.ReleaseSHA)) ||
+			artifactFile != "" && a.Artifact != digest || run.Release != "" && (a.Selected != run.Release || !digestPattern.MatchString(a.ReleaseSHA)) {
 			return errors.New("incomplete test report or unverified upstream")
 		}
 		a.Side, a.Millis, a.Status = side, time.Since(start).Milliseconds(), a.status()
@@ -317,49 +372,59 @@ func (run *downstreamRun) execute(ctx context.Context, o downstreamOptions, t do
 	if p == nil {
 		return test("verify", "", "")
 	}
-	run.Stage = "backends"
-	buildInput := func(revision downstreamRevision) downstreamInput {
-		return downstreamInput{Package: o.pkg, Runtime: c.Runtime, Build: revision.Build}
-	}
-	p.Base.Backends, err = run.prepare(ctx, r, o, "", buildInput(p.Base), "", nil, "base-backends.tar")
-	if err != nil {
-		return err
-	}
-	// Identical requirements should use the exact same downloads, even without a cache.
-	candidateBackends := "base-backends.tar"
-	if slices.Equal(p.Base.Build, p.Candidate.Build) {
-		p.Candidate.Backends = p.Base.Backends
-	} else {
-		candidateBackends = "candidate-backends.tar"
-		p.Candidate.Backends, err = run.prepare(ctx, r, o, "", buildInput(p.Candidate), "", nil, candidateBackends)
-		if err != nil {
-			return err
-		}
-	}
-	build := func(side string, revision downstreamRevision, backends string) (string, error) {
+	build := func(side string, revision *downstreamRevision) (string, error) {
 		run.Stage = "build_" + side
-		if err := writeDownstreamArchive(work, side+".tar", "producer", revision.downstreamSource); err != nil {
+		source := side + ".tar"
+		if err := writeDownstreamArchive(work, source, "producer", revision.downstreamSource); err != nil {
 			return "", err
 		}
-		inputs := map[string]string{"producer.tar": side + ".tar", "backends.tar": backends}
-		return r.downstreamArtifact(ctx, "build", buildInput(revision), o.producerVersion, inputs, side+".whl")
+		inputs := map[string]string{"producer.tar": source}
+		buildInput := downstreamInput{Ecosystem: o.eco, Package: o.pkg, Runtime: c.Runtime, Build: revision.Build}
+		if o.eco == "python" || o.eco == "npm" && len(revision.Build) > 0 {
+			backend := side + "-backends.tar"
+			if side == "candidate" && slices.Equal(p.Base.Build, p.Candidate.Build) {
+				backend = "base-backends.tar"
+				revision.Backends = p.Base.Backends
+			} else {
+				var manifests map[string]string
+				if o.eco == "npm" {
+					subset := downstreamSource{files: tree{}}
+					for _, name := range []string{"package.json", "package-lock.json"} {
+						subset.files[name] = revision.files[name]
+					}
+					if err := writeDownstreamArchive(work, side+"-package.tar", "producer", subset); err != nil {
+						return "", err
+					}
+					manifests = map[string]string{"producer.tar": side + "-package.tar"}
+				}
+				run.Stage = "backends"
+				var err error
+				revision.Backends, err = run.prepare(ctx, r, o, "", buildInput, "", manifests, backend)
+				if err != nil {
+					return "", err
+				}
+			}
+			inputs["backends.tar"] = backend
+		}
+		run.Stage = "build_" + side
+		return r.downstreamArtifact(ctx, "build", buildInput, o.producerVersion, inputs, side+".artifact")
 	}
-	base, err := build("base", p.Base, "base-backends.tar")
+	base, err := build("base", &p.Base)
 	if err != nil {
 		return err
 	}
-	if err = test("base", "base.whl", base); err != nil || run.Attempts[0].Status != "pass" {
+	if err = test("base", "base.artifact", base); err != nil || run.Attempts[0].Status != "pass" {
 		return err
 	}
-	candidate, err := build("candidate", p.Candidate, candidateBackends)
+	candidate, err := build("candidate", &p.Candidate)
 	if err != nil {
 		return err
 	}
-	if err = test("candidate", "candidate.whl", candidate); err != nil || run.Attempts[1].Status != "fail" {
+	if err = test("candidate", "candidate.artifact", candidate); err != nil || run.Attempts[1].Status != "fail" {
 		return err
 	}
-	if err = test("repeat", "candidate.whl", candidate); err != nil {
+	if err = test("repeat", "candidate.artifact", candidate); err != nil {
 		return err
 	}
-	return test("rollback", "base.whl", base)
+	return test("rollback", "base.artifact", base)
 }

@@ -118,4 +118,4 @@ commitkin discover --ecosystem python --package example-measures \
 
 Read `targets[0].source`, `gap`, `revision`, `config_sha256` and the optional recipe. A maintained manifest takes priority, including when malformed or missing the selected distribution. Otherwise an exact matching recipe takes priority over a CI suggestion and the existing fallback. Stale recipes are gaps. Registry defaults are review inputs for `init --registry FILE`. A proposal from CI or a recipe is never silently executed as a public opt-in.
 
-For a reviewed Python target, verify its release against the same consumer revision and config digest before checking pinned producer commits. Review the inputs again if the revision or config changes. Only Python supports local execution through this interface.
+For a reviewed Python target, verify its release against the same consumer revision and config digest before checking pinned producer commits. Review the inputs again if the revision or config changes. See [the shared workflow](reusable-downstream.md) for supported commands, examples and limits across ecosystems.

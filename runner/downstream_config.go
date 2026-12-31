@@ -7,7 +7,6 @@ import (
 	"io"
 	"maps"
 	"path"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -51,13 +50,17 @@ func parseDownstream(data []byte) (downstreamConfig, error) {
 	if loader.Load(new(yaml.Node)) != io.EOF {
 		return c, errors.New("expected one YAML document")
 	}
-	if c.Version != 1 || c.Ecosystem != "python" {
-		return c, errors.New("expected version 1 and ecosystem python")
+	adapter, valid := downstreamAdapters[c.Ecosystem]
+	if c.Version != 1 || !valid {
+		return c, errors.New("expected version 1 and ecosystem npm, python, go, rust or ruby")
 	}
 	if c.Runtime == "" {
-		c.Runtime = "3.12"
+		c.Runtime = adapter.runtime
 	}
-	if !slices.Contains([]string{"3.11", "3.12", "3.13", "3.14"}, c.Runtime) {
+	if !runtimeVersion.MatchString(c.Runtime) {
+		return c, errors.New("expected a numeric runtime version")
+	}
+	if c.Ecosystem == "python" && !slices.Contains([]string{"3.11", "3.12", "3.13", "3.14"}, c.Runtime) {
 		return c, errors.New("unsupported runtime, use a Python minor version from 3.11 to 3.14")
 	}
 	if c.Workdir == "" {
@@ -72,18 +75,24 @@ func parseDownstream(data []byte) (downstreamConfig, error) {
 	if len(c.Setup) == 0 || len(c.Setup) > 32 || len(c.Dependencies) == 0 || len(c.Dependencies) > 128 {
 		return c, errors.New("expected 1–32 setup steps and 1–128 dependencies")
 	}
+	if c.Ecosystem != "python" && len(c.Setup) != 1 {
+		return c, errors.New("expected one native dependency setup command")
+	}
 	for i, step := range c.Setup {
-		if _, err := downstreamArgs(step, true); err != nil {
+		if _, err := commandArgs(c.Ecosystem, step, true); err != nil {
 			return c, fmt.Errorf("setup step %d: %w", i+1, err)
 		}
 	}
 	deps := make(map[string]string)
 	for name, cmd := range c.Dependencies {
-		key := distributionKey(name)
-		if !pythonPackage.MatchString(name) || len(name) > 255 || deps[key] != "" {
-			return c, fmt.Errorf("invalid or duplicate distribution %q", name)
+		key := name
+		if c.Ecosystem == "python" {
+			key = distributionKey(name)
 		}
-		if _, err := downstreamArgs(cmd, false); err != nil {
+		if !validDownstreamPackage(c.Ecosystem, name) || deps[key] != "" {
+			return c, fmt.Errorf("invalid or duplicate package %q", name)
+		}
+		if _, err := commandArgs(c.Ecosystem, cmd, false); err != nil {
 			return c, fmt.Errorf("dependency %s: %w", name, err)
 		}
 		deps[key] = cmd
@@ -125,9 +134,9 @@ func literalManifest(node *yaml.Node, depth int) bool {
 
 // A deliberately small argv grammar. Neither CI snippets nor maintained commands
 // are ever passed to a shell. Reject substitutions even inside quotes.
-func downstreamArgs(line string, setup bool) ([]string, error) {
+func commandArgs(eco, line string, setup bool) ([]string, error) {
 	if len(line) > maxSetupRecipeCmdLen || hasControlChars(line) || strings.ContainsAny(line, "\\$;&|`") {
-		return nil, errors.New("use a single literal pip install or pytest command without shell operators")
+		return nil, errors.New("use one literal command without shell operators")
 	}
 	var args []string
 	var word strings.Builder
@@ -153,6 +162,9 @@ func downstreamArgs(line string, setup bool) ([]string, error) {
 	}
 	if quote != 0 {
 		return nil, errors.New("unterminated quote")
+	}
+	if eco != "python" {
+		return nativeArgs(eco, args, setup)
 	}
 	if len(args) >= 2 && args[0] == "python" && args[1] == "-m" {
 		args = args[2:]
@@ -182,8 +194,6 @@ func downstreamArgs(line string, setup bool) ([]string, error) {
 	}
 	return args[1:], nil
 }
-
-var pythonImageTag = regexp.MustCompile(`^python:(3\.1[1-4])-bookworm$`)
 
 // All five registry ecosystems use this ordering. Only a maintained target opts
 // into anonymous execution. Other sources are proposals for maintainer review.
@@ -239,16 +249,17 @@ func downstreamWorkflow(files tree, eco string) ([]byte, bool) {
 	return best, best != nil
 }
 
-func downstreamProposal(files tree, packages []string, recipe *setupRecipe) (downstreamConfig, string, error) {
-	c := downstreamConfig{Version: 1, Ecosystem: "python", Setup: []string{`pip install -e ".[test]"`}, Dependencies: map[string]string{}}
-	command, source := "pytest", "fallback"
+func downstreamProposal(eco string, files tree, packages []string, recipe *setupRecipe) (downstreamConfig, string, error) {
+	adapter := downstreamAdapters[eco]
+	c := downstreamConfig{Version: 1, Ecosystem: eco, Setup: []string{adapter.setup}, Dependencies: map[string]string{}}
+	command, source := adapter.test, "fallback"
 	if recipe != nil {
-		match := pythonImageTag.FindStringSubmatch(recipe.BaseImage)
-		if match == nil || len(recipe.Env)+len(recipe.AptPackages) != 0 {
+		version := strings.TrimSuffix(strings.TrimPrefix(recipe.BaseImage, adapter.image+":"), "-bookworm")
+		if !runtimeVersion.MatchString(version) || recipe.BaseImage != adapter.image+":"+version+"-bookworm" || len(recipe.Env)+len(recipe.AptPackages) != 0 {
 			return c, "registry", errors.New("recipe requires custom image, packages or environment, review it manually")
 		}
-		c.Runtime, c.Setup, command, source = match[1], recipe.SetupCmds, recipe.TestCmd, "registry"
-	} else if data, ok := downstreamWorkflow(files, "python"); ok {
+		c.Runtime, c.Setup, command, source = version, recipe.SetupCmds, recipe.TestCmd, "registry"
+	} else if data, ok := downstreamWorkflow(files, eco); ok {
 		var doc yaml.Node
 		if err := yaml.Unmarshal(data, &doc); err != nil {
 			return c, "ci", err
@@ -268,11 +279,11 @@ func downstreamProposal(files tree, packages []string, recipe *setupRecipe) (dow
 			}
 			runtime := ""
 			for _, step := range steps.Content {
-				if classifyUnsafeStep(step, "python") != "" || containsSecretRef(step) || mapLookup(step, "if") != nil {
+				if classifyUnsafeStep(step, eco) != "" || containsSecretRef(step) || mapLookup(step, "if") != nil {
 					continue
 				}
-				if strings.HasPrefix(scalarValue(mapLookup(step, "uses")), "actions/setup-python@") {
-					if v := scalarValue(mapLookup(mapLookup(step, "with"), "python-version")); strings.HasPrefix(v, "3.") && !strings.Contains(v, "$") {
+				if strings.HasPrefix(scalarValue(mapLookup(step, "uses")), adapter.action+"@") {
+					if v := scalarValue(mapLookup(mapLookup(step, "with"), adapter.versionKey)); runtimeVersion.MatchString(v) {
 						runtime = v
 					}
 				}
@@ -284,11 +295,11 @@ func downstreamProposal(files tree, packages []string, recipe *setupRecipe) (dow
 				}
 				for line := range strings.Lines(scalarValue(mapLookup(step, "run"))) {
 					line = strings.TrimSpace(line)
-					if _, err := downstreamArgs(line, true); err == nil {
+					if _, err := commandArgs(eco, line, true); err == nil {
 						setup = append(setup, line)
 						continue
 					}
-					if _, err := downstreamArgs(line, false); err == nil {
+					if _, err := commandArgs(eco, line, false); err == nil {
 						if len(setup) > 0 {
 							c.Setup = setup
 						}

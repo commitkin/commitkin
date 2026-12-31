@@ -24,7 +24,7 @@ func (run *downstreamRun) prepare(ctx context.Context, r runtime, o downstreamOp
 	if err != nil || !info.IsDir() || info.Mode().Perm()&0077 != 0 {
 		return "", errors.New("use a private cache directory (mode 0700)")
 	}
-	identity, err := json.Marshal([]any{run.Stage, checksum(PythonSuite), checksum(downstreamPython), r.image, r.platform, treeDigest, input, scm})
+	identity, err := json.Marshal([]any{run.Stage, checksum(PythonSuite), checksum(downstreamPython), run.adapter, checksum(RustSuite), checksum(NpmSuite), checksum(RubySuite), r.image, r.platform, treeDigest, input, scm})
 	if err != nil {
 		return "", err
 	}

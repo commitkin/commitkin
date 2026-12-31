@@ -41,7 +41,11 @@ func (s downstreamSource) digest() string {
 
 func (s downstreamSource) validateLink(name, target string) error {
 	dest := path.Join(path.Dir(name), target)
-	if path.IsAbs(target) || !downstreamPath(dest) || name == downstreamFile || name == "pyproject.toml" {
+	switch path.Base(name) {
+	case downstreamFile, "pyproject.toml", "package.json", "package-lock.json", "go.mod", "go.sum", "Cargo.toml", "Cargo.lock", "Gemfile", "Gemfile.lock":
+		return fmt.Errorf("unsafe source link %q", name)
+	}
+	if path.IsAbs(target) || !downstreamPath(dest) || strings.HasSuffix(name, ".gemspec") {
 		return fmt.Errorf("unsafe source link %q", name)
 	}
 	s.links[name] = true
@@ -53,10 +57,10 @@ func downstreamPath(name string) bool {
 		return false
 	}
 	switch strings.ToLower(path.Base(name)) {
-	case ".netrc", ".git-credentials", "id_rsa", "id_ed25519", "credentials", "pip.conf":
+	case ".netrc", ".gemrc", "credentials.toml", ".git-credentials", "id_rsa", "id_ed25519", "credentials", "pip.conf":
 		return false
 	}
-	return !strings.HasSuffix(name, ".key") && !strings.HasSuffix(name, ".pem")
+	return !strings.HasSuffix("/"+name, "/.bundle/config") && !strings.HasSuffix(name, ".key") && !strings.HasSuffix(name, ".pem")
 }
 
 func localDownstream(ctx context.Context, dir, repo string) (downstreamSource, error) {
@@ -252,7 +256,13 @@ func producerInputs(ctx context.Context, o downstreamOptions) (downstreamProduce
 		}
 		o.base = strings.TrimSpace(string(sha))
 	}
-	pkg := distributionKey(o.pkg)
+	pkg := o.pkg
+	if o.eco == "" {
+		o.eco = "python"
+	}
+	if o.eco == "python" {
+		pkg = distributionKey(o.pkg)
+	}
 	for i, revision := range []*downstreamRevision{&p.Base, &p.Candidate} {
 		side := &revision.downstreamSource
 		sha := []string{o.base, o.head}[i]
@@ -277,6 +287,22 @@ func producerInputs(ctx context.Context, o downstreamOptions) (downstreamProduce
 		}
 		if err != nil {
 			return p, pkg, err
+		}
+		if o.eco != "python" {
+			name, err := downstreamPackage(o.eco, side.files)
+			if err != nil {
+				return p, pkg, err
+			}
+			if pkg != "" && pkg != name {
+				return p, pkg, errors.New("producer package mismatch")
+			}
+			pkg = name
+			if o.eco == "npm" {
+				if lock, ok := side.files["package-lock.json"]; ok {
+					revision.Build = []string{checksum(side.files["package.json"].data), checksum(lock.data)}
+				}
+			}
+			continue
 		}
 		var manifest struct {
 			Project struct{ Name string }

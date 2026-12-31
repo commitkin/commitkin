@@ -29,10 +29,10 @@ func TestDownstreamConfig(t *testing.T) {
 	if err != nil || c.Workdir != "apps/billing" || c.Runtime != "3.13" || c.Dependencies["sample-cost"] != "pytest" {
 		t.Fatal(c, err)
 	}
-	if args, err := downstreamArgs(c.Dependencies["other-math"], false); err != nil || !slices.Equal(args, []string{"-k", "small or large", "tests/test_invoice.py"}) {
+	if args, err := commandArgs("python", c.Dependencies["other-math"], false); err != nil || !slices.Equal(args, []string{"-k", "small or large", "tests/test_invoice.py"}) {
 		t.Fatal(args, err)
 	}
-	if args, err := downstreamArgs(c.Setup[0], true); err != nil || !slices.Equal(args, []string{"-e", ".[test]"}) {
+	if args, err := commandArgs("python", c.Setup[0], true); err != nil || !slices.Equal(args, []string{"-e", ".[test]"}) {
 		t.Fatal(args, err)
 	}
 	for _, bad := range []string{"account: example", "sha: next", "services: [redis]", "runtime: 2.7", "runtime: null", "runtime: &tag '3.12'", "workdir: ../outside", "version: 2", "  Other.Math: pytest", "  sample-cost: pytest", "---\nversion: 1"} {
@@ -42,7 +42,7 @@ func TestDownstreamConfig(t *testing.T) {
 	}
 	for _, bad := range []string{"pytest; touch marker", "sh -c pytest", "python -m pytest $(pwd)", "pytest | tee output", "pip install . && whoami", "pip install https://example.invalid/x", "pip install -e ../..", "pip install --target=/tmp .", "pytest 'broken"} {
 		for _, setup := range []bool{true, false} {
-			if _, err := downstreamArgs(bad, setup); err == nil {
+			if _, err := commandArgs("python", bad, setup); err == nil {
 				t.Errorf("accepted %q", bad)
 			}
 		}
@@ -106,6 +106,104 @@ jobs:
 	}
 }
 
+func TestDownstreamEcosystems(t *testing.T) {
+	for _, tc := range []struct {
+		eco, name, other, version, command, unsupported string
+	}{
+		{"npm", "@example/measures", "@example/rates", "1.2.3", "node --test test/invoice.test.ts", "node --test --eval foo"},
+		{"python", "example-measures", "example-rates", "1.2.3", "pytest tests/test_invoice.py", "pytest ../test.py"},
+		{"go", "example.org/measures/v2", "example.org/rates", "v2.0.0", "go test -run TestInvoice ./app", "go test -exec custom"},
+		{"rust", "example-measures", "example-rates", "1.2.3", "cargo test --test invoice", "cargo test --no-run"},
+		{"ruby", "example_measures", "example_rates", "1.2.3", "bundle exec ruby -Itest test/invoice_test.rb", "bundle exec ruby -e command"},
+	} {
+		t.Run(tc.eco, func(t *testing.T) {
+			adapter := downstreamAdapters[tc.eco]
+			if !validDownstreamRelease(tc.eco, tc.version) || validDownstreamRelease(tc.eco, "latest") {
+				t.Fatal("expected an exact release")
+			}
+			for _, command := range []string{tc.unsupported, tc.command + " && true", "bash test", adapter.setup + " --extra"} {
+				for _, setup := range []bool{true, false} {
+					if _, err := commandArgs(tc.eco, command, setup); err == nil {
+						t.Errorf("accepted %q", command)
+					}
+				}
+			}
+			ci := fmt.Sprintf(`jobs:
+  test:
+    defaults:
+      run:
+        working-directory: apps/invoices
+    steps:
+      - uses: %s@v1
+        with:
+          %s: "%s"
+      - run: %s
+      - run: %s
+`, adapter.action, adapter.versionKey, adapter.runtime, adapter.setup, tc.command)
+			root := releaseCheckout(t, tree{".github/workflows/ci.yml": regularFile([]byte(ci))})
+			args := []string{"init", "--consumer-dir", root, "--ecosystem", tc.eco, "--package", tc.name, "--package", tc.other}
+			code, out, _ := cliOutput(t, args...)
+			var report downstreamReport
+			if code != 0 || json.Unmarshal([]byte(out), &report) != nil || report.Targets[0].Source != "ci" || fileExists(filepath.Join(root, downstreamFile)) {
+				t.Fatal(code, out)
+			}
+			config, err := parseDownstream([]byte(report.Preview))
+			if err != nil || config.Workdir != "apps/invoices" || config.Runtime != adapter.runtime ||
+				config.Dependencies[tc.name] != tc.command || config.Dependencies[tc.other] != tc.command {
+				t.Fatal(err, out)
+			}
+			if code, out, _ := cliOutput(t, append(args, "--write")...); code != 0 {
+				t.Fatal(code, out)
+			}
+			digest := checksum([]byte(report.Preview))
+			local := []string{"discover", "--consumer-dir", root, "--package", tc.other, "--ecosystem", tc.eco, "--expect-config", digest}
+			if code, out, _ := cliOutput(t, local...); code != 0 || !strings.Contains(out, digest) {
+				t.Fatal(code, out)
+			}
+			local[len(local)-1] = "stale"
+			if code, out, _ := cliOutput(t, local...); code != 2 || !strings.Contains(out, "stale verification") {
+				t.Fatal(code, out)
+			}
+			sha := strings.Repeat("a", 40)
+			requests := 0
+			client := &http.Client{Transport: transportFunc(func(req *http.Request) (*http.Response, error) {
+				requests++
+				if req.Method != "GET" || req.Header.Get("Authorization") != "" ||
+					req.URL.String() != "https://raw.githubusercontent.com/example/invoices/"+sha+"/.commitkin.yml" {
+					t.Fatalf("unexpected request %s", req.URL)
+				}
+				return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(report.Preview))}, nil
+			})}
+			var discovery downstreamReport
+			err = discovery.run(t.Context(), client, downstreamOptions{command: "discover", eco: tc.eco, packages: []string{tc.name},
+				repos: []string{"example/invoices"}, sha: sha, expected: digest})
+			if err != nil || requests != 1 || discovery.Verdict != "discovered" || discovery.Execution != nil || discovery.Targets[0].Manifest != digest {
+				t.Fatal(discovery, err)
+			}
+		})
+	}
+}
+
+func TestDownstreamNativeProducer(t *testing.T) {
+	for _, tc := range []struct{ eco, file, manifest, name string }{
+		{"npm", "package.json", `{"name":"@example/measures"}`, "@example/measures"},
+		{"go", "go.mod", "module example.org/measures/v2\n", "example.org/measures/v2"},
+		{"rust", "Cargo.toml", "[package]\nname='example-measures'\n", "example-measures"},
+		{"ruby", "example_measures.gemspec", "Gem::Specification.new\n", "example_measures"},
+	} {
+		t.Run(tc.eco, func(t *testing.T) {
+			t.Chdir(releaseCheckout(t, tree{tc.file: regularFile([]byte(tc.manifest))}))
+			side, name, err := producerInputs(t.Context(), downstreamOptions{eco: tc.eco})
+			if err != nil || name != tc.name || side.Base.Digest != side.Candidate.Digest {
+				t.Fatal(side, name, err)
+			}
+			if _, _, err := producerInputs(t.Context(), downstreamOptions{eco: tc.eco, pkg: "other"}); err == nil {
+				t.Fatal("accepted a different producer")
+			}
+		})
+	}
+}
+
 func TestDownstreamRecipePrecedence(t *testing.T) {
 	sha := strings.Repeat("a", 40)
 	for _, eco := range []string{"npm", "python", "go", "rust", "ruby"} {
@@ -134,7 +232,7 @@ func TestDownstreamRecipePrecedence(t *testing.T) {
 			registry.Recipes = nil
 			selectSource("fallback", false)
 			if eco == "python" {
-				c, source, err := downstreamProposal(files, []string{"other-math"}, &recipe)
+				c, source, err := downstreamProposal("python", files, []string{"other-math"}, &recipe)
 				if source != "registry" || err != nil || c.Dependencies["other-math"] != "pytest -q" {
 					t.Fatal(c, source, err)
 				}
@@ -150,25 +248,30 @@ func TestDownstreamRecipeCLI(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, eco := range setupRecipeEcosystems {
-		recipe := sampleSetupRecipe(eco, "example/invoices", strings.TrimSpace(string(sha)), []string{"sample-cost"})
-		recipe.BaseImage = "python:3.13-bookworm"
+		name := "sample-cost"
+		if eco == "go" {
+			name = "example.org/cost"
+		}
+		adapter := downstreamAdapters[eco]
+		recipe := sampleSetupRecipe(eco, "example/invoices", strings.TrimSpace(string(sha)), []string{name})
+		recipe.BaseImage = adapter.image + ":" + adapter.runtime + "-bookworm"
 		recipe.AptPackages, recipe.Env = nil, nil
-		recipe.TestCmd, recipe.SetupCmds = "pytest -q", []string{"pip install pytest"}
+		recipe.TestCmd, recipe.SetupCmds = adapter.test, []string{adapter.setup}
 		path := filepath.Join(t.TempDir(), "recipe.json")
 		if err := createJSON(path, recipe); err != nil {
 			t.Fatal(err)
 		}
-		args := []string{"--package", "sample-cost", "--consumer-dir", root, "--consumer", "example/invoices", "--registry", path, "--ecosystem", eco}
+		args := []string{"--package", name, "--consumer-dir", root, "--consumer", "example/invoices", "--registry", path, "--ecosystem", eco}
 		code, out, _ := cliOutput(t, append([]string{"discover"}, args...)...)
 		var report downstreamReport
 		if code != 2 || json.Unmarshal([]byte(out), &report) != nil || report.Targets[0].Recipe == nil || report.Targets[0].Source != "registry" || report.Targets[0].Gap == "" || report.Execution != nil {
 			t.Fatalf("%s: %d %s", eco, code, out)
 		}
+		code, out, _ = cliOutput(t, append([]string{"init"}, args...)...)
+		if code != 0 || json.Unmarshal([]byte(out), &report) != nil || report.Targets[0].Source != "registry" || !strings.Contains(report.Preview, adapter.test) {
+			t.Fatal(eco, out)
+		}
 		if eco == "python" {
-			code, out, _ = cliOutput(t, append([]string{"init"}, args...)...)
-			if code != 0 || !strings.Contains(out, "pytest -q") {
-				t.Fatal(out)
-			}
 			file := filepath.Join(root, "edit.py")
 			if err := os.WriteFile(file, []byte("cost=2"), 0600); err != nil {
 				t.Fatal(err)
@@ -285,6 +388,7 @@ func TestDownstreamRunEvidence(t *testing.T) {
 	check("regression", pass, fail, fail, pass)
 	for _, change := range []func(*downstreamAttempt){
 		func(a *downstreamAttempt) { a.Tests = "other" }, func(a *downstreamAttempt) { a.Artifact = "other" }, func(a *downstreamAttempt) { a.Failure = "other" }, func(a *downstreamAttempt) { a.Dependencies = "other" },
+		func(a *downstreamAttempt) { a.Runtime = "other" }, func(a *downstreamAttempt) { a.ReleaseSHA = "other" },
 	} {
 		other := fail
 		change(&other)

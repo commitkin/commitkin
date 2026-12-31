@@ -1324,7 +1324,7 @@ func runDiscover(ctx context.Context, client *http.Client, args []string) int {
 	analyzeStdin := fs.Bool("analyze-stdin", false, "read pre-fetched candidate sources as JSON on stdin and analyze offline")
 	fs.Usage = func() {
 		fmt.Fprintln(fs.Output(), "Usage: commitkin discover --module <go-module-path> [--limit 10] [--symbols pkg.Sym,...] [--human]")
-		fmt.Fprintln(fs.Output(), "For anonymous Python discovery use commitkin discover --package NAME --help.")
+		fmt.Fprintln(fs.Output(), "For account-free discovery use commitkin discover --package NAME --help.")
 		fmt.Fprintln(fs.Output(), "Discover diverse public Go consumers via static AST/go/types analysis and Range-ZIP inspection.")
 		fs.PrintDefaults()
 	}

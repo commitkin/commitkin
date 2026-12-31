@@ -13,7 +13,7 @@ Commitkin is free and open source. It supports npm packages, Python distribution
 
 ## Get started
 
-For a local Python check, [try the anonymous two-dependency demo](docs/reusable-python.md). A consumer can offer existing pytest targets to several producers in one `.commitkin.yml`. Each producer supplies the compute.
+[Run downstream tests without an account](docs/reusable-downstream.md) for npm (including TypeScript), Python, Go, Rust or Ruby. A consumer can offer existing tests to several producers in one `.commitkin.yml`. Each producer supplies the compute.
 
 For connected checks on pull requests, follow these steps.
 

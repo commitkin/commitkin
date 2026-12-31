@@ -69,8 +69,8 @@ func anonymousDownstream(args []string) bool {
 func runDownstream(ctx context.Context, client *http.Client, args []string) int {
 	o := downstreamOptions{command: args[0]}
 	fs := flag.NewFlagSet(o.command, flag.ContinueOnError)
-	fs.StringVar(&o.eco, "ecosystem", "python", "consumer ecosystem")
-	fs.Func("package", "upstream distribution (repeat for init)", func(s string) error { o.packages = append(o.packages, s); return nil })
+	fs.StringVar(&o.eco, "ecosystem", "python", "consumer ecosystem: npm (including TypeScript), python, go, rust, ruby")
+	fs.Func("package", "upstream package (repeat for init)", func(s string) error { o.packages = append(o.packages, s); return nil })
 	fs.Func("consumer", "owner/repo (repeat for discovery)", func(s string) error {
 		if !validRepo(s) {
 			return errors.New("expected owner/repo")
@@ -92,11 +92,11 @@ func runDownstream(ctx context.Context, client *http.Client, args []string) int 
 		fs.StringVar(&o.expected, "expect-config", "", "require the reviewed config SHA-256")
 	}
 	if o.command == "verify" || o.command == "check" {
-		fs.BoolVar(&o.allow, "allow-setup", false, "approve the reviewed sources and networked pip preparation in Docker")
+		fs.BoolVar(&o.allow, "allow-setup", false, "approve the reviewed sources and networked dependency preparation in Docker")
 		fs.StringVar(&o.cache, "cache-dir", "", "private local prepared dependency cache (outside the checkouts)")
 		fs.BoolVar(&o.offline, "offline-setup", false, "require cached dependencies, never connect setup to the network")
 		fs.BoolVar(&o.verbose, "verbose", false, "stream local logs to stderr")
-		fs.StringVar(&o.image, "image", "", "reviewed local Python image ID (sha256:...)")
+		fs.StringVar(&o.image, "image", "", "reviewed local runtime image ID (sha256:...)")
 		fs.StringVar(&o.release, "release", "", "require this installed upstream release")
 		fs.StringVar(&o.consumerVersion, "consumer-version", "", "explicit consumer SCM archive version")
 	}
@@ -136,11 +136,11 @@ func runDownstream(ctx context.Context, client *http.Client, args []string) int 
 }
 
 func (r *downstreamReport) run(ctx context.Context, client *http.Client, o downstreamOptions) error {
-	if !slices.Contains(setupRecipeEcosystems, o.eco) || o.eco != "python" && o.command != "discover" {
-		return errors.New("execution and initialization currently require python")
+	if !slices.Contains(setupRecipeEcosystems, o.eco) {
+		return errors.New("unsupported ecosystem")
 	}
 	if len(o.packages) > 1 && o.command != "init" || len(o.repos) > 1 && o.command != "discover" {
-		return errors.New("select one consumer and distribution")
+		return errors.New("select one consumer and package")
 	}
 	if o.dir != "" && (o.public || o.sha != "") {
 		return errors.New("choose a local checkout or a public revision")
@@ -151,10 +151,19 @@ func (r *downstreamReport) run(ctx context.Context, client *http.Client, o downs
 	if len(o.packages) > 0 {
 		o.pkg = o.packages[0]
 	}
+	seen := map[string]bool{}
 	for _, pkg := range o.packages {
-		if !recipePkgNameRe.MatchString(pkg) || o.eco == "python" && !pythonPackage.MatchString(pkg) {
+		// Registry-only discovery accepts the existing recipe key syntax.
+		if !recipePkgNameRe.MatchString(pkg) || (o.command != "discover" || o.eco == "python") && !validDownstreamPackage(o.eco, pkg) {
 			return errors.New("invalid package name")
 		}
+		if o.eco == "python" {
+			pkg = distributionKey(pkg)
+		}
+		if seen[pkg] {
+			return errors.New("duplicate package name")
+		}
+		seen[pkg] = true
 	}
 	if o.eco == "python" {
 		o.pkg = distributionKey(o.pkg)
@@ -245,7 +254,13 @@ func (r *downstreamReport) run(ctx context.Context, client *http.Client, o downs
 	if o.offline && o.cache == "" {
 		return errors.New("--offline-setup requires --cache-dir")
 	}
-	for _, v := range []string{o.release, o.consumerVersion, o.producerVersion} {
+	if o.release != "" && !validDownstreamRelease(o.eco, o.release) {
+		return errors.New("invalid release version")
+	}
+	if o.eco != "python" && (o.consumerVersion != "" || o.producerVersion != "") {
+		return errors.New("SCM overrides require Python")
+	}
+	for _, v := range []string{o.consumerVersion, o.producerVersion} {
 		if v != "" && !pythonVersion.MatchString(v) {
 			return errors.New("invalid Python release or SCM version")
 		}
@@ -257,7 +272,9 @@ func (r *downstreamReport) run(ctx context.Context, client *http.Client, o downs
 	run.Millis = time.Since(started).Milliseconds()
 	if err != nil {
 		r.Verdict = "setup_error"
-		if run.Stage == "test" {
+		if errors.Is(err, context.DeadlineExceeded) {
+			r.Verdict = "timeout"
+		} else if run.Stage == "test" {
 			r.Verdict = "inconclusive"
 		}
 		return err
@@ -308,7 +325,7 @@ func (r *downstreamReport) selectTarget(ctx context.Context, t *downstreamTarget
 		if t.Recipe != nil && len(o.packages) > 1 {
 			return errors.New("review registry targets one at a time")
 		}
-		c, source, err := downstreamProposal(t.files, o.packages, t.Recipe)
+		c, source, err := downstreamProposal(o.eco, t.files, o.packages, t.Recipe)
 		if err != nil {
 			return err
 		}
@@ -337,8 +354,8 @@ func (r *downstreamReport) selectTarget(ctx context.Context, t *downstreamTarget
 		return nil
 	}
 	if !exists {
-		if t.Source == "ci" && o.eco == "python" {
-			proposal, source, err := downstreamProposal(t.files, o.packages, nil)
+		if t.Source == "ci" || t.Source == "fallback" {
+			proposal, source, err := downstreamProposal(o.eco, t.files, o.packages, nil)
 			if err != nil {
 				return err
 			}
@@ -376,7 +393,8 @@ func (r downstreamReport) printHuman() {
 			fmt.Println("Config SHA-256", t.Manifest)
 		}
 		if t.Config != nil {
-			fmt.Printf("%s · Python %s · %s\n", r.Package, t.Config.Runtime, t.Config.Dependencies[r.Package])
+			label := downstreamAdapters[r.Ecosystem].label
+			fmt.Printf("%s · %s %s · %s\n", r.Package, label, t.Config.Runtime, t.Config.Dependencies[r.Package])
 		}
 		if t.Gap != "" && t.Gap != r.Error {
 			fmt.Println("Gap", t.Gap)
@@ -389,7 +407,11 @@ func (r downstreamReport) printHuman() {
 		for _, a := range r.Execution.Attempts {
 			fmt.Printf("%s %s (%d passed, %d failed, %d skipped, %d ms) %s\n", a.Side, a.Status, a.Passed, a.Failed, a.Skipped, a.Millis, a.Failure)
 			if len(a.Loaded) > 0 {
-				fmt.Printf("  Loaded %s %s from %s\n", r.Package, a.Version, a.Loaded[0])
+				action := "Loaded"
+				if r.Ecosystem == "rust" {
+					action = "Linked"
+				}
+				fmt.Printf("  %s %s %s from %s\n", action, r.Package, a.Version, a.Loaded[0])
 			}
 		}
 		if len(r.Execution.Attempts) == 0 {

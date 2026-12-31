@@ -44,7 +44,7 @@ def demo(binary, work, image, edge_cases):
     for directory in (app, library):
         git(directory, "init", "-q")
     base = commit(library, "Initial release")
-    (app / ".commitkin.yml").write_text("""version: 1
+    config_text = """version: 1
 ecosystem: python
 runtime: "3.13"
 setup:
@@ -53,7 +53,7 @@ setup:
 dependencies:
   example-measures: pytest -q
   example-rates: python -m pytest -q test_invoice.py::test_invoice
-""")
+"""
     (app / "test_invoice.py").write_text("""import measures
 import rates
 
@@ -72,10 +72,17 @@ def test_invoice():
         print(result.stdout.strip(), flush=True)
         report = json.loads(result.stdout)
         if (report["verdict"] != expected or
-                result.returncode != {"pass": 0, "discovered": 0, "regression": 1}.get(expected, 2)):
+                result.returncode != {"pass": 0, "preview": 0, "written": 0, "discovered": 0, "regression": 1}.get(expected, 2)):
             raise RuntimeError(f"Expected {expected}")
         return report
 
+    init = ["init", *common, "--package", "example-measures", "--package", "example-rates"]
+    preview = check("preview", *init)
+    if check("written", *init, "--write")["preview"] != preview["preview"]:
+        raise RuntimeError("Preview differs from written config")
+    config = app / ".commitkin.yml"
+    config.write_text(config_text)
+    commit(app, "Offer selected tests for both dependencies")
     target = check("discovered", "discover", *common, "--package", "example-measures")["targets"][0]
     manifest = target["config_sha256"]
     for name in ("example-measures", "example-rates"):
@@ -103,7 +110,6 @@ def test_invoice():
     if git(app, "status", "--porcelain"):
         raise RuntimeError("Consumer checkout changed")
     # Deliberately change the config after verification. No setup should run.
-    config = app / ".commitkin.yml"
     config.write_text(config.read_text() + "# Edited\n")
     check("incomplete", "verify", *common, "--package", "example-measures", "--expect-config", manifest)
     config.write_text("version: 2\n")
@@ -141,7 +147,7 @@ setup:
 dependencies:
   iniconfig: pytest -q
 """)
-        verify = ["verify", *common, "--package", "iniconfig", *execution]
+        verify = ["verify", *common, "--package", "iniconfig", "--release", "2.3.1", *execution]
         test = app / "test_invoice.py"
         test.write_text("def test_invoice():\n    assert True\n")
         check("unverified_load", *verify)
@@ -149,6 +155,9 @@ dependencies:
     from iniconfig import IniConfig
     assert IniConfig("invoice.ini", data="[cart]\\nunits=3")["cart"]["units"] == "3"
 """)
+        miss = check("setup_error", *verify, "--offline-setup")
+        if "no matching cached" not in miss["error"]:
+            raise RuntimeError("Stale cache was accepted")
         check("pass", *verify)
 
 
