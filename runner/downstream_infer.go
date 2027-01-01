@@ -102,7 +102,7 @@ func extractCIJobServices(job *yaml.Node) ([]string, error) {
 	return out, nil
 }
 
-func inferFromCI(eco string, files tree, workflowData []byte) (ciProposal, string, error) {
+func inferFromCI(eco string, files tree, workflowData []byte, scope string) (ciProposal, string, error) {
 	var res ciProposal
 	adapter := downstreamAdapters[eco]
 	var doc yaml.Node
@@ -123,12 +123,7 @@ func inferFromCI(eco string, files tree, workflowData []byte) (ciProposal, strin
 		if steps == nil || steps.Kind != yaml.SequenceNode || classifySideEffectJob(jobID, job) != "" {
 			continue
 		}
-		if eco == "ruby" && isSystemTestJob(jobID, job) {
-			if unsupportedHint == "" {
-				unsupportedHint = "CI workflow only defines browser system tests (test:system); non-system Minitest tests are required"
-			}
-			continue
-		}
+		systemJob := eco == "ruby" && isSystemTestJob(jobID, job)
 		setup := make(map[string][]string)
 		rubyPrepare := make(map[string]bool)
 		var aptPackages []string
@@ -154,19 +149,25 @@ func inferFromCI(eco string, files tree, workflowData []byte) (ciProposal, strin
 					}
 				}
 			}
-			runScript := scalarValue(mapLookup(step, "run"))
-			for _, pkg := range extractAptPackagesFromRun(runScript) {
-				if !slices.Contains(aptPackages, pkg) {
-					aptPackages = append(aptPackages, pkg)
-				}
-			}
 			workdir := scalarValue(mapLookup(step, "working-directory"))
 			if workdir == "" {
 				workdir = defaultDir
 			}
 			workdir = path.Clean(workdir)
-			if workdir != "." && !safePath(workdir) {
+			if (workdir != "." && !safePath(workdir)) || (scope != "" && workdir != scope) {
 				continue
+			}
+			runScript := scalarValue(mapLookup(step, "run"))
+			if systemJob {
+				if runScript != "" && unsupportedHint == "" {
+					unsupportedHint = "CI workflow only defines browser system tests (test:system); non-system Minitest tests are required"
+				}
+				continue
+			}
+			for _, pkg := range extractAptPackagesFromRun(runScript) {
+				if !slices.Contains(aptPackages, pkg) {
+					aptPackages = append(aptPackages, pkg)
+				}
 			}
 			for line := range strings.Lines(runScript) {
 				line = strings.TrimSpace(line)
@@ -562,25 +563,16 @@ func refinePythonProposal(files tree, c *downstreamConfig, fromCI bool) error {
 				}
 			}
 		}
-		if _, hasReq := files[workdirJoin(wd, "requirements.txt")]; hasReq {
-			setup := []string{"pip install -r requirements.txt"}
-			for _, extraReq := range []string{"requirements-test.txt", "requirements-dev.txt"} {
-				if _, ok := files[workdirJoin(wd, extraReq)]; ok {
-					setup = append(setup, "pip install -r "+extraReq)
-				}
-			}
-			setup = append(setup, "pip install -e .")
-			c.Setup = setup
-			return nil
-		}
-		return nil
 	}
-	if _, hasReq := files[workdirJoin(wd, "requirements.txt")]; hasReq {
-		setup := []string{"pip install -r requirements.txt"}
-		for _, extraReq := range []string{"requirements-test.txt", "requirements-dev.txt"} {
-			if _, ok := files[workdirJoin(wd, extraReq)]; ok {
-				setup = append(setup, "pip install -r "+extraReq)
-			}
+	var setup []string
+	for _, name := range []string{"requirements.txt", "requirements-test.txt", "requirements-dev.txt"} {
+		if _, ok := files[workdirJoin(wd, name)]; ok {
+			setup = append(setup, "pip install -r "+name)
+		}
+	}
+	if len(setup) > 0 {
+		if _, project := files[workdirJoin(wd, "pyproject.toml")]; project {
+			setup = append(setup, "pip install -e .")
 		}
 		c.Setup = setup
 	}
@@ -682,7 +674,7 @@ func isRailsApp(files tree, workdir string) bool {
 	if _, ok := files[workdirJoin(workdir, "bin/rails")]; ok {
 		return true
 	}
-	return consumerManifestHasPackage("ruby", files, "rails") || consumerManifestHasPackage("ruby", files, "railties")
+	return inspectRubyDependency("rails", files, workdir).Found || inspectRubyDependency("railties", files, workdir).Found
 }
 
 func railsHasDatabase(files tree, workdir string) bool {
@@ -770,7 +762,7 @@ func refineRubyProposal(files tree, c *downstreamConfig, command *string, fromCI
 	if !fromCI && ciUnsupported != "" {
 		return errors.New(ciUnsupported)
 	}
-	if !fromCI && consumerManifestHasPackage("ruby", files, "ruby-vips") && !slices.Contains(c.AptPackages, "libvips") {
+	if !fromCI && inspectRubyDependency("ruby-vips", files, wd).Found && !slices.Contains(c.AptPackages, "libvips") {
 		c.AptPackages = append(c.AptPackages, "libvips")
 	}
 	if fromCI {

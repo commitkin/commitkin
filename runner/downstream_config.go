@@ -274,8 +274,14 @@ func downstreamWorkflow(files tree, eco string) ([]byte, bool) {
 }
 
 func downstreamProposal(eco string, files tree, packages []string, recipe *setupRecipe) (downstreamConfig, string, error) {
+	return downstreamProposalAt(eco, files, "", packages, recipe)
+}
+
+// An empty scope lets init choose a CI workdir. Discovery and check pass the
+// verified application directory, including "." for a root application.
+func downstreamProposalAt(eco string, files tree, scope string, packages []string, recipe *setupRecipe) (downstreamConfig, string, error) {
 	adapter := downstreamAdapters[eco]
-	c := downstreamConfig{Version: 1, Ecosystem: eco, Setup: []string{adapter.setup}, Dependencies: map[string]string{}}
+	c := downstreamConfig{Version: 1, Ecosystem: eco, Workdir: scope, Setup: []string{adapter.setup}, Dependencies: map[string]string{}}
 	command, source := adapter.test, "fallback"
 	if recipe != nil {
 		version := strings.TrimSuffix(strings.TrimPrefix(recipe.BaseImage, adapter.image+":"), "-bookworm")
@@ -286,7 +292,7 @@ func downstreamProposal(eco string, files tree, packages []string, recipe *setup
 	} else {
 		ciUnsupported := ""
 		if data, ok := downstreamWorkflow(files, eco); ok {
-			ci, unsupported, err := inferFromCI(eco, files, data)
+			ci, unsupported, err := inferFromCI(eco, files, data, scope)
 			if err != nil {
 				return c, "ci", err
 			}
