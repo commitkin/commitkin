@@ -111,7 +111,7 @@ jobs:
 	if err = os.WriteFile(downstreamFile, []byte("unsupported: true"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	if code, out, _ = cliOutput(t, append(discover, "--registry", "absent")...); code != 2 || !strings.Contains(out, "manifest") || !strings.Contains(out, "invalid .commitkin.yml") {
+	if code, out, _ = cliOutput(t, append(discover, "--recipes", "absent")...); code != 2 || !strings.Contains(out, "manifest") || !strings.Contains(out, "invalid .commitkin.yml") {
 		t.Fatal(out)
 	}
 }
@@ -303,7 +303,7 @@ func TestDownstreamRecipeCLI(t *testing.T) {
 		if err := createJSON(path, recipe); err != nil {
 			t.Fatal(err)
 		}
-		args := []string{"--package", name, "--consumer-dir", root, "--consumer", "example/invoices", "--registry", path, "--ecosystem", eco}
+		args := []string{"--package", name, "--consumer-dir", root, "--consumer", "example/invoices", "--recipes", path, "--ecosystem", eco}
 		code, out, _ := cliOutput(t, append([]string{"discover"}, args...)...)
 		var report downstreamReport
 		if code != 2 || json.Unmarshal([]byte(out), &report) != nil || report.Targets[0].Recipe == nil || report.Targets[0].Source != "registry" || report.Targets[0].Gap == "" || report.Execution != nil {
@@ -339,7 +339,7 @@ func TestDownstreamRecipeCLI(t *testing.T) {
 			if err := createJSON(stale, recipe); err != nil {
 				t.Fatal(err)
 			}
-			code, out, _ = cliOutput(t, "init", "--ecosystem", "python", "--consumer-dir", root, "--consumer", "example/invoices", "--registry", stale, "--package", "other-math", "--package", name)
+			code, out, _ = cliOutput(t, "init", "--ecosystem", "python", "--consumer-dir", root, "--consumer", "example/invoices", "--recipes", stale, "--package", "other-math", "--package", name)
 			if code != 2 || !strings.Contains(out, "stale setup recipe") {
 				t.Fatal(code, out)
 			}
@@ -747,7 +747,18 @@ func TestDownstreamNativeSelectorsAndProposals(t *testing.T) {
 	// check without --package against a consumer lacking .commitkin.yml should still populate the inferred package in the proposal.
 	producer := releaseCheckout(t, tree{"package.json": regularFile([]byte(`{"name":"@example/measures"}`))})
 	t.Chdir(producer)
-	code, out, _ = cliOutput(t, "check", "--ecosystem", "npm", "--consumer", "example/invoices", "--consumer-dir", npmRoot)
+	checkArgs := []string{"check", "--ecosystem", "npm", "--consumer", "example/invoices", "--consumer-dir", npmRoot}
+	if code, out, _ = cliOutput(t, checkArgs...); code != 2 || !strings.Contains(out, "does not appear to depend") {
+		t.Fatalf("CI alone cannot establish a dependency: %d %s", code, out)
+	}
+	manifests := tree{
+		"package.json":      regularFile([]byte(`{"dependencies":{"@example/measures":"^1"},"scripts":{"test":"node --test"}}`)),
+		"package-lock.json": regularFile([]byte(`{"lockfileVersion":3,"packages":{"node_modules/@example/measures":{"version":"1.0.0"}}}`)),
+	}
+	if err := manifests.write(npmRoot); err != nil {
+		t.Fatal(err)
+	}
+	code, out, _ = cliOutput(t, checkArgs...)
 	var checkReport downstreamReport
 	if code != 2 || json.Unmarshal([]byte(out), &checkReport) != nil || len(checkReport.Targets) != 1 || checkReport.Targets[0].Config == nil ||
 		checkReport.Targets[0].Config.Dependencies["@example/measures"] != "npm test" {

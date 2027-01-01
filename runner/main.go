@@ -287,9 +287,8 @@ const usage = `Usage:
   commitkin consumers       List downstream apps and setup gaps without running tests
   commitkin init <package>  Preview a consumer .commitkin.yml (--write to create)
   commitkin verify          Verify a reviewed consumer locally in Docker
-  commitkin discover --package NAME   Find account-free opt-ins without running tests
+  commitkin discover        Discover downstream consumers across registries, GitHub, and local directories
   commitkin check owner/repo          Compare a public or local consumer in Docker without an account
-  commitkin discover        Discover diverse public Go consumers via static API analysis
   commitkin check           Discover apps and test local changes in Docker
   commitkin investigate     Read evidence from a hosted check
   commitkin migrate         Verify an npm, Python, PHP, Go, Rust or Ruby application upgrade locally
@@ -311,7 +310,16 @@ func run(ctx context.Context, args []string, client *http.Client) int {
 		fmt.Fprintln(os.Stderr, usage)
 		return 2
 	}
-	if args[0] == "init" || args[0] == "verify" || (args[0] == "check" || args[0] == "discover") && anonymousDownstream(args) {
+	if args[0] == "discover" {
+		if isGoStaticDiscoverArgs(args[1:]) {
+			return runDiscover(ctx, client, args[1:])
+		}
+		if isTargetedDiscoverArgs(args[1:]) {
+			return runDownstream(ctx, client, args)
+		}
+		return runAutoDiscover(ctx, client, args[1:])
+	}
+	if args[0] == "init" || args[0] == "verify" || args[0] == "check" && anonymousDownstream(args) {
 		return runDownstream(ctx, client, args)
 	}
 	switch args[0] {

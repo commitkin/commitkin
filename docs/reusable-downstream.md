@@ -54,16 +54,40 @@ Use one ecosystem, one shared setup and one test command per package. Pass `--ec
 
 Use literal commands. The file accepts up to 128 dependencies, one setup command (up to 32 for pip) and 512 bytes per command. Unknown fields, expressions, chained commands and unsupported options are errors. For Rails apps, `bin/rails [db:test:prepare] test [selectors...]` (or `bundle exec rails ...`) runs `db:test:prepare` when requested and executes non-system Minitest files under `test/` (excluding `test/system/`).
 
-The maintained file takes priority, even if invalid or missing the selected dependency. Without it, `--registry FILE` can supply a [verified setup recipe](../DOCS.md#shared-setup-registry) for that repository, package and exact revision. A stale match is a gap. If a recipe matches any requested package, review that package separately. Otherwise `init` prefers existing GitHub Actions workflows (including `services: [postgres:18]` and runtime version settings), then fills in runtime versions and test commands from project manifests and directory structure (`.nvmrc`, `.python-version`, `go.mod`, `rust-toolchain.toml`, `.ruby-version`, `Gemfile.lock`, `config/database.yml`, `test/`). Unsupported requirements—such as unsupported CI services, RSpec-only or browser-system-test-only Ruby suites, non-`node --test` npm runners, or workspace/vendored manifests—are reported directly instead of generating broken defaults. Review the directory, runtime, matrix, dependency versions and test selection. Suggestions alone never authorize a run.
+The maintained file takes priority, even if invalid or missing the selected dependency. Without it, `--recipes FILE` can supply a [verified setup recipe](../DOCS.md#shared-setup-registry) for that repository, package and exact revision. A stale match is a gap. If a recipe matches any requested package, review that package separately. Otherwise `init` prefers existing GitHub Actions workflows (including `services: [postgres:18]` and runtime version settings), then fills in runtime versions and test commands from project manifests and directory structure (`.nvmrc`, `.python-version`, `go.mod`, `rust-toolchain.toml`, `.ruby-version`, `Gemfile.lock`, `config/database.yml`, `test/`). Unsupported requirements—such as unsupported CI services, RSpec-only or browser-system-test-only Ruby suites, non-`node --test` npm runners, or workspace/vendored manifests—are reported directly instead of generating broken defaults. Review the directory, runtime, matrix, dependency versions and test selection. Suggestions alone never authorize a run.
 
 ## Discover and verify
+
+From inside a library repository, run `commitkin discover` to find downstream consumers automatically without requiring them to adopt Commitkin or maintain a `.commitkin.yml`. Commitkin infers the ecosystem and package name from the current repository (or accepts explicit `--ecosystem` and `--package` from any directory).
+
+```sh
+commitkin discover
+commitkin discover --registry
+commitkin discover --github
+commitkin discover --local ~/projects
+commitkin discover --github --local ~/projects
+commitkin discover --ecosystem ruby --package example-gem
+```
+
+With no source flags, Commitkin queries the package registry (currently RubyGems for Ruby) and GitHub. GitHub code search uses `GITHUB_TOKEN`, `GH_TOKEN` or the signed-in GitHub CLI. The GitHub topic search for `topic:commitkin` can also run anonymously. Using only `--local DIR` keeps discovery offline. Commitkin respects Git ignore rules and snapshot exclusions, and inspects one checkout per Git worktree group.
+
+`--limit N` returns up to N ranked consumers (default 25). Each source inspects up to N candidates unless you set `--inspect-limit M`. Both limits accept 1–100. The inspection budget applies separately to registry packages, GitHub code results grouped by repository, GitHub topic repositories and local projects. A single repository can contain several applications. The summary counts all inspected matches before the output limit. Inspect each source’s `inspected` and `incomplete` fields for coverage. GitHub inspection prioritizes configuration and dependency files within a budget of 24 metadata reads per repository.
+
+Unavailable sources, failed reads and truncated metadata appear in source summaries. Interrupted discovery returns `incomplete` and exits with code 2, retaining results collected so far.
+
+Commitkin groups results by repository and application directory. It lists contributing sources and keeps the dependency, setup and revision from one snapshot. Local results describe the working tree at the reported HEAD. Discovery reports `dirty: true` for observed changes such as untracked files and deletions. Otherwise it reports `dirty_unknown: true` to avoid invoking Git checkout filters. A local checkout needs a commit before Commitkin can recommend a check.
+
+- **Configured** — valid maintained `.commitkin.yml` covering the package.
+- **Setup inferred** — verified dependency, test evidence and a proposed configuration for the same application, awaiting review. Inference checks for required inputs including `package-lock.json`, `go.sum`, `Cargo.lock` and `Gemfile.lock` in the relevant ecosystem.
+- **Unsupported** — verified dependency, but an explicit unsupported requirement was detected (such as RSpec-only tests, unsupported services, or missing `Gemfile.lock`).
+- **Insufficient** — missing/inaccessible source repository, archived project, default-branch mismatch, invalid `.commitkin.yml`, or no detected tests.
+
+Discovery never executes tests or authorizes setup. Targeted inspection of a single repository or local checkout also remains available:
 
 ```sh
 commitkin discover --ecosystem npm --package @example/measures --consumer example/invoices
 commitkin discover --ecosystem npm --package @example/measures --consumer-dir ../invoices
 ```
-
-Discovery reads files without running setup or tests. Without a pin, public discovery resolves the current default branch. Use `--consumer-sha` for a specific full commit SHA. Repeat `--consumer` for up to 25 unpinned public names, or omit names to search up to 25 public GitHub repositories with the `commitkin` topic. GitHub's anonymous rate limits apply. A topic cannot establish opt-in.
 
 Review the selected revision, setup, tests, dependency code and images before running anything. Set `CONSUMER_SHA` and `CONFIG_SHA256` from the reviewed target's `revision` and `config_sha256`. Use the exact release that the consumer should install.
 
@@ -88,7 +112,9 @@ commitkin check example/invoices
 commitkin check ../invoices
 ```
 
-For a public repository, Commitkin resolves the default branch commit and fetches `.commitkin.yml` for review. It downloads the full source archive only after approval, so the consumer tree digest is unavailable until then. For a local checkout, the prompt shows the directory, HEAD and a digest of the snapshot, including eligible uncommitted changes and new files that Git doesn't ignore.
+When several applications declare the dependency, `check` selects the only supported application or uses `--expect-config` to select the reviewed configuration. If several are supported, choose a `config_sha256` from `discover --json`. The suggested check command includes that digest and pins the revision for public repositories.
+
+Public checks use anonymous GitHub requests throughout. Commitkin resolves the default branch commit unless you supply `--consumer-sha` and fetches `.commitkin.yml` for review. If the repository has no `.commitkin.yml`, Commitkin infers a proposed configuration from its CI workflows and manifests at that exact revision, marks it as inferred in the review prompt, and downloads the full source archive only after approval (re-verifying the config digest on the downloaded archive). A maintained `.commitkin.yml` always remains authoritative and is never silently bypassed when invalid or missing the package. You can also supply a reusable local override with `--config FILE` without modifying the downstream repository. For a local checkout, the prompt shows the directory, HEAD and a digest of the snapshot, including eligible uncommitted changes and new files that Git doesn't ignore.
 
 Downstream snapshots omit agent settings, caches and common credential paths such as `.agents/`, `node_modules/`, `auth.json` and `*.pem`. If a producer change touches an excluded path, `check` names the path and exits with code 2 before setup. This applies to working trees and pinned commits.
 
@@ -125,6 +151,6 @@ Non-TTY stdout (pipes, scripts and agents) prints versioned JSON on every exit; 
 
 | Exit | Meaning |
 | --- | --- |
-| 0 | Preview, write, complete static discovery or passing measured tests. Only verify and check run tests. |
+| 0 | Preview, write, automatic discovery with a `discovered` or `partial` verdict, successful targeted discovery or passing measured tests. Only verify and check run tests. |
 | 1 | Regression. Both the artifact and installed files differed between builds. The same consumer, test selection and other dependencies produced a green base, two matching candidate failures and a green rollback. |
 | 2 | Inspect the verdict, gaps, stage and error. Examples include stale inputs, setup failure, timeout, failed verification or base, all skipped, no observed load, empty tests or an inconclusive comparison. |

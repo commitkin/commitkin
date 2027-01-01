@@ -70,9 +70,17 @@ func confirmDownstreamSetup(ctx context.Context, r downstreamReport, t downstrea
 		fmt.Fprintln(promptOutput, "               Includes uncommitted changes and unignored new files outside excluded paths.")
 	} else {
 		fmt.Fprintf(promptOutput, "Consumer:      %s @ %s (%s)\n", t.Repository, t.Revision, origin)
-		if !t.Overlay {
+		if !t.Overlay && t.Source == "manifest" {
 			fmt.Fprintf(promptOutput, "Config URL:    https://github.com/%s/blob/%s/%s\n", t.Repository, t.Revision, downstreamFile)
 		}
+	}
+	if t.Source == "ci" {
+		fmt.Fprintln(promptOutput, "Config source: inferred from CI (no .commitkin.yml)")
+	} else if t.Source == "fallback" {
+		fmt.Fprintln(promptOutput, "Config source: inferred from project manifests (no .commitkin.yml)")
+	}
+	if t.Gap != "" {
+		fmt.Fprintf(promptOutput, "Gap:           %s\n", t.Gap)
 	}
 	if t.Manifest != "" {
 		fmt.Fprintf(promptOutput, "Config SHA256: %s\n", t.Manifest)

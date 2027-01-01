@@ -149,7 +149,7 @@ func localDownstream(ctx context.Context, dir, repo string) (downstreamSource, e
 }
 
 // No local Git transports, credential helpers or repository-controlled URLs.
-func publicDownstreamMetadata(ctx context.Context, client *http.Client, repo, sha string, fetchConfig bool) (downstreamSource, error) {
+func publicDownstreamMetadata(ctx context.Context, client *http.Client, repo, sha string, fetchConfig, allowMissingConfig bool) (downstreamSource, error) {
 	s := downstreamSource{Repository: repo, Revision: sha, files: tree{}, links: map[string]bool{}}
 	if !validRepo(repo) {
 		return s, errors.New("expected --consumer owner/repo")
@@ -178,6 +178,9 @@ func publicDownstreamMetadata(ctx context.Context, client *http.Client, repo, sh
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusNotFound {
+		if allowMissingConfig {
+			return s, nil
+		}
 		return s, errors.New("no public .commitkin.yml found at this revision or revision unavailable")
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxDownstreamConfig+1))
@@ -191,7 +194,7 @@ func publicDownstreamMetadata(ctx context.Context, client *http.Client, repo, sh
 // No local Git transports, credential helpers or repository-controlled URLs.
 func publicDownstream(ctx context.Context, client *http.Client, repo, sha string, discover bool) (downstreamSource, error) {
 	if discover {
-		return publicDownstreamMetadata(ctx, client, repo, sha, true)
+		return publicDownstreamMetadata(ctx, client, repo, sha, true, false)
 	}
 	s := downstreamSource{Repository: repo, Revision: sha, files: tree{}, links: map[string]bool{}}
 	if !validRepo(repo) {

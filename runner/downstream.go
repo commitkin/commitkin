@@ -63,6 +63,39 @@ func looksLikeCheckTarget(target string) bool {
 	return err == nil && info.IsDir()
 }
 
+func isGoStaticDiscoverArgs(args []string) bool {
+	for _, arg := range args {
+		if arg == "--" {
+			return false
+		}
+		if !strings.HasPrefix(arg, "-") || arg == "-" {
+			continue
+		}
+		key, _, _ := strings.Cut(strings.TrimLeft(arg, "-"), "=")
+		if key == "module" || key == "analyze-stdin" {
+			return true
+		}
+	}
+	return false
+}
+
+func isTargetedDiscoverArgs(args []string) bool {
+	for _, arg := range args {
+		if arg == "--" {
+			return false
+		}
+		if !strings.HasPrefix(arg, "-") || arg == "-" {
+			continue
+		}
+		key, _, _ := strings.Cut(strings.TrimLeft(arg, "-"), "=")
+		switch key {
+		case "consumer", "consumer-dir", "consumer-sha", "config", "expect-config", "recipes":
+			return true
+		}
+	}
+	return false
+}
+
 func anonymousDownstream(args []string) bool {
 	for i := 1; i < len(args); i++ {
 		arg := args[i]
@@ -77,7 +110,7 @@ func anonymousDownstream(args []string) bool {
 		}
 		key, _, hasEq := strings.Cut(strings.TrimLeft(arg, "-"), "=")
 		switch key {
-		case "public", "consumer-dir", "consumer-sha", "config", "expect-config", "allow-setup", "package", "ecosystem", "base", "head", "release", "image", "consumer-version", "producer-version", "registry", "cache-dir", "offline-setup":
+		case "public", "consumer-dir", "consumer-sha", "config", "expect-config", "allow-setup", "package", "ecosystem", "base", "head", "release", "image", "consumer-version", "producer-version", "recipes", "cache-dir", "offline-setup":
 			return true
 		case "consumer":
 			if args[0] == "discover" {
@@ -195,7 +228,7 @@ func runDownstream(ctx context.Context, client *http.Client, args []string) int 
 	fs.BoolVar(&o.jsonOut, "json", false, "output versioned JSON even on a terminal")
 	fs.StringVar(&o.dir, "consumer-dir", "", "local consumer Git root, including uncommitted changes")
 	if o.command == "init" || o.command == "discover" {
-		fs.StringVar(&o.registry, "registry", "", "local setup recipe JSON for selection only")
+		fs.StringVar(&o.registry, "recipes", "", "local setup recipe JSON for selection only")
 	}
 	if o.command == "init" {
 		fs.BoolVar(&o.write, "write", false, "create .commitkin.yml without replacing an existing file")
@@ -308,7 +341,7 @@ func (r *downstreamReport) run(ctx context.Context, client *http.Client, o downs
 		o.repos = []string{""}
 	}
 	if o.registry != "" && o.dir == "" && (len(o.repos) != 1 || !revisionPattern.MatchString(o.sha)) {
-		return errors.New("--registry requires --consumer-dir DIR or --consumer owner/repo with a full --consumer-sha")
+		return errors.New("--recipes requires --consumer-dir DIR or --consumer owner/repo with a full --consumer-sha")
 	}
 	if len(o.repos) == 0 && o.command == "discover" && o.sha == "" && o.config == "" {
 		// Repository search is only a source of names. Opt-in requires the actual file.
@@ -592,7 +625,7 @@ func (r *downstreamReport) runCheck(ctx context.Context, client *http.Client, o 
 		}
 		s, err = localDownstream(ctx, o.dir, repo)
 	} else {
-		s, err = publicDownstreamMetadata(ctx, client, o.repos[0], o.sha, o.config == "")
+		s, err = publicDownstreamMetadata(ctx, client, o.repos[0], o.sha, o.config == "", true)
 	}
 	if err != nil {
 		r.Targets = append(r.Targets, downstreamTarget{downstreamSource: s, Gap: err.Error()})
@@ -640,6 +673,29 @@ func (r *downstreamReport) runCheck(ctx context.Context, client *http.Client, o 
 	o.pkg = pkg
 	o.packages = []string{pkg}
 
+	inferredPublic := false
+	if target.Config == nil && o.public {
+		h := newDiscoveryHTTPClient(client, "", "", true)
+		snap, snapErr := loadPublicGitHubTree(ctx, h, "check", o.eco, githubInspection{repo: target.Repository, sha: target.Revision})
+		if snapErr == nil {
+			snapErr = snap.InspectionErr
+			if _, exists := snap.Files[downstreamFile]; exists && snapErr == nil {
+				snapErr = errors.New("stale verification: .commitkin.yml appeared at the selected revision")
+			}
+		}
+		if snapErr != nil {
+			target.Gap = snapErr.Error()
+			r.Targets = append(r.Targets, target)
+			return snapErr
+		}
+		if snap.Truncated {
+			target.Gap = snap.inspectionError().Error()
+		}
+		target.Repository = snap.Repo.FullName
+		target.files = snap.Files
+		inferredPublic = true
+	}
+
 	err = r.selectTarget(ctx, &target, o)
 	if err != nil {
 		target.Gap = err.Error()
@@ -685,6 +741,15 @@ func (r *downstreamReport) runCheck(ctx context.Context, client *http.Client, o 
 		}
 		if o.config != "" {
 			fullSource.applyOverlay(overlayData)
+		} else if inferredPublic {
+			if _, exists := fullSource.files[downstreamFile]; exists {
+				return errors.New("stale verification: .commitkin.yml appeared at the selected revision")
+			}
+			recheck := downstreamTarget{downstreamSource: fullSource}
+			o.expected = r.Targets[0].Manifest
+			if err := inferCheckTargetConfig(&recheck, o); err != nil {
+				return err
+			}
 		} else {
 			data, exists := fullSource.files[downstreamFile]
 			if !exists || checksum(data.data) != r.Targets[0].Manifest {
@@ -695,6 +760,41 @@ func (r *downstreamReport) runCheck(ctx context.Context, client *http.Client, o 
 	}
 
 	return r.executeDownstream(ctx, o, env)
+}
+
+func inferCheckTargetConfig(t *downstreamTarget, o downstreamOptions) error {
+	var selected *evaluatedConsumer
+	var gaps []string
+	for _, wd := range discoverAppWorkdirs(o.eco, sortedTreeKeys(t.files)) {
+		ev := evaluateConsumerTree(o.eco, o.pkg, t.files, wd)
+		if !ev.Dependency.Found {
+			continue
+		}
+		if ev.Status != "inferred" {
+			gaps = append(gaps, wd+": "+strings.Join(ev.Gaps, ", "))
+			continue
+		}
+		if o.expected != "" && ev.ConfigSHA256 != o.expected {
+			continue
+		}
+		if selected != nil {
+			return errors.New("multiple supported applications depend on this package, select a reviewed --expect-config digest from discover")
+		}
+		selected = &ev
+	}
+	if selected == nil {
+		if o.expected != "" {
+			return errors.New("stale verification: no supported application matches the reviewed configuration")
+		}
+		if len(gaps) > 0 {
+			return fmt.Errorf("could not infer runnable setup without .commitkin.yml: %s", strings.Join(gaps, "; "))
+		}
+		return fmt.Errorf("no .commitkin.yml found and consumer does not appear to depend on %s", o.pkg)
+	}
+	t.Source = selected.ConfigSource
+	t.Manifest = selected.ConfigSHA256
+	t.Config = selected.Config
+	return nil
 }
 
 func (r *downstreamReport) selectTarget(ctx context.Context, t *downstreamTarget, o downstreamOptions) error {
@@ -755,6 +855,9 @@ func (r *downstreamReport) selectTarget(ctx context.Context, t *downstreamTarget
 			r.Verdict = "written"
 		}
 		return nil
+	}
+	if o.command == "check" {
+		return inferCheckTargetConfig(t, o)
 	}
 	if t.Source == "ci" || t.Source == "fallback" {
 		proposal, source, err := downstreamProposal(o.eco, t.files, o.packages, nil)
