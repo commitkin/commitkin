@@ -239,7 +239,6 @@ suites:
     repo: storybookjs/storybook
     branch: next
     runtime: "24"
-    package_manager: yarn
     build:
       - svelte-ecosystem-ci:build
     before_test:

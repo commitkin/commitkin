@@ -451,9 +451,6 @@ func parseEcosystemWorkflows(wfDir string) importedWorkflowHints {
 				h.defaultTimeout = def
 			}
 		}
-		if strings.Contains(text, "corepack enable yarn") && strings.Contains(text, "storybook") {
-			h.yarnSuites["storybook"] = true
-		}
 	}
 	return h
 }
@@ -464,9 +461,6 @@ func applyWorkflowHintsToSuite(s *ecosystemSuiteConfig, name string, h importedW
 	}
 	if to, ok := h.suiteTimeouts[name]; ok {
 		s.TimeoutMinutes = to
-	}
-	if h.yarnSuites[name] && s.PackageManager == "" {
-		s.PackageManager = "yarn"
 	}
 }
 

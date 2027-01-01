@@ -46,7 +46,7 @@ func TestSvelteEcosystemConfigValidatesAndPlansAll19Suites(t *testing.T) {
 	for _, s := range plan.Suites {
 		byName[s.Name] = s
 	}
-	if byName["storybook"].Runtime != "24" || byName["storybook"].PackageManager != "yarn" || byName["storybook"].Branch != "next" {
+	if byName["storybook"].Runtime != "24" || byName["storybook"].Branch != "next" {
 		t.Fatalf("storybook mismatch: %+v", byName["storybook"])
 	}
 	if byName["svelte-loader"].Runtime != "24" || byName["svelte-loader"].Branch != "master" {
