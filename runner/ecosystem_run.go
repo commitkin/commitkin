@@ -10,10 +10,17 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
 	"time"
+)
+
+var (
+	ansiEscapeRe  = regexp.MustCompile(`\x1b\[[0-9;]*[a-zA-Z]`)
+	clockTimeRe   = regexp.MustCompile(`\b\d{2}:\d{2}:\d{2}(?:\.\d+)?\b`)
+	durationNumRe = regexp.MustCompile(`\b\d+(?:\.\d+)?\s*(?:ms|s)\b`)
 )
 
 type ecosystemRunOptions struct {
@@ -861,14 +868,24 @@ func comparableAttempt(original, repeat ecosystemAttemptSummary) bool {
 		maps.Equal(original.ResolvedRevisions, repeat.ResolvedRevisions)
 }
 
+func normalizeFailureOutput(raw, workdir string) string {
+	s := raw
+	if workdir != "" {
+		s = strings.ReplaceAll(s, workdir, "<workdir>")
+	}
+	// Strip ANSI escape codes, wall-clock timestamps (HH:MM:SS), and test timings (1.23s / 42ms)
+	// so identical deterministic failures produce matching signatures across candidate & repeat.
+	s = ansiEscapeRe.ReplaceAllString(s, "")
+	s = clockTimeRe.ReplaceAllString(s, "<time>")
+	s = durationNumRe.ReplaceAllString(s, "<dur>")
+	return strings.TrimSpace(s)
+}
+
 func failureSignature(a ecosystemAttemptSummary) string {
 	for _, phase := range slices.Backward(a.Phases) {
 		if phase.ExitCode != 0 && phase.Phase == a.FailedPhase && strings.TrimSpace(phase.OutputTail) != "" {
-			output := phase.OutputTail
-			if phase.Workdir != "" {
-				output = strings.ReplaceAll(output, phase.Workdir, "<workdir>")
-			}
-			return artifactCacheKey(a.Status, a.FailedPhase, phase.Command, fmt.Sprint(phase.ExitCode), strings.TrimSpace(output))
+			norm := normalizeFailureOutput(phase.OutputTail, phase.Workdir)
+			return artifactCacheKey(a.Status, a.FailedPhase, phase.Command, fmt.Sprint(phase.ExitCode), norm)
 		}
 	}
 	return ""

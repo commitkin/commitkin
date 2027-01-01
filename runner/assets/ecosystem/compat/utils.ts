@@ -194,6 +194,8 @@ export function initRuntimeState(opts: {
 		NODE_OPTIONS: process.env.NODE_OPTIONS || '--max-old-space-size=6144',
 		ECOSYSTEM_CI: opts.adapter.ecosystemCIEnvValue || 'true',
 		pnpm_config_verify_deps_before_run: 'false',
+		pnpm_config_package_import_method: 'copy',
+		npm_config_store_dir: process.env.PNPM_STORE_DIR || '/cache/pnpm',
 		GIT_CONFIG_COUNT: '1',
 		GIT_CONFIG_KEY_0: 'safe.directory',
 		GIT_CONFIG_VALUE_0: '*',
