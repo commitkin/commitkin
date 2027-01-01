@@ -217,8 +217,19 @@ function findInstalledCopies(repoDir, pkgName) {
 		}
 	}
 
+	const hasRootPnpmStore = fs.existsSync(path.join(repoDir, 'node_modules', '.pnpm'))
 	const walk = (dir, depth) => {
 		if (depth > 4) return
+		const isStandaloneNestedProject =
+			depth > 0 &&
+			hasRootPnpmStore &&
+			(fs.existsSync(path.join(dir, 'node_modules', '.pnpm')) ||
+				fs.existsSync(path.join(dir, 'pnpm-lock.yaml')) ||
+				fs.existsSync(path.join(dir, 'package-lock.json')) ||
+				fs.existsSync(path.join(dir, 'yarn.lock')))
+		if (isStandaloneNestedProject) {
+			return
+		}
 		const nm = path.join(dir, 'node_modules')
 		if (fs.existsSync(nm) && fs.statSync(nm).isDirectory()) {
 			checkNM(nm)

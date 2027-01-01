@@ -1177,8 +1177,9 @@ func (e *ecosystemEngine) executeSuiteAttempt(
 		att.Error = err.Error()
 	}
 
-	// Host-side pnpm-lock.yaml multi-document override verification.
-	if pm == "pnpm" && att.Status == "passed" {
+	// Host-side pnpm-lock.yaml multi-document override verification whenever install completed.
+	installSucceeded := att.Status == "passed" || att.FailedPhase == "before_build" || att.FailedPhase == "build" || att.FailedPhase == "before_test" || att.FailedPhase == "test"
+	if pm == "pnpm" && installSucceeded {
 		if lockErr := assertPnpmLockfileOverrides(repoDir, overrideSpecs); lockErr != nil {
 			att.LockfileVerified = false
 			att.Status = "dependency_resolution_failure"
@@ -1187,7 +1188,7 @@ func (e *ecosystemEngine) executeSuiteAttempt(
 		} else {
 			att.LockfileVerified = true
 		}
-	} else if att.Status == "passed" {
+	} else if installSucceeded {
 		att.LockfileVerified = att.Verification.Verified
 	}
 
