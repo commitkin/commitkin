@@ -28,11 +28,16 @@ class ComparisonsController < ApplicationController
     @advisory_entries = output.advisory_entries if @comparison.advisory?
     @investigation = output if @verdict == "failure" || (@advisory_entries && output.advisory_regression?)
     @can_approve = @producer_visible && @comparison.awaiting_approval? && access.administrator?(@comparison.repository.github_installation)
-    @executions = @comparison.executions.where(consumer: Consumer.where(repository: access.repositories))
+    @can_retry = @producer_visible &&
+      @comparison.executions.where(status: %w[regression baseline_failure flaky incomplete]).exists? &&
+      access.administrator?(@comparison.repository.github_installation)
+    consumer_executions = @comparison.executions.where(consumer: Consumer.where(repository: access.repositories))
       .includes(consumer: { repository: { github_installation: :account } }).order(:created_at).to_a
+    suite_executions = @producer_visible ? @comparison.executions.where.not(ecosystem_suite_id: nil).includes(:ecosystem_suite).order(:created_at).to_a : []
+    @executions = (consumer_executions + suite_executions).uniq(&:id)
     @recipes_by_consumer = SetupRecipe.latest_by_consumer_repo(
       @comparison.library.ecosystem,
-      @executions.map { it.consumer.repository.full_name }
+      consumer_executions.map { it.consumer.repository.full_name }
     )
   end
 end

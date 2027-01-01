@@ -5,6 +5,7 @@ class Comparison < ApplicationRecord
 
   belongs_to :library
   belongs_to :fork_approved_by, class_name: "User", optional: true
+  belongs_to :ecosystem_schedule, optional: true
   has_many :executions, dependent: :destroy
   delegate :repository, to: :library
 
@@ -13,6 +14,7 @@ class Comparison < ApplicationRecord
 
   enum :status, %w[awaiting_merge awaiting_approval running completed conflict superseded].index_by(&:itself), validate: true
   enum :conclusion, %w[success failure neutral cancelled].index_by(&:itself), prefix: true, validate: { allow_nil: true }
+  enum :trigger, %w[pull_request schedule manual comment].index_by(&:itself), prefix: true, validate: true
 
   scope :latest_per_library, -> { select("DISTINCT ON (comparisons.library_id) comparisons.*").order(:library_id, created_at: :desc) }
 
@@ -51,6 +53,20 @@ class Comparison < ApplicationRecord
     running = comparisons.select(&:running?)
     statuses = running.any? ? Execution.internal.where(comparison: running).distinct.pluck(:comparison_id, :status).group_by(&:first) : {}
     comparisons.index_with { it.verdict(statuses.fetch(it.id, []).map(&:last)) }
+  end
+
+  def retry_failed!
+    retried = []
+    with_lock do
+      latest_failed = executions.where(status: %w[regression baseline_failure flaky incomplete]).to_a
+      return retried if latest_failed.empty?
+
+      update!(status: :running, conclusion: nil, completed_at: nil) if completed?
+      latest_failed.each do |exec|
+        retried << exec.retry!
+      end
+    end
+    retried
   end
 
   def approve_fork!(user)
@@ -144,6 +160,7 @@ class Comparison < ApplicationRecord
     if executions.where.not(status: %w[pending incomplete]).exists?
       library.count_first_check!
     end
+    NotifyComparisonJob.perform_later(self) if library.notification_channels.enabled.exists?
   end
 
   def publish_check(api, name, column, conclusion, description)
@@ -180,22 +197,31 @@ end
 #  fork_approved_at      :datetime
 #  head_sha              :string           not null
 #  merge_sha             :string
-#  number                :integer          not null
+#  mode                  :string           default("differential"), not null
+#  number                :integer
+#  ref                   :string
 #  status                :enum             default("awaiting_merge"), not null
+#  trigger               :enum             default("pull_request"), not null
+#  triggered_by_login    :string
 #  created_at            :datetime         not null
 #  updated_at            :datetime         not null
 #  advisory_check_run_id :bigint
 #  check_run_id          :bigint
+#  ecosystem_schedule_id :uuid
 #  fork_approved_by_id   :uuid
 #  library_id            :uuid             not null
+#  summary_comment_id    :bigint
+#  trigger_comment_id    :bigint
 #
 # Indexes
 #
+#  index_comparisons_on_ecosystem_schedule_id      (ecosystem_schedule_id)
 #  index_comparisons_on_library_id_and_created_at  (library_id,created_at)
-#  index_comparisons_on_revision                   (library_id,number,base_sha,head_sha) UNIQUE
+#  index_comparisons_on_revision                   (library_id,number,base_sha,head_sha) UNIQUE WHERE (number IS NOT NULL)
 #
 # Foreign Keys
 #
+#  fk_rails_...  (ecosystem_schedule_id => ecosystem_schedules.id) ON DELETE => nullify
 #  fk_rails_...  (fork_approved_by_id => users.id) ON DELETE => nullify
 #  fk_rails_...  (library_id => libraries.id)
 #

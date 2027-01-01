@@ -100,6 +100,57 @@ en:
         heading: Recent runs
         empty: Runs appear when a pull request into %{branch} opens and a consumer is verified.
         label: "PR #%{number}"
+        ecosystem_label: "%{trigger} · %{ref}"
+    ecosystem_ci:
+      heading: Ecosystem CI suites
+      description: Producer-owned downstream suites tested without requiring downstream repositories to install Commitkin.
+      run_all: Run all suites
+      run_suite: Run
+      remove: Remove
+      not_run: Not run yet
+      persistent_failure: "Failing (%{count}x)"
+      flaky_badge: "Flaky (%{count}x)"
+      columns:
+        suite: Suite
+        repository: Repository
+        runtime: Runtime
+        health: Health
+        actions: Actions
+      schedules:
+        heading: Schedules
+        add_summary: Add schedule
+        submit: Save schedule
+      import:
+        summary: Import commitkin.ecosystem.yml
+        label: Paste commitkin.ecosystem.yml
+        placeholder: "version: 1\nkind: ecosystem\n..."
+        submit: Import ecosystem config
+      notifications:
+        summary: Discord notifications
+        submit: Add Discord webhook
+    ecosystem_suites:
+      create:
+        created: "Added ecosystem suite %{name}."
+      destroy:
+        deleted: "Removed ecosystem suite %{name}."
+    ecosystem_schedules:
+      create:
+        created: "Saved schedule %{name}."
+      destroy:
+        deleted: "Removed schedule %{name}."
+    ecosystem_imports:
+      create:
+        imported:
+          one: Imported 1 ecosystem suite.
+          other: "Imported %{count} ecosystem suites."
+    notification_channels:
+      create:
+        created: "Added Discord notification channel %{name}."
+      destroy:
+        deleted: "Removed notification channel %{name}."
+    ecosystem_runs:
+      create:
+        queued: Ecosystem run queued.
     setup_recipes:
       heading: Shared setup recipes
       description: Verified offline consumer recipes in the shared registry that already cover %{package}.

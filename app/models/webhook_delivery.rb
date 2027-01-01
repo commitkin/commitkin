@@ -1,5 +1,5 @@
 class WebhookDelivery < ApplicationRecord
-  EVENTS = %w[installation installation_repositories installation_target repository push pull_request workflow_run github_app_authorization]
+  EVENTS = %w[installation installation_repositories installation_target repository push pull_request issue_comment workflow_run github_app_authorization]
 
   enum :event, EVENTS.index_by(&:itself), validate: true
 
@@ -49,6 +49,16 @@ class WebhookDelivery < ApplicationRecord
       keep.call("workflow_run", %w[id]) if event == "workflow_run"
       result.merge!(data.slice("ref")) if event == "push"
       result.merge!(data.slice("number")) if event == "pull_request"
+      if event == "issue_comment"
+        if data["issue"].is_a?(Hash)
+          result["issue"] = data["issue"].slice("number")
+          result["issue"]["pull_request"] = true if data["issue"]["pull_request"].present?
+        end
+        if data["comment"].is_a?(Hash)
+          result["comment"] = data["comment"].slice("id", "body", "created_at")
+          result["comment"]["user"] = data["comment"]["user"].slice("id", "login") if data["comment"]["user"].is_a?(Hash)
+        end
+      end
     end
     result
   end

@@ -28,7 +28,9 @@
       <tbody>
         <% @comparisons.each do |comparison| %>
           <tr>
-            <td data-label="<%= t(".columns.run") %>"><%= link_to t(".label", package: comparison.library.name, number: comparison.number), comparison, class: "text-link" %></td>
+            <td data-label="<%= t(".columns.run") %>">
+              <%= link_to comparison.number ? t(".label", package: comparison.library.name, number: comparison.number) : t(".ecosystem_label", package: comparison.library.name, trigger: comparison.trigger.humanize), comparison, class: "text-link" %>
+            </td>
             <td data-label="<%= t(".columns.revision") %>"><code class="sha"><%= comparison.head_sha.first(7) %></code></td>
             <td data-label="<%= t(".columns.result") %>">
               <% if (verdict = @verdicts[comparison]) %><%= check_badge(verdict) %><% else %><%= render "badge", tone: "muted", label: t(".advisory") %><% end %>

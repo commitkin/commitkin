@@ -11,6 +11,7 @@ module GitHub
       "repository" => Webhooks::RepositoryHandler,
       "push" => Webhooks::PushHandler,
       "pull_request" => Webhooks::PullRequestHandler,
+      "issue_comment" => Webhooks::IssueCommentHandler,
       "workflow_run" => Webhooks::WorkflowRunHandler,
       "github_app_authorization" => Webhooks::GitHubAppAuthorizationHandler
     }.freeze

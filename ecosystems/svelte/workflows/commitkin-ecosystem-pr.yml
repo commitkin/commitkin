@@ -1,0 +1,266 @@
+# Drop-in PR comment trigger workflow for sveltejs/svelte.
+# Supports both `/ecosystem-ci run [suite...]` and `/commitkin run [suite...]`.
+# Requires no separate ecosystem CI repository and no external GitHub App.
+name: Commitkin Ecosystem PR
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+env:
+  NODE_OPTIONS: --max-old-space-size=6144
+  COREPACK_DEFAULT_TO_LATEST: 0
+  COREPACK_ENABLE_AUTO_PIN: 0
+  COREPACK_ENABLE_STRICT: 1
+  TURBO_TELEMETRY_DISABLED: 1
+  DO_NOT_TRACK: 1
+
+jobs:
+  authorize:
+    runs-on: ubuntu-24.04
+    if: >-
+      github.event.issue.pull_request &&
+      (startsWith(github.event.comment.body, '/ecosystem-ci run') || startsWith(github.event.comment.body, '/commitkin run'))
+    permissions:
+      issues: write
+      pull-requests: read
+      contents: read
+    outputs:
+      pr_number: ${{ steps.pr.outputs.pr_number }}
+      head_repo: ${{ steps.pr.outputs.head_repo }}
+      head_sha: ${{ steps.pr.outputs.head_sha }}
+      base_sha: ${{ steps.pr.outputs.base_sha }}
+      suites: ${{ steps.pr.outputs.suites }}
+      comment_id: ${{ steps.progress.outputs.comment_id }}
+    steps:
+      - name: Verify commenter triage permission
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const user = context.payload.sender.login
+            let allowed = false
+            try {
+              const { data } = await github.rest.repos.getCollaboratorPermissionLevel({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                username: user,
+              })
+              allowed = Boolean(data.user?.permissions?.triage)
+            } catch (err) {
+              core.warning(String(err))
+            }
+            await github.rest.reactions.createForIssueComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              comment_id: context.payload.comment.id,
+              content: allowed ? '+1' : '-1',
+            })
+            if (!allowed) {
+              core.setFailed(`User ${user} lacks triage permission to trigger ecosystem CI.`)
+            }
+
+      - name: Pin reviewed PR commit SHA and enforce anti-injection timestamp check
+        id: pr
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { data: pr } = await github.rest.pulls.get({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: context.issue.number,
+            })
+            const commentCreatedAt = new Date(context.payload.comment.created_at)
+            const pushedAt = new Date(pr.head.repo.pushed_at)
+            if (pushedAt > commentCreatedAt) {
+              const msg = [
+                '⚠️ Security warning: PR was updated after the trigger command was posted.',
+                '',
+                `Comment posted at: ${commentCreatedAt.toISOString()}`,
+                `PR last pushed at: ${pushedAt.toISOString()}`,
+                '',
+                'Please review the latest changes and re-run the trigger command.'
+              ].join('\n')
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: context.issue.number,
+                body: msg,
+              })
+              core.setFailed(msg)
+              return
+            }
+            const firstLine = context.payload.comment.body.trim().split('\n')[0]
+            const rawSuites = firstLine.replace(/^\/(?:ecosystem-ci|commitkin)\s+run/, '').trim()
+            const allSuites = [
+              'bits-ui', 'eslint-plugin-svelte', 'language-tools', 'layerchart', 'mdsvex',
+              'melt-ui', 'prettier-plugin-svelte', 'rollup-plugin-svelte', 'shadcn-svelte',
+              'skeleton', 'storybook', 'sv', 'svelte-eslint-parser', 'svelte-loader',
+              'svelte-preprocess', 'sveltia-cms', 'sveltekit-build', 'sveltekit-dev',
+              'vite-plugin-svelte'
+            ]
+            const selected = rawSuites === '' || rawSuites === '-'
+              ? allSuites
+              : rawSuites.split(/\s+/).filter((s) => allSuites.includes(s))
+            if (selected.length === 0) {
+              core.setFailed(`No valid suite names found in: ${rawSuites}`)
+              return
+            }
+            core.setOutput('pr_number', String(context.issue.number))
+            core.setOutput('head_repo', pr.head.repo.full_name)
+            core.setOutput('head_sha', pr.head.sha)
+            core.setOutput('base_sha', pr.base.sha)
+            core.setOutput('suites', JSON.stringify(selected))
+
+      - name: Post progress comment
+        id: progress
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`
+            const { data: comment } = await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body: `⏳ Triggered Commitkin ecosystem CI on \`${process.env.HEAD_SHA.slice(0, 7)}\`: [Open](${runUrl})`,
+            })
+            core.setOutput('comment_id', String(comment.id))
+        env:
+          HEAD_SHA: ${{ steps.pr.outputs.head_sha }}
+
+  run-suite:
+    needs: authorize
+    timeout-minutes: ${{ matrix.suite == 'sveltia-cms' && 60 || 30 }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: ${{ fromJSON(needs.authorize.outputs.suites) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ contains(fromJSON('["svelte-loader", "storybook"]'), matrix.suite) && '24' || '26' }}
+      - run: |
+          npm install -g corepack@latest pnpm@latest
+          corepack enable
+          corepack enable yarn
+      - name: Install Commitkin CLI
+        run: curl -fsSL https://app.commitkin.com/install.sh | sh
+      - name: Execute suite at pinned PR SHA
+        run: |
+          set +e
+          commitkin ecosystem run "${{ matrix.suite }}" \
+            --config commitkin.ecosystem.yml \
+            --repo "${{ needs.authorize.outputs.head_repo }}" \
+            --commit "${{ needs.authorize.outputs.head_sha }}" \
+            --mode single \
+            --runtime host \
+            --json > "${{ runner.temp }}/report-${{ matrix.suite }}.json"
+          exit $?
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pr-report-${{ matrix.suite }}
+          path: ${{ runner.temp }}/report-${{ matrix.suite }}.json
+          retention-days: 7
+
+  publish-comment:
+    needs: [authorize, run-suite]
+    if: always() && needs.authorize.result == 'success'
+    runs-on: ubuntu-24.04
+    permissions:
+      issues: write
+      actions: read
+    steps:
+      - name: Post consolidated PR summary compared to latest scheduled run
+        uses: actions/github-script@v7
+        env:
+          PR_NUMBER: ${{ needs.authorize.outputs.pr_number }}
+          HEAD_SHA: ${{ needs.authorize.outputs.head_sha }}
+          COMMENT_ID: ${{ needs.authorize.outputs.comment_id }}
+        with:
+          script: |
+            const { data: { jobs } } = await github.rest.actions.listJobsForWorkflowRun({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              run_id: context.runId,
+              per_page: 100,
+            })
+            const results = jobs
+              .filter((j) => j.name.startsWith('run-suite ('))
+              .map((j) => ({
+                suite: j.name.replace(/^run-suite \(([^)]+)\)$/, '$1'),
+                conclusion: j.conclusion || 'failure',
+                link: j.html_url,
+              }))
+
+            let scheduledResults = []
+            let latestScheduledUrl = ''
+            try {
+              const { data: { workflow_runs } } = await github.rest.actions.listWorkflowRuns({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                workflow_id: 'commitkin-ecosystem-ci.yml',
+              })
+              const latest = workflow_runs.find((r) => r.event === 'schedule' && r.status === 'completed')
+              if (latest) {
+                latestScheduledUrl = latest.html_url
+                const { data: { jobs: sJobs } } = await github.rest.actions.listJobsForWorkflowRun({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  run_id: latest.id,
+                  per_page: 100,
+                })
+                scheduledResults = sJobs
+                  .filter((j) => j.name.startsWith('test-ecosystem ('))
+                  .map((j) => ({
+                    suite: j.name.replace(/^test-ecosystem \(([^)]+)\)$/, '$1'),
+                    conclusion: j.conclusion,
+                    link: j.html_url,
+                  }))
+              }
+            } catch (err) {
+              core.warning(`Could not fetch latest scheduled run: ${err}`)
+            }
+
+            const emoji = { success: ':white_check_mark:', failure: ':x:', cancelled: ':stop_button:' }
+            const rows = []
+            const ok = []
+            for (const cur of results) {
+              const prev = scheduledResults.find((s) => s.suite === cur.suite)
+              if (cur.conclusion === 'success' && (!prev || prev.conclusion === 'success')) {
+                ok.push(`[${cur.suite}](${cur.link})`)
+              } else {
+                const prevCell = prev ? `${emoji[prev.conclusion] || ''} [${prev.conclusion}](${prev.link})` : '-'
+                rows.push(`| ${cur.suite} | ${emoji[cur.conclusion] || ''} [${cur.conclusion}](${cur.link}) | ${prevCell} |`)
+              }
+            }
+
+            const sha = process.env.HEAD_SHA
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`
+            let body = `📝 Ran Commitkin ecosystem CI on [\`${sha.slice(0, 7)}\`](${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/pull/${process.env.PR_NUMBER}/commits/${sha}): [Open](${runUrl})\n\n`
+            if (rows.length > 0) {
+              const schedHeader = latestScheduledUrl ? `[latest scheduled](${latestScheduledUrl})` : 'latest scheduled'
+              body += `| suite | result | ${schedHeader} |\n|-------|--------|----------------|\n${rows.join('\n')}\n\n`
+            }
+            if (ok.length > 0) {
+              body += `:white_check_mark: ${ok.join(', ')}\n`
+            }
+
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: Number(process.env.PR_NUMBER),
+              body,
+            })
+            if (process.env.COMMENT_ID) {
+              await github.rest.issues.deleteComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                comment_id: Number(process.env.COMMENT_ID),
+              })
+            }

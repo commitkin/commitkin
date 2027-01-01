@@ -1,0 +1,221 @@
+# Drop-in workflow for sveltejs/svelte (replaces sveltejs/svelte-ecosystem-ci).
+# Copy to .github/workflows/commitkin-ecosystem-ci.yml alongside commitkin.ecosystem.yml.
+name: Commitkin Ecosystem CI
+
+on:
+  schedule:
+    - cron: "0 5 * * 1,3,5" # Monday, Wednesday, Friday 05:00 UTC
+  workflow_dispatch:
+    inputs:
+      refType:
+        description: "Type of producer ref"
+        required: true
+        type: choice
+        options:
+          - branch
+          - tag
+          - commit
+          - release
+        default: branch
+      ref:
+        description: "Producer ref or release version"
+        required: true
+        type: string
+        default: main
+      repo:
+        description: "Producer repository (owner/repo)"
+        required: true
+        type: string
+        default: sveltejs/svelte
+      suite:
+        description: "Suite to run ('-' runs all 19 suites)"
+        required: false
+        type: choice
+        default: "-"
+        options:
+          - "-"
+          - bits-ui
+          - eslint-plugin-svelte
+          - language-tools
+          - layerchart
+          - mdsvex
+          - melt-ui
+          - prettier-plugin-svelte
+          - rollup-plugin-svelte
+          - shadcn-svelte
+          - skeleton
+          - storybook
+          - sv
+          - svelte-eslint-parser
+          - svelte-loader
+          - svelte-preprocess
+          - sveltia-cms
+          - sveltekit-build
+          - sveltekit-dev
+          - vite-plugin-svelte
+      suiteBranch:
+        description: "Optional downstream suite branch override"
+        required: false
+        type: string
+      mode:
+        description: "Execution mode (single or differential)"
+        required: false
+        type: choice
+        default: single
+        options:
+          - single
+          - differential
+      sendDiscordReport:
+        description: "Send per-suite notifications to Discord"
+        required: false
+        type: boolean
+        default: false
+  repository_dispatch:
+    types: [ecosystem-ci]
+
+concurrency:
+  group: commitkin-ecosystem-${{ github.event_name }}-${{ inputs.suite || github.event.client_payload.suite || 'all' }}-${{ inputs.ref || github.event.client_payload.ref || github.ref_name }}
+  cancel-in-progress: ${{ github.event_name != 'schedule' }}
+
+permissions: {}
+
+env:
+  NODE_OPTIONS: --max-old-space-size=6144
+  COREPACK_DEFAULT_TO_LATEST: 0
+  COREPACK_ENABLE_AUTO_PIN: 0
+  COREPACK_ENABLE_STRICT: 1
+  TURBO_TELEMETRY_DISABLED: 1
+  DO_NOT_TRACK: 1
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      suites: ${{ steps.select.outputs.suites }}
+      ref_type: ${{ steps.select.outputs.ref_type }}
+      ref: ${{ steps.select.outputs.ref }}
+      repo: ${{ steps.select.outputs.repo }}
+      mode: ${{ steps.select.outputs.mode }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: select
+        env:
+          INPUT_SUITE: ${{ inputs.suite || github.event.client_payload.suite || '-' }}
+          INPUT_REF_TYPE: ${{ inputs.refType || github.event.client_payload.refType || 'branch' }}
+          INPUT_REF: ${{ inputs.ref || github.event.client_payload.ref || 'main' }}
+          INPUT_REPO: ${{ inputs.repo || github.event.client_payload.repo || github.repository }}
+          INPUT_MODE: ${{ inputs.mode || github.event.client_payload.mode || 'single' }}
+        run: |
+          if [ "$INPUT_SUITE" = "-" ] || [ -z "$INPUT_SUITE" ]; then
+            echo 'suites=["bits-ui","eslint-plugin-svelte","language-tools","layerchart","mdsvex","melt-ui","prettier-plugin-svelte","rollup-plugin-svelte","shadcn-svelte","skeleton","storybook","sv","svelte-eslint-parser","svelte-loader","svelte-preprocess","sveltia-cms","sveltekit-build","sveltekit-dev","vite-plugin-svelte"]' >> "$GITHUB_OUTPUT"
+          else
+            printf 'suites=["%s"]\n' "$INPUT_SUITE" >> "$GITHUB_OUTPUT"
+          fi
+          echo "ref_type=$INPUT_REF_TYPE" >> "$GITHUB_OUTPUT"
+          echo "ref=$INPUT_REF" >> "$GITHUB_OUTPUT"
+          echo "repo=$INPUT_REPO" >> "$GITHUB_OUTPUT"
+          echo "mode=$INPUT_MODE" >> "$GITHUB_OUTPUT"
+
+  build-producer:
+    needs: plan
+    if: needs.plan.outputs.ref_type != 'release'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+      - run: |
+          npm install -g corepack@latest pnpm@latest
+          corepack enable
+      - name: Install Commitkin CLI
+        run: curl -fsSL https://app.commitkin.com/install.sh | sh
+      - name: Build or fetch producer artifact once
+        run: |
+          commitkin ecosystem build \
+            --config commitkin.ecosystem.yml \
+            --repo "${{ needs.plan.outputs.repo }}" \
+            "--${{ needs.plan.outputs.ref_type }}" "${{ needs.plan.outputs.ref }}" \
+            --runtime host \
+            --cache-dir "${{ runner.temp }}/commitkin-cache" \
+            --human
+      - uses: actions/upload-artifact@v4
+        with:
+          name: producer-artifact-cache
+          path: ${{ runner.temp }}/commitkin-cache/artifacts
+          retention-days: 1
+
+  test-ecosystem:
+    needs: [plan, build-producer]
+    if: always() && needs.plan.result == 'success' && (needs.build-producer.result == 'success' || needs.build-producer.result == 'skipped')
+    timeout-minutes: ${{ matrix.suite == 'sveltia-cms' && 60 || 30 }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: ${{ fromJSON(needs.plan.outputs.suites) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ contains(fromJSON('["svelte-loader", "storybook"]'), matrix.suite) && '24' || '26' }}
+      - run: |
+          npm install -g corepack@latest pnpm@latest
+          corepack enable
+          corepack enable yarn
+      - name: Install Commitkin CLI
+        run: curl -fsSL https://app.commitkin.com/install.sh | sh
+      - name: Download shared producer artifact cache
+        if: needs.plan.outputs.ref_type != 'release'
+        uses: actions/download-artifact@v4
+        with:
+          name: producer-artifact-cache
+          path: ${{ runner.temp }}/commitkin-cache/artifacts
+      - name: Restore Playwright browser cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/commitkin-cache/browsers
+          key: playwright-${{ runner.os }}-${{ matrix.suite }}
+          restore-keys: playwright-${{ runner.os }}-
+      - name: Run downstream suite (untrusted code — no secrets exposed)
+        id: run-suite
+        run: |
+          set +e
+          commitkin ecosystem run "${{ matrix.suite }}" \
+            --config commitkin.ecosystem.yml \
+            --repo "${{ needs.plan.outputs.repo }}" \
+            "--${{ needs.plan.outputs.ref_type }}" "${{ needs.plan.outputs.ref }}" \
+            --mode "${{ needs.plan.outputs.mode }}" \
+            ${SUITE_BRANCH:+--suite-branch "$SUITE_BRANCH"} \
+            --runtime host \
+            --cache-dir "${{ runner.temp }}/commitkin-cache" \
+            --json > "${{ runner.temp }}/suite-report.json"
+          code=$?
+          commitkin ecosystem report --file "${{ runner.temp }}/suite-report.json" --format summary --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          exit $code
+        env:
+          SUITE_BRANCH: ${{ inputs.suiteBranch }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: report-${{ matrix.suite }}
+          path: ${{ runner.temp }}/suite-report.json
+          retention-days: 7
+      - name: Send Discord notification (isolated from untrusted execution)
+        if: always() && (inputs.sendDiscordReport || github.event_name == 'schedule')
+        run: |
+          commitkin ecosystem report \
+            --file "${{ runner.temp }}/suite-report.json" \
+            --format human \
+            --discord \
+            --workflow-name "${{ github.workflow }}" \
+            --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}

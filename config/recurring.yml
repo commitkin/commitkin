@@ -34,3 +34,6 @@ production:
   resume_erasures:
     class: ResumeErasuresJob
     schedule: every 5 minutes
+  dispatch_due_ecosystem_schedules:
+    class: DispatchDueSchedulesJob
+    schedule: "*/5 * * * *"

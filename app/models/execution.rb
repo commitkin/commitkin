@@ -4,6 +4,7 @@ class Execution < ApplicationRecord
   WORKFLOW = "commitkin-compatibility.yml"
   belongs_to :consumer, optional: true
   belongs_to :comparison, optional: true
+  belongs_to :ecosystem_suite, optional: true
 
   enum :kind, %w[verification comparison].index_by(&:itself), validate: true
   enum :status, %w[pending pass regression baseline_failure flaky incomplete].index_by(&:itself), validate: true
@@ -122,6 +123,7 @@ class Execution < ApplicationRecord
         evidence["inputs"] = owner.library.runner_package.merge(framework: owner.framework, lockfile: owner.lockfile)
       end
       update!(status: result, reason: cause, evidence: evidence, finished_at: Time.current, runner_seconds: evidence["seconds"])
+      ecosystem_suite&.record_outcome!(result)
       if comparison
         PublishCheckJob.perform_later(comparison)
       elsif owner && configuration_key == owner.configuration_key
@@ -129,6 +131,32 @@ class Execution < ApplicationRecord
         owner.touch(:verified_at) if result == "pass"
       end
     end
+  end
+
+  def retry!
+    raise ArgumentError, "Only comparison executions can be retried" unless comparison
+
+    next_attempt = if ecosystem_suite_id
+      comparison.executions.where(ecosystem_suite_id:).maximum(:attempt).to_i + 1
+    else
+      comparison.executions.where(consumer_id:).maximum(:attempt).to_i + 1
+    end
+
+    retried = comparison.executions.create!(
+      kind: :comparison,
+      consumer_id:,
+      ecosystem_suite_id:,
+      advisory:,
+      configuration_key:,
+      command:,
+      locked_version:,
+      base_sha:,
+      candidate_sha:,
+      execution_mode:,
+      attempt: next_attempt
+    )
+    DispatchJob.perform_later(retried) if consumer_id
+    retried
   end
 
   def start!(runner_version)
@@ -165,39 +193,47 @@ end
 # Table name: executions
 # Database name: primary
 #
-#  id                :uuid             not null, primary key
-#  advisory          :boolean          default(FALSE), not null
-#  base_sha          :string           not null
-#  candidate_sha     :string           not null
-#  command           :string           not null
-#  configuration_key :uuid             not null
-#  consumer_sha      :string
-#  dispatched_at     :datetime
-#  evidence          :jsonb            not null
-#  finished_at       :datetime
-#  heartbeat_at      :datetime
-#  kind              :enum             not null
-#  locked_version    :string           not null
-#  reason            :string
-#  runner_seconds    :integer
-#  runner_version    :string
-#  started_at        :datetime
-#  status            :enum             default("pending"), not null
-#  created_at        :datetime         not null
-#  updated_at        :datetime         not null
-#  comparison_id     :uuid
-#  consumer_id       :uuid
-#  workflow_run_id   :bigint
+#  id                    :uuid             not null, primary key
+#  advisory              :boolean          default(FALSE), not null
+#  attempt               :integer          default(1), not null
+#  base_sha              :string           not null
+#  candidate_sha         :string           not null
+#  command               :string           not null
+#  configuration_key     :uuid             not null
+#  consumer_sha          :string
+#  dispatched_at         :datetime
+#  evidence              :jsonb            not null
+#  execution_mode        :string           default("differential"), not null
+#  finished_at           :datetime
+#  heartbeat_at          :datetime
+#  kind                  :enum             not null
+#  locked_version        :string           not null
+#  reason                :string
+#  runner_seconds        :integer
+#  runner_version        :string
+#  started_at            :datetime
+#  status                :enum             default("pending"), not null
+#  substitution_evidence :jsonb            not null
+#  verdict_detail        :string
+#  created_at            :datetime         not null
+#  updated_at            :datetime         not null
+#  comparison_id         :uuid
+#  consumer_id           :uuid
+#  ecosystem_suite_id    :uuid
+#  workflow_run_id       :bigint
 #
 # Indexes
 #
-#  index_executions_on_comparison_id_and_consumer_id  (comparison_id,consumer_id) UNIQUE WHERE (comparison_id IS NOT NULL)
-#  index_executions_on_consumer_id_and_created_at     (consumer_id,created_at)
-#  index_executions_on_workflow_run_id                (workflow_run_id) UNIQUE WHERE (workflow_run_id IS NOT NULL)
-#  index_executions_pending_on_created_at             (created_at) WHERE (status = 'pending'::execution_status)
+#  index_executions_on_comparison_consumer_attempt  (comparison_id,consumer_id,attempt) UNIQUE WHERE ((comparison_id IS NOT NULL) AND (consumer_id IS NOT NULL))
+#  index_executions_on_comparison_suite_attempt     (comparison_id,ecosystem_suite_id,attempt) UNIQUE WHERE ((comparison_id IS NOT NULL) AND (ecosystem_suite_id IS NOT NULL))
+#  index_executions_on_consumer_id_and_created_at   (consumer_id,created_at)
+#  index_executions_on_ecosystem_suite_id           (ecosystem_suite_id)
+#  index_executions_on_workflow_run_id              (workflow_run_id) UNIQUE WHERE (workflow_run_id IS NOT NULL)
+#  index_executions_pending_on_created_at           (created_at) WHERE (status = 'pending'::execution_status)
 #
 # Foreign Keys
 #
 #  fk_rails_...  (comparison_id => comparisons.id) ON DELETE => cascade
 #  fk_rails_...  (consumer_id => consumers.id) ON DELETE => nullify
+#  fk_rails_...  (ecosystem_suite_id => ecosystem_suites.id) ON DELETE => nullify
 #

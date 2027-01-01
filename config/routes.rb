@@ -31,6 +31,11 @@ Rails.application.routes.draw do
   resources :libraries, path: "packages", only: %i[index show new create] do
     resource :public_discovery, only: :create, module: :libraries
     resources :public_consumer_suggestions, only: :destroy, module: :libraries
+    resources :ecosystem_suites, only: %i[create destroy], module: :libraries
+    resources :ecosystem_schedules, only: %i[create destroy], module: :libraries
+    resource :ecosystem_import, only: :create, module: :libraries
+    resources :notification_channels, only: %i[create destroy], module: :libraries
+    resources :ecosystem_runs, only: :create, module: :libraries
   end
   resources :consumers, only: :show do
     resource :verification, only: %i[create destroy], module: :consumers
@@ -41,6 +46,7 @@ Rails.application.routes.draw do
   end
   resources :comparisons, only: %i[index show], path: "runs" do
     resource :approval, only: :create, module: :comparisons
+    resource :retry, only: :create, module: :comparisons
   end
 
   get "/cli", to: "cli#show", as: :cli

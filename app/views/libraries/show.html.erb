@@ -105,6 +105,8 @@
     <%= render "libraries/public_suggestions", library: @library, suggestions: @public_suggestions, admin: @admin, recipes_by_consumer: @recipes_by_consumer %>
   <% end %>
 
+  <%= render "libraries/ecosystem_ci", library: @library, suites: @ecosystem_suites, schedules: @ecosystem_schedules, channels: @notification_channels, admin: @admin %>
+
   <%= render "native_ci_action", library: @library %>
 
   <section class="stack" aria-labelledby="runs">
@@ -116,7 +118,7 @@
         <% @comparisons.each do |comparison| %>
           <li class="list-panel__item">
             <span class="list-panel__primary">
-              <%= link_to t(".runs.label", number: comparison.number), comparison, class: "text-link" %>
+              <%= link_to comparison.number ? t(".runs.label", number: comparison.number) : t(".runs.ecosystem_label", trigger: comparison.trigger.humanize, ref: comparison.ref.presence || comparison.head_sha.first(7)), comparison, class: "text-link" %>
               <code class="sha"><%= comparison.head_sha.first(7) %></code>
             </span>
             <span class="list-panel__meta">

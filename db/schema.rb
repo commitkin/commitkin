@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_30_163904) do
+ActiveRecord::Schema[8.1].define(version: 2027_01_01_170000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -18,12 +18,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_30_163904) do
   # Note that some types may not work with other database engines. Be careful if changing database.
   create_enum "check_conclusion", ["success", "failure", "neutral", "cancelled"]
   create_enum "comparison_status", ["awaiting_merge", "awaiting_approval", "running", "completed", "conflict", "superseded"]
+  create_enum "comparison_trigger", ["pull_request", "schedule", "manual", "comment"]
   create_enum "consumer_state", ["discovered", "verifying", "enabled", "setup_failed"]
   create_enum "execution_kind", ["verification", "comparison"]
   create_enum "execution_status", ["pending", "pass", "regression", "baseline_failure", "flaky", "incomplete"]
   create_enum "github_account_kind", ["user", "organization"]
   create_enum "repository_visibility", ["public", "private"]
-  create_enum "webhook_event", ["installation", "installation_repositories", "installation_target", "repository", "push", "pull_request", "workflow_run", "github_app_authorization"]
+  create_enum "webhook_event", ["installation", "installation_repositories", "installation_target", "repository", "push", "pull_request", "workflow_run", "github_app_authorization", "issue_comment"]
 
   create_table "analytics_counters", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.date "day", null: false
@@ -61,7 +62,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_30_163904) do
 
   create_table "comparisons", id: :uuid, default: -> { "uuidv7()" }, force: :cascade do |t|
     t.uuid "library_id", null: false
-    t.integer "number", null: false
+    t.integer "number"
     t.string "base_sha", null: false
     t.string "head_sha", null: false
     t.string "merge_sha"
@@ -75,8 +76,16 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_30_163904) do
     t.datetime "completed_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.enum "trigger", default: "pull_request", null: false, enum_type: "comparison_trigger"
+    t.string "ref"
+    t.string "mode", default: "differential", null: false
+    t.uuid "ecosystem_schedule_id"
+    t.string "triggered_by_login"
+    t.bigint "trigger_comment_id"
+    t.bigint "summary_comment_id"
+    t.index ["ecosystem_schedule_id"], name: "index_comparisons_on_ecosystem_schedule_id"
     t.index ["library_id", "created_at"], name: "index_comparisons_on_library_id_and_created_at"
-    t.index ["library_id", "number", "base_sha", "head_sha"], name: "index_comparisons_on_revision", unique: true
+    t.index ["library_id", "number", "base_sha", "head_sha"], name: "index_comparisons_on_revision", unique: true, where: "(number IS NOT NULL)"
     t.check_constraint "(status = 'completed'::comparison_status) = (completed_at IS NOT NULL)", name: "comparisons_completed_at_matches_status"
     t.check_constraint "fork OR fork_approved_at IS NULL", name: "comparisons_approval_requires_fork"
   end
@@ -101,6 +110,44 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_30_163904) do
     t.index ["repository_id"], name: "index_consumers_on_repository_id"
     t.check_constraint "(configuration_key IS NULL) = (command IS NULL)", name: "consumers_command_matches_configuration"
     t.check_constraint "(state = 'discovered'::consumer_state) = (configuration_key IS NULL)", name: "consumers_configured_unless_discovered"
+  end
+
+  create_table "ecosystem_schedules", id: :uuid, default: -> { "uuidv7()" }, force: :cascade do |t|
+    t.uuid "library_id", null: false
+    t.string "name", null: false
+    t.string "cron", null: false
+    t.string "ref", default: "main", null: false
+    t.string "mode", default: "single", null: false
+    t.jsonb "suite_names", default: [], null: false
+    t.boolean "enabled", default: true, null: false
+    t.datetime "next_run_at"
+    t.datetime "last_run_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["enabled", "next_run_at"], name: "index_ecosystem_schedules_on_enabled_and_next_run_at"
+    t.index ["library_id", "name"], name: "index_ecosystem_schedules_on_library_id_and_name", unique: true
+    t.index ["library_id"], name: "index_ecosystem_schedules_on_library_id"
+  end
+
+  create_table "ecosystem_suites", id: :uuid, default: -> { "uuidv7()" }, force: :cascade do |t|
+    t.uuid "library_id", null: false
+    t.string "name", null: false
+    t.string "repository_full_name", null: false
+    t.string "branch", default: "main", null: false
+    t.string "runtime", default: "26", null: false
+    t.string "package_manager"
+    t.integer "timeout_minutes", default: 30, null: false
+    t.boolean "enabled", default: true, null: false
+    t.jsonb "browsers", default: [], null: false
+    t.jsonb "config", default: {}, null: false
+    t.string "last_status"
+    t.integer "consecutive_failures", default: 0, null: false
+    t.integer "flaky_count", default: 0, null: false
+    t.datetime "last_run_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["library_id", "name"], name: "index_ecosystem_suites_on_library_id_and_name", unique: true
+    t.index ["library_id"], name: "index_ecosystem_suites_on_library_id"
   end
 
   create_table "enrollments", id: :uuid, default: -> { "uuidv7()" }, force: :cascade do |t|
@@ -166,9 +213,16 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_30_163904) do
     t.datetime "finished_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
-    t.index ["comparison_id", "consumer_id"], name: "index_executions_on_comparison_id_and_consumer_id", unique: true, where: "(comparison_id IS NOT NULL)"
+    t.uuid "ecosystem_suite_id"
+    t.integer "attempt", default: 1, null: false
+    t.string "execution_mode", default: "differential", null: false
+    t.jsonb "substitution_evidence", default: {}, null: false
+    t.string "verdict_detail"
+    t.index ["comparison_id", "consumer_id", "attempt"], name: "index_executions_on_comparison_consumer_attempt", unique: true, where: "((comparison_id IS NOT NULL) AND (consumer_id IS NOT NULL))"
+    t.index ["comparison_id", "ecosystem_suite_id", "attempt"], name: "index_executions_on_comparison_suite_attempt", unique: true, where: "((comparison_id IS NOT NULL) AND (ecosystem_suite_id IS NOT NULL))"
     t.index ["consumer_id", "created_at"], name: "index_executions_on_consumer_id_and_created_at"
     t.index ["created_at"], name: "index_executions_pending_on_created_at", where: "(status = 'pending'::execution_status)"
+    t.index ["ecosystem_suite_id"], name: "index_executions_on_ecosystem_suite_id"
     t.index ["workflow_run_id"], name: "index_executions_on_workflow_run_id", unique: true, where: "(workflow_run_id IS NOT NULL)"
     t.check_constraint "(kind = 'comparison'::execution_kind) = (comparison_id IS NOT NULL)", name: "executions_comparison_matches_kind"
     t.check_constraint "(status = 'pending'::execution_status) = (finished_at IS NULL)", name: "executions_finished_unless_pending"
@@ -223,6 +277,21 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_30_163904) do
     t.datetime "last_used_at"
     t.index ["application_id"], name: "index_mcp_connections_on_application_id"
     t.index ["user_id", "application_id"], name: "index_mcp_connections_on_user_id_and_application_id", unique: true
+  end
+
+  create_table "notification_channels", id: :uuid, default: -> { "uuidv7()" }, force: :cascade do |t|
+    t.uuid "library_id", null: false
+    t.string "kind", default: "discord", null: false
+    t.string "name", null: false
+    t.text "webhook_url", null: false
+    t.jsonb "events", default: ["completed"], null: false
+    t.boolean "enabled", default: true, null: false
+    t.datetime "last_notified_at"
+    t.string "last_error"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["library_id", "name"], name: "index_notification_channels_on_library_id_and_name", unique: true
+    t.index ["library_id"], name: "index_notification_channels_on_library_id"
   end
 
   create_table "oauth_access_grants", id: :uuid, default: -> { "uuidv7()" }, force: :cascade do |t|
@@ -297,7 +366,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_30_163904) do
     t.index ["library_id", "admission_rank"], name: "idx_on_library_id_admission_rank_16a5518797"
     t.index ["library_id", "repository_full_name"], name: "idx_on_library_id_repository_full_name_6d1d945d5f", unique: true
     t.check_constraint "admission_rank > 0", name: "public_consumer_suggestions_positive_rank"
-    t.check_constraint "discovery_source::text = ANY (ARRAY['automatic'::character varying::text, 'symbol_gap'::character varying::text])", name: "public_consumer_suggestions_discovery_source"
+    t.check_constraint "discovery_source::text = ANY (ARRAY['automatic'::character varying, 'symbol_gap'::character varying]::text[])", name: "public_consumer_suggestions_discovery_source"
   end
 
   create_table "repositories", id: :uuid, default: -> { "uuidv7()" }, force: :cascade do |t|
@@ -331,7 +400,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_30_163904) do
     t.datetime "updated_at", null: false
     t.index ["ecosystem", "upstream_package"], name: "index_setup_recipe_dependencies_on_ecosystem_and_package"
     t.index ["setup_recipe_id", "upstream_package"], name: "index_setup_recipe_dependencies_on_recipe_and_package", unique: true
-    t.check_constraint "ecosystem::text = ANY (ARRAY['npm'::character varying::text, 'python'::character varying::text, 'go'::character varying::text, 'rust'::character varying::text, 'ruby'::character varying::text])", name: "setup_recipe_dependencies_ecosystem"
+    t.check_constraint "ecosystem::text = ANY (ARRAY['npm'::character varying, 'python'::character varying, 'go'::character varying, 'rust'::character varying, 'ruby'::character varying]::text[])", name: "setup_recipe_dependencies_ecosystem"
   end
 
   create_table "setup_recipes", id: :uuid, default: -> { "uuidv7()" }, force: :cascade do |t|
@@ -358,7 +427,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_30_163904) do
     t.index ["ecosystem", "verified_at"], name: "index_setup_recipes_on_ecosystem_and_verified_at"
     t.check_constraint "admitted_via::text = ANY (ARRAY['deterministic'::character varying, 'quarantine'::character varying, 'micro_slice'::character varying, 'ai_turn_1'::character varying, 'ai_turn_2'::character varying, 'ai_turn_3'::character varying, 'manual'::character varying]::text[])", name: "setup_recipes_admitted_via"
     t.check_constraint "base_pass_count > 0", name: "setup_recipes_positive_pass_count"
-    t.check_constraint "ecosystem::text = ANY (ARRAY['npm'::character varying::text, 'python'::character varying::text, 'go'::character varying::text, 'rust'::character varying::text, 'ruby'::character varying::text])", name: "setup_recipes_ecosystem"
+    t.check_constraint "ecosystem::text = ANY (ARRAY['npm'::character varying, 'python'::character varying, 'go'::character varying, 'rust'::character varying, 'ruby'::character varying]::text[])", name: "setup_recipes_ecosystem"
     t.check_constraint "median_runtime_s >= 0::double precision", name: "setup_recipes_non_negative_runtime"
     t.check_constraint "schema_version::text = 'commitkin.setup_recipe.v1'::text", name: "setup_recipes_schema_version"
   end
@@ -390,22 +459,27 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_30_163904) do
 
   add_foreign_key "cli_device_authorizations", "users", on_delete: :cascade
   add_foreign_key "cli_sessions", "users", on_delete: :cascade
+  add_foreign_key "comparisons", "ecosystem_schedules", on_delete: :nullify
   add_foreign_key "comparisons", "libraries"
   add_foreign_key "comparisons", "users", column: "fork_approved_by_id", on_delete: :nullify
   add_foreign_key "consumers", "enrollments", column: ["enrollment_id", "lockfile"], primary_key: ["id", "lockfile"]
   add_foreign_key "consumers", "libraries"
   add_foreign_key "consumers", "repositories"
+  add_foreign_key "ecosystem_schedules", "libraries"
+  add_foreign_key "ecosystem_suites", "libraries"
   add_foreign_key "enrollments", "github_accounts", column: "consumer_account_id"
   add_foreign_key "enrollments", "github_accounts", column: "producer_account_id"
   add_foreign_key "enrollments", "users", column: "consumer_approved_by_id", on_delete: :nullify
   add_foreign_key "enrollments", "users", column: "producer_approved_by_id", on_delete: :nullify
   add_foreign_key "executions", "comparisons", on_delete: :cascade
   add_foreign_key "executions", "consumers", on_delete: :nullify
+  add_foreign_key "executions", "ecosystem_suites", on_delete: :nullify
   add_foreign_key "github_installations", "github_accounts", column: "account_id"
   add_foreign_key "libraries", "repositories"
   add_foreign_key "lockfile_scans", "repositories", on_delete: :cascade
   add_foreign_key "mcp_connections", "oauth_applications", column: "application_id", on_delete: :cascade
   add_foreign_key "mcp_connections", "users", on_delete: :cascade
+  add_foreign_key "notification_channels", "libraries"
   add_foreign_key "oauth_access_grants", "oauth_applications", column: "application_id", on_delete: :cascade
   add_foreign_key "oauth_access_grants", "users", column: "resource_owner_id", on_delete: :cascade
   add_foreign_key "oauth_access_tokens", "oauth_applications", column: "application_id", on_delete: :cascade

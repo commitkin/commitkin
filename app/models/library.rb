@@ -13,6 +13,9 @@ class Library < ApplicationRecord
   has_many :consumers, dependent: :destroy
   has_many :comparisons, dependent: :destroy
   has_many :public_consumer_suggestions, dependent: :destroy
+  has_many :ecosystem_suites, dependent: :destroy
+  has_many :ecosystem_schedules, dependent: :destroy
+  has_many :notification_channels, dependent: :destroy
   broadcasts_refreshes
   validates :repository_id, uniqueness: true
   validates :ecosystem, inclusion: { in: ECOSYSTEMS }
@@ -50,6 +53,45 @@ class Library < ApplicationRecord
   # Ecosystems that read the package name from the manifest override this; the base just saves.
   def register
     save
+  end
+
+  def trigger_ecosystem_run!(trigger: :manual, ref: nil, number: nil, base_sha: nil, head_sha: nil, mode: "single", suite_names: nil, schedule: nil, triggered_by_login: nil, trigger_comment_id: nil)
+    resolved_ref = ref.presence || repository.default_branch
+    resolved_head = head_sha.presence || resolved_ref
+    resolved_base = base_sha.presence || resolved_head
+    suites = ecosystem_suites.enabled.ordered
+    suites = suites.where(name: suite_names) if suite_names.present?
+
+    comparison = comparisons.create!(
+      number:,
+      trigger:,
+      ref: resolved_ref,
+      mode:,
+      base_sha: resolved_base,
+      head_sha: resolved_head,
+      merge_sha: resolved_head,
+      fork: false,
+      status: :running,
+      ecosystem_schedule: schedule,
+      triggered_by_login:,
+      trigger_comment_id:
+    )
+
+    suites.each do |suite|
+      comparison.executions.create!(
+        kind: :comparison,
+        ecosystem_suite: suite,
+        configuration_key: SecureRandom.uuid,
+        command: suite.test_commands.join(" && ").presence || "test",
+        locked_version: resolved_ref,
+        base_sha: resolved_base,
+        candidate_sha: resolved_head,
+        execution_mode: mode,
+        attempt: 1
+      )
+    end
+
+    comparison
   end
 
   def count_first_check!

@@ -6,6 +6,7 @@ en:
       filter: Filter by package
       all: All packages
       label: "%{package} · PR #%{number}"
+      ecosystem_label: "%{package} · %{trigger}"
       advisory: Advisory
       older: Older runs
       columns:
@@ -19,6 +20,11 @@ en:
         body: A run starts when a ready pull request targets a package's default branch and at least one app has a verified test command.
     show:
       title: "%{package} · PR #%{number}"
+      ecosystem_title: "%{package} · %{trigger} ecosystem run"
+      trigger: Trigger
+      retry_failed: Retry failed suites
+      attempt_badge: "Attempt #%{attempt}"
+      substitution_verified: "Verified substituted packages: %{packages}"
       investigate:
         heading: Investigate this regression
         cli: Set up the CLI and skill
@@ -48,3 +54,8 @@ en:
     approvals:
       create:
         approved: Revision approved. Opted-in apps that allow forks are running.
+    retries:
+      create:
+        queued:
+          one: Queued 1 retry execution.
+          other: "Queued %{count} retry executions."

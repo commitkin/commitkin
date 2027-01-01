@@ -33,6 +33,9 @@ class LibrariesController < ApplicationController
     end
     @comparisons = @library.comparisons.order(created_at: :desc).limit(10).to_a
     @verdicts = Comparison.verdicts(@comparisons)
+    @ecosystem_suites = @library.ecosystem_suites.ordered.to_a
+    @ecosystem_schedules = @library.ecosystem_schedules.order(:name).to_a
+    @notification_channels = @admin ? @library.notification_channels.order(:name).to_a : []
     @checklist = @library.setup_checklist
     @setup_recipes = SetupRecipe.verified.for_upstream(@library.ecosystem, @library.name).preload(:dependencies).to_a
     consumer_repos = @consumers.map { it.repository.full_name } +

@@ -1,0 +1,115 @@
+<%# locals: (library:, suites:, schedules:, channels:, admin:) %>
+<% if suites.any? || schedules.any? || admin %>
+  <section class="card stack" aria-labelledby="ecosystem-ci">
+    <div class="cluster">
+      <h2 id="ecosystem-ci"><%= t("libraries.ecosystem_ci.heading") %></h2>
+      <% if admin && suites.any? %>
+        <%= button_to t("libraries.ecosystem_ci.run_all"), library_ecosystem_runs_path(library), class: "btn btn--primary" %>
+      <% end %>
+    </div>
+    <p class="meta"><%= t("libraries.ecosystem_ci.description") %></p>
+
+    <% if suites.any? %>
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th scope="col"><%= t("libraries.ecosystem_ci.columns.suite") %></th>
+            <th scope="col"><%= t("libraries.ecosystem_ci.columns.repository") %></th>
+            <th scope="col"><%= t("libraries.ecosystem_ci.columns.runtime") %></th>
+            <th scope="col"><%= t("libraries.ecosystem_ci.columns.health") %></th>
+            <% if admin %><th scope="col"><%= t("libraries.ecosystem_ci.columns.actions") %></th><% end %>
+          </tr>
+        </thead>
+        <tbody>
+          <% suites.each do |suite| %>
+            <tr>
+              <td data-label="<%= t("libraries.ecosystem_ci.columns.suite") %>"><strong><%= suite.name %></strong></td>
+              <td data-label="<%= t("libraries.ecosystem_ci.columns.repository") %>"><code><%= suite.repository_full_name %>@<%= suite.branch %></code></td>
+              <td data-label="<%= t("libraries.ecosystem_ci.columns.runtime") %>">Node <%= suite.runtime %> · <%= suite.timeout_minutes %>m</td>
+              <td data-label="<%= t("libraries.ecosystem_ci.columns.health") %>">
+                <% if suite.consecutive_failures >= 2 %>
+                  <%= render "badge", tone: "danger", label: t("libraries.ecosystem_ci.persistent_failure", count: suite.consecutive_failures) %>
+                <% elsif suite.flaky_count.positive? %>
+                  <%= render "badge", tone: "warning", label: t("libraries.ecosystem_ci.flaky_badge", count: suite.flaky_count) %>
+                <% elsif suite.last_status.present? %>
+                  <%= execution_badge(suite.last_status) %>
+                <% else %>
+                  <%= render "badge", tone: "muted", label: t("libraries.ecosystem_ci.not_run") %>
+                <% end %>
+              </td>
+              <% if admin %>
+                <td data-label="<%= t("libraries.ecosystem_ci.columns.actions") %>">
+                  <div class="cluster">
+                    <%= button_to t("libraries.ecosystem_ci.run_suite"), library_ecosystem_runs_path(library, suite_names: [ suite.name ]), class: "btn btn--secondary" %>
+                    <%= button_to t("libraries.ecosystem_ci.remove"), library_ecosystem_suite_path(library, suite), method: :delete, class: "btn btn--secondary" %>
+                  </div>
+                </td>
+              <% end %>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    <% end %>
+
+    <% if schedules.any? %>
+      <div class="stack">
+        <h3><%= t("libraries.ecosystem_ci.schedules.heading") %></h3>
+        <ul class="list-panel">
+          <% schedules.each do |schedule| %>
+            <li class="list-panel__item">
+              <span class="list-panel__primary">
+                <strong><%= schedule.name %></strong>
+                <code><%= schedule.cron %></code>
+                <span class="meta"><%= schedule.ref %> · <%= schedule.mode %></span>
+              </span>
+              <% if admin %>
+                <%= button_to t("libraries.ecosystem_ci.remove"), library_ecosystem_schedule_path(library, schedule), method: :delete, class: "btn btn--secondary" %>
+              <% end %>
+            </li>
+          <% end %>
+        </ul>
+      </div>
+    <% end %>
+
+    <% if admin %>
+      <details class="disclosure">
+        <summary><%= t("libraries.ecosystem_ci.import.summary") %></summary>
+        <%= form_with url: library_ecosystem_import_path(library), class: "stack" do |f| %>
+          <label for="ecosystem_config_yaml"><%= t("libraries.ecosystem_ci.import.label") %></label>
+          <%= f.text_area :config_yaml, id: "ecosystem_config_yaml", rows: 8, required: true, placeholder: t("libraries.ecosystem_ci.import.placeholder") %>
+          <div><%= f.submit t("libraries.ecosystem_ci.import.submit"), class: "btn btn--secondary" %></div>
+        <% end %>
+      </details>
+
+      <details class="disclosure">
+        <summary><%= t("libraries.ecosystem_ci.schedules.add_summary") %></summary>
+        <%= form_with model: [ library, EcosystemSchedule.new(cron: "0 5 * * 1,3,5", ref: library.repository.default_branch, mode: "single") ], class: "stack" do |f| %>
+          <%= f.text_field :name, required: true, placeholder: "mwf-schedule" %>
+          <%= f.text_field :cron, required: true, placeholder: "0 5 * * 1,3,5" %>
+          <%= f.text_field :ref, required: true %>
+          <%= f.select :mode, EcosystemSchedule::MODES %>
+          <div><%= f.submit t("libraries.ecosystem_ci.schedules.submit"), class: "btn btn--secondary" %></div>
+        <% end %>
+      </details>
+
+      <details class="disclosure">
+        <summary><%= t("libraries.ecosystem_ci.notifications.summary") %></summary>
+        <% if channels.any? %>
+          <ul class="list-panel">
+            <% channels.each do |channel| %>
+              <li class="list-panel__item">
+                <span><strong><%= channel.name %></strong> (<%= channel.kind %>)</span>
+                <%= button_to t("libraries.ecosystem_ci.remove"), library_notification_channel_path(library, channel), method: :delete, class: "btn btn--secondary" %>
+              </li>
+            <% end %>
+          </ul>
+        <% end %>
+        <%= form_with model: [ library, NotificationChannel.new ], class: "stack" do |f| %>
+          <%= f.text_field :name, required: true, placeholder: "discord-ecosystem-ci" %>
+          <%= f.url_field :webhook_url, required: true, placeholder: "https://discord.com/api/webhooks/..." %>
+          <div><%= f.submit t("libraries.ecosystem_ci.notifications.submit"), class: "btn btn--secondary" %></div>
+        <% end %>
+      </details>
+    <% end %>
+  </section>
+<% end %>
