@@ -19,11 +19,11 @@ Add `--edge-cases` to the script to exercise missing and wrong installations, al
 
 ## Offer tests from an application
 
-From the consumer Git root, preview what Commitkin can infer from literal install and pytest steps in GitHub Actions. It never runs workflows. Review the proposal, then use `--write` to create a new file. Both commands refuse to replace an existing file. Use `--human` for a terminal summary or omit it for JSON including the preview.
+From the consumer Git root, preview what Commitkin can infer from literal install and pytest steps in GitHub Actions. It never runs workflows. Review the proposal, then use `--write` to create a new file. Both commands refuse to replace an existing file. Use `--json` for JSON including the preview.
 
 ```sh
-commitkin init --ecosystem python --package example-measures --package example-rates --human
-commitkin init --ecosystem python --package example-measures --package example-rates --write
+commitkin init example-measures example-rates --ecosystem python
+commitkin init example-measures example-rates --ecosystem python --write
 ```
 
 Edit and review `.commitkin.yml` at the repository root. A complete version 1 example follows.
@@ -42,7 +42,7 @@ dependencies:
 
 - Required fields are integer `version: 1`, `ecosystem: python`, a nonempty list of `setup` steps and a nonempty `dependencies` map. Distribution names ignore case and normalize runs of periods, underscores and hyphens. A duplicate after normalization is invalid. Each distribution has one command. Bare pytest respects the project’s suite configuration. Paths, node IDs and quoted selectors can narrow the suite.
 - Optional `workdir` defaults to the root. Use a clean relative directory without parent traversal. Optional `runtime` is the Python minor version from `"3.11"` through `"3.14"`, default `"3.12"`. Pull the corresponding `python:3.12-bookworm` image, or supply an existing trusted Python image by immutable `--image` ID. The adapter checks the interpreter version.
-- Optional `services: [postgres:18]` provides a new isolated database and `DATABASE_URL` for each attempt. Review and pull `postgres:18` locally first. Other services, environments, system package installs and custom image builds are unsupported. No services are started during setup.
+- Optional `services: [postgres:18]` provides a new isolated database and `DATABASE_URL` for each attempt. Review and pull `postgres:18` locally first. See the [shared configuration guide](reusable-downstream.md#offer-tests-from-a-consumer) for other supported service images and system packages. No services are started during setup.
 - Use `pip install` or `python -m pip install`. Use the project’s own requirements and pin releases, for example `pip install -r requirements.txt`. Use `pytest` or `python -m pytest` for tests. Commands are literal arguments with simple single or double quotes. Shell expressions, expansions, pipes and chained commands are rejected. The file allows 32 setup steps, 128 dependencies and 512 bytes per command. Unsupported options and unknown fields stop selection.
 - CI inference proposes one job. Check its working directory, extras, runtime, services, matrix choices and test scope manually. Conditional steps, credentials, task wrappers and custom workflow logic can require manual setup. The fallback suggests a test extra and pytest. No proposal itself constitutes opt-in.
 
@@ -58,11 +58,11 @@ commitkin verify --ecosystem python --package example-rates --allow-setup
 ## Find tests and compare a producer change
 
 ```sh
-commitkin discover --ecosystem python --package example-measures
-commitkin discover --ecosystem python --package example-measures --consumer example/invoices --human
+commitkin discover --ecosystem python --package example-measures --json
+commitkin discover --ecosystem python --package example-measures --local ~/projects
 ```
 
-Without names, discovery examines up to 25 public GitHub repositories tagged with the optional `commitkin` topic. This is a bounded search and may miss consumers. Alternatively repeat `--consumer owner/repo` up to 25 times. It resolves public HEADs, reads the pinned files and reports targets and gaps without running code, checking Docker readiness or using credentials. GitHub’s anonymous request limits apply. A repository name, topic or setup recipe alone cannot authorize execution.
+The first command searches PyPI dependents via ecosyste.ms and public GitHub repositories. GitHub code search uses a GitHub token or the signed-in GitHub CLI. The second command scans only local checkouts and stays offline. Discovery runs no tests and authorizes no setup. Check each source’s candidate count, inspection count and gaps. The default inspection budget is 25 candidates per source. See [discovery options](reusable-downstream.md) for limits and coverage.
 
 From the producer Git root, in an interactive terminal you can pass the public repository or local checkout directly (`commitkin check example/invoices` or `commitkin check ../invoices`) to infer the ecosystem, review the pinned revision and `.commitkin.yml`, verify the local Docker image, and approve setup interactively. For non-interactive runs, use the returned full consumer SHA and config SHA-256. Review that exact checkout, file, dependency inputs, test code and producer changes before granting `--allow-setup`. The following names are fictional. Substitute the actual values.
 
@@ -77,16 +77,16 @@ The default base is local HEAD. The candidate is the current working tree includ
 
 ### Try an unmerged file
 
-Use an explicit local consumer checkout, or overlay one local file on a reviewed public pin. Both paths mark the inputs as local or overlaid. They provide no evidence of published opt-in. An existing origin must agree with the requested owner and name. In a Git checkout with no origin the supplied name is a local label.
+Use an explicit local consumer checkout, or overlay one local file on a reviewed public pin. Both paths mark the inputs as local or overlaid. They provide no evidence of published opt-in. Use the local result’s reviewed `config_sha256` for `LOCAL_CONFIG_SHA256`.
 
 ```sh
-commitkin discover --ecosystem python --package example-measures --consumer-dir ../invoices
-commitkin check --ecosystem python --consumer example/invoices --consumer-dir ../invoices --allow-setup
-commitkin verify --ecosystem python --package example-measures --public --consumer example/invoices \
+commitkin discover --ecosystem python --package example-measures --local ../invoices --json
+commitkin check ../invoices --expect-config "$LOCAL_CONFIG_SHA256" --allow-setup
+commitkin verify example/invoices --package example-measures \
   --consumer-sha "$CONSUMER_SHA" --config ../proposal/.commitkin.yml --allow-setup
 ```
 
-Use `--expect-config` to reject a changed config even before setup. Local evidence includes the HEAD and a digest of the actual source files. It covers only those inputs. Every execution measures tests again. Running `commitkin check --consumer owner/repo` without anonymous options retains [connected discovery and check behavior](../DOCS.md#check-a-working-tree-locally). Go’s `discover --module`, `migrate init` and `migrate verify` are unchanged.
+Use `--expect-config` to reject a changed config even before setup. Local evidence includes the HEAD and a digest of the actual source files. It covers only those inputs. Every execution measures tests again. For [connected checks](../DOCS.md#check-a-working-tree-locally), use `commitkin check --connected --consumer owner/repo`. Static Go discovery uses `commitkin go-discover --module MODULE`.
 
 ## Trust, cost and evidence
 
@@ -111,8 +111,8 @@ Run one complete `check` with networked preparation before using `check --offlin
 To compare a consumer with an exported setup recipe, select one pinned revision at a time. Use `--ecosystem` with `npm`, `python`, `go`, `rust` or `ruby` and a local exported `commitkin.setup_recipe.v1` JSON bundle. The example assumes a reviewed local checkout.
 
 ```sh
-commitkin discover --ecosystem python --package example-measures \
-  --consumer example/invoices --consumer-dir ../invoices --recipes ../recipes.json
+commitkin init example-measures --ecosystem python \
+  --dir ../invoices --repo example/invoices --recipes ../recipes.json
 ```
 
 Read `targets[0].source`, `gap`, `revision`, `config_sha256` and the optional recipe. A maintained manifest takes priority, including when malformed or missing the selected distribution. Otherwise an exact matching recipe takes priority over a CI suggestion and the existing fallback. Stale recipes are gaps. Recipe bundles are review inputs for `init --recipes FILE`. A proposal from CI or a recipe is never silently executed as a public opt-in.

@@ -41,6 +41,11 @@ def demo(binary, work, image, edge_cases):
     package(library, "measures", 2)
     package(app / "fixtures/measures", "measures", 2)
     package(app / "fixtures/rates", "rates", 3)
+    (app / "pyproject.toml").write_text("""[project]
+name = "example-invoices"
+version = "1.0"
+dependencies = ["example-measures==1.0", "example-rates==1.0"]
+""")
     for directory in (app, library):
         git(directory, "init", "-q")
     base = commit(library, "Initial release")
@@ -62,7 +67,7 @@ def test_invoice():
     assert measures.units * rates.units == 6
 """)
     commit(app, "Existing consumer tests")
-    common = ["--ecosystem", "python", "--consumer", "example/invoices", "--consumer-dir", str(app)]
+    target_args = [str(app), "--ecosystem", "python"]
     execution = ["--allow-setup", "--cache-dir", str(work / "cache")]
     if image:
         execution += ["--image", image]
@@ -76,22 +81,23 @@ def test_invoice():
             raise RuntimeError(f"Expected {expected}")
         return report
 
-    init = ["init", *common, "--package", "example-measures", "--package", "example-rates"]
+    init = ["init", "--ecosystem", "python", "--dir", str(app), "--package", "example-measures", "--package", "example-rates"]
     preview = check("preview", *init)
     if check("written", *init, "--write")["preview"] != preview["preview"]:
         raise RuntimeError("Preview differs from written config")
     config = app / ".commitkin.yml"
     config.write_text(config_text)
     commit(app, "Offer selected tests for both dependencies")
-    target = check("discovered", "discover", *common, "--package", "example-measures")["targets"][0]
-    manifest = target["config_sha256"]
+    discovered = check("discovered", "discover", "--local", str(work), "--ecosystem", "python", "--package", "example-measures")
+    consumer, = discovered["consumers"]
+    manifest = consumer["config_sha256"]
     for name in ("example-measures", "example-rates"):
-        check("pass", "verify", *common, "--package", name, *execution)
-    check("pass", "check", *common, *execution, "--expect-config", manifest)
+        check("pass", "verify", *target_args, "--package", name, *execution)
+    check("pass", "check", *target_args, *execution, "--expect-config", manifest)
     # Change only a fictional producer. All four attempts use the same consumer tests.
     package(library, "measures", 4)
     head = commit(library, "Deliberate fixture incompatibility")
-    tested = check("regression", "check", *common, "--base", base, "--head", head,
+    tested = check("regression", "check", *target_args, "--base", base, "--head", head,
                    *execution, "--offline-setup")
     attempts = tested["execution"]["attempts"]
     if [a["status"] for a in attempts] != ["pass", "fail", "fail", "pass"]:
@@ -101,7 +107,7 @@ def test_invoice():
         project = library / "pyproject.toml"
         project.write_text(project.read_text().replace("wheel==0.48.0", "wheel==0.45.1"))
         changed = commit(library, "Change only the build dependency pin")
-        compare = ["check", *common, "--base", base, "--head", changed, *execution]
+        compare = ["check", *target_args, "--base", base, "--head", changed, *execution]
         producer = check("pass", *compare)["producer"]
         if producer["base"]["backends_sha256"] == producer["candidate"]["backends_sha256"]:
             raise RuntimeError("Distinct build requirements used the same archive")
@@ -111,11 +117,11 @@ def test_invoice():
         raise RuntimeError("Consumer checkout changed")
     # Deliberately change the config after verification. No setup should run.
     config.write_text(config.read_text() + "# Edited\n")
-    check("incomplete", "verify", *common, "--package", "example-measures", "--expect-config", manifest)
+    check("incomplete", "verify", *target_args, "--package", "example-measures", "--expect-config", manifest)
     config.write_text("version: 2\n")
-    check("gaps", "discover", *common, "--package", "example-measures")
+    check("incomplete", "verify", *target_args, "--package", "example-measures")
     if edge_cases:
-        verify = ["verify", *common, "--package", "example-measures", *execution]
+        verify = ["verify", *target_args, "--package", "example-measures", *execution]
         config.write_text("""version: 1
 ecosystem: python
 runtime: "3.13"
@@ -153,7 +159,7 @@ setup:
 dependencies:
   iniconfig: pytest -q
 """)
-        verify = ["verify", *common, "--package", "iniconfig", "--release", "2.3.1", *execution]
+        verify = ["verify", *target_args, "--package", "iniconfig", "--release", "2.3.1", *execution]
         test = app / "test_invoice.py"
         test.write_text("def test_invoice():\n    assert True\n")
         check("unverified_load", *verify)

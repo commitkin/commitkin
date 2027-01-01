@@ -151,7 +151,8 @@ func runAutoDiscover(ctx context.Context, client *http.Client, args []string) in
 		fmt.Fprintln(fs.Output(), "")
 		fmt.Fprintln(fs.Output(), "Discover downstream consumers across package registries, GitHub, and local checkouts without running tests.")
 		fmt.Fprintln(fs.Output(), "With no source flags, defaults to package registry + GitHub. Supplying only --local runs offline.")
-		fmt.Fprintln(fs.Output(), "Targeted opt-in inspection (--consumer / --consumer-dir / --recipes) and Go static discovery (--module) also remain available.")
+		fmt.Fprintln(fs.Output(), "For static Go analysis, see commitkin go-discover --help.")
+		fmt.Fprintln(fs.Output(), "To review a single target, use commitkin check DIR or commitkin check owner/repo.")
 		fs.PrintDefaults()
 	}
 

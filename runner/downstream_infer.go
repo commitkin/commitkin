@@ -30,9 +30,11 @@ var (
 	rubyGemfileVerRe  = regexp.MustCompile(`(?m)^\s*ruby\s+['"](?:ruby-)?([0-9]+(?:\.[0-9]+){1,2})['"]`)
 	nodeLiteralTestRe = regexp.MustCompile(`^node --test(?: [a-zA-Z0-9_./*+-]+)*$`)
 	unsupportedNpmRe  = regexp.MustCompile(`(?i)\b(vitest|jest|mocha|ava|tap|playwright|cypress|karma)\b|^\s*(?:bun|deno)\s+test\b`)
-	unsupportedRubyRe = regexp.MustCompile(`(?i)(?:^|\s)(?:bin/|bundle\s+exec\s+)?rspec\b`)
 	railsSystemTestRe = regexp.MustCompile(`(?i)\b(?:bin/rails|bundle\s+exec\s+rails|rails)\s+(?:db:(?:test:)?prepare\s+)?test:(?:system|all)\b`)
 	railsDBPrepareRe  = regexp.MustCompile(`^(?:bin/rails|bundle\s+exec\s+rails)\s+db:(?:test:)?prepare$`)
+	pgMajorVersionRe  = regexp.MustCompile(`^postgres:(1[4-8])(?:[-.].*)?$`)
+	redis7VersionRe   = regexp.MustCompile(`^redis:7(?:[-.].*)?$`)
+	valkey8VersionRe  = regexp.MustCompile(`^valkey:8(?:[-.].*)?$`)
 )
 
 func workdirJoin(workdir, rel string) string {
@@ -76,28 +78,50 @@ func extractCIJobServices(job *yaml.Node) ([]string, error) {
 		if image == "" {
 			image = strings.TrimSpace(scalarValue(val))
 		}
-		lowerKey := strings.ToLower(key)
-		lowerImg := strings.ToLower(image)
-		imgBase := lowerImg
-		if idx := strings.LastIndex(imgBase, "/"); idx >= 0 {
-			imgBase = imgBase[idx+1:]
+		imgBase := strings.ToLower(image)
+		service := strings.ToLower(key)
+		if image != "" {
+			imgBase = path.Base(imgBase)
+			service, _, _ = strings.Cut(imgBase, ":")
 		}
-		isPostgres := lowerKey == "postgres" || lowerKey == "postgresql" || strings.HasPrefix(imgBase, "postgres")
-		if isPostgres {
-			if imgBase == "" || imgBase == "postgres" || imgBase == "postgres:18" ||
-				strings.HasPrefix(imgBase, "postgres:18-") || strings.HasPrefix(imgBase, "postgres:18.") {
+		switch service {
+		case "postgres", "postgresql":
+			if imgBase == "" || imgBase == "postgres" || imgBase == "postgres:latest" {
 				if !slices.Contains(out, "postgres:18") {
 					out = append(out, "postgres:18")
 				}
 				continue
 			}
-			return nil, fmt.Errorf("CI test job requires unsupported service %q; only postgres:18 is currently supported", image)
+			if m := pgMajorVersionRe.FindStringSubmatch(imgBase); m != nil {
+				svc := "postgres:" + m[1]
+				if !slices.Contains(out, svc) {
+					out = append(out, svc)
+				}
+				continue
+			}
+			return nil, fmt.Errorf("CI test job requires unsupported service %q; supported postgres versions are 14–18", image)
+		case "redis":
+			if imgBase == "" || imgBase == "redis" || imgBase == "redis:latest" || redis7VersionRe.MatchString(imgBase) {
+				if !slices.Contains(out, "redis:7") {
+					out = append(out, "redis:7")
+				}
+				continue
+			}
+			return nil, fmt.Errorf("CI test job requires unsupported service %q; supported redis version is redis:7", image)
+		case "valkey":
+			if imgBase == "" || imgBase == "valkey" || imgBase == "valkey:latest" || valkey8VersionRe.MatchString(imgBase) {
+				if !slices.Contains(out, "valkey:8") {
+					out = append(out, "valkey:8")
+				}
+				continue
+			}
+			return nil, fmt.Errorf("CI test job requires unsupported service %q; supported valkey version is valkey:8", image)
 		}
 		label := image
 		if label == "" {
 			label = key
 		}
-		return nil, fmt.Errorf("CI test job requires unsupported service %q; only postgres:18 is currently supported", label)
+		return nil, fmt.Errorf("CI test job requires unsupported service %q; supported services are postgres:14..18, redis:7, valkey:8", label)
 	}
 	return out, nil
 }
@@ -216,10 +240,8 @@ func inferFromCI(eco string, files tree, workflowData []byte, scope string) (ciP
 				if unsupportedHint == "" {
 					switch eco {
 					case "ruby":
-						if unsupportedRubyRe.MatchString(line) {
-							unsupportedHint = "CI test job runs RSpec; Commitkin Ruby downstream checks currently support Minitest only"
-						} else if railsSystemTestRe.MatchString(line) {
-							unsupportedHint = "CI test job only runs browser system tests; non-system Minitest tests are required"
+						if railsSystemTestRe.MatchString(line) {
+							unsupportedHint = "CI test job only runs browser system tests; non-system Minitest or RSpec tests are required"
 						}
 					case "npm":
 						if m := unsupportedNpmRe.FindString(line); m != "" {
@@ -635,7 +657,11 @@ func inspectRubyTests(files tree, workdir string) rubyTestInventory {
 			inv.hasLibDir = true
 		}
 		if strings.HasPrefix(rel, "spec/") && strings.HasSuffix(rel, "_spec.rb") {
-			inv.rspecTests = append(inv.rspecTests, rel)
+			if strings.HasPrefix(rel, "spec/system/") {
+				inv.systemTests = append(inv.systemTests, rel)
+			} else {
+				inv.rspecTests = append(inv.rspecTests, rel)
+			}
 			continue
 		}
 		if !strings.HasPrefix(rel, "test/") {
@@ -730,33 +756,30 @@ func refineRubyProposal(files tree, c *downstreamConfig, command *string, fromCI
 		for _, adapter := range inspectRailsDatabaseAdapters(dbFile.data) {
 			switch adapter {
 			case "postgresql", "postgis":
-				if len(c.Services) == 0 {
-					c.Services = []string{"postgres:18"}
+				if downstreamPostgresService(c.Services) == "" {
+					c.Services = append(c.Services, "postgres:18")
 				}
 				_, hasStructure := files[workdirJoin(wd, "db/structure.sql")]
 				_, hasSchema := files[workdirJoin(wd, "db/schema.rb")]
-				if hasStructure && !hasSchema {
-					return errors.New("PostgreSQL app uses db/structure.sql without db/schema.rb; SQL schema loading requires psql, which is not in the default ruby:*-bookworm image")
+				if hasStructure && !hasSchema && !slices.Contains(c.AptPackages, "postgresql-client") {
+					c.AptPackages = append(c.AptPackages, "postgresql-client")
 				}
 			case "mysql2", "trilogy":
-				return fmt.Errorf("test database adapter %q is not supported; only sqlite3 and postgres:18 are currently supported", adapter)
+				return fmt.Errorf("test database adapter %q is not supported; only sqlite3 and postgres:14..18 are currently supported", adapter)
 			}
 		}
 	}
 
 	nonSystemCount := len(inv.nestedSuffix) + len(inv.nestedPrefix)
-	if nonSystemCount == 0 {
-		if len(inv.rspecTests) > 0 {
-			return errors.New("detected RSpec test suite (spec/); Commitkin Ruby downstream checks currently support Minitest only")
-		}
+	if nonSystemCount == 0 && len(inv.rspecTests) == 0 {
 		if len(inv.systemTests) > 0 {
-			return errors.New("only browser system tests found under test/system/; non-system Minitest tests are required")
+			return errors.New("only browser system tests found in test/system or spec/system, expected non-system Minitest or RSpec tests")
 		}
 		if !fromCI && ciUnsupported != "" {
 			return errors.New(ciUnsupported)
 		}
 		if inv.hasTestDir {
-			return errors.New("no Minitest test files found under test/")
+			return errors.New("no Minitest or RSpec test files found")
 		}
 	}
 	if !fromCI && ciUnsupported != "" {
@@ -766,6 +789,15 @@ func refineRubyProposal(files tree, c *downstreamConfig, command *string, fromCI
 		c.AptPackages = append(c.AptPackages, "libvips")
 	}
 	if fromCI {
+		return nil
+	}
+
+	if nonSystemCount == 0 && len(inv.rspecTests) > 0 {
+		if _, hasBin := files[workdirJoin(wd, "bin/rspec")]; hasBin {
+			*command = "bin/rspec"
+		} else {
+			*command = "bundle exec rspec"
+		}
 		return nil
 	}
 

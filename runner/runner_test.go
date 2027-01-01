@@ -339,7 +339,7 @@ func TestLocalSelectionAndOutput(t *testing.T) {
 		t.Fatal(code, out, diagnostics)
 	}
 	code, out, diagnostics = runCheck("--help")
-	if code != 0 || !strings.Contains(out+diagnostics, "-human") || !strings.Contains(out+diagnostics, "JSON") || strings.Contains(out+diagnostics, "-json") {
+	if code != 0 || !strings.Contains(out+diagnostics, "-human") || !strings.Contains(out+diagnostics, "--connected") || !strings.Contains(out+diagnostics, "<owner/repo | dir>") {
 		t.Fatal(code, out, diagnostics)
 	}
 	for _, tc := range []struct {
@@ -348,8 +348,8 @@ func TestLocalSelectionAndOutput(t *testing.T) {
 	}{
 		{[]string{"--consumer", "acme/billing"}, "no verified consumers"},
 		{[]string{"--consumer"}, "flag needs an argument"},
-		{[]string{"--json"}, "flag provided but not defined"},
-		{[]string{"unexpected"}, "Usage:"},
+		{[]string{"--connected", "--json"}, "flag provided but not defined"},
+		{[]string{"--connected", "unexpected"}, "Usage:"},
 	} {
 		code, out, diagnostics := runCheck(tc.args...)
 		var r result

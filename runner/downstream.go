@@ -6,9 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"io"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -55,75 +53,6 @@ func isExplicitLocalPath(target string) bool {
 		filepath.IsAbs(target)
 }
 
-func looksLikeCheckTarget(target string) bool {
-	if isExplicitLocalPath(target) || validRepo(target) {
-		return true
-	}
-	info, err := os.Stat(target)
-	return err == nil && info.IsDir()
-}
-
-func isGoStaticDiscoverArgs(args []string) bool {
-	for _, arg := range args {
-		if arg == "--" {
-			return false
-		}
-		if !strings.HasPrefix(arg, "-") || arg == "-" {
-			continue
-		}
-		key, _, _ := strings.Cut(strings.TrimLeft(arg, "-"), "=")
-		if key == "module" || key == "analyze-stdin" {
-			return true
-		}
-	}
-	return false
-}
-
-func isTargetedDiscoverArgs(args []string) bool {
-	for _, arg := range args {
-		if arg == "--" {
-			return false
-		}
-		if !strings.HasPrefix(arg, "-") || arg == "-" {
-			continue
-		}
-		key, _, _ := strings.Cut(strings.TrimLeft(arg, "-"), "=")
-		switch key {
-		case "consumer", "consumer-dir", "consumer-sha", "config", "expect-config", "recipes":
-			return true
-		}
-	}
-	return false
-}
-
-func anonymousDownstream(args []string) bool {
-	for i := 1; i < len(args); i++ {
-		arg := args[i]
-		if arg == "--" {
-			return args[0] == "check" && i+1 < len(args) && looksLikeCheckTarget(args[i+1])
-		}
-		if !strings.HasPrefix(arg, "-") || arg == "-" {
-			if args[0] == "check" && looksLikeCheckTarget(arg) {
-				return true
-			}
-			continue
-		}
-		key, _, hasEq := strings.Cut(strings.TrimLeft(arg, "-"), "=")
-		switch key {
-		case "public", "consumer-dir", "consumer-sha", "config", "expect-config", "allow-setup", "package", "ecosystem", "base", "head", "release", "image", "consumer-version", "producer-version", "recipes", "cache-dir", "offline-setup":
-			return true
-		case "consumer":
-			if args[0] == "discover" {
-				return true
-			}
-			if !hasEq && i+1 < len(args) {
-				i++
-			}
-		}
-	}
-	return false
-}
-
 func parseDownstreamArgs(fs *flag.FlagSet, args []string) ([]string, error) {
 	var flags, positional []string
 	for i := 0; i < len(args); i++ {
@@ -167,7 +96,7 @@ func resolveDownstreamPositional(o *downstreamOptions, positional []string) erro
 		o.packages = append(o.packages, positional...)
 		return nil
 	}
-	if o.command != "check" {
+	if o.command != "check" && o.command != "verify" {
 		return errors.New("unexpected positional argument")
 	}
 	if len(positional) > 1 {
@@ -175,36 +104,18 @@ func resolveDownstreamPositional(o *downstreamOptions, positional []string) erro
 	}
 	target := positional[0]
 	o.positional = true
+	isRepo := validRepo(target)
 	isLocalPath := isExplicitLocalPath(target)
-	if o.public {
-		if isLocalPath {
-			return errors.New("choose a local checkout or a public revision")
-		}
-		if len(o.repos) > 0 {
-			return errors.New("specify the consumer once (positional target or --consumer)")
-		}
-		if !validRepo(target) {
-			return errors.New("expected owner/repo")
-		}
-		o.repos = []string{target}
-		return nil
-	}
-	if !isLocalPath {
+	if !isLocalPath && (o.sha == "" || !isRepo) {
 		if info, err := os.Stat(target); err == nil && info.IsDir() {
 			isLocalPath = true
 		}
 	}
 	if isLocalPath {
-		if o.dir != "" {
-			return errors.New("specify the consumer directory once (positional target or --consumer-dir)")
-		}
 		o.dir = target
 		return nil
 	}
-	if validRepo(target) {
-		if len(o.repos) > 0 || o.dir != "" {
-			return errors.New("specify the consumer once (positional target or --consumer / --consumer-dir)")
-		}
+	if isRepo {
 		o.public = true
 		o.repos = []string{target}
 		return nil
@@ -217,28 +128,23 @@ func runDownstream(ctx context.Context, client *http.Client, args []string) int 
 	fs := flag.NewFlagSet(o.command, flag.ContinueOnError)
 	fs.StringVar(&o.eco, "ecosystem", "", "consumer ecosystem: npm (including TypeScript), python, go, rust, ruby")
 	fs.Func("package", "upstream package (repeat for init)", func(s string) error { o.packages = append(o.packages, s); return nil })
-	fs.Func("consumer", "owner/repo (repeat for discovery)", func(s string) error {
-		if !validRepo(s) {
-			return errors.New("expected owner/repo")
-		}
-		o.repos = append(o.repos, s)
-		return nil
-	})
 	fs.BoolVar(&o.human, "human", false, "readable summary instead of JSON")
 	fs.BoolVar(&o.jsonOut, "json", false, "output versioned JSON even on a terminal")
-	fs.StringVar(&o.dir, "consumer-dir", "", "local consumer Git root, including uncommitted changes")
-	if o.command == "init" || o.command == "discover" {
-		fs.StringVar(&o.registry, "recipes", "", "local setup recipe JSON for selection only")
-	}
 	if o.command == "init" {
+		fs.StringVar(&o.dir, "dir", "", "local consumer Git root (default current directory)")
+		fs.StringVar(&o.registry, "recipes", "", "local setup recipe JSON for selection only")
+		fs.Func("repo", "optional owner/repo label when matching local --recipes", func(s string) error {
+			if !validRepo(s) {
+				return errors.New("expected owner/repo")
+			}
+			o.repos = []string{s}
+			return nil
+		})
 		fs.BoolVar(&o.write, "write", false, "create .commitkin.yml without replacing an existing file")
 	} else {
-		fs.BoolVar(&o.public, "public", false, "use anonymous public GitHub sources")
 		fs.StringVar(&o.sha, "consumer-sha", "", "full public consumer commit SHA")
 		fs.StringVar(&o.config, "config", "", "try a local .commitkin.yml on this source")
 		fs.StringVar(&o.expected, "expect-config", "", "require the reviewed config SHA-256")
-	}
-	if o.command == "verify" || o.command == "check" {
 		fs.BoolVar(&o.allow, "allow-setup", false, "approve the reviewed sources and networked dependency preparation in Docker")
 		fs.StringVar(&o.cache, "cache-dir", "", "private local prepared dependency cache (outside the checkouts)")
 		fs.BoolVar(&o.offline, "offline-setup", false, "require cached dependencies, never connect setup to the network")
@@ -256,16 +162,13 @@ func runDownstream(ctx context.Context, client *http.Client, args []string) int 
 		switch o.command {
 		case "check":
 			fmt.Fprintln(fs.Output(), "Usage: commitkin check <owner/repo | dir> [flags]")
-			fmt.Fprintln(fs.Output(), "       commitkin check --public --consumer owner/repo --consumer-sha SHA --expect-config DIGEST --allow-setup")
-			fmt.Fprintln(fs.Output(), "Compare local producer changes against a downstream app's .commitkin.yml in Docker without an account.")
-		case "discover":
-			fmt.Fprintln(fs.Output(), "Usage: commitkin discover --ecosystem TYPE --package NAME [--consumer owner/repo | --consumer-dir DIR]")
-			fmt.Fprintln(fs.Output(), "Find account-free downstream opt-ins and review targets without running tests.")
+			fmt.Fprintln(fs.Output(), "       commitkin check --connected [--consumer owner/repo]")
+			fmt.Fprintln(fs.Output(), "Compare local producer changes against a downstream app in Docker (with or without .commitkin.yml).")
 		case "verify":
-			fmt.Fprintln(fs.Output(), "Usage: commitkin verify --package NAME [--ecosystem TYPE] [--consumer-dir DIR | --public --consumer owner/repo --consumer-sha SHA] --allow-setup")
-			fmt.Fprintln(fs.Output(), "Verify a reviewed consumer's .commitkin.yml locally in Docker.")
+			fmt.Fprintln(fs.Output(), "Usage: commitkin verify [owner/repo | dir] --package NAME [flags] --allow-setup")
+			fmt.Fprintln(fs.Output(), "Verify a reviewed consumer's .commitkin.yml locally in Docker (defaults to current directory).")
 		case "init":
-			fmt.Fprintln(fs.Output(), "Usage: commitkin init <package...> [--ecosystem TYPE] [--consumer-dir DIR] [--write]")
+			fmt.Fprintln(fs.Output(), "Usage: commitkin init <package...> [--dir DIR] [--ecosystem TYPE] [--write]")
 			fmt.Fprintln(fs.Output(), "Preview or create a consumer .commitkin.yml without replacing an existing file.")
 		}
 		fs.PrintDefaults()
@@ -340,30 +243,11 @@ func (r *downstreamReport) run(ctx context.Context, client *http.Client, o downs
 	if o.dir != "" && len(o.repos) == 0 {
 		o.repos = []string{""}
 	}
-	if o.registry != "" && o.dir == "" && (len(o.repos) != 1 || !revisionPattern.MatchString(o.sha)) {
-		return errors.New("--recipes requires --consumer-dir DIR or --consumer owner/repo with a full --consumer-sha")
-	}
-	if len(o.repos) == 0 && o.command == "discover" && o.sha == "" && o.config == "" {
-		// Repository search is only a source of names. Opt-in requires the actual file.
-		resp, err := request(ctx, client, "GET", "https://api.github.com/search/repositories?q="+url.QueryEscape("topic:commitkin archived:false")+"&per_page=25", "", nil)
-		if err != nil {
-			return err
-		}
-		defer resp.Body.Close()
-		var names struct {
-			Items []struct {
-				Name string `json:"full_name"`
-			}
-		}
-		if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&names); err != nil {
-			return err
-		}
-		for _, item := range names.Items {
-			o.repos = append(o.repos, item.Name)
-		}
+	if o.registry != "" && o.dir == "" {
+		return errors.New("--recipes requires a local directory")
 	}
 	if len(o.repos) == 0 {
-		return errors.New("no candidates, supply --consumer owner/repo")
+		return errors.New("supply a consumer target (owner/repo or directory)")
 	}
 	if len(o.repos) > 25 || len(o.repos) > 1 && (o.dir != "" || o.sha != "" || o.config != "" || o.expected != "") {
 		return errors.New("use up to 25 names, or one consumer for local or pinned inputs")
@@ -548,7 +432,7 @@ func (r *downstreamReport) executeDownstream(ctx context.Context, o downstreamOp
 }
 
 func pinnedCheckCommand(o downstreamOptions, t downstreamTarget) string {
-	parts := []string{"commitkin", "check", "--public", "--consumer", t.Repository, "--consumer-sha", t.Revision}
+	parts := []string{"commitkin", "check", t.Repository, "--consumer-sha", t.Revision}
 	for _, option := range []struct{ flag, value string }{
 		{"--ecosystem", o.eco}, {"--package", o.pkg}, {"--config", o.config},
 		{"--base", o.base}, {"--head", o.head}, {"--release", o.release},
@@ -588,7 +472,7 @@ func (r *downstreamReport) runCheck(ctx context.Context, client *http.Client, o 
 		return errors.New("choose a local checkout or a public revision")
 	}
 	if o.dir == "" && (!o.public || len(o.repos) != 1) {
-		return errors.New("use owner/repo, a local directory, or --consumer owner/repo with --public or --consumer-dir DIR")
+		return errors.New("supply a consumer target (commitkin check <owner/repo | dir>)")
 	}
 	if o.sha != "" && !revisionPattern.MatchString(o.sha) {
 		return errors.New("review and supply --consumer-sha with a full commit SHA")

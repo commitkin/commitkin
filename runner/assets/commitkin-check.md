@@ -11,9 +11,27 @@ Use the read-only tools available on the connected server. Use `search_findings`
 
 ## Commitkin CLI
 
-For an explicitly requested account-free check, `npm` (including TypeScript), `python`, `go`, `rust` and `ruby` are supported. From the consumer root, `commitkin init <package...>` (or `commitkin init --ecosystem TYPE --package NAME`) infers the ecosystem from root manifests and previews a proposal; write only when requested. For discovery from a library repository, run `commitkin discover` (auto-infers ecosystem and package; defaults to package registry + GitHub, or select `--registry`, `--github`, `--local DIR`, or `--ecosystem TYPE --package NAME`) and stop—never run tests during discovery and never treat an unavailable or rate-limited source as zero consumers. Targeted inspection (`--consumer owner/repo`, `--consumer-dir DIR`, `--recipes FILE`) also works. Identify local checkouts and reviewed overlays (`--consumer-sha SHA --config FILE`) separately from published opt-ins. Missing, changed and unsupported inputs are gaps. Never switch consumers or fall back to a connected account.
+For an explicitly requested account-free check, `npm` (including TypeScript), `python`, `go`, `rust` and `ruby` (Minitest and RSpec) are supported. From the consumer root, `commitkin init <package...>` (with optional `--dir DIR` and `--ecosystem TYPE`) infers the ecosystem from root manifests and previews a proposal; write only when requested. For discovery from a library repository, run `commitkin discover` (auto-infers ecosystem and package; defaults to package registry + GitHub across RubyGems, crates.io, ecosyste.ms, and GitHub, or select `--registry`, `--github`, `--local DIR`, or `--ecosystem TYPE --package NAME`) and stop—never run tests during discovery and never treat an unavailable or rate-limited source as zero consumers. Identify local checkouts and reviewed overlays (`--consumer-sha SHA --config FILE`) separately from published opt-ins. Missing, changed and unsupported inputs are gaps. Never switch consumers or fall back to a connected account.
 
-Only after authorization and source review, use `commitkin verify --package NAME --release VERSION --consumer-dir DIR --expect-config DIGEST --allow-setup` (ecosystem is inferred from `.commitkin.yml`, or pass `--ecosystem TYPE`). In the producer checkout use `commitkin check owner/repo --consumer-sha SHA --expect-config DIGEST --allow-setup` (or the explicit `--ecosystem TYPE --public --consumer owner/repo` form) with optional full `--base SHA --head SHA`. When a consumer lacks `.commitkin.yml`, `commitkin check` infers a proposed configuration for review without bypassing an invalid maintained `.commitkin.yml`; interactive terminals can run `commitkin check owner/repo` or `commitkin check DIR` to review and approve setup interactively, while non-interactive runs with `--allow-setup` still require pinned `--consumer-sha` and `--expect-config` (or `--config`) and emit JSON on non-TTY stdout (or with `--json`). Networked preparation can execute dependency and checkout code in Docker. Use only reviewed inputs without secrets. Report observed loading or linkage, actual test counts, skips, versions and attempt evidence. A regression requires the same candidate test failure twice and passing base and rollback with matching tests and other dependencies. See docs/reusable-downstream.md and docs/reusable-python.md.
+Only run these commands after authorization and source review. Use `verify` to test the consumer’s maintained configuration against the installed release. Run `check` from the producer checkout to compare changes. Replace the placeholders with the reviewed values.
+
+For a local checkout, use a directory and omit `--consumer-sha`.
+
+```sh
+commitkin verify DIR --package NAME --release VERSION --expect-config DIGEST --allow-setup
+commitkin check DIR --expect-config DIGEST --allow-setup
+```
+
+For a public repository, pin the full consumer commit SHA. The pin selects the public source even when a local directory has the same name.
+
+```sh
+commitkin verify owner/repo --consumer-sha SHA --package NAME --release VERSION --expect-config DIGEST --allow-setup
+commitkin check owner/repo --consumer-sha SHA --expect-config DIGEST --allow-setup
+```
+
+Use `--ecosystem TYPE` to specify the ecosystem explicitly. Add `--base SHA --head SHA` to `check` for two pinned producer commits. Without a maintained `.commitkin.yml`, `check` proposes a configuration for review. An invalid maintained file blocks inference. In an interactive terminal, `commitkin check owner/repo` or `commitkin check DIR` prompts for approval. Non-interactive public checks with `--allow-setup` require the consumer SHA and either the reviewed digest or a reviewed `--config FILE` overlay. Use `--json` for structured output on a terminal.
+
+Networked preparation can execute dependency and checkout code in Docker. Use only reviewed inputs without secrets. Report observed loading or linkage, actual test counts, skips, versions and attempt evidence. A regression requires the same candidate test failure twice and passing base and rollback with matching tests and other dependencies. See docs/reusable-downstream.md and docs/reusable-python.md.
 
 For connected commands, use the saved Commitkin login. If authentication is missing, ask the user to run `commitkin login` and approve their device. Never request tokens or device codes in chat.
 

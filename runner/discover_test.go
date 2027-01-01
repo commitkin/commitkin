@@ -11,10 +11,27 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
 )
+
+func TestDiscoverHelpSeparatesStaticGoAnalysis(t *testing.T) {
+	code, _, help := cliOutput(t, "discover", "--help")
+	if code != 0 || !strings.Contains(help, "go-discover") || !strings.Contains(help, "--local") {
+		t.Fatalf("missing discovery guidance: %s", help)
+	}
+	for _, flag := range []string{"--module", "--consumer", "--recipes"} {
+		if strings.Contains(help, flag) {
+			t.Errorf("obsolete discover flag %s: %s", flag, help)
+		}
+	}
+	code, _, help = cliOutput(t, "go-discover", "--help")
+	if code != 0 || !strings.Contains(help, "go-discover --module") {
+		t.Fatalf("missing Go discovery guidance: %s", help)
+	}
+}
 
 func TestDiscoverRubyStaticDependencyParsing(t *testing.T) {
 	gemfile := []byte(`
@@ -343,9 +360,9 @@ func TestDiscoverRubyGemsAndGitHubProviders(t *testing.T) {
 	if !ok || blog.Status != "inferred" || blog.TestFramework != "Minitest" || blog.Runtime != "4.0.10" || blog.TestCommand != "bin/rails test" {
 		t.Fatalf("unexpected example/blog consumer: %+v", blog)
 	}
-	// Forum merged from both GitHub and RubyGems, classified as unsupported (RSpec).
+	// Forum merged from both GitHub and RubyGems, now inferred as supported RSpec.
 	forum, ok := byRepo["example/forum"]
-	if !ok || forum.Status != "unsupported" || forum.TestFramework != "RSpec" || !slices.Equal(forum.Sources, []string{"github", "rubygems"}) {
+	if !ok || forum.Status != "inferred" || forum.TestFramework != "RSpec" || forum.TestCommand != "bundle exec rspec" || !slices.Equal(forum.Sources, []string{"github", "rubygems"}) {
 		t.Fatalf("unexpected example/forum consumer: %+v", forum)
 	}
 	// Mismatch, archived, and no-source gems classified as insufficient with explicit reasons.
@@ -470,7 +487,7 @@ func TestDiscoverLocalOfflineWorktreesMonorepoAndExclusions(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Monorepo consumer with two nested apps (one Minitest inferred, one RSpec unsupported).
+	// Monorepo consumer with two nested apps (Minitest and RSpec, both inferred).
 	monoDir := filepath.Join(workspace, "mono")
 	writeFiles(monoDir, map[string]string{
 		"apps/web/Gemfile":          "source 'https://rubygems.org'\ngem 'example-gem'\n",
@@ -523,11 +540,11 @@ func TestDiscoverLocalOfflineWorktreesMonorepoAndExclusions(t *testing.T) {
 	if report.Consumers[0].Repository != "example/shop" || report.Consumers[0].Status != "configured" || !report.Consumers[0].Dirty || report.Consumers[0].Revision == "" {
 		t.Fatalf("expected example/shop configured+dirty first, got %+v", report.Consumers[0])
 	}
-	if report.Consumers[1].Workdir != "apps/web" || report.Consumers[1].Status != "inferred" {
-		t.Fatalf("expected mono apps/web inferred second, got %+v", report.Consumers[1])
+	if report.Consumers[1].Workdir != "apps/admin" || report.Consumers[1].Status != "inferred" || report.Consumers[1].TestCommand != "bundle exec rspec" {
+		t.Fatalf("expected mono apps/admin inferred as RSpec second, got %+v", report.Consumers[1])
 	}
-	if report.Consumers[2].Workdir != "apps/admin" || report.Consumers[2].Status != "unsupported" {
-		t.Fatalf("expected mono apps/admin unsupported third, got %+v", report.Consumers[2])
+	if report.Consumers[2].Workdir != "apps/web" || report.Consumers[2].Status != "inferred" {
+		t.Fatalf("expected mono apps/web inferred third, got %+v", report.Consumers[2])
 	}
 }
 
@@ -720,7 +737,7 @@ func TestDiscoverAndCheckSelectSameApplication(t *testing.T) {
 	}
 	for file, data := range rubyAppFiles() {
 		files["apps/web/"+file] = data
-		if !strings.HasPrefix(file, "test/") {
+		if !strings.HasPrefix(file, "test/") && file != "Gemfile.lock" {
 			files["apps/admin/"+file] = data
 		}
 	}
@@ -847,7 +864,7 @@ func TestDiscoverSnapshotSelectionAndCheckCommands(t *testing.T) {
 		public := discoveredConsumer{Repository: "example/app", Revision: revision, Sources: []string{"github"}, Workdir: ".", Status: "configured", ConfigSHA256: "public"}
 		for _, pair := range [][]discoveredConsumer{{local, public}, {public, local}} {
 			merged := mergeAndRankConsumers(pair)
-			if len(merged) != 1 || merged[0].suggestedCheck() != "commitkin check --public --consumer example/app --consumer-sha "+revision+" --expect-config public" ||
+			if len(merged) != 1 || merged[0].suggestedCheck() != "commitkin check example/app --consumer-sha "+revision+" --expect-config public" ||
 				merged[0].Dirty || merged[0].Dependency.Found || merged[0].TestFramework != "" || len(merged[0].Gaps) != 0 {
 				t.Fatalf("combined different snapshots: %+v", merged)
 			}
@@ -861,6 +878,7 @@ func discoveryTestHTTP(t *testing.T, handler http.HandlerFunc) *discoveryHTTPCli
 	t.Cleanup(srv.Close)
 	h := newDiscoveryHTTPClient(srv.Client(), "test-token", "", true)
 	h.RubyGemsBase, h.GitHubBase, h.GitHubRawBase = srv.URL, srv.URL, srv.URL
+	h.EcosysteMsBase, h.CratesIOBase = srv.URL, srv.URL
 	h.AllowInsecureTestHosts = true
 	h.RubyGemsMinSpacing = 0
 	return h
@@ -1026,7 +1044,7 @@ func TestCheckPublicInferenceRemainsAnonymous(t *testing.T) {
 		t.Fatal(discovery)
 	}
 	digest := discovery.Consumers[1].ConfigSHA256
-	args := []string{"check", "--public", "--consumer", "example/app", "--consumer-sha", sha, "--expect-config", digest}
+	args := []string{"check", "example/app", "--consumer-sha", sha, "--expect-config", digest}
 	t.Setenv("GITHUB_TOKEN", "")
 	code, out, _ := runDownstreamWithClient(t, client, args...)
 	if code != 2 || !strings.Contains(out, "--allow-setup") || !strings.Contains(out, "apps/web") {
@@ -1116,5 +1134,217 @@ func TestDiscoverInterruptedScanRetainsEvidence(t *testing.T) {
 	report, err := executeAutoDiscover(ctx, h.Client, autoDiscoverOptions{eco: "ruby", pkg: "example-gem", github: true}, h)
 	if err != context.Canceled || report.Verdict != "incomplete" || report.Summary.Configured != 1 || report.Consumers[0].Revision != sha || lookups.Load() != 1 || configReads.Load() != 1 {
 		t.Fatalf("interrupted scan: %+v %v, %d commit lookups, %d config reads", report, err, lookups.Load(), configReads.Load())
+	}
+}
+
+func TestDiscoverRegistryMatchesPublishedPackageInMonorepo(t *testing.T) {
+	sha := strings.Repeat("c", 40)
+	h := discoveryTestHTTP(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v1/registries/pypi.org/packages/example-lib/dependent_packages":
+			fmt.Fprint(w, `[{"name":"pkg-b","latest_release_number":"2.1","repository_url":"https://github.com/example/mono"},
+				{"name":"missing","repository_url":"https://github.com/example/mono"}]`)
+		case "/repos/example/mono":
+			fmt.Fprint(w, `{"default_branch":"main"}`)
+		case "/repos/example/mono/commits/main":
+			fmt.Fprint(w, sha)
+		case "/repos/example/mono/git/trees/" + sha:
+			fmt.Fprint(w, `{"tree":[{"path":"a/pyproject.toml","type":"blob"},{"path":"a/test_unit.py","type":"blob"},
+				{"path":"b/pyproject.toml","type":"blob"},{"path":"b/test_unit.py","type":"blob"}]}`)
+		case "/example/mono/" + sha + "/a/pyproject.toml":
+			fmt.Fprint(w, "[project]\nname='pkg-a'\ndependencies=['example-lib==1']\n")
+		case "/example/mono/" + sha + "/b/pyproject.toml":
+			fmt.Fprint(w, "[project]\nname='Pkg_B'\ndependencies=['example-lib==2']\n")
+		default:
+			t.Errorf("unexpected lookup: %s", r.URL)
+			w.WriteHeader(http.StatusNotFound)
+		}
+	})
+	report, err := executeAutoDiscover(t.Context(), h.Client, autoDiscoverOptions{eco: "python", pkg: "example-lib", registry: true}, h)
+	if err != nil || len(report.Consumers) != 2 || report.Sources[0].Matched != 1 {
+		t.Fatalf("unexpected registry matches: %+v %v", report, err)
+	}
+	match, missing := report.Consumers[0], report.Consumers[1]
+	if match.PackageName != "pkg-b" || match.PackageVersion != "2.1" || match.Workdir != "b" || match.Config == nil ||
+		match.Config.Workdir != "b" || match.Dependency.Requirement != "==2" || match.ConfigSHA256 == "" {
+		t.Fatalf("release attached to wrong application: %+v", match)
+	}
+	if missing.PackageName != "missing" || missing.Status != "insufficient" || missing.Dependency.Found ||
+		missing.ConfigSHA256 != "" || missing.TestCommand != "" || len(missing.Gaps) == 0 {
+		t.Fatalf("unresolved release inherited application evidence: %+v", missing)
+	}
+}
+
+func TestDiscoverRegistryPaginationAndCachedTotals(t *testing.T) {
+	h := discoveryTestHTTP(t, func(w http.ResponseWriter, r *http.Request) {
+		page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+		if page < 1 || page > 4 || r.URL.Query().Get("per_page") != "25" {
+			t.Errorf("unexpected page %s", r.URL)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("Total-Count", "99")
+		var packages []map[string]string
+		for i := (page - 1) * 25; i < min(page*25, 99); i++ {
+			packages = append(packages, map[string]string{"name": fmt.Sprintf("consumer-%d", i)})
+		}
+		_ = json.NewEncoder(w).Encode(packages)
+	})
+	h.CacheDir, h.NoCache = t.TempDir(), false
+	for _, tc := range []struct{ budget, requests, inspected int }{
+		{50, 2, 50}, {50, 0, 50}, {100, 2, 99}, {100, 0, 99},
+	} {
+		report, err := executeAutoDiscover(t.Context(), h.Client, autoDiscoverOptions{
+			eco: "npm", pkg: "example-lib", registry: true, limit: 10, inspectLimit: tc.budget,
+		}, h)
+		if err != nil || len(report.Consumers) != 10 || report.Summary.UniqueConsumers != tc.inspected {
+			t.Fatalf("unexpected result for %+v: %+v %v", tc, report, err)
+		}
+		src := report.Sources[0]
+		if src.Candidates != 99 || src.Inspected != tc.inspected || src.APIRequests != tc.requests || src.Incomplete != (tc.inspected < 99) {
+			t.Fatalf("unexpected coverage for %+v: %+v", tc, src)
+		}
+	}
+}
+
+func TestDiscoverCratesInspectionBudgetAndMetadataFailures(t *testing.T) {
+	h := discoveryTestHTTP(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v1/crates/example-lib/reverse_dependencies":
+			page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+			if page != 1 && page != 2 {
+				t.Errorf("unexpected page %s", r.URL)
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			var deps, versions []map[string]any
+			for id := (page - 1) * 50; id < page*50; id++ {
+				deps = append(deps, map[string]any{"version_id": id, "req": "^1"})
+				versions = append(versions, map[string]any{"id": id, "crate": fmt.Sprintf("consumer-%d", id), "num": "2.0.0"})
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"dependencies": deps, "versions": versions, "meta": map[string]int{"total": 123}})
+		case "/api/v1/crates/consumer-0":
+			w.WriteHeader(http.StatusInternalServerError)
+		case "/api/v1/crates/consumer-1":
+			fmt.Fprint(w, "{")
+		case "/api/v1/crates/consumer-2":
+			panic(http.ErrAbortHandler)
+		case "/api/v1/crates/consumer-3":
+			fmt.Fprint(w, `{"crate":null}`)
+		default:
+			fmt.Fprint(w, `{"crate":{"downloads":42}}`)
+		}
+	})
+	res := registryProviderForEcosystem("rust").Discover(t.Context(), h, "example-lib", "", 100)
+	src := res.Summary
+	if src.Status != "partial" || !src.Incomplete || src.Candidates != 123 || src.Inspected != 100 ||
+		!strings.Contains(src.Error, "HTTP 500") || len(res.Consumers) != 100 {
+		t.Fatalf("missing inspection gaps or truncated budget: %+v consumers=%d", src, len(res.Consumers))
+	}
+	for _, c := range res.Consumers[:4] {
+		if c.Status != "insufficient" || c.PackageVersion != "2.0.0" || c.Dependency.Requirement != "^1" ||
+			len(c.Gaps) != 1 || !strings.Contains(c.Gaps[0], c.PackageName) {
+			t.Fatalf("missing crate metadata gap: %+v", c)
+		}
+	}
+}
+
+func TestDiscoverRegistryKeepsInspectedPageAfterNextPageFails(t *testing.T) {
+	h := discoveryTestHTTP(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("page") == "1" {
+			w.Header().Set("Total-Count", "99")
+			fmt.Fprint(w, `[{"name":"example-invoices"}]`)
+			return
+		}
+		w.WriteHeader(http.StatusServiceUnavailable)
+	})
+	result := registryProviderForEcosystem("npm").Discover(t.Context(), h, "example-lib", "", 50)
+	src := result.Summary
+	if src.Status != "partial" || !src.Incomplete || src.Candidates != 99 || src.Inspected != 1 ||
+		!strings.Contains(src.Error, "503") || len(result.Consumers) != 1 || result.Consumers[0].PackageName != "example-invoices" {
+		t.Fatalf("lost earlier registry results: %+v", result)
+	}
+}
+
+func TestDiscoverCratesIOAndEcosysteMsProviders(t *testing.T) {
+	shaRust := strings.Repeat("a", 40)
+	shaPy := strings.Repeat("b", 40)
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v1/crates/example-crate/reverse_dependencies":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"dependencies": []map[string]any{{"version_id": 10, "req": "^1.0", "kind": "normal"}},
+				"versions":     []map[string]any{{"id": 10, "crate": "consumer-crate", "num": "0.4.0", "downloads": 9000, "yanked": false}},
+				"meta":         map[string]int{"total": 1},
+			})
+		case "/api/v1/crates/consumer-crate":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"crate": map[string]any{"repository": "https://github.com/example/rust-app", "downloads": 9000},
+			})
+		case "/api/v1/registries/pypi.org/packages/example-lib/dependent_packages":
+			_ = json.NewEncoder(w).Encode([]map[string]any{{
+				"name":                  "py-consumer",
+				"latest_release_number": "1.2.0",
+				"repository_url":        "https://github.com/example/py-app",
+				"downloads":             4000,
+			}})
+		case "/repos/example/rust-app":
+			_ = json.NewEncoder(w).Encode(map[string]any{"full_name": "example/rust-app", "default_branch": "main", "stargazers_count": 30})
+		case "/repos/example/rust-app/commits/main":
+			fmt.Fprint(w, shaRust)
+		case "/repos/example/rust-app/git/trees/" + shaRust:
+			_ = json.NewEncoder(w).Encode(map[string]any{"tree": []map[string]string{
+				{"path": "Cargo.toml", "type": "blob"},
+				{"path": "Cargo.lock", "type": "blob"},
+				{"path": "tests/basic.rs", "type": "blob"},
+			}})
+		case "/example/rust-app/" + shaRust + "/Cargo.toml":
+			fmt.Fprint(w, "[package]\nname = \"consumer-crate\"\nversion = \"0.4.0\"\n[dependencies]\nexample-crate = \"^1.0\"\n")
+		case "/example/rust-app/" + shaRust + "/Cargo.lock":
+			fmt.Fprint(w, "version = 3\n[[package]]\nname = \"example-crate\"\nversion = \"1.0.2\"\n")
+		case "/repos/example/py-app":
+			_ = json.NewEncoder(w).Encode(map[string]any{"full_name": "example/py-app", "default_branch": "main", "stargazers_count": 15})
+		case "/repos/example/py-app/commits/main":
+			fmt.Fprint(w, shaPy)
+		case "/repos/example/py-app/git/trees/" + shaPy:
+			_ = json.NewEncoder(w).Encode(map[string]any{"tree": []map[string]string{
+				{"path": "pyproject.toml", "type": "blob"},
+				{"path": "tests/test_app.py", "type": "blob"},
+			}})
+		case "/example/py-app/" + shaPy + "/pyproject.toml":
+			fmt.Fprint(w, "[project]\nname = \"py-consumer\"\ndependencies = [\"example-lib>=1.0\"]\n")
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	h := newDiscoveryHTTPClient(srv.Client(), "test-token", "", true)
+	h.CratesIOBase, h.EcosysteMsBase, h.GitHubBase, h.GitHubRawBase = srv.URL, srv.URL, srv.URL, srv.URL
+	h.AllowInsecureTestHosts = true
+	h.CratesIOMinSpacing = 0
+
+	rustReport, err := executeAutoDiscover(t.Context(), srv.Client(), autoDiscoverOptions{eco: "rust", pkg: "example-crate", registry: true, limit: 10}, h)
+	if err != nil || len(rustReport.Consumers) != 1 || rustReport.Consumers[0].Repository != "example/rust-app" ||
+		rustReport.Consumers[0].Status != "inferred" || !slices.Equal(rustReport.Consumers[0].Sources, []string{"crates_io"}) {
+		t.Fatalf("unexpected crates.io discovery result: err=%v report=%+v", err, rustReport)
+	}
+
+	pyReport, err := executeAutoDiscover(t.Context(), srv.Client(), autoDiscoverOptions{eco: "python", pkg: "example-lib", registry: true, limit: 10}, h)
+	if err != nil || len(pyReport.Consumers) != 1 || pyReport.Consumers[0].Repository != "example/py-app" ||
+		pyReport.Consumers[0].Status != "inferred" || !slices.Equal(pyReport.Consumers[0].Sources, []string{"ecosystems"}) {
+		t.Fatalf("unexpected ecosyste.ms discovery result: err=%v report=%+v", err, pyReport)
+	}
+
+	// Verify inline status reason formatting.
+	if got := consumerStatusLabel(discoveredConsumer{Status: "unsupported", Unsupported: "no Gemfile.lock found; frozen bundle is required"}); got != "Unsupported (no Gemfile.lock)" {
+		t.Fatalf("unexpected inline unsupported label: %q", got)
+	}
+	if got := consumerStatusLabel(discoveredConsumer{Status: "insufficient", Gaps: []string{"repository is archived"}}); got != "Insufficient (archived)" {
+		t.Fatalf("unexpected inline insufficient label: %q", got)
+	}
+	if got := consumerStatusLabel(discoveredConsumer{Status: "inferred", ConfigSource: "ci"}); got != "Setup inferred (CI)" {
+		t.Fatalf("unexpected inline CI label: %q", got)
 	}
 }

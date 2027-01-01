@@ -282,25 +282,25 @@ func (f *finding) record(e evidence, err error) {
 }
 
 const usage = `Usage:
-  commitkin login           Sign in or check your login with commitkin login status
-  commitkin logout          Revoke this device's saved login
-  commitkin consumers       List downstream apps and setup gaps without running tests
-  commitkin init <package>  Preview a consumer .commitkin.yml (--write to create)
-  commitkin verify          Verify a reviewed consumer locally in Docker
-  commitkin discover        Discover downstream consumers across registries, GitHub, and local directories
-  commitkin check owner/repo          Compare a public or local consumer in Docker without an account
-  commitkin check           Discover apps and test local changes in Docker
-  commitkin investigate     Read evidence from a hosted check
-  commitkin migrate         Verify an npm, Python, PHP, Go, Rust or Ruby application upgrade locally
-  commitkin recipe          Validate, export and look up shared setup recipes
-  commitkin override        Apply or revert a local package override in native CI
-  commitkin shadow-workflow Generate a Commitkin shadow GitHub Actions workflow from existing CI
+  commitkin discover          Discover downstream consumers across registries, GitHub, and local directories
+  commitkin check <target>    Compare local changes against a public owner/repo or local dir in Docker
+  commitkin init <package>    Preview or write a consumer .commitkin.yml (--write to create)
+  commitkin verify [target]   Verify a consumer .commitkin.yml locally in Docker
+  commitkin login             Sign in or check your login with commitkin login status
+  commitkin logout            Revoke this device's saved login
+  commitkin consumers         List connected downstream apps and setup gaps without running tests
+  commitkin check --connected Run checks across connected repositories in Docker
+  commitkin investigate       Read evidence from a hosted check
+  commitkin migrate           Verify an npm, Python, PHP, Go, Rust or Ruby application upgrade locally
+  commitkin recipe            Validate, export and look up shared setup recipes
+  commitkin override          Apply or revert a local package override in native CI
+  commitkin shadow-workflow   Generate a Commitkin shadow GitHub Actions workflow from existing CI
+  commitkin go-discover       Discover diverse public Go consumers via static AST analysis
   ` + skillsUsage + `
   commitkin ci
   commitkin version
 
-For account-free commands pass --ecosystem npm (including TypeScript), python, go, rust or ruby.
-Add --help to login, consumers, init, verify, discover, check, investigate, migrate, recipe, override, shadow-workflow or skills for options.`
+Add --help to any subcommand for options.`
 
 // version is set at build time from runner/VERSION.
 var version = "dev"
@@ -310,19 +310,23 @@ func run(ctx context.Context, args []string, client *http.Client) int {
 		fmt.Fprintln(os.Stderr, usage)
 		return 2
 	}
-	if args[0] == "discover" {
-		if isGoStaticDiscoverArgs(args[1:]) {
-			return runDiscover(ctx, client, args[1:])
+	switch args[0] {
+	case "discover":
+		return runAutoDiscover(ctx, client, args[1:])
+	case "go-discover":
+		return runDiscover(ctx, client, args[1:])
+	case "init", "verify":
+		return runDownstream(ctx, client, args)
+	case "check":
+		if isConnectedCheckArgs(args[1:]) {
+			return runConnectedCommand(ctx, client, false, args[1:])
 		}
-		if isTargetedDiscoverArgs(args[1:]) {
+		if hasPositionalTarget(args[1:]) || hasFlagNamed(args[1:], "help", "h", "ecosystem", "package", "base", "head", "consumer-sha", "config", "expect-config", "allow-setup", "cache-dir", "offline-setup", "image", "release", "consumer-version", "producer-version", "json") {
 			return runDownstream(ctx, client, args)
 		}
-		return runAutoDiscover(ctx, client, args[1:])
-	}
-	if args[0] == "init" || args[0] == "verify" || args[0] == "check" && anonymousDownstream(args) {
-		return runDownstream(ctx, client, args)
-	}
-	switch args[0] {
+		return runConnectedCommand(ctx, client, false, args[1:])
+	case "consumers":
+		return runConnectedCommand(ctx, client, true, args[1:])
 	case "version", "--version":
 		fmt.Println("commitkin " + version)
 		return 0
@@ -352,8 +356,6 @@ func run(ctx context.Context, args []string, client *http.Client) int {
 			return 2
 		}
 		return 0
-	case "discover":
-		return runDiscover(ctx, client, args[1:])
 	case "investigate":
 		return investigate(ctx, client, args[1:])
 	case "migrate":
@@ -364,93 +366,147 @@ func run(ctx context.Context, args []string, client *http.Client) int {
 		return runOverride(ctx, args[1:])
 	case "shadow-workflow":
 		return runShadowWorkflow(args[1:])
-	case "consumers", "check":
-		listConsumers := args[0] == "consumers"
-		fs := flag.NewFlagSet(args[0], flag.ContinueOnError)
-		filter := fs.String("consumer", "", "select one owner/repo")
-		human := fs.Bool("human", false, "show a readable summary instead of the default versioned JSON document")
-		var verbose bool
-		var discoverGaps bool
-		if !listConsumers {
-			fs.BoolVar(&verbose, "verbose", false, "stream full local logs to stderr")
-			fs.BoolVar(&discoverGaps, "discover-gaps", false, "suggest public Go consumers for modified exported symbols with 0 enrolled hits")
-			fs.Usage = func() {
-				fmt.Fprintln(fs.Output(), "Usage: commitkin check [--consumer owner/repo] [--human] [--verbose] [--discover-gaps]")
-				fmt.Fprintln(fs.Output(), "       commitkin check <owner/repo | dir> [flags]  (account-free check)")
-				fmt.Fprintln(fs.Output(), "Discover downstream apps and run their tests locally against the base and your changes in Docker.")
-				fmt.Fprintln(fs.Output(), "For account-free check options use commitkin check --public --help.")
-				fs.PrintDefaults()
-			}
-		} else {
-			fs.Usage = func() {
-				fmt.Fprintln(fs.Output(), "Usage: commitkin consumers [--consumer owner/repo] [--human]")
-				fmt.Fprintln(fs.Output(), "List visible downstream test targets and setup gaps without checking local readiness or running tests.")
-				fmt.Fprintln(fs.Output(), "Exit 0 for available targets without known gaps, 2 for partial, unavailable, empty or failed discovery.")
-				fs.PrintDefaults()
-			}
-		}
-		err := fs.Parse(args[1:])
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		var d discovery
-		if err == nil && fs.NArg() != 0 {
-			err = errors.New(usage)
-		}
-		if err == nil {
-			ctx = localOutput(ctx, verbose)
-			err = d.load(ctx, client, *filter)
-		}
-		if listConsumers {
-			return reportConsumers(d, *filter, *human, err)
-		}
-		r := result{Version: 1, Producer: d.producer, Consumers: []finding{}}
-		if err == nil {
-			if _, err = d.consumerScope(*filter); err == nil {
-				err = checkWithOptions(ctx, d, &r, discoverGaps)
-			}
-		}
-		if err != nil {
-			r.Error = err.Error()
-		}
-		if *human {
-			if r.APIChanges != nil {
-				fmt.Printf("Static Go API diff (%s): %d change(s) across %d package(s) (prioritization signal only, not a failure verdict)\n",
-					r.APIChanges.Module, len(r.APIChanges.Changes), len(r.APIChanges.ChangedPackages))
-			}
-			for _, f := range r.Consumers {
-				fmt.Printf("%s (%s): %s %s\n", f.Repository, f.Lockfile, f.Verdict, strings.TrimSpace(f.Reason+" "+f.Failure))
-				if f.StaticRisk != nil {
-					printStaticRisk(f.StaticRisk)
-				}
-				if f.BaseFailure != "" {
-					fmt.Printf("  Baseline: %s\n", f.BaseFailure)
-				}
-				printRetries(f.Retries)
-			}
-			for _, c := range r.Untested {
-				fmt.Printf("%s (%s): untested\n", c.Repository, c.Lockfile)
-			}
-			if len(r.SuggestedConsumers) > 0 {
-				fmt.Println("\nSuggested public Go consumers for uncovered API changes (static signal only):")
-				for _, s := range r.SuggestedConsumers {
-					fmt.Printf("  %s (%d stars) — %s\n", s.Repository, s.Stars, s.Reason)
-				}
-			}
-			if err == nil || r.Gaps != nil {
-				printGaps(r.Gaps)
-			}
-			if r.Error != "" {
-				fmt.Fprintln(os.Stderr, r.Error)
-			}
-		} else if json.NewEncoder(os.Stdout).Encode(r) != nil {
-			return 2
-		}
-		return r.exitCode()
 	default:
 		fmt.Fprintln(os.Stderr, usage)
 		return 2
 	}
+}
+
+func isConnectedCheckArgs(args []string) bool {
+	return hasFlagNamed(args, "connected", "consumer", "discover-gaps")
+}
+
+func hasFlagNamed(args []string, names ...string) bool {
+	for _, arg := range args {
+		if arg == "--" {
+			return false
+		}
+		if !strings.HasPrefix(arg, "-") || arg == "-" {
+			continue
+		}
+		key, _, _ := strings.Cut(strings.TrimLeft(arg, "-"), "=")
+		for _, want := range names {
+			if key == want {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func hasPositionalTarget(args []string) bool {
+	valueFlags := map[string]bool{
+		"ecosystem": true, "package": true, "base": true, "head": true,
+		"consumer-sha": true, "config": true, "expect-config": true,
+		"cache-dir": true, "image": true, "release": true,
+		"consumer-version": true, "producer-version": true, "consumer": true,
+	}
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		if arg == "--" {
+			return i+1 < len(args)
+		}
+		if !strings.HasPrefix(arg, "-") || arg == "-" {
+			return true
+		}
+		key, _, hasEq := strings.Cut(strings.TrimLeft(arg, "-"), "=")
+		if !hasEq && valueFlags[key] && i+1 < len(args) {
+			i++
+		}
+	}
+	return false
+}
+
+func runConnectedCommand(ctx context.Context, client *http.Client, listConsumers bool, args []string) int {
+	cmdName := "check"
+	if listConsumers {
+		cmdName = "consumers"
+	}
+	fs := flag.NewFlagSet(cmdName, flag.ContinueOnError)
+	filter := fs.String("consumer", "", "select one owner/repo")
+	human := fs.Bool("human", false, "show a readable summary instead of the default versioned JSON document")
+	var verbose bool
+	var discoverGaps bool
+	var connected bool
+	if !listConsumers {
+		fs.BoolVar(&connected, "connected", false, "check connected repositories using your Commitkin login")
+		fs.BoolVar(&verbose, "verbose", false, "stream full local logs to stderr")
+		fs.BoolVar(&discoverGaps, "discover-gaps", false, "suggest public Go consumers for modified exported symbols with 0 enrolled hits")
+		fs.Usage = func() {
+			fmt.Fprintln(fs.Output(), "Usage: commitkin check <owner/repo | dir> [flags]")
+			fmt.Fprintln(fs.Output(), "       commitkin check --connected [--consumer owner/repo] [--human] [--verbose] [--discover-gaps]")
+			fmt.Fprintln(fs.Output(), "Compare local changes against downstream apps in Docker.")
+			fs.PrintDefaults()
+		}
+	} else {
+		fs.Usage = func() {
+			fmt.Fprintln(fs.Output(), "Usage: commitkin consumers [--consumer owner/repo] [--human]")
+			fmt.Fprintln(fs.Output(), "List visible downstream test targets and setup gaps without checking local readiness or running tests.")
+			fmt.Fprintln(fs.Output(), "Exit 0 for available targets without known gaps, 2 for partial, unavailable, empty or failed discovery.")
+			fs.PrintDefaults()
+		}
+	}
+	err := fs.Parse(args)
+	if errors.Is(err, flag.ErrHelp) {
+		return 0
+	}
+	var d discovery
+	if err == nil && fs.NArg() != 0 {
+		err = errors.New(usage)
+	}
+	if err == nil {
+		ctx = localOutput(ctx, verbose)
+		err = d.load(ctx, client, *filter)
+		if err != nil && !listConsumers && !connected && err.Error() == loginHint {
+			err = errors.New("supply a consumer target (commitkin check <owner/repo | dir>), run commitkin discover, or " + loginHint + " for connected repositories")
+		}
+	}
+	if listConsumers {
+		return reportConsumers(d, *filter, *human, err)
+	}
+	r := result{Version: 1, Producer: d.producer, Consumers: []finding{}}
+	if err == nil {
+		if _, err = d.consumerScope(*filter); err == nil {
+			err = checkWithOptions(ctx, d, &r, discoverGaps)
+		}
+	}
+	if err != nil {
+		r.Error = err.Error()
+	}
+	if *human {
+		if r.APIChanges != nil {
+			fmt.Printf("Static Go API diff (%s): %d change(s) across %d package(s) (prioritization signal only, not a failure verdict)\n",
+				r.APIChanges.Module, len(r.APIChanges.Changes), len(r.APIChanges.ChangedPackages))
+		}
+		for _, f := range r.Consumers {
+			fmt.Printf("%s (%s): %s %s\n", f.Repository, f.Lockfile, f.Verdict, strings.TrimSpace(f.Reason+" "+f.Failure))
+			if f.StaticRisk != nil {
+				printStaticRisk(f.StaticRisk)
+			}
+			if f.BaseFailure != "" {
+				fmt.Printf("  Baseline: %s\n", f.BaseFailure)
+			}
+			printRetries(f.Retries)
+		}
+		for _, c := range r.Untested {
+			fmt.Printf("%s (%s): untested\n", c.Repository, c.Lockfile)
+		}
+		if len(r.SuggestedConsumers) > 0 {
+			fmt.Println("\nSuggested public Go consumers for uncovered API changes (static signal only):")
+			for _, s := range r.SuggestedConsumers {
+				fmt.Printf("  %s (%d stars) — %s\n", s.Repository, s.Stars, s.Reason)
+			}
+		}
+		if err == nil || r.Gaps != nil {
+			printGaps(r.Gaps)
+		}
+		if r.Error != "" {
+			fmt.Fprintln(os.Stderr, r.Error)
+		}
+	} else if json.NewEncoder(os.Stdout).Encode(r) != nil {
+		return 2
+	}
+	return r.exitCode()
 }
 
 func main() {

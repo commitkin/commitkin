@@ -199,7 +199,7 @@ class GoPublicDiscovery
 
   def run_go_analyzer(binary, payload)
     stdout, _stderr, status = Timeout.timeout(ANALYZER_TIMEOUT_SECONDS) do
-      Open3.capture3(binary, "discover", "--analyze-stdin", stdin_data: JSON.generate(payload))
+      Open3.capture3(binary, "go-discover", "--analyze-stdin", stdin_data: JSON.generate(payload))
     end
     return nil unless status.success?
 

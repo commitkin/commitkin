@@ -70,8 +70,8 @@ func parseDownstream(data []byte) (downstreamConfig, error) {
 	if c.Workdir != "." && !safePath(c.Workdir) {
 		return c, errors.New("expected a repository-relative workdir")
 	}
-	if len(c.Services) > 0 && !slices.Equal(c.Services, []string{"postgres:18"}) {
-		return c, errors.New("unsupported services, only [postgres:18] is available")
+	if err := validateDownstreamServices(c.Services); err != nil {
+		return c, err
 	}
 	if len(c.AptPackages) > 32 {
 		return c, errors.New("expected at most 32 apt_packages")
@@ -110,6 +110,53 @@ func parseDownstream(data []byte) (downstreamConfig, error) {
 	}
 	c.Dependencies = deps
 	return c, nil
+}
+
+var (
+	supportedPostgresServices = []string{"postgres:14", "postgres:15", "postgres:16", "postgres:17", "postgres:18"}
+	supportedRedisServices    = []string{"redis:7", "valkey:8"}
+)
+
+func validateDownstreamServices(services []string) error {
+	if len(services) > 2 {
+		return errors.New("expected at most 2 services (one postgres and one redis/valkey)")
+	}
+	var hasPG, hasRedis bool
+	for _, svc := range services {
+		switch {
+		case slices.Contains(supportedPostgresServices, svc):
+			if hasPG {
+				return errors.New("duplicate postgres service")
+			}
+			hasPG = true
+		case slices.Contains(supportedRedisServices, svc):
+			if hasRedis {
+				return errors.New("duplicate redis/valkey service")
+			}
+			hasRedis = true
+		default:
+			return fmt.Errorf("unsupported service %q; supported services are postgres:14..18, redis:7, valkey:8", svc)
+		}
+	}
+	return nil
+}
+
+func downstreamPostgresService(services []string) string {
+	for _, svc := range services {
+		if slices.Contains(supportedPostgresServices, svc) {
+			return svc
+		}
+	}
+	return ""
+}
+
+func downstreamRedisService(services []string) string {
+	for _, svc := range services {
+		if slices.Contains(supportedRedisServices, svc) {
+			return svc
+		}
+	}
+	return ""
 }
 
 func literalManifest(node *yaml.Node, depth int) bool {

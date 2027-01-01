@@ -1316,15 +1316,14 @@ func collectUncoveredModifiedGoSymbols(diff *goAPIDiff, risks []*goStaticRisk) [
 }
 
 func runDiscover(ctx context.Context, client *http.Client, args []string) int {
-	fs := flag.NewFlagSet("discover", flag.ContinueOnError)
+	fs := flag.NewFlagSet("go-discover", flag.ContinueOnError)
 	modPath := fs.String("module", "", "Go module path (e.g. github.com/spf13/cobra)")
 	limit := fs.Int("limit", defaultPublicGoDiscoveryLimit, "maximum diverse public consumers to select (1-15)")
 	symbolsFlag := fs.String("symbols", "", "comma-separated exported symbols to prioritize and gap-fill")
 	human := fs.Bool("human", false, "show a readable summary instead of JSON")
 	analyzeStdin := fs.Bool("analyze-stdin", false, "read pre-fetched candidate sources as JSON on stdin and analyze offline")
 	fs.Usage = func() {
-		fmt.Fprintln(fs.Output(), "Usage: commitkin discover --module <go-module-path> [--limit 10] [--symbols pkg.Sym,...] [--human]")
-		fmt.Fprintln(fs.Output(), "For account-free discovery use commitkin discover --package NAME --help.")
+		fmt.Fprintln(fs.Output(), "Usage: commitkin go-discover --module <go-module-path> [--limit 10] [--symbols pkg.Sym,...] [--human]")
 		fmt.Fprintln(fs.Output(), "Discover diverse public Go consumers via static AST/go/types analysis and Range-ZIP inspection.")
 		fs.PrintDefaults()
 	}
@@ -1340,7 +1339,7 @@ func runDiscover(ctx context.Context, client *http.Client, args []string) int {
 		report = analyzeGoDiscoveryFromStdin(os.Stdin)
 	} else {
 		if strings.TrimSpace(*modPath) == "" {
-			fmt.Fprintln(os.Stderr, "discover requires --module <go-module-path> or --analyze-stdin")
+			fmt.Fprintln(os.Stderr, "go-discover requires --module <go-module-path> or --analyze-stdin")
 			return 2
 		}
 		var targetSymbols []string

@@ -15,23 +15,51 @@ RAILS_DEFAULT_EXCLUDES = (
 
 
 def parse_test_command(tests):
+    if tests[:1] == ["bin/rspec"]:
+        return "rspec", False, tests[:1], tests[1:]
+    if tests[:3] == ["bundle", "exec", "rspec"]:
+        return "rspec", False, tests[:3], tests[3:]
     if len(tests) >= 2 and tests[0] == "bin/rails":
         rest = list(tests[1:])
-        rails = True
+        mode = "rails"
     elif len(tests) >= 4 and tests[:3] == ["bundle", "exec", "rails"]:
         rest = list(tests[3:])
-        rails = True
+        mode = "rails"
     else:
         args = list(tests[3:])
         flags = [args[0]] if args and args[0] in ("-Itest", "-Ilib:test") else []
-        return False, False, flags, args[len(flags):]
+        return "ruby", False, [*tests[:3], *flags], args[len(flags):]
 
     prepare_db = False
     if rest and rest[0] in ("db:test:prepare", "db:prepare"):
         prepare_db = True
         rest = rest[1:]
     require(rest and rest[0] == "test", "Unsupported Rails test command")
-    return rails, prepare_db, ["-Ilib:test"], rest[1:]
+    return mode, prepare_db, ["bundle", "exec", "ruby", "-Ilib:test"], rest[1:]
+
+
+def _rails_has_database(work):
+    if not (work / "config/application.rb").is_file():
+        return False
+    return (
+        (work / "config/database.yml").is_file()
+        or (work / "db/schema.rb").is_file()
+        or (work / "db/structure.sql").is_file()
+    )
+
+
+def resolve_rspec_targets(work, root, selectors):
+    resolved_root = root.resolve()
+    validated = []
+    for selector in selectors:
+        matches = sorted(work.glob(selector)) if "*" in selector else [work / selector]
+        require(matches, "Missing or invalid RSpec target")
+        for path in matches:
+            relative = str(path.relative_to(work)) if "*" in selector else selector
+            require((path.is_file() or path.is_dir()) and path.resolve().is_relative_to(resolved_root)
+                    and not relative.startswith("-"), "Missing or invalid RSpec target")
+            validated.append(relative)
+    return validated
 
 
 def _excluded_rails_default(rel_parts):
@@ -123,13 +151,24 @@ def test(selected):
             "Bundler selected a different target or changed other dependencies")
     installed = tree(root)
     ensure_git_checkout(ROOT)
-    rails, prepare_db, flags, selectors = parse_test_command(TESTS)
-    if prepare_db:
+    mode, prepare_db, entry, selectors = parse_test_command(TESTS)
+    if prepare_db or (mode == "rspec" and _rails_has_database(Path.cwd())):
         run("bundle", "exec", "rails", "db:test:prepare")
-    files = resolve_test_files(Path.cwd(), ROOT, selectors, rails)
-    result = subprocess.run(["bundle", "exec", "ruby", *flags, HELPER, "test", NAME, *(str(f) for f in files)],
-                            env=dict(os.environ, COMMITKIN_TARGET=str(root)))
-    record = json.loads(Path("/tmp/results.json").read_text())
-    require(result.returncode == int(bool(record["failed"])), "Incomplete Minitest run")
+    if mode == "rspec":
+        rspec_targets = resolve_rspec_targets(Path.cwd(), ROOT, selectors)
+        # RSpec reads global options before project .rspec requires, then CLI options.
+        result = subprocess.run(
+            [*entry, "--format", "CommitkinRSpecFormatter", *rspec_targets],
+            env=dict(os.environ, COMMITKIN_TARGET=str(root), COMMITKIN_RSPEC="1", XDG_CONFIG_HOME="/adapter"),
+        )
+        record = json.loads(Path("/tmp/results.json").read_text())
+        require(not record.get("dry_run"), "RSpec dry runs do not execute examples")
+        require(result.returncode == int(bool(record["failed"])), "Incomplete RSpec run")
+    else:
+        files = resolve_test_files(Path.cwd(), ROOT, selectors, mode == "rails")
+        result = subprocess.run([*entry, HELPER, "test", NAME, *(str(f) for f in files)],
+                                env=dict(os.environ, COMMITKIN_TARGET=str(root)))
+        record = json.loads(Path("/tmp/results.json").read_text())
+        require(result.returncode == int(bool(record["failed"])), "Incomplete Minitest run")
     require(tree(root) == installed and active == inspect(), "Installed gems changed")
     return dict(**record, version=active["version"], installed=installed, dependencies=active["dependencies"])

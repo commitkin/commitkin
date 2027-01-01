@@ -1,6 +1,81 @@
 require "json"
 require "bundler"
-require "/suite.rb"
+require "/suite.rb" unless ENV["COMMITKIN_RSPEC"] == "1"
+
+module CommitkinTargetTracker
+  def self.install!(framework: false)
+    @root = File.realpath(ENV.fetch("COMMITKIN_TARGET")) + "/"
+    @framework = framework
+    @preloaded = target_files
+    @requested = {}
+    return if !framework && @preloaded.empty?
+
+    consumer_root = File.realpath("/tmp/consumer") + "/"
+    requested = @requested
+    Kernel.prepend(Module.new do
+      define_method(:require) do |path|
+        result = super(path)
+        loc = caller_locations(1, 1).first&.absolute_path
+        if loc && File.exist?(loc) && File.realpath(loc).start_with?(consumer_root)
+          _, file = $LOAD_PATH.resolve_feature_path(path)
+          requested[File.realpath(file)] = true if file
+        end
+        result
+      end
+    end)
+  end
+
+  def self.target_files
+    $LOADED_FEATURES.select do |file|
+      file.start_with?(@root) && File.exist?(file) && File.realpath(file).start_with?(@root)
+    end
+  end
+
+  def self.loaded_in_process
+    target_files.select { |file| @requested[file] || (!@framework && !@preloaded.include?(file)) }
+  end
+end
+
+if ENV["COMMITKIN_RSPEC"] == "1"
+  require "rspec/core"
+  # RSpec loads some of its own components lazily, even for an empty example.
+  framework = %w[rspec-core rspec-support rspec-expectations rspec-mocks].any? do |gem|
+    Gem.loaded_specs[gem]&.full_gem_path == ENV.fetch("COMMITKIN_TARGET")
+  end
+  CommitkinTargetTracker.install!(framework: framework)
+
+  class CommitkinRSpecFormatter
+    RSpec::Core::Formatters.register self, :example_passed, :example_failed, :example_pending, :dump_summary
+
+    def initialize(_output)
+      @results = { passed: [], failed: [], skipped: [], failures: [] }
+    end
+
+    def example_passed(notification)
+      @results[:passed] << notification.example.id
+    end
+
+    def example_pending(notification)
+      @results[:skipped] << notification.example.id
+    end
+
+    def example_failed(notification)
+      ex = notification.example
+      @results[:failed] << ex.id
+      @results[:failures] << "#{ex.id}: #{ex.exception&.message}"
+    end
+
+    def dump_summary(_summary)
+      if RSpec.configuration.dry_run?
+        File.write("/tmp/results.json", JSON.generate(dry_run: true))
+        return
+      end
+      @results[:loaded] = CommitkinTargetTracker.loaded_in_process.uniq.sort.take(3)
+      File.write("/tmp/results.json", JSON.generate(@results))
+    end
+  end
+  return
+end
 
 mode, name = ARGV.shift(2)
 if mode == "inspect"
@@ -42,12 +117,6 @@ end
 
 require "minitest/autorun"
 class DownstreamReporter < Minitest::AbstractReporter
-  @preloaded = {}
-
-  def self.preloaded
-    @preloaded
-  end
-
   def self.minitest_plugin_init(options)
     Minitest.reporter << new
   end
@@ -69,15 +138,8 @@ class DownstreamReporter < Minitest::AbstractReporter
     end
   end
 
-  def self.loaded_in_process
-    root = File.realpath(ENV.fetch("COMMITKIN_TARGET")) + "/"
-    $LOADED_FEATURES.select do |file|
-      !preloaded[file] && file.start_with?(root) && File.exist?(file) && File.realpath(file).start_with?(root)
-    end
-  end
-
   def report
-    loaded = self.class.loaded_in_process
+    loaded = CommitkinTargetTracker.loaded_in_process
     Dir.glob("/tmp/commitkin-loaded-*.json").each do |path|
       loaded.concat(JSON.parse(File.read(path)))
       File.delete(path)
@@ -99,39 +161,13 @@ else
   Minitest.extensions << "commitkin"
 end
 
-target_root = File.realpath(ENV.fetch("COMMITKIN_TARGET")) + "/"
-consumer_root = File.realpath("/tmp/consumer") + "/"
-$LOADED_FEATURES.each do |file|
-  if file.start_with?(target_root) && File.realpath(file).start_with?(target_root)
-    DownstreamReporter.preloaded[file] = true
-  end
-end
-unless DownstreamReporter.preloaded.empty?
-  preloaded = DownstreamReporter.preloaded
-  Kernel.prepend(Module.new do
-    define_method(:require) do |path|
-      result = super(path)
-      loc = caller_locations(1, 1)&.first&.absolute_path
-      if loc && File.exist?(loc) && File.realpath(loc).start_with?(consumer_root)
-        req = path.to_s
-        $LOAD_PATH.each do |dir|
-          [ req, "#{req}.rb", "#{req}.so" ].each do |suffix|
-            candidate = File.expand_path(suffix, dir)
-            break if preloaded.delete(candidate)
-            preloaded.delete(File.realpath(candidate)) if File.exist?(candidate)
-          end
-        end
-      end
-      result
-    end
-  end)
-end
+CommitkinTargetTracker.install!
 ARGV.shift(ARGV.length).each { |file| require file }
 
 if defined?(ActiveSupport::Testing::Parallelization) &&
     ActiveSupport::Testing::Parallelization.respond_to?(:run_cleanup_hook)
   ActiveSupport::Testing::Parallelization.run_cleanup_hook do
-    loaded = DownstreamReporter.loaded_in_process
+    loaded = CommitkinTargetTracker.loaded_in_process
     File.write("/tmp/commitkin-loaded-#{Process.pid}.json", JSON.generate(loaded)) unless loaded.empty?
   end
 end

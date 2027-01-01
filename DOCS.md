@@ -73,11 +73,11 @@ For Go comparisons, Commitkin runs a deterministic offline Go AST and `go/types`
 
 #### Automatic public Go consumer discovery
 
-When you register a public Go library, Commitkin asynchronously discovers and ranks a diverse set of public Go repositories that depend on your module and presents them as **Suggested public Go consumers** on the package page. You can also run discovery directly from the CLI with `commitkin discover` or enable on-demand gap suggestions during local checks with `commitkin check --discover-gaps`.
+When you register a public Go library, Commitkin asynchronously discovers and ranks a diverse set of public Go repositories that depend on your module and presents them as **Suggested public Go consumers** on the package page. Use `commitkin go-discover` for static Go analysis or `commitkin check --discover-gaps` for on-demand gap suggestions during connected checks. For offline discovery across local checkouts, run `commitkin discover --local ~/projects` from the library checkout.
 
 ```sh
-commitkin discover --module github.com/spf13/cobra --limit 10 --human
-commitkin discover --module github.com/spf13/cobra --symbols github.com/spf13/cobra.Command.ExecuteContext
+commitkin go-discover --module example.org/measures --limit 10 --human
+commitkin go-discover --module example.org/measures --symbols example.org/measures.Convert
 commitkin check --discover-gaps --human
 ```
 

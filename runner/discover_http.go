@@ -22,6 +22,8 @@ import (
 
 const (
 	defaultRubyGemsBase     = "https://rubygems.org"
+	defaultCratesIOBase     = "https://crates.io"
+	defaultEcosysteMsBase   = "https://packages.ecosyste.ms"
 	defaultGitHubRawBase    = "https://raw.githubusercontent.com"
 	discoverHTTPTimeout     = 20 * time.Second
 	discoverAPIBodyLimit    = 4 << 20
@@ -29,6 +31,7 @@ const (
 	discoverCacheSearchTTL  = 6 * time.Hour
 	discoverCacheRepoTTL    = 1 * time.Hour
 	discoverRubyGemsSpacing = 120 * time.Millisecond
+	discoverCratesIOSpacing = time.Second
 )
 
 var discoverAllowedHosts = map[string]bool{
@@ -66,6 +69,8 @@ type discoverCacheEntry struct {
 type discoveryHTTPClient struct {
 	Client                 *http.Client
 	RubyGemsBase           string
+	CratesIOBase           string
+	EcosysteMsBase         string
 	GitHubBase             string
 	GitHubRawBase          string
 	GitHubToken            string
@@ -73,9 +78,11 @@ type discoveryHTTPClient struct {
 	NoCache                bool
 	AllowInsecureTestHosts bool
 	RubyGemsMinSpacing     time.Duration
+	CratesIOMinSpacing     time.Duration
 
 	mu               sync.Mutex
 	rubyGemsLastReq  time.Time
+	cratesIOLastReq  time.Time
 	githubSearchLast time.Time
 	sourceRequests   map[string]*atomic.Int64
 	sourceCacheHits  map[string]*atomic.Int64
@@ -91,12 +98,15 @@ func newDiscoveryHTTPClient(client *http.Client, token, cacheDir string, noCache
 	return &discoveryHTTPClient{
 		Client:             client,
 		RubyGemsBase:       defaultRubyGemsBase,
+		CratesIOBase:       defaultCratesIOBase,
+		EcosysteMsBase:     defaultEcosysteMsBase,
 		GitHubBase:         defaultGitHubAPIBase,
 		GitHubRawBase:      defaultGitHubRawBase,
 		GitHubToken:        token,
 		CacheDir:           cacheDir,
 		NoCache:            noCache,
 		RubyGemsMinSpacing: discoverRubyGemsSpacing,
+		CratesIOMinSpacing: discoverCratesIOSpacing,
 		sourceRequests:     map[string]*atomic.Int64{},
 		sourceCacheHits:    map[string]*atomic.Int64{},
 	}
@@ -113,6 +123,12 @@ func defaultDiscoverCacheDir() string {
 func (c *discoveryHTTPClient) withDefaults() *discoveryHTTPClient {
 	if c.RubyGemsBase == "" {
 		c.RubyGemsBase = defaultRubyGemsBase
+	}
+	if c.CratesIOBase == "" {
+		c.CratesIOBase = defaultCratesIOBase
+	}
+	if c.EcosysteMsBase == "" {
+		c.EcosysteMsBase = defaultEcosysteMsBase
 	}
 	if c.GitHubBase == "" {
 		c.GitHubBase = defaultGitHubAPIBase
@@ -169,7 +185,7 @@ func (c *discoveryHTTPClient) allowedHost(u *url.URL) bool {
 		return true
 	}
 	if c.AllowInsecureTestHosts {
-		for _, base := range []string{c.RubyGemsBase, c.GitHubBase, c.GitHubRawBase} {
+		for _, base := range []string{c.RubyGemsBase, c.CratesIOBase, c.EcosysteMsBase, c.GitHubBase, c.GitHubRawBase} {
 			if parsed, err := url.Parse(base); err == nil && strings.EqualFold(parsed.Host, u.Host) {
 				return true
 			}
@@ -191,6 +207,28 @@ func (c *discoveryHTTPClient) paceRubyGems(ctx context.Context) error {
 		return nil
 	}
 	c.rubyGemsLastReq = c.rubyGemsLastReq.Add(spacing)
+	c.mu.Unlock()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(wait):
+		return nil
+	}
+}
+
+func (c *discoveryHTTPClient) paceCratesIO(ctx context.Context) error {
+	spacing := c.CratesIOMinSpacing
+	if spacing <= 0 {
+		return nil
+	}
+	c.mu.Lock()
+	wait := time.Until(c.cratesIOLastReq.Add(spacing))
+	if wait <= 0 {
+		c.cratesIOLastReq = time.Now()
+		c.mu.Unlock()
+		return nil
+	}
+	c.cratesIOLastReq = c.cratesIOLastReq.Add(spacing)
 	c.mu.Unlock()
 	select {
 	case <-ctx.Done():
@@ -287,8 +325,12 @@ func (c *discoveryHTTPClient) get(ctx context.Context, source, rawURL string, ex
 		if err != nil || !c.allowedHost(parsed) {
 			return 0, nil, nil, "", fmt.Errorf("disallowed discovery host for %q", curURL)
 		}
-		if source == "rubygems" {
+		if strings.EqualFold(parsed.Hostname(), "rubygems.org") {
 			if err := c.paceRubyGems(ctx); err != nil {
+				return 0, nil, nil, "", err
+			}
+		} else if strings.EqualFold(parsed.Hostname(), "crates.io") {
+			if err := c.paceCratesIO(ctx); err != nil {
 				return 0, nil, nil, "", err
 			}
 		}
@@ -296,7 +338,7 @@ func (c *discoveryHTTPClient) get(ctx context.Context, source, rawURL string, ex
 		if err != nil {
 			return 0, nil, nil, "", err
 		}
-		req.Header.Set("User-Agent", "commitkin/"+version)
+		req.Header.Set("User-Agent", "commitkin/"+version+" (+https://github.com/commitkin/commitkin)")
 		for k, v := range extraHeaders {
 			req.Header.Set(k, v)
 		}
@@ -351,7 +393,7 @@ func (c *discoveryHTTPClient) get(ctx context.Context, source, rawURL string, ex
 
 		if cacheTTL > 0 && (resp.StatusCode == http.StatusOK || resp.StatusCode == http.StatusNotFound) {
 			savedHeaders := map[string]string{}
-			for _, k := range []string{"Content-Type", "X-RateLimit-Remaining", "X-RateLimit-Reset"} {
+			for _, k := range []string{"Content-Type", "Total-Count", "X-RateLimit-Remaining", "X-RateLimit-Reset"} {
 				if v := resp.Header.Get(k); v != "" {
 					savedHeaders[k] = v
 				}

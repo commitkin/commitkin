@@ -29,6 +29,10 @@ func consumerSourcesLabel(sources []string) string {
 			labels = append(labels, "Topic")
 		case "rubygems":
 			labels = append(labels, "RubyGems")
+		case "crates_io":
+			labels = append(labels, "crates.io")
+		case "ecosystems":
+			labels = append(labels, "Registry")
 		default:
 			labels = append(labels, s)
 		}
@@ -44,12 +48,83 @@ func consumerStatusLabel(c discoveredConsumer) string {
 	case "configured":
 		return "Configured"
 	case "inferred":
+		if c.ConfigSource == "ci" {
+			return "Setup inferred (CI)"
+		}
 		return "Setup inferred"
 	case "unsupported":
+		if r := shortStatusReason(c.Unsupported, c.Gaps); r != "" {
+			return "Unsupported (" + r + ")"
+		}
 		return "Unsupported"
 	default:
+		if r := shortStatusReason("", c.Gaps); r != "" {
+			return "Insufficient (" + r + ")"
+		}
 		return "Insufficient"
 	}
+}
+
+func shortStatusReason(primary string, gaps []string) string {
+	raw := strings.TrimSpace(primary)
+	if raw == "" && len(gaps) > 0 {
+		raw = strings.TrimSpace(gaps[0])
+	}
+	if raw == "" {
+		return ""
+	}
+	lower := strings.ToLower(raw)
+	switch {
+	case strings.Contains(lower, "no gemfile.lock"):
+		return "no Gemfile.lock"
+	case strings.Contains(lower, "cargo.lock"):
+		return "no Cargo.lock"
+	case strings.Contains(lower, "package-lock.json"):
+		return "no package-lock.json"
+	case strings.Contains(lower, "go.sum"):
+		return "no go.sum"
+	case strings.Contains(lower, "system test"):
+		return "system tests only"
+	case strings.Contains(lower, "mysql2"):
+		return "mysql2"
+	case strings.Contains(lower, "trilogy"):
+		return "trilogy"
+	case strings.Contains(lower, "unsupported service"):
+		if start := strings.IndexByte(raw, '"'); start >= 0 {
+			if end := strings.IndexByte(raw[start+1:], '"'); end > 0 {
+				return "service " + raw[start+1:start+1+end]
+			}
+		}
+		return "unsupported service"
+	case strings.Contains(lower, "archived"):
+		return "archived"
+	case strings.Contains(lower, "not found (http 404)"):
+		return "repo not found"
+	case strings.Contains(lower, "no github source repository"):
+		return "no GitHub URL"
+	case strings.Contains(lower, "no test files") || strings.Contains(lower, "no minitest or rspec"):
+		return "no tests"
+	case strings.Contains(lower, "default branch at"):
+		return "default branch mismatch"
+	case strings.Contains(lower, "workspaces"):
+		return "workspaces"
+	case strings.Contains(lower, "vendor/"):
+		return "vendored"
+	case strings.Contains(lower, "replace directive"):
+		return "go.mod replace"
+	case strings.Contains(lower, "nightly"):
+		return "nightly Rust"
+	case strings.Contains(lower, "vitest"):
+		return "vitest"
+	case strings.Contains(lower, "jest"):
+		return "jest"
+	case strings.Contains(lower, "mocha"):
+		return "mocha"
+	}
+	if len(raw) > 36 {
+		return raw[:33] + "..."
+	}
+	return raw
 }
 
 func (r autoDiscoverReport) printHuman() {
@@ -71,7 +146,7 @@ func (r autoDiscoverReport) printHuman() {
 			}
 		default:
 			if s.Incomplete {
-				note = " (truncated to inspection limit)"
+				note = fmt.Sprintf(" (%d inspected, incomplete)", s.Inspected)
 			}
 		}
 		if s.Status == "unavailable" {
@@ -137,7 +212,7 @@ func (c discoveredConsumer) suggestedCheck() string {
 	if c.LocalPath != "" {
 		target = shellQuoteArg(c.LocalPath)
 	} else if c.Repository != "" {
-		target = "--public --consumer " + shellQuoteArg(c.Repository) + " --consumer-sha " + shellQuoteArg(c.Revision)
+		target = shellQuoteArg(c.Repository) + " --consumer-sha " + shellQuoteArg(c.Revision)
 	} else {
 		return ""
 	}

@@ -38,6 +38,8 @@ type environment struct {
 	Postgres         string `json:"postgres,omitempty"`
 	PostgresConfig   string `json:"postgres_config,omitempty"`
 	PostgresPlatform string `json:"postgres_platform,omitempty"`
+	Redis            string `json:"redis,omitempty"`
+	RedisPlatform    string `json:"redis_platform,omitempty"`
 	Platform         string `json:"platform,omitempty"`
 }
 

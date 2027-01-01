@@ -103,7 +103,7 @@ func TestCIReportsTheFailureCode(t *testing.T) {
 
 func TestPostgresRunsWithoutExtraPrivileges(t *testing.T) {
 	args := postgresArgs("db", "label", "net", "secret", "postgres:18")
-	for _, flag := range []string{"--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=256", "--memory=1g", "POSTGRES_PASSWORD=secret"} {
+	for _, flag := range []string{"--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=256", "--memory=1g", "POSTGRES_PASSWORD=secret", "/var/lib/postgresql", "PGDATA=/var/lib/postgresql/commitkin"} {
 		if !slices.Contains(args, flag) {
 			t.Fatalf("missing %s in %v", flag, args)
 		}

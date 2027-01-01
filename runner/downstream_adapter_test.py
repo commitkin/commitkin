@@ -144,18 +144,26 @@ class CratesHelperTest(unittest.TestCase):
 
 
 class GemsHelperTest(unittest.TestCase):
-    def test_parse_test_command_handles_rails_and_ruby_forms(self):
+    def test_parse_test_command_handles_rails_ruby_and_rspec_forms(self):
         self.assertEqual(
             gems.parse_test_command(["bin/rails", "db:test:prepare", "test"]),
-            (True, True, ["-Ilib:test"], []),
+            ("rails", True, ["bundle", "exec", "ruby", "-Ilib:test"], []),
         )
         self.assertEqual(
             gems.parse_test_command(["bundle", "exec", "rails", "test", "test/models"]),
-            (True, False, ["-Ilib:test"], ["test/models"]),
+            ("rails", False, ["bundle", "exec", "ruby", "-Ilib:test"], ["test/models"]),
         )
         self.assertEqual(
             gems.parse_test_command(["bundle", "exec", "ruby", "-Ilib:test", "test/**/*_test.rb"]),
-            (False, False, ["-Ilib:test"], ["test/**/*_test.rb"]),
+            ("ruby", False, ["bundle", "exec", "ruby", "-Ilib:test"], ["test/**/*_test.rb"]),
+        )
+        self.assertEqual(
+            gems.parse_test_command(["bundle", "exec", "rspec", "spec/models"]),
+            ("rspec", False, ["bundle", "exec", "rspec"], ["spec/models"]),
+        )
+        self.assertEqual(
+            gems.parse_test_command(["bin/rspec"]),
+            ("rspec", False, ["bin/rspec"], []),
         )
 
     def test_resolve_test_files_for_rails_excludes_system_and_expands_dirs(self):
@@ -237,6 +245,81 @@ class GemsHelperTest(unittest.TestCase):
             self.assertEqual(calls[4][:6], ["bundle", "exec", "ruby", "-Ilib:test", gems.HELPER, "test"])
             self.assertIn(str(test_file), calls[4])
             self.assertEqual(out["passed"], ["InvoiceTest#test_ok"])
+
+    def test_rspec_runs_rails_db_prepare_and_formatter(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            root = base / "consumer"
+            gem_root = base / "gem"
+            root.mkdir()
+            gem_root.mkdir()
+            (gem_root / "lib.rb").write_text("module ExampleGem; end\n")
+            (root / ".git").mkdir()
+            (root / "config").mkdir()
+            (root / "config/application.rb").write_text("module App; end\n")
+            (root / "config/database.yml").write_text("test:\n  adapter: postgresql\n")
+            (root / "spec/models").mkdir(parents=True)
+            (root / "spec/models/invoice_spec.rb").write_text("# spec\n")
+
+            calls = []
+
+            def fake_run(*args):
+                calls.append(list(args))
+                return ""
+
+            def fake_subproc(cmd, env=None):
+                calls.append(list(cmd))
+                self.assertEqual(env.get("COMMITKIN_RSPEC"), "1")
+                self.assertEqual(env["XDG_CONFIG_HOME"], "/adapter")
+                self.assertEqual((ADAPTER_DIR / "rspec/options").read_text().strip(), "--require " + gems.HELPER)
+                Path("/tmp/results.json").write_text(json.dumps({
+                    "passed": ["./spec/models/invoice_spec.rb[1:1]"],
+                    "failed": [],
+                    "skipped": [],
+                    "failures": [],
+                    "loaded": [str(gem_root / "lib.rb")],
+                }))
+                return types.SimpleNamespace(returncode=0)
+
+            active = {"version": "1.0.0", "registry": True, "root": str(gem_root), "dependencies": "dep-hash"}
+            cwd = Path.cwd()
+            os.chdir(root)
+            try:
+                with (
+                    mock.patch.object(gems, "ROOT", root),
+                    mock.patch.object(gems, "NAME", "example-gem"),
+                    mock.patch.object(gems, "CHANGE", base / "missing.gem"),
+                    mock.patch.object(gems, "TESTS", ["bundle", "exec", "rspec", "spec/models"]),
+                    mock.patch.object(gems, "inspect", return_value=active),
+                    mock.patch.object(gems, "run", side_effect=fake_run),
+                    mock.patch.object(gems.subprocess, "run", side_effect=fake_subproc),
+                ):
+                    out = gems.test("1.0.0")
+            finally:
+                os.chdir(cwd)
+                Path("/tmp/results.json").unlink(missing_ok=True)
+
+            self.assertEqual(calls[0], ["bundle", "exec", "rails", "db:test:prepare"])
+            self.assertEqual(calls[1], ["bundle", "exec", "rspec", "--format", "CommitkinRSpecFormatter", "spec/models"])
+            self.assertEqual(out["passed"], ["./spec/models/invoice_spec.rb[1:1]"])
+
+    def test_rspec_expands_globs_and_validates_each_match(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve() / "consumer"
+            specs = root / "spec/models"
+            specs.mkdir(parents=True)
+            for name in ("rates_spec.rb", "invoice_spec.rb"):
+                (specs / name).touch()
+            selectors = ["spec/models/*_spec.rb"]
+            self.assertEqual(gems.resolve_rspec_targets(root, root, selectors),
+                             ["spec/models/invoice_spec.rb", "spec/models/rates_spec.rb"])
+            with self.assertRaisesRegex(ValueError, "invalid RSpec target"):
+                gems.resolve_rspec_targets(root, root, ["spec/missing/*_spec.rb"])
+            outside = root.parent / "outside_spec.rb"
+            outside.touch()
+            (specs / "outside_spec.rb").symlink_to(outside)
+            with self.assertRaisesRegex(ValueError, "invalid RSpec target"):
+                gems.resolve_rspec_targets(root, root, selectors)
 
 
 if __name__ == "__main__":

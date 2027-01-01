@@ -3,6 +3,9 @@ GEM
   specs:
     minitest (5.26.2)
     rake (13.3.1)
+    rspec-core (3.13.8)
+      rspec-support (~> 3.13.0)
+    rspec-support (3.13.9)
 
 PLATFORMS
   ruby
@@ -10,10 +13,13 @@ PLATFORMS
 DEPENDENCIES
   minitest (= 5.26.2)
   rake (= 13.3.1)
+  rspec-core (= 3.13.8)
 
 CHECKSUMS
   minitest (5.26.2) sha256=f021118a6185b9ba9f5af71f2ba103ad770c75afde9f2ab8da512677c550cde3
   rake (13.3.1) sha256=8c9e89d09f66a26a01264e7e3480ec0607f0c497a861ef16063604b1b08eb19c
+  rspec-core (3.13.8) sha256=668c4355ef6a5c85401f3225a5248b3eadc652453c783f3dbd0b0b265e5dd2de
+  rspec-support (3.13.9) sha256=942b5319ecb5495e0d0e90a6a21f74907020d5d1641bc9a4a12d559a391e93e1
 
 BUNDLED WITH
   4.0.20

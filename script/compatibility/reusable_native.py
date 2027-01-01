@@ -84,7 +84,7 @@ impl Version {
 
 def ruby():
     name, version = "rake", "13.3.1"
-    app = {"Gemfile": f'source "https://rubygems.org"\ngem "rake", "{version}", require: false\ngem "minitest", "5.26.2"\n',
+    app = {"Gemfile": f'source "https://rubygems.org"\ngem "rake", "{version}", require: false\ngem "minitest", "5.26.2"\ngem "rspec-core", "3.13.8"\n',
            "Gemfile.lock": (LOCKS / "Gemfile.lock").read_text()}
     producer = {"rake.gemspec": f"""Gem::Specification.new do |s|
   s.name = "rake"
@@ -122,11 +122,12 @@ def demo(binary, root, fixture):
             target.write_text(text)
     commit(consumer, "Invoice tests")
     base = commit(library, "Working fixture")
-    common = ["--ecosystem", eco, "--consumer-dir", str(consumer), "--package", name]
+    init_args = ["--ecosystem", eco, "--dir", str(consumer), "--package", name]
+    target_args = [str(consumer), "--ecosystem", eco, "--package", name]
     execution = ["--allow-setup", "--release", version, "--cache-dir", str(root / "cache")]
 
     def check(expected, *args):
-        result = subprocess.run([binary, *args, *common], cwd=library, text=True, stdout=subprocess.PIPE)
+        result = subprocess.run([binary, *args], cwd=library, text=True, stdout=subprocess.PIPE)
         print(result.stdout.strip(), flush=True)
         report = json.loads(result.stdout)
         code = {"pass": 0, "discovered": 0, "written": 0, "preview": 0, "regression": 1}.get(expected, 2)
@@ -134,13 +135,13 @@ def demo(binary, root, fixture):
             raise RuntimeError(f"{eco}: expected {expected}, got {report['verdict']}")
         return report
 
-    preview = check("preview", "init")
-    assert check("written", "init", "--write")["preview"] == preview["preview"]
+    preview = check("preview", "init", *init_args)
+    assert check("written", "init", "--write", *init_args)["preview"] == preview["preview"]
     commit(consumer, "Offer invoice tests")
-    target = check("discovered", "discover")["targets"][0]
-    execution += ["--expect-config", target["config_sha256"]]
-    check("pass", "verify", *execution)
-    compare = ["check", "--consumer", "example/invoices", *execution]
+    discovered = check("discovered", "discover", "--local", str(root), "--ecosystem", eco, "--package", name)
+    execution += ["--expect-config", discovered["consumers"][0]["config_sha256"]]
+    check("pass", "verify", *target_args, *execution)
+    compare = ["check", *target_args, *execution]
     (library / source).write_text(good + "\n")
     check("pass", *compare)
     (library / source).write_text(bad)
@@ -149,9 +150,9 @@ def demo(binary, root, fixture):
     assert [a["status"] for a in regression["execution"]["attempts"]] == ["pass", "fail", "fail", "pass"]
     assert not git(consumer, "status", "--porcelain")
     (consumer / path).write_text(empty)
-    missing = check("setup_error", "verify", "--offline-setup", *execution)
+    missing = check("setup_error", "verify", *target_args, "--offline-setup", *execution)
     assert "no matching cached" in missing["error"]
-    check("skipped", "verify", *execution)
+    check("skipped", "verify", *target_args, *execution)
     unused = {
         "npm": "import {test} from 'node:test'; test('unrelated', () => {});",
         "ruby": 'Bundler.require\nclass InvoiceTest < Minitest::Test\n  def test_one\n    assert true\n  end\nend\n',
@@ -159,7 +160,7 @@ def demo(binary, root, fixture):
         "rust": "#[test]\nfn version() {}\n",
     }
     (consumer / path).write_text(unused[eco])
-    check("unverified_load", "verify", *execution)
+    check("unverified_load", "verify", *target_args, *execution)
     if eco == "ruby":
         check("unverified_load", *compare)
         gemfile = consumer / "Gemfile"
@@ -173,7 +174,7 @@ def demo(binary, root, fixture):
         # A skipped entry cannot supply load evidence for another entry's tests.
         skipped = consumer / "test/skipped.test.js"
         skipped.write_text("import 'is-number';\n" + empty)
-        check("unverified_load", "verify", *execution)
+        check("unverified_load", "verify", *target_args, *execution)
         skipped.unlink()
 
         # npm ci can leave no node_modules when only the root package is locked.
@@ -206,8 +207,45 @@ for (const label of ['units', 'price']) {
     (consumer / path).write_text(test)
     wrong = list(execution)
     wrong[wrong.index(version)] = "v0.0.1" if eco == "go" else "0.0.1"
-    assert "Wrong upstream release" in check("setup_error", "verify", *wrong)["error"]
+    assert "Wrong upstream release" in check("setup_error", "verify", *target_args, *wrong)["error"]
     assert not git(consumer, "status", "--porcelain")
+    if eco == "ruby":
+        (consumer / "bin").mkdir()
+        binstub = consumer / "bin/rspec"
+        binstub.write_text("""#!/usr/bin/env ruby
+require "bundler/setup"
+ENV["INVOICE_SETUP"] = "1"
+load Gem.bin_path("rspec-core", "rspec")
+""")
+        binstub.chmod(0o755)
+        (consumer / "spec").mkdir()
+        (consumer / "spec/spec_helper.rb").write_text('require "rake/version"\n')
+        spec = consumer / "spec/invoice_spec.rb"
+        spec.write_text(f"""RSpec.describe "invoice" do
+  it("loads the selected release") {{ raise unless ENV["INVOICE_SETUP"] == "1" && Rake::VERSION == "{version}" }}
+end
+""")
+        options = consumer / ".rspec"
+        options.write_text("--require spec_helper\n")
+        (consumer / ".commitkin.yml").write_text("""version: 1
+ecosystem: ruby
+setup:
+  - bundle install
+dependencies:
+  rake: bin/rspec spec/*_spec.rb
+  rspec-core: bundle exec rspec
+""")
+        verify = ["verify", *target_args, "--allow-setup", "--release", version]
+        check("pass", *verify)
+        spec.write_text('RSpec.describe("invoice") { it("runs") { raise unless Rake::VERSION } }\n')
+        framework = ["verify", str(consumer), "--package", "rspec-core", "--allow-setup"]
+        check("unverified_load", *framework)
+        (consumer / "spec/spec_helper.rb").write_text('require "rspec/core"\nrequire "rake/version"\n')
+        check("pass", *framework)
+        options.write_text("--require spec_helper\n--dry-run\n")
+        spec.write_text('RSpec.describe("invoice") { it("fails") { raise "failure" } }\n')
+        dry = check("inconclusive", *verify)
+        assert "RSpec dry runs" in dry["error"]
 
 
 if __name__ == "__main__":

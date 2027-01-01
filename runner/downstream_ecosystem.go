@@ -442,6 +442,17 @@ func nativeArgs(eco string, args []string, setup bool) ([]string, error) {
 			}
 		}
 		return args, nil
+	case eco == "ruby" && (len(args) >= 1 && args[0] == "bin/rspec" || len(args) >= 3 && args[0] == "bundle" && args[1] == "exec" && args[2] == "rspec"):
+		rest = args[1:]
+		if args[0] == "bundle" {
+			rest = args[3:]
+		}
+		for _, sel := range rest {
+			if !testPath.MatchString(sel) || strings.HasPrefix(sel, "-") || path.IsAbs(sel) || strings.Contains(sel, "..") {
+				return nil, errors.New("expected repository-relative RSpec file or directory selectors")
+			}
+		}
+		return args, nil
 	case eco == "rust" && len(args) >= 2 && args[0] == "cargo" && args[1] == "test":
 		rest = args[2:]
 		positional := false

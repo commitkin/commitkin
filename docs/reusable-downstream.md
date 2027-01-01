@@ -42,7 +42,7 @@ dependencies:
   example-rates: npm test
 ```
 
-Use one ecosystem, one shared setup and one test command per package. Pass `--ecosystem` with `npm`, `python`, `go`, `rust` or `ruby`. Quote numeric runtime strings and scoped package keys. The optional `workdir` is relative to the consumer root and applies to installation and tests. The optional `services: [postgres:18]` adds a fresh database and sets `DATABASE_URL`, `PGHOST`, `PGPORT`, `PGUSER` and `PGPASSWORD` for each test attempt. Review and pull that image separately. Setup runs without this service. The optional `apt_packages` list installs validated Debian Bookworm system packages (such as `libpq-dev` or `libvips`) into a locally layered image built from the reviewed base image with an empty build context; setup and tests still run as non-root on a read-only root filesystem.
+Use one ecosystem, one shared setup and one test command per package. Pass `--ecosystem` with `npm`, `python`, `go`, `rust` or `ruby`. Quote numeric runtime strings and scoped package keys. The optional `workdir` is relative to the consumer root and applies to installation and tests. The optional `services` list supports `postgres:14`–`postgres:18` (adding a fresh database with `DATABASE_URL`, `PGHOST`, `PGPORT`, `PGUSER`, and `PGPASSWORD`) and `redis:7` / `valkey:8` (adding `REDIS_URL=redis://redis:6379/0`) for each test attempt. Review and pull service images separately; setup runs without services. The optional `apt_packages` list installs validated Debian Bookworm system packages (such as `libpq-dev`, `libvips`, or `postgresql-client` for `db/structure.sql`) into a locally layered image built from the reviewed base image with an empty build context; setup and tests still run as non-root on a read-only root filesystem.
 
 | Ecosystem | Default image | Setup | Full suite or scoped command |
 | --- | --- | --- | --- |
@@ -50,11 +50,11 @@ Use one ecosystem, one shared setup and one test command per package. Pass `--ec
 | Python | `python:3.12-bookworm` | `pip install -e ".[test]"` | `pytest` or `python -m pytest tests/test_invoice.py` |
 | Go | `golang:1.27.5-bookworm` | `go mod download` | `go test ./...` or `go test -run TestInvoice ./billing` |
 | Rust | `rust:1.100.1-bookworm` | `cargo fetch --locked` | `cargo test` or `cargo test --test invoice` |
-| Ruby | `ruby:4.0.10-bookworm` | `bundle install` | `bin/rails db:test:prepare test`, `bundle exec ruby -Ilib:test test/**/*_test.rb`, or `bundle exec ruby -Itest test/invoice_test.rb` |
+| Ruby | `ruby:4.0.10-bookworm` | `bundle install` | `bin/rails db:test:prepare test`, `bundle exec rspec`, `bin/rspec`, or `bundle exec ruby -Ilib:test test/**/*_test.rb` |
 
-Use literal commands. The file accepts up to 128 dependencies, one setup command (up to 32 for pip) and 512 bytes per command. Unknown fields, expressions, chained commands and unsupported options are errors. For Rails apps, `bin/rails [db:test:prepare] test [selectors...]` (or `bundle exec rails ...`) runs `db:test:prepare` when requested and executes non-system Minitest files under `test/` (excluding `test/system/`).
+Use literal commands. The file accepts up to 128 dependencies, one setup command (up to 32 for pip) and 512 bytes per command. Unknown fields, expressions, chained commands and unsupported options are errors. For Rails apps, `bin/rails [db:test:prepare] test [selectors...]` (or `bundle exec rails ...`) runs `db:test:prepare` when requested and executes non-system Minitest files under `test/` (excluding `test/system/`). For RSpec, Commitkin runs the selected `bundle exec rspec` or `bin/rspec` entry point. Selectors can be files, directories or globs such as `spec/models/*_spec.rb`. Rails apps with a database run `db:test:prepare` first. A dry run produces an inconclusive result because it executes no examples.
 
-The maintained file takes priority, even if invalid or missing the selected dependency. Without it, `--recipes FILE` can supply a [verified setup recipe](../DOCS.md#shared-setup-registry) for that repository, package and exact revision. A stale match is a gap. If a recipe matches any requested package, review that package separately. Otherwise `init` prefers existing GitHub Actions workflows (including `services: [postgres:18]` and runtime version settings), then fills in runtime versions and test commands from project manifests and directory structure (`.nvmrc`, `.python-version`, `go.mod`, `rust-toolchain.toml`, `.ruby-version`, `Gemfile.lock`, `config/database.yml`, `test/`). Unsupported requirements—such as unsupported CI services, RSpec-only or browser-system-test-only Ruby suites, non-`node --test` npm runners, or workspace/vendored manifests—are reported directly instead of generating broken defaults. Review the directory, runtime, matrix, dependency versions and test selection. Suggestions alone never authorize a run.
+The maintained file takes priority, even if invalid or missing the selected dependency. Without it, `--recipes FILE` can supply a [verified setup recipe](../DOCS.md#shared-setup-registry) for that repository, package and exact revision. A stale match is a gap. If a recipe matches any requested package, review that package separately. Otherwise `init` prefers existing GitHub Actions workflows (including `services`, `apt_packages`, and runtime version settings), then fills in runtime versions and test commands from project manifests and directory structure (`.nvmrc`, `.python-version`, `go.mod`, `rust-toolchain.toml`, `.ruby-version`, `Gemfile.lock`, `config/database.yml`, `db/structure.sql`, `test/`, `spec/`). Unsupported requirements—such as unsupported CI services, browser-system-test-only Ruby suites, non-`node --test` npm runners, or workspace/vendored manifests—are reported directly instead of generating broken defaults. Review the directory, runtime, matrix, dependency versions and test selection. Suggestions alone never authorize a run.
 
 ## Discover and verify
 
@@ -69,37 +69,31 @@ commitkin discover --github --local ~/projects
 commitkin discover --ecosystem ruby --package example-gem
 ```
 
-With no source flags, Commitkin queries the package registry (currently RubyGems for Ruby) and GitHub. GitHub code search uses `GITHUB_TOKEN`, `GH_TOKEN` or the signed-in GitHub CLI. The GitHub topic search for `topic:commitkin` can also run anonymously. Using only `--local DIR` keeps discovery offline. Commitkin respects Git ignore rules and snapshot exclusions, and inspects one checkout per Git worktree group.
+With no source flags, Commitkin queries the package registry (RubyGems for Ruby, crates.io for Rust, and ecosyste.ms for npm, Python, and Go) and GitHub. GitHub code search uses `GITHUB_TOKEN`, `GH_TOKEN` or the signed-in GitHub CLI. The GitHub topic search for `topic:commitkin` can also run anonymously. Using only `--local DIR` keeps discovery offline. Commitkin respects Git ignore rules and snapshot exclusions, and inspects one checkout per Git worktree group.
 
 `--limit N` returns up to N ranked consumers (default 25). Each source inspects up to N candidates unless you set `--inspect-limit M`. Both limits accept 1–100. The inspection budget applies separately to registry packages, GitHub code results grouped by repository, GitHub topic repositories and local projects. A single repository can contain several applications. The summary counts all inspected matches before the output limit. Inspect each source’s `inspected` and `incomplete` fields for coverage. GitHub inspection prioritizes configuration and dependency files within a budget of 24 metadata reads per repository.
 
 Unavailable sources, failed reads and truncated metadata appear in source summaries. Interrupted discovery returns `incomplete` and exits with code 2, retaining results collected so far.
 
-Commitkin groups results by repository and application directory. It lists contributing sources and keeps the dependency, setup and revision from one snapshot. Local results describe the working tree at the reported HEAD. Discovery reports `dirty: true` for observed changes such as untracked files and deletions. Otherwise it reports `dirty_unknown: true` to avoid invoking Git checkout filters. A local checkout needs a commit before Commitkin can recommend a check.
+Commitkin groups results by repository and application directory. If a registry package cannot be matched to a unique application in a monorepo, it appears as insufficient without a proposed test command. It lists contributing sources and keeps the dependency, setup and revision from one snapshot. Local results describe the working tree at the reported HEAD. Discovery reports `dirty: true` for observed changes such as untracked files and deletions. Otherwise it reports `dirty_unknown: true` to avoid invoking Git checkout filters. A local checkout needs a commit before Commitkin can recommend a check.
 
 - **Configured** — valid maintained `.commitkin.yml` covering the package.
 - **Setup inferred** — verified dependency, test evidence and a proposed configuration for the same application, awaiting review. Inference checks for required inputs including `package-lock.json`, `go.sum`, `Cargo.lock` and `Gemfile.lock` in the relevant ecosystem.
-- **Unsupported** — verified dependency, but an explicit unsupported requirement was detected (such as RSpec-only tests, unsupported services, or missing `Gemfile.lock`).
+- **Unsupported** — verified dependency, but an explicit unsupported requirement was detected (such as unsupported services or missing `Gemfile.lock`).
 - **Insufficient** — missing/inaccessible source repository, archived project, default-branch mismatch, invalid `.commitkin.yml`, or no detected tests.
 
-Discovery never executes tests or authorizes setup. Targeted inspection of a single repository or local checkout also remains available:
-
-```sh
-commitkin discover --ecosystem npm --package @example/measures --consumer example/invoices
-commitkin discover --ecosystem npm --package @example/measures --consumer-dir ../invoices
-```
+Discovery never executes tests or authorizes setup.
 
 Review the selected revision, setup, tests, dependency code and images before running anything. Set `CONSUMER_SHA` and `CONFIG_SHA256` from the reviewed target's `revision` and `config_sha256`. Use the exact release that the consumer should install.
 
 ```sh
-commitkin verify --package @example/measures --release 1.2.3 \
-  --public --consumer example/invoices --consumer-sha "$CONSUMER_SHA" \
-  --expect-config "$CONFIG_SHA256" --allow-setup
+commitkin verify example/invoices --package @example/measures --release 1.2.3 \
+  --consumer-sha "$CONSUMER_SHA" --expect-config "$CONFIG_SHA256" --allow-setup
 ```
 
 (`--ecosystem` is inferred from `.commitkin.yml` on `verify`, or can be passed explicitly to verify it matches.)
 
-Use `--consumer-dir ../invoices` instead of `--public --consumer-sha "$CONSUMER_SHA"` for a local checkout. Include `--consumer example/invoices` for checks. Local inputs include tracked and unignored working changes. Use `--config FILE` to try a reviewed local overlay on either source. Report it as a local proposal. A changed config digest stops selection. The optional `--release` checks what setup actually installed. It never adds a missing dependency.
+Pass a local directory (or omit the target to default to `.`) instead of `example/invoices --consumer-sha "$CONSUMER_SHA"` for a local checkout. When `owner/repo` is also an existing directory, `--consumer-sha` selects the public repository. Use `./owner/repo` without a SHA to select the directory explicitly. Local inputs include tracked and unignored working changes. Use `--config FILE` to try a reviewed local overlay on either source. Report it as a local proposal. A changed config digest stops selection. The optional `--release` checks what setup actually installed. It never adds a missing dependency.
 
 ## Check a producer change
 
@@ -127,7 +121,7 @@ commitkin check example/invoices --consumer-sha "$CONSUMER_SHA" \
   --expect-config "$CONFIG_SHA256" --release 1.2.3 --allow-setup
 ```
 
-The explicit flag form (`commitkin check --ecosystem npm --public --consumer example/invoices ...`), connected `check --consumer owner/repo`, Go `discover --module` and `migrate` retain their existing behavior.
+Connected `check --connected` (or bare `check` when signed in), `go-discover --module`, and `migrate` remain available as dedicated commands.
 
 ### What the adapters verify
 
@@ -135,7 +129,7 @@ The explicit flag form (`commitkin check --ecosystem npm --public --consumer exa
 - **Python** supports 3.11–3.14, pip and pytest. The producer needs `[project].name` in `pyproject.toml`. Each revision builds a wheel offline with its own prepared build requirements. Installed files and observed imports must agree. See [Python details and SCM version overrides](reusable-python.md).
 - **Go** requires one unvendored module, `go.sum`, and no existing replacements. Use the module path including any major version suffix and a release such as `v2.0.0`. A disposable modfile replaces the module with the selected source. The selected version remains the consumer's version label. The source digest identifies the replacement. Uncached tests must execute statements in that module according to Go coverage. Nested target modules and changes to the rest of the module graph are unsupported.
 - **Rust** requires a standalone package with a locked, checksummed crates.io library. The adapter packages the producer, patches a disposable consumer and runs frozen Cargo tests. It checks resolution and compiler inputs. A test binary must produce named libtest results and contain a linked symbol whose debug location points into the selected crate. Inlining, missing line information, custom harnesses and doctest-only suites can leave insufficient evidence.
-- **Ruby** requires a frozen bundle, a RubyGems release, Minitest and a pure Ruby producer with a single root gemspec named after the gem. The adapter builds and extracts a gem, resolves a temporary Gemfile offline, preserves the consumer’s groups and `require` options, checks Bundler’s selected path and fingerprints the other gems. Tests must load files under the selected gem.
+- **Ruby** requires a frozen bundle, a RubyGems release, Minitest or RSpec, and a pure Ruby producer with a single root gemspec named after the gem. The adapter builds and extracts a gem, resolves a temporary Gemfile offline, preserves the consumer’s groups and `require` options, checks Bundler’s selected path and fingerprints the other gems. Tests must load files under the selected gem.
 
 Load, execution and linkage evidence cannot establish that a particular changed line ran. A compile error alone cannot confirm a regression.
 

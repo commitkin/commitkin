@@ -165,13 +165,24 @@ func checkDownstreamImages(ctx context.Context, eco string, c *downstreamConfig,
 		}
 		missing = append(missing, ref)
 	}
-	if len(c.Services) > 0 {
-		svc := c.Services[0]
+	if svc := downstreamPostgresService(c.Services); svc != "" {
 		if env.Postgres, env.PostgresPlatform, err = r.downstreamImage(ctx, svc); err != nil {
 			if !errors.Is(err, errImageUnavailable) || strings.HasPrefix(svc, "sha256:") {
 				return env, err
 			}
 			missing = append(missing, svc)
+		}
+	}
+	if svc := downstreamRedisService(c.Services); svc != "" {
+		imageRef := svc
+		if svc == "valkey:8" {
+			imageRef = "valkey/valkey:8"
+		}
+		if env.Redis, env.RedisPlatform, err = r.downstreamImage(ctx, imageRef); err != nil {
+			if !errors.Is(err, errImageUnavailable) || strings.HasPrefix(imageRef, "sha256:") {
+				return env, err
+			}
+			missing = append(missing, imageRef)
 		}
 	}
 	if len(missing) > 0 {
@@ -407,7 +418,7 @@ func (run *downstreamRun) execute(ctx context.Context, o downstreamOptions, t do
 		}
 	}
 	run.Environment = env
-	r.image, r.platform, r.dbImage = env.Image, env.Platform, env.Postgres
+	r.image, r.platform, r.dbImage, r.redisImage = env.Image, env.Platform, env.Postgres, env.Redis
 	if len(c.AptPackages) > 0 && o.image == "" {
 		run.Stage = "image"
 		id, platform, err := r.buildDownstreamAptImage(ctx, env.Image, c.AptPackages, o.offline)

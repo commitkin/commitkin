@@ -92,13 +92,6 @@ jobs:
 	if err != nil || string(data) != report.Preview {
 		t.Fatal(err, string(data))
 	}
-	discover := []string{"discover", "--ecosystem", "python", "--consumer-dir", ".", "--package", "Sample.Cost"}
-	if code, out, _ = cliOutput(t, discover...); code != 0 || !strings.Contains(out, checksum(data)) {
-		t.Fatal(code, out)
-	}
-	if code, out, _ = cliOutput(t, append(discover, "--human")...); code != 0 || !strings.Contains(out, "No tests ran.") || !strings.Contains(out, "discovered") {
-		t.Fatalf("expected discovery without test execution, got %d %s", code, out)
-	}
 	if code, out, _ = cliOutput(t, "verify", "--ecosystem", "python", "--package", "sample-cost"); code != 2 || !strings.Contains(out, "--allow-setup") {
 		t.Fatal(out)
 	}
@@ -111,7 +104,7 @@ jobs:
 	if err = os.WriteFile(downstreamFile, []byte("unsupported: true"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	if code, out, _ = cliOutput(t, append(discover, "--recipes", "absent")...); code != 2 || !strings.Contains(out, "manifest") || !strings.Contains(out, "invalid .commitkin.yml") {
+	if code, out, _ = cliOutput(t, "verify", ".", "--ecosystem", "python", "--package", "Sample.Cost"); code != 2 || !strings.Contains(out, "manifest") || !strings.Contains(out, "invalid .commitkin.yml") {
 		t.Fatal(out)
 	}
 }
@@ -138,7 +131,7 @@ func TestDownstreamChecksReviewedDigestBeforeInference(t *testing.T) {
 		{[]string{"verify", "--config", overlay}, "invalid: ["},
 		{[]string{"check"}, replacement},
 	} {
-		args := append(tc.args, "--consumer-dir", consumer, "--package", "@example/measures", "--expect-config", checksum([]byte(reviewed)))
+		args := append(tc.args, consumer, "--package", "@example/measures", "--expect-config", checksum([]byte(reviewed)))
 		code, out, _ := cliOutput(t, args...)
 		var report downstreamReport
 		if code != 2 || json.Unmarshal([]byte(out), &report) != nil || report.Error != "stale verification: .commitkin.yml changed" ||
@@ -183,7 +176,7 @@ func TestDownstreamEcosystems(t *testing.T) {
       - run: %s
 `, adapter.action, adapter.versionKey, adapter.runtime, adapter.setup, tc.command)
 			root := releaseCheckout(t, tree{".github/workflows/ci.yml": regularFile([]byte(ci))})
-			args := []string{"init", "--consumer-dir", root, "--ecosystem", tc.eco, "--package", tc.name, "--package", tc.other}
+			args := []string{"init", "--dir", root, "--ecosystem", tc.eco, "--package", tc.name, "--package", tc.other}
 			code, out, _ := cliOutput(t, args...)
 			var report downstreamReport
 			if code != 0 || json.Unmarshal([]byte(out), &report) != nil || report.Targets[0].Source != "ci" || fileExists(filepath.Join(root, downstreamFile)) {
@@ -198,8 +191,8 @@ func TestDownstreamEcosystems(t *testing.T) {
 				t.Fatal(code, out)
 			}
 			digest := checksum([]byte(report.Preview))
-			local := []string{"discover", "--consumer-dir", root, "--package", tc.other, "--ecosystem", tc.eco, "--expect-config", digest}
-			if code, out, _ := cliOutput(t, local...); code != 0 || !strings.Contains(out, digest) {
+			local := []string{"verify", root, "--package", tc.other, "--ecosystem", tc.eco, "--expect-config", digest}
+			if code, out, _ := cliOutput(t, local...); code != 2 || !strings.Contains(out, digest) || !strings.Contains(out, "--allow-setup") {
 				t.Fatal(code, out)
 			}
 			local[len(local)-1] = "stale"
@@ -303,13 +296,9 @@ func TestDownstreamRecipeCLI(t *testing.T) {
 		if err := createJSON(path, recipe); err != nil {
 			t.Fatal(err)
 		}
-		args := []string{"--package", name, "--consumer-dir", root, "--consumer", "example/invoices", "--recipes", path, "--ecosystem", eco}
-		code, out, _ := cliOutput(t, append([]string{"discover"}, args...)...)
+		args := []string{"--package", name, "--dir", root, "--repo", "example/invoices", "--recipes", path, "--ecosystem", eco}
 		var report downstreamReport
-		if code != 2 || json.Unmarshal([]byte(out), &report) != nil || report.Targets[0].Recipe == nil || report.Targets[0].Source != "registry" || report.Targets[0].Gap == "" || report.Execution != nil {
-			t.Fatalf("%s: %d %s", eco, code, out)
-		}
-		code, out, _ = cliOutput(t, append([]string{"init"}, args...)...)
+		code, out, _ := cliOutput(t, append([]string{"init"}, args...)...)
 		if code != 0 || json.Unmarshal([]byte(out), &report) != nil || report.Targets[0].Source != "registry" || !strings.Contains(report.Preview, adapter.test) {
 			t.Fatal(eco, out)
 		}
@@ -339,7 +328,7 @@ func TestDownstreamRecipeCLI(t *testing.T) {
 			if err := createJSON(stale, recipe); err != nil {
 				t.Fatal(err)
 			}
-			code, out, _ = cliOutput(t, "init", "--ecosystem", "python", "--consumer-dir", root, "--consumer", "example/invoices", "--recipes", stale, "--package", "other-math", "--package", name)
+			code, out, _ = cliOutput(t, "init", "--ecosystem", "python", "--dir", root, "--repo", "example/invoices", "--recipes", stale, "--package", "other-math", "--package", name)
 			if code != 2 || !strings.Contains(out, "stale setup recipe") {
 				t.Fatal(code, out)
 			}
@@ -392,8 +381,6 @@ func TestDownstreamAnonymousDiscovery(t *testing.T) {
 		requests = append(requests, req.URL.Host+req.URL.Path)
 		status, body := 200, downstreamSample
 		switch req.URL.Path {
-		case "/search/repositories":
-			body = `{"items":[{"full_name":"example/invoices"},{"full_name":"example/gap"}]}`
 		case "/repos/example/invoices/commits/HEAD", "/repos/example/gap/commits/HEAD":
 			body = fmt.Sprintf(`{"sha":%q}`, sha)
 		case "/example/invoices/" + sha + "/.commitkin.yml":
@@ -405,8 +392,8 @@ func TestDownstreamAnonymousDiscovery(t *testing.T) {
 		return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(body))}, nil
 	})}
 	var r downstreamReport
-	err := r.run(t.Context(), client, downstreamOptions{command: "discover", eco: "python", packages: []string{"sample-cost"}})
-	if err != nil || r.Verdict != "gaps" || r.Execution != nil || len(r.Targets) != 2 || r.Targets[0].Revision != sha || r.Targets[0].Gap != "" || r.Targets[1].Gap == "" || len(requests) != 5 {
+	err := r.run(t.Context(), client, downstreamOptions{command: "discover", eco: "python", packages: []string{"sample-cost"}, repos: []string{"example/invoices", "example/gap"}})
+	if err != nil || r.Verdict != "gaps" || r.Execution != nil || len(r.Targets) != 2 || r.Targets[0].Revision != sha || r.Targets[0].Gap != "" || r.Targets[1].Gap == "" || len(requests) != 4 {
 		t.Fatal(r, requests, err)
 	}
 	if _, err := publicDownstream(t.Context(), client, "example/invoices", "main", false); err == nil {
@@ -641,27 +628,24 @@ jobs:
 
 func TestDownstreamExistingRoutes(t *testing.T) {
 	for _, args := range [][]string{
-		{"check"},
-		{"check", "--consumer", "example/invoices", "--verbose"},
-		{"check", "--consumer=example/invoices", "--human"},
-		{"check", "--discover-gaps"},
-		{"discover", "--module", "example.org/cost"},
-		{"discover", "--analyze-stdin"},
+		{"--connected"},
+		{"--consumer", "example/invoices", "--verbose"},
+		{"--consumer=example/invoices", "--human"},
+		{"--discover-gaps"},
 	} {
-		if anonymousDownstream(args) {
-			t.Fatal("changed legacy route", args)
+		if !isConnectedCheckArgs(args) {
+			t.Fatal("expected connected check route", args)
 		}
 	}
 	for _, args := range [][]string{
-		{"check", "--public", "--consumer", "example/invoices"},
-		{"check", "acme/invoices"},
-		{"check", "../invoices"},
-		{"check", "--verbose", "acme/invoices"},
-		{"check", "acme/invoices", "--json"},
-		{"check", "--", "../invoices"},
+		{"acme/invoices"},
+		{"../invoices"},
+		{"--verbose", "acme/invoices"},
+		{"acme/invoices", "--json"},
+		{"--", "../invoices"},
 	} {
-		if !anonymousDownstream(args) {
-			t.Fatal("missing anonymous route", args)
+		if isConnectedCheckArgs(args) || !hasPositionalTarget(args) {
+			t.Fatal("expected direct positional check route", args)
 		}
 	}
 }
@@ -707,7 +691,7 @@ func TestDownstreamNativeSelectorsAndProposals(t *testing.T) {
       - run: pytest
 `
 	pyRoot := releaseCheckout(t, tree{".github/workflows/ci.yml": regularFile([]byte(pyCI))})
-	code, out, _ := cliOutput(t, "init", "--ecosystem", "python", "--consumer-dir", pyRoot, "--package", "Sample_Cost")
+	code, out, _ := cliOutput(t, "init", "--ecosystem", "python", "--dir", pyRoot, "--package", "Sample_Cost")
 	var pyReport downstreamReport
 	if code != 0 || json.Unmarshal([]byte(out), &pyReport) != nil {
 		t.Fatalf("python init failed: %d %s", code, out)
@@ -719,7 +703,7 @@ func TestDownstreamNativeSelectorsAndProposals(t *testing.T) {
 
 	oldPyCI := strings.Replace(pyCI, `"3.13.1"`, `"3.10"`, 1)
 	oldRoot := releaseCheckout(t, tree{".github/workflows/ci.yml": regularFile([]byte(oldPyCI))})
-	code, out, _ = cliOutput(t, "init", "--ecosystem", "python", "--consumer-dir", oldRoot, "--package", "sample-cost")
+	code, out, _ = cliOutput(t, "init", "--ecosystem", "python", "--dir", oldRoot, "--package", "sample-cost")
 	if code != 0 || json.Unmarshal([]byte(out), &pyReport) != nil {
 		t.Fatalf("unsupported python CI version broke init: %d %s", code, out)
 	}
@@ -735,7 +719,7 @@ func TestDownstreamNativeSelectorsAndProposals(t *testing.T) {
       - run: npm test
 `
 	npmRoot := releaseCheckout(t, tree{".github/workflows/ci.yml": regularFile([]byte(npmCI))})
-	code, out, _ = cliOutput(t, "init", "--ecosystem", "npm", "--consumer-dir", npmRoot, "--package", "@example/measures")
+	code, out, _ = cliOutput(t, "init", "--ecosystem", "npm", "--dir", npmRoot, "--package", "@example/measures")
 	var npmReport downstreamReport
 	if code != 0 || json.Unmarshal([]byte(out), &npmReport) != nil {
 		t.Fatalf("npm init with repeated setup failed: %d %s", code, out)
@@ -747,7 +731,7 @@ func TestDownstreamNativeSelectorsAndProposals(t *testing.T) {
 	// check without --package against a consumer lacking .commitkin.yml should still populate the inferred package in the proposal.
 	producer := releaseCheckout(t, tree{"package.json": regularFile([]byte(`{"name":"@example/measures"}`))})
 	t.Chdir(producer)
-	checkArgs := []string{"check", "--ecosystem", "npm", "--consumer", "example/invoices", "--consumer-dir", npmRoot}
+	checkArgs := []string{"check", npmRoot, "--ecosystem", "npm"}
 	if code, out, _ = cliOutput(t, checkArgs...); code != 2 || !strings.Contains(out, "does not appear to depend") {
 		t.Fatalf("CI alone cannot establish a dependency: %d %s", code, out)
 	}
@@ -807,7 +791,6 @@ func TestDownstreamRequiresEcosystem(t *testing.T) {
 	t.Chdir(empty)
 	for _, args := range [][]string{
 		{"init", "--package", "sample-cost"},
-		{"discover", "--package", "sample-cost", "--consumer", "example/invoices"},
 	} {
 		code, out, _ := cliOutput(t, args...)
 		var report downstreamReport
@@ -881,10 +864,7 @@ func TestDownstreamCheckPositionalAndFlagParsing(t *testing.T) {
 		want string
 	}{
 		{[]string{"check", "acme/invoices", "other/app"}, "expected at most one consumer target"},
-		{[]string{"check", "acme/invoices", "--consumer", "other/app"}, "specify the consumer once"},
-		{[]string{"check", "../invoices", "--consumer-dir", "../other"}, "specify the consumer directory once"},
-		{[]string{"check", "--public", "../invoices"}, "choose a local checkout or a public revision"},
-		{[]string{"check", "--public", "not-a-repo"}, "expected owner/repo"},
+		{[]string{"check", "not-a-repo"}, "expected owner/repo or an existing local directory"},
 		{[]string{"check", "acme/invoices", "--human", "--json"}, "choose either --human or --json"},
 	} {
 		code, out, _ := cliOutput(t, tc.args...)
@@ -894,7 +874,7 @@ func TestDownstreamCheckPositionalAndFlagParsing(t *testing.T) {
 		}
 	}
 
-	// Existing local directory with owner/repo shape is treated as local unless --public is specified.
+	// Existing local directory with owner/repo shape resolves locally.
 	localNamed := filepath.Join(producer, "acme", "invoices")
 	if err := os.MkdirAll(localNamed, 0755); err != nil {
 		t.Fatal(err)
@@ -903,9 +883,15 @@ func TestDownstreamCheckPositionalAndFlagParsing(t *testing.T) {
 	if err := resolveDownstreamPositional(&opts, []string{"acme/invoices"}); err != nil || opts.dir != "acme/invoices" || opts.public {
 		t.Fatalf("expected existing local dir to resolve locally, got %+v %v", opts, err)
 	}
-	opts = downstreamOptions{command: "check", public: true}
-	if err := resolveDownstreamPositional(&opts, []string{"acme/invoices"}); err != nil || opts.dir != "" || !opts.public || !slices.Equal(opts.repos, []string{"acme/invoices"}) {
-		t.Fatalf("expected --public to force public repo, got %+v %v", opts, err)
+	for _, command := range []string{"check", "verify"} {
+		pinned := downstreamOptions{command: command, sha: strings.Repeat("a", 40)}
+		if err := resolveDownstreamPositional(&pinned, []string{"acme/invoices"}); err != nil || !pinned.public || pinned.dir != "" || !slices.Equal(pinned.repos, []string{"acme/invoices"}) {
+			t.Fatalf("expected pinned public repository, got %+v %v", pinned, err)
+		}
+		code, out, _ := cliOutput(t, command, "./acme/invoices", "--consumer-sha", pinned.sha, "--package", "money")
+		if code != 2 || !strings.Contains(out, "choose a local checkout or a public revision") {
+			t.Fatalf("expected explicit local path to reject SHA, got %d %s", code, out)
+		}
 	}
 }
 
@@ -972,7 +958,7 @@ func TestDownstreamCheckPinnedRetry(t *testing.T) {
 	t.Cleanup(func() { isInteractive = original })
 	isInteractive = func() bool { return false }
 
-	args := []string{"check", "--public", "--consumer", "example/invoices", "--consumer-sha", sha,
+	args := []string{"check", "example/invoices", "--consumer-sha", sha,
 		"--ecosystem", "python", "--package", "sample-cost", "--config", config,
 		"--base", base, "--head", base, "--release", "1.2.3", "--consumer-version", "2.0", "--producer-version", "1.3",
 		"--image", "sha256:" + strings.Repeat("1", 64), "--cache-dir", cache, "--offline-setup", "--json", "--verbose"}
@@ -1105,7 +1091,7 @@ dependencies:
 	if code != 2 || json.Unmarshal([]byte(out), &report) != nil {
 		t.Fatalf("expected JSON report, got code=%d out=%s", code, out)
 	}
-	wantCmd := fmt.Sprintf("commitkin check --public --consumer acme/invoices --consumer-sha %s --ecosystem ruby --package money --expect-config %s --allow-setup", sha, digest)
+	wantCmd := fmt.Sprintf("commitkin check acme/invoices --consumer-sha %s --ecosystem ruby --package money --expect-config %s --allow-setup", sha, digest)
 	if report.Ecosystem != "ruby" || report.Package != "money" || len(report.Targets) != 1 ||
 		report.Targets[0].Revision != sha || report.Targets[0].Manifest != digest ||
 		!strings.Contains(report.Error, wantCmd) || envChecks != 0 || len(requests) != 2 {
@@ -1818,6 +1804,54 @@ jobs:
 		}
 	})
 
+	t.Run("ruby rspec, postgres 14-18, redis/valkey, and structure.sql are supported", func(t *testing.T) {
+		rspecFiles := tree{
+			"Gemfile":               regularFile([]byte("source 'https://rubygems.org'\ngem 'example-gem'\n")),
+			"spec/models/a_spec.rb": regularFile([]byte("RSpec.describe 'a' do; end\n")),
+		}
+		cfg, _, err := downstreamProposal("ruby", rspecFiles, []string{"example-gem"}, nil)
+		if err != nil || cfg.Dependencies["example-gem"] != "bundle exec rspec" {
+			t.Fatalf("expected rspec proposal, got err=%v cfg=%+v", err, cfg)
+		}
+
+		structFiles := tree{
+			"Gemfile":               regularFile([]byte("source 'https://rubygems.org'\ngem 'rails'\ngem 'example-gem'\n")),
+			"config/application.rb": regularFile([]byte("module App; end\n")),
+			"config/database.yml":   regularFile([]byte("test:\n  adapter: postgresql\n")),
+			"db/structure.sql":      regularFile([]byte("CREATE TABLE items (id int);\n")),
+			"test/a_test.rb":        regularFile([]byte("class ATest < ActiveSupport::TestCase; end\n")),
+		}
+		cfg, _, err = downstreamProposal("ruby", structFiles, []string{"example-gem"}, nil)
+		if err != nil || !slices.Equal(cfg.Services, []string{"postgres:18"}) || !slices.Equal(cfg.AptPackages, []string{"postgresql-client"}) {
+			t.Fatalf("expected structure.sql to add postgresql-client, got err=%v cfg=%+v", err, cfg)
+		}
+
+		ciServicesFiles := tree{
+			"Gemfile":        regularFile([]byte("source 'https://rubygems.org'\ngem 'rails'\ngem 'example-gem'\n")),
+			"test/a_test.rb": regularFile([]byte("class ATest < ActiveSupport::TestCase; end\n")),
+			".github/workflows/ci.yml": regularFile([]byte(`jobs:
+  test:
+    services:
+      postgres:
+        image: postgres:16-alpine
+      redis:
+        image: redis:7-alpine
+    steps:
+      - run: bundle exec rspec
+`)),
+		}
+		cfg, source, err := downstreamProposal("ruby", ciServicesFiles, []string{"example-gem"}, nil)
+		if err != nil || source != "ci" || !slices.Equal(cfg.Services, []string{"postgres:16", "redis:7"}) || cfg.Dependencies["example-gem"] != "bundle exec rspec" {
+			t.Fatalf("expected postgres:16 + redis:7 + rspec from CI, got err=%v source=%q cfg=%+v", err, source, cfg)
+		}
+		const workflow = ".github/workflows/ci.yml"
+		ciServicesFiles[workflow] = regularFile([]byte(strings.ReplaceAll(string(ciServicesFiles[workflow].data), "redis:7-alpine", "valkey/valkey:8")))
+		cfg, _, err = downstreamProposal("ruby", ciServicesFiles, []string{"example-gem"}, nil)
+		if err != nil || !slices.Equal(cfg.Services, []string{"postgres:16", "valkey:8"}) {
+			t.Fatalf("expected Valkey under the redis alias, got err=%v cfg=%+v", err, cfg)
+		}
+	})
+
 	t.Run("ruby unsupported suites and databases fail clearly", func(t *testing.T) {
 		cases := []struct {
 			name    string
@@ -1825,18 +1859,18 @@ jobs:
 			wantErr string
 		}{
 			{
-				name: "rspec only",
-				files: tree{
-					"Gemfile":               regularFile([]byte("source 'https://rubygems.org'\ngem 'example-gem'\n")),
-					"spec/models/a_spec.rb": regularFile([]byte("RSpec.describe 'a' do; end\n")),
-				},
-				wantErr: "RSpec",
-			},
-			{
 				name: "system tests only",
 				files: tree{
 					"Gemfile":               regularFile([]byte("source 'https://rubygems.org'\ngem 'rails'\ngem 'example-gem'\n")),
 					"test/system/a_test.rb": regularFile([]byte("class ATest < ApplicationSystemTestCase; end\n")),
+				},
+				wantErr: "system tests",
+			},
+			{
+				name: "system specs only",
+				files: tree{
+					"Gemfile":                     regularFile([]byte("gem 'rails'\ngem 'example-gem'\n")),
+					"spec/system/invoice_spec.rb": regularFile(nil),
 				},
 				wantErr: "system tests",
 			},
@@ -1851,34 +1885,23 @@ jobs:
 				wantErr: "trilogy",
 			},
 			{
-				name: "structure.sql without schema.rb",
-				files: tree{
-					"Gemfile":               regularFile([]byte("source 'https://rubygems.org'\ngem 'rails'\ngem 'example-gem'\n")),
-					"config/application.rb": regularFile([]byte("module App; end\n")),
-					"config/database.yml":   regularFile([]byte("test:\n  adapter: postgresql\n")),
-					"db/structure.sql":      regularFile([]byte("CREATE TABLE items (id int);\n")),
-					"test/a_test.rb":        regularFile([]byte("class ATest < ActiveSupport::TestCase; end\n")),
-				},
-				wantErr: "structure.sql",
-			},
-			{
-				name: "unsupported CI service redis",
+				name: "unsupported CI service mysql",
 				files: tree{
 					"Gemfile":        regularFile([]byte("source 'https://rubygems.org'\ngem 'rails'\ngem 'example-gem'\n")),
 					"test/a_test.rb": regularFile([]byte("class ATest < ActiveSupport::TestCase; end\n")),
 					".github/workflows/ci.yml": regularFile([]byte(`jobs:
   test:
     services:
-      redis:
-        image: redis:7
+      mysql:
+        image: mysql:8
     steps:
       - run: bin/rails test
 `)),
 				},
-				wantErr: "redis:7",
+				wantErr: "mysql:8",
 			},
 			{
-				name: "unsupported CI postgres version",
+				name: "unsupported CI postgres version 13",
 				files: tree{
 					"Gemfile":        regularFile([]byte("source 'https://rubygems.org'\ngem 'rails'\ngem 'example-gem'\n")),
 					"test/a_test.rb": regularFile([]byte("class ATest < ActiveSupport::TestCase; end\n")),
@@ -1886,12 +1909,12 @@ jobs:
   test:
     services:
       postgres:
-        image: postgres:16
+        image: postgres:13
     steps:
       - run: bin/rails test
 `)),
 				},
-				wantErr: "postgres:16",
+				wantErr: "postgres:13",
 			},
 		}
 		for _, tc := range cases {

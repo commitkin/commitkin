@@ -88,15 +88,15 @@ func resolveImage(ctx context.Context, ref string) (string, error) {
 }
 
 type runtime struct {
-	retries                            map[string]string
-	expectedFailure                    string
-	dockerEnv                          []string
-	goPriorityPackages                 []string
-	goBaseline                         bool
-	work, suite, image, dbImage, label string
-	platform                           string
-	config                             inputs
-	settings                           settings
+	retries                                        map[string]string
+	expectedFailure                                string
+	dockerEnv                                      []string
+	goPriorityPackages                             []string
+	goBaseline                                     bool
+	work, suite, image, dbImage, redisImage, label string
+	platform                                       string
+	config                                         inputs
+	settings                                       settings
 }
 
 func compare(ctx context.Context, c inputs, s settings, src sources) (e evidence, err error) {
@@ -384,17 +384,22 @@ func (l *limitedLog) Write(p []byte) (int, error) {
 
 func (r runtime) testSandbox(ctx context.Context, name string) ([]string, func(), error) {
 	net, password := "none", randomName()
-	cleanup := func() {}
-	if r.dbImage != "" {
+	var cleanups []func()
+	cleanup := func() {
+		for i := len(cleanups) - 1; i >= 0; i-- {
+			cleanups[i]()
+		}
+	}
+	if r.dbImage != "" || r.redisImage != "" {
 		net = name + "-net"
-		db := name + "-db"
 		if err := docker(ctx, "network", "create", "--internal", net); err != nil {
 			return nil, cleanup, fail("database_unavailable", err)
 		}
-		cleanup = func() {
-			cleanupDocker("rm", "-fv", db)
-			cleanupDocker("network", "rm", net)
-		}
+		cleanups = append(cleanups, func() { cleanupDocker("network", "rm", net) })
+	}
+	if r.dbImage != "" {
+		db := name + "-db"
+		cleanups = append(cleanups, func() { cleanupDocker("rm", "-fv", db) })
 		if err := docker(ctx, postgresArgs(db, r.label, net, password, r.dbImage)...); err != nil {
 			return nil, cleanup, fail("database_unavailable", err)
 		}
@@ -408,8 +413,24 @@ func (r runtime) testSandbox(ctx context.Context, name string) ([]string, func()
 			return nil, cleanup, fail("database_unavailable", err)
 		}
 	}
+	if r.redisImage != "" {
+		cache := name + "-redis"
+		cleanups = append(cleanups, func() { cleanupDocker("rm", "-fv", cache) })
+		if err := docker(ctx, redisArgs(cache, r.label, net, r.redisImage)...); err != nil {
+			return nil, cleanup, fail("database_unavailable", err)
+		}
+		ready, stop := context.WithTimeout(ctx, 30*time.Second)
+		err := docker(ready, "exec", cache, "sh", "-ec", "until redis-cli ping >/dev/null 2>&1 || valkey-cli ping >/dev/null 2>&1; do sleep 1; done")
+		if ready.Err() != nil {
+			err = ready.Err()
+		}
+		stop()
+		if err != nil {
+			return nil, cleanup, fail("database_unavailable", err)
+		}
+	}
 	args := append(r.sandbox(name, net, "4g"), "--rm")
-	if net != "none" {
+	if r.dbImage != "" {
 		args = append(args,
 			"-e", "DATABASE_URL=postgres://postgres:"+password+"@db/consumer_test",
 			"-e", "PGHOST=db",
@@ -417,6 +438,9 @@ func (r runtime) testSandbox(ctx context.Context, name string) ([]string, func()
 			"-e", "PGUSER=postgres",
 			"-e", "PGPASSWORD="+password,
 		)
+	}
+	if r.redisImage != "" {
+		args = append(args, "-e", "REDIS_URL=redis://redis:6379/0")
 	}
 	return args, cleanup, nil
 }
@@ -500,10 +524,18 @@ func (r runtime) test(ctx context.Context, artifact, digest, consumer string) (r
 // postgresArgs runs the per-attempt database with only the privileges its entrypoint needs,
 // a random password, and data kept in memory.
 func postgresArgs(name, label, network, password, image string) []string {
+	// PostgreSQL 14–17 mount a separate volume at /var/lib/postgresql/data.
+	// Keep PGDATA on the parent tmpfs regardless of the image's default.
 	return []string{"run", "-d", "--name", name, "--label", "commitkin.execution=" + label, "--network", network, "--network-alias", "db",
 		"--cap-drop=ALL", "--cap-add=CHOWN", "--cap-add=SETUID", "--cap-add=SETGID", "--cap-add=FOWNER", "--cap-add=DAC_OVERRIDE",
 		"--security-opt=no-new-privileges", "--pids-limit=256", "--memory=1g", "--tmpfs", "/var/lib/postgresql",
-		"-e", "POSTGRES_PASSWORD=" + password, "-e", "POSTGRES_DB=consumer_test", image}
+		"-e", "PGDATA=/var/lib/postgresql/commitkin", "-e", "POSTGRES_PASSWORD=" + password, "-e", "POSTGRES_DB=consumer_test", image}
+}
+
+func redisArgs(name, label, network, image string) []string {
+	return []string{"run", "-d", "--name", name, "--label", "commitkin.execution=" + label, "--network", network, "--network-alias", "redis",
+		"--cap-drop=ALL", "--cap-add=SETUID", "--cap-add=SETGID", "--cap-add=CHOWN", "--cap-add=DAC_OVERRIDE",
+		"--security-opt=no-new-privileges", "--pids-limit=128", "--memory=512m", image}
 }
 
 // settingKey namespaces a workflow setting by ecosystem, so COMMITKIN_IMAGE becomes COMMITKIN_NPM_IMAGE.

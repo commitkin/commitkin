@@ -387,7 +387,7 @@ func classifyProposalFailure(err error, testFramework string) string {
 	}
 	msg := strings.ToLower(err.Error())
 	for _, marker := range []string{
-		"unsupported", "not supported", "rspec", "system test", "structure.sql",
+		"unsupported", "not supported", "system test",
 		"vitest", "jest", "mocha", "workspaces", "vendor/", "replace", "nightly",
 		"mysql2", "trilogy", "lockfile", "node --test only",
 	} {
@@ -395,7 +395,7 @@ func classifyProposalFailure(err error, testFramework string) string {
 			return "unsupported"
 		}
 	}
-	if strings.Contains(msg, "no minitest test files") || testFramework == "None" {
+	if strings.Contains(msg, "no minitest") || testFramework == "None" {
 		return "insufficient"
 	}
 	return "unsupported"

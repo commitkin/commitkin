@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 
 	"golang.org/x/sys/unix"
@@ -91,11 +92,18 @@ func confirmDownstreamSetup(ctx context.Context, r downstreamReport, t downstrea
 		fmt.Fprintf(promptOutput, "Ecosystem:     %s %s (%s)\n", adapter.label, c.Runtime, imageRef)
 	}
 	if len(c.Services) > 0 {
-		if env.Postgres != "" {
-			fmt.Fprintf(promptOutput, "Services:      %s (%s)\n", c.Services[0], shortImageID(env.Postgres))
-		} else {
-			fmt.Fprintf(promptOutput, "Services:      %s\n", strings.Join(c.Services, ", "))
+		var labels []string
+		for _, svc := range c.Services {
+			switch {
+			case slices.Contains(supportedPostgresServices, svc) && env.Postgres != "":
+				labels = append(labels, fmt.Sprintf("%s (%s)", svc, shortImageID(env.Postgres)))
+			case slices.Contains(supportedRedisServices, svc) && env.Redis != "":
+				labels = append(labels, fmt.Sprintf("%s (%s)", svc, shortImageID(env.Redis)))
+			default:
+				labels = append(labels, svc)
+			}
 		}
+		fmt.Fprintf(promptOutput, "Services:      %s\n", strings.Join(labels, ", "))
 	}
 	if len(c.AptPackages) > 0 {
 		fmt.Fprintf(promptOutput, "Apt packages:  %s (layered locally on base image)\n", strings.Join(c.AptPackages, ", "))
