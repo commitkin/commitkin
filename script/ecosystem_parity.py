@@ -221,31 +221,26 @@ def run_reference_suite(
                     file.chmod(file.stat().st_mode | 0o222)
 
         if eco == "svelte":
-            cli = f"pnpm tsx ecosystem-ci.ts --commit {producer_sha} setup-svelte && pnpm tsx ecosystem-ci.ts test {suite}"
+            cli = f"pnpm test --commit {producer_sha} {suite}"
         elif eco == "vitest":
-            cli = f"pnpm tsx ecosystem-ci.ts --commit {producer_sha} setup-vitest && pnpm tsx ecosystem-ci.ts test {suite}"
+            cli = f"pnpm test --commit {producer_sha} {suite}"
         elif eco == "vite":
             rd_flag = " --rolldown-release main" if variant == "rolldown" else ""
-            cli = f"pnpm tsx ecosystem-ci.ts --commit {producer_sha}{rd_flag} setup-vite && pnpm tsx ecosystem-ci.ts{rd_flag} test {suite}"
+            cli = f"pnpm test --commit {producer_sha}{rd_flag} {suite}"
         elif eco == "vue":
-            if variant == "verdaccio":
-                cli = f"pnpm tsx ecosystem-ci.ts --commit {producer_sha} --local setup-vue && pnpm tsx ecosystem-ci.ts --local test {suite}"
-            else:
-                cli = f"pnpm tsx ecosystem-ci.ts --commit {producer_sha} setup-vue && pnpm tsx ecosystem-ci.ts test {suite}"
+            local_flag = " --local" if variant == "verdaccio" else ""
+            cli = f"pnpm test --commit {producer_sha}{local_flag} {suite}"
         elif eco == "nuxt":
-            cli = f"pnpm tsx ecosystem-ci.ts --commit {producer_sha} setup-nuxt && pnpm tsx ecosystem-ci.ts test {suite}"
+            cli = (
+                f"PLAN_OUT=$(pnpm test --commit {producer_sha} plan {suite} 2>&1 || true)\n"
+                f"echo \"$PLAN_OUT\"\n"
+                f"if echo \"$PLAN_OUT\" | grep -q 'Skipped'; then echo 'COMMITKIN_REF_SKIPPED'; exit 0; fi\n"
+                f"pnpm test --commit {producer_sha} {suite}"
+            )
         else:
             raise ValueError(eco)
 
-        cli = cli.replace(" && ", "\necho suite > /work/phase\n")
-        # For Nuxt, honor upstream skip check first just like upstream workflow's `plan` job.
-        if eco == "nuxt":
-            skip_check = f"node -e \"import('./tests/{suite}.ts').then(m => {{ if (m.skip) console.log('REF_SKIP_EXPORT=' + JSON.stringify(m.skip)); }})\" || true"
-            script = f"set -e\ncd /work/ref\npnpm install --frozen-lockfile\n{skip_check}\n{cli}\n"
-        else:
-            script = f"set -e\ncd /work/ref\npnpm install --frozen-lockfile\n{cli}\n"
-
-        script = script.replace("pnpm install --frozen-lockfile", "echo install > /work/phase\npnpm install --frozen-lockfile\necho producer > /work/phase")
+        script = f"set -e\ncd /work/ref\necho install > /work/phase\npnpm install --frozen-lockfile\necho suite > /work/phase\n{cli}\n"
         script = """set -e
 capture_revisions() {
   set +e
@@ -283,6 +278,8 @@ trap capture_revisions EXIT
             "-e", "TURBO_TELEMETRY_DISABLED=1",
             "-e", "DO_NOT_TRACK=1",
             "-e", "NODE_OPTIONS=--max-old-space-size=6144",
+            "-e", "pnpm_config_package_import_method=copy",
+            "-e", "npm_config_store_dir=/cache/pnpm",
             "-e", f"COREPACK_ENABLE_STRICT={'0' if eco == 'vue' else '1'}",
             "-v", f"{work_dir}:/work:rw",
             "-v", f"{pnpm_cache}:/cache/pnpm:rw",
@@ -315,15 +312,18 @@ trap capture_revisions EXIT
         if timed_out:
             status = "timeout"
         elif rc == 0:
-            if "Skipping " in log_tail or "is skipped" in log_tail:
+            if "COMMITKIN_REF_SKIPPED" in log_tail or "Skipping " in log_tail or "is skipped" in log_tail:
                 status = "skipped"
             else:
                 status = "passed"
         else:
             status = "failed" if signature else "inconclusive"
+        ref_producer_sha = revisions.pop(meta["producer_repo"].lower(), None)
+        if not ref_producer_sha and (producer_sha[:7] in log_tail or status == "skipped"):
+            ref_producer_sha = producer_sha
         return {
             "snapshot_sha": expected,
-            "producer_sha": revisions.pop(meta["producer_repo"].lower(), None),
+            "producer_sha": ref_producer_sha,
             "resolved_revisions": revisions,
             "failed_phase": phase if rc else "",
             "failure_signature": signature,
