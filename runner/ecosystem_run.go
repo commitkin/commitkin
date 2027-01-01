@@ -21,6 +21,8 @@ var (
 	ansiEscapeRe  = regexp.MustCompile(`\x1b\[[0-9;]*[a-zA-Z]`)
 	clockTimeRe   = regexp.MustCompile(`\b\d{2}:\d{2}:\d{2}(?:\.\d+)?\b`)
 	durationNumRe = regexp.MustCompile(`\b\d+(?:\.\d+)?\s*(?:ms|s)\b`)
+	percentNumRe  = regexp.MustCompile(`\b\d+%`)
+	failLineRe    = regexp.MustCompile(`(?i)\b(FAIL|FAILED|Error:|AssertionError|TypeError|ReferenceError|SyntaxError|Failed Suites|Failed Tests)\b|^\s*[×✖✕]`)
 )
 
 type ecosystemRunOptions struct {
@@ -873,12 +875,31 @@ func normalizeFailureOutput(raw, workdir string) string {
 	if workdir != "" {
 		s = strings.ReplaceAll(s, workdir, "<workdir>")
 	}
-	// Strip ANSI escape codes, wall-clock timestamps (HH:MM:SS), and test timings (1.23s / 42ms)
-	// so identical deterministic failures produce matching signatures across candidate & repeat.
 	s = ansiEscapeRe.ReplaceAllString(s, "")
 	s = clockTimeRe.ReplaceAllString(s, "<time>")
 	s = durationNumRe.ReplaceAllString(s, "<dur>")
-	return strings.TrimSpace(s)
+	s = percentNumRe.ReplaceAllString(s, "<pct>")
+
+	lines := strings.Split(s, "\n")
+	var sigLines []string
+	for _, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" || strings.HasPrefix(trimmed, "Duration ") || strings.HasPrefix(trimmed, "Start at ") {
+			continue
+		}
+		if failLineRe.MatchString(trimmed) {
+			sigLines = append(sigLines, trimmed)
+		}
+	}
+	if len(sigLines) > 0 {
+		slices.Sort(sigLines)
+		sigLines = slices.Compact(sigLines)
+		return strings.Join(sigLines, "\n")
+	}
+	if len(lines) > 20 {
+		lines = lines[len(lines)-20:]
+	}
+	return strings.TrimSpace(strings.Join(lines, "\n"))
 }
 
 func failureSignature(a ecosystemAttemptSummary) string {
