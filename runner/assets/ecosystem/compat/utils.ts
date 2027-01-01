@@ -980,7 +980,10 @@ async function applyPackageOverridesUnified(input: ApplyOverridesInput) {
 			Object.assign(mergedOverrides, resolvedOverrides)
 			wsData.overrides = mergedOverrides
 			if (wsData.minimumReleaseAge != null) wsData.minimumReleaseAge = 0
-			if (wsData.blockExoticSubdeps != null) wsData.blockExoticSubdeps = false
+			const hasURLOverride = Object.values(resolvedOverrides).some((v) => v.startsWith('https://'))
+			if (wsData.blockExoticSubdeps != null || (hasURLOverride && pnpmMajor >= 11)) {
+				wsData.blockExoticSubdeps = false
+			}
 			if (wsData.strictDepBuilds != null) wsData.strictDepBuilds = false
 			if (wsData.trustPolicy != null) wsData.trustPolicy = 'off'
 			if (wsData.verifyDepsBeforeRun != null) wsData.verifyDepsBeforeRun = false

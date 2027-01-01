@@ -182,6 +182,7 @@ export async function createViteAdapter(spec: any) {
 			const wsData = fs.existsSync(wsFile) ? (YAML.parse(fs.readFileSync(wsFile, 'utf8')) || {}) : {}
 			wsData.overrides = { ...(wsData.overrides || {}), rolldown: rolldownRelease }
 			wsData.minimumReleaseAge = 0
+			wsData.blockExoticSubdeps = false
 			wsData.trustPolicy = 'off'
 			fs.writeFileSync(wsFile, YAML.stringify(wsData), 'utf8')
 			await $`pnpm install --no-frozen-lockfile --strict-peer-dependencies false`
