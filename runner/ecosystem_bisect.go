@@ -213,6 +213,10 @@ func executeEcosystemBisectCLI(ctx context.Context, client *http.Client, args []
 		out, err := exec.CommandContext(ctx, "git", "-C", repoDir, "bisect", bisectCmd).CombinedOutput()
 		text := string(out)
 		if err != nil {
+			if strings.Contains(text, "only 'skip'ped commits left") {
+				report.FirstBadInfo = strings.TrimSpace(text)
+				break
+			}
 			report.Error = fmt.Sprintf("git bisect %s failed: %v (%s)", bisectCmd, err, strings.TrimSpace(text))
 			break
 		}
