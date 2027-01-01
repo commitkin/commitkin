@@ -106,10 +106,7 @@ func detectProducerEcosystem(files tree) (string, error) {
 	var matches []string
 	for _, eco := range []string{"npm", "python", "go", "rust", "ruby"} {
 		if eco == "python" {
-			var manifest struct {
-				Project struct{ Name string }
-			}
-			if data, ok := files["pyproject.toml"]; ok && toml.Unmarshal(data.data, &manifest) == nil && pythonPackage.MatchString(manifest.Project.Name) {
+			if pythonProducerName(files) != "" {
 				matches = append(matches, eco)
 			}
 			continue
@@ -125,6 +122,279 @@ func detectProducerEcosystem(files tree) (string, error) {
 		return "", fmt.Errorf("multiple ecosystems detected (%s); supply --ecosystem npm, python, go, rust or ruby", strings.Join(matches, ", "))
 	}
 	return "", errors.New("supply --ecosystem npm, python, go, rust or ruby")
+}
+
+func pythonProducerName(files tree) string {
+	var manifest struct {
+		Project struct{ Name string }
+	}
+	if data, ok := files["pyproject.toml"]; ok && toml.Unmarshal(data.data, &manifest) == nil && pythonPackage.MatchString(manifest.Project.Name) {
+		return manifest.Project.Name
+	}
+	return ""
+}
+
+func detectProducerHint(eco string, files tree) string {
+	if eco == "" {
+		detected, err := detectProducerEcosystem(files)
+		if err != nil {
+			return ""
+		}
+		eco = detected
+	}
+	if eco == "python" {
+		return pythonProducerName(files)
+	}
+	name, err := downstreamPackage(eco, files)
+	if err != nil {
+		return ""
+	}
+	return name
+}
+
+func hasConsumerManifest(eco string, files tree) bool {
+	switch eco {
+	case "npm":
+		_, hasPkg := files["package.json"]
+		_, hasLock := files["package-lock.json"]
+		return hasPkg || hasLock
+	case "python":
+		for _, name := range []string{"pyproject.toml", "requirements.txt", "setup.py", "setup.cfg"} {
+			if _, ok := files[name]; ok {
+				return true
+			}
+		}
+		return false
+	case "go":
+		_, ok := files["go.mod"]
+		return ok
+	case "rust":
+		_, ok := files["Cargo.toml"]
+		return ok
+	case "ruby":
+		if _, ok := files["Gemfile"]; ok {
+			return true
+		}
+		if _, ok := files["Gemfile.lock"]; ok {
+			return true
+		}
+		for file := range files {
+			if path.Base(file) == file && strings.HasSuffix(file, ".gemspec") {
+				return true
+			}
+		}
+		return false
+	}
+	return false
+}
+
+var (
+	rubyGemDecl     = regexp.MustCompile(`(?m)^\s*gem\s+['"]([^'"]+)['"]`)
+	rubyGemspecDecl = regexp.MustCompile(`(?m)^[^#\n]*?\badd_(?:runtime_|development_)?dependency\s*\(?\s*['"]([^'"]+)['"]`)
+	rubyLockSpec    = regexp.MustCompile(`(?m)^    ([A-Za-z0-9._-]+) \(`)
+	pythonReqName   = regexp.MustCompile(`^\s*([A-Za-z0-9][A-Za-z0-9._-]*)`)
+)
+
+func cargoTableHasPackage(table map[string]any, pkg string) bool {
+	for _, section := range []string{"dependencies", "dev-dependencies", "build-dependencies", "dev_dependencies", "build_dependencies"} {
+		deps, _ := table[section].(map[string]any)
+		for name, dep := range deps {
+			spec, _ := dep.(map[string]any)
+			if upstream, ok := spec["package"].(string); ok {
+				name = upstream
+			}
+			if name == pkg {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func consumerManifestHasPackage(eco string, files tree, pkg string) bool {
+	switch eco {
+	case "npm":
+		data, ok := files["package.json"]
+		if !ok {
+			return false
+		}
+		var manifest struct {
+			Dependencies         map[string]any `json:"dependencies"`
+			DevDependencies      map[string]any `json:"devDependencies"`
+			PeerDependencies     map[string]any `json:"peerDependencies"`
+			OptionalDependencies map[string]any `json:"optionalDependencies"`
+		}
+		if json.Unmarshal(data.data, &manifest) != nil {
+			return false
+		}
+		for _, deps := range []map[string]any{manifest.Dependencies, manifest.DevDependencies, manifest.PeerDependencies, manifest.OptionalDependencies} {
+			if _, exists := deps[pkg]; exists {
+				return true
+			}
+		}
+		return false
+	case "python":
+		want := distributionKey(pkg)
+		if data, ok := files["pyproject.toml"]; ok {
+			var manifest struct {
+				Project struct {
+					Dependencies         []string            `toml:"dependencies"`
+					OptionalDependencies map[string][]string `toml:"optional-dependencies"`
+				} `toml:"project"`
+			}
+			if toml.Unmarshal(data.data, &manifest) == nil {
+				for _, spec := range manifest.Project.Dependencies {
+					if m := pythonReqName.FindStringSubmatch(spec); m != nil && distributionKey(m[1]) == want {
+						return true
+					}
+				}
+				for _, group := range manifest.Project.OptionalDependencies {
+					for _, spec := range group {
+						if m := pythonReqName.FindStringSubmatch(spec); m != nil && distributionKey(m[1]) == want {
+							return true
+						}
+					}
+				}
+			}
+		}
+		if data, ok := files["requirements.txt"]; ok {
+			for line := range strings.Lines(string(data.data)) {
+				line = strings.TrimSpace(line)
+				if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, "-") {
+					continue
+				}
+				if m := pythonReqName.FindStringSubmatch(line); m != nil && distributionKey(m[1]) == want {
+					return true
+				}
+			}
+		}
+		return false
+	case "go":
+		data, ok := files["go.mod"]
+		if !ok {
+			return false
+		}
+		f, err := modfile.ParseLax("go.mod", data.data, nil)
+		if err != nil {
+			return false
+		}
+		for _, req := range f.Require {
+			if req.Mod.Path == pkg {
+				return true
+			}
+		}
+		return false
+	case "rust":
+		data, ok := files["Cargo.toml"]
+		if !ok {
+			return false
+		}
+		var manifest map[string]any
+		if toml.Unmarshal(data.data, &manifest) != nil {
+			return false
+		}
+		if cargoTableHasPackage(manifest, pkg) {
+			return true
+		}
+		targets, _ := manifest["target"].(map[string]any)
+		for _, target := range targets {
+			table, _ := target.(map[string]any)
+			if cargoTableHasPackage(table, pkg) {
+				return true
+			}
+		}
+		return false
+	case "ruby":
+		if data, ok := files["Gemfile"]; ok {
+			for _, m := range rubyGemDecl.FindAllSubmatch(data.data, -1) {
+				if string(m[1]) == pkg {
+					return true
+				}
+			}
+		}
+		if data, ok := files["Gemfile.lock"]; ok {
+			for _, m := range rubyLockSpec.FindAllSubmatch(data.data, -1) {
+				if string(m[1]) == pkg {
+					return true
+				}
+			}
+		}
+		for file, src := range files {
+			if path.Base(file) == file && strings.HasSuffix(file, ".gemspec") {
+				for _, m := range rubyGemspecDecl.FindAllSubmatch(src.data, -1) {
+					if string(m[1]) == pkg {
+						return true
+					}
+				}
+			}
+		}
+		return false
+	}
+	return false
+}
+
+func disambiguateConsumerEcosystem(matches []string, files tree, packages []string) (string, bool) {
+	if len(packages) == 0 {
+		return "", false
+	}
+	declared := make(map[string]int)
+	knownPackages := 0
+	for _, pkg := range packages {
+		found := false
+		for _, eco := range matches {
+			if consumerManifestHasPackage(eco, files, pkg) {
+				declared[eco]++
+				found = true
+			}
+		}
+		if found {
+			knownPackages++
+		}
+	}
+	var depMatches, syntaxMatches []string
+	for _, eco := range matches {
+		if declared[eco] == len(packages) {
+			depMatches = append(depMatches, eco)
+		}
+		allValid := true
+		for _, pkg := range packages {
+			if !validDownstreamPackage(eco, pkg) {
+				allValid = false
+				break
+			}
+		}
+		if allValid {
+			syntaxMatches = append(syntaxMatches, eco)
+		}
+	}
+	if len(depMatches) == 1 {
+		return depMatches[0], true
+	}
+	// Syntax can fill in missing declarations only when the inferred
+	// ecosystem accounts for every package declared in any manifest.
+	if len(depMatches) == 0 && len(syntaxMatches) == 1 && declared[syntaxMatches[0]] == knownPackages {
+		return syntaxMatches[0], true
+	}
+	return "", false
+}
+
+func detectConsumerEcosystem(files tree, packages []string) (string, error) {
+	var matches []string
+	for _, eco := range []string{"npm", "python", "go", "rust", "ruby"} {
+		if hasConsumerManifest(eco, files) {
+			matches = append(matches, eco)
+		}
+	}
+	if len(matches) == 1 {
+		return matches[0], nil
+	}
+	if len(matches) > 1 {
+		if eco, ok := disambiguateConsumerEcosystem(matches, files, packages); ok {
+			return eco, nil
+		}
+		return "", fmt.Errorf("multiple ecosystems detected (%s); supply --ecosystem npm, python, go, rust or ruby", strings.Join(matches, ", "))
+	}
+	return "", errors.New("could not detect ecosystem; supply --ecosystem npm, python, go, rust or ruby")
 }
 
 var testPath = regexp.MustCompile(`^[a-zA-Z0-9_./@*+-]+$`)

@@ -54,22 +54,27 @@ func (s downstreamSource) validateLink(name, target string) error {
 	case downstreamFile, "pyproject.toml", "package.json", "package-lock.json", "go.mod", "go.sum", "Cargo.toml", "Cargo.lock", "Gemfile", "Gemfile.lock":
 		return fmt.Errorf("unsafe source link %q", name)
 	}
-	if path.IsAbs(target) || !downstreamPath(dest) || strings.HasSuffix(name, ".gemspec") {
+	if path.IsAbs(target) || !safeSource(dest) || strings.HasSuffix(name, ".gemspec") {
 		return fmt.Errorf("unsafe source link %q", name)
 	}
 	s.links[name] = true
 	return nil
 }
 
-func downstreamPath(name string) bool {
-	if !safeSource(name) {
-		return false
+func committedDownstream(ctx context.Context, dir, rev string) (downstreamSource, error) {
+	s := downstreamSource{Revision: rev, links: map[string]bool{}}
+	files, err := readCommittedSource(ctx, dir, rev, s.links, excludedSource)
+	if err != nil {
+		return s, err
 	}
-	switch strings.ToLower(path.Base(name)) {
-	case ".netrc", ".gemrc", "credentials.toml", ".git-credentials", "id_rsa", "id_ed25519", "credentials", "pip.conf":
-		return false
+	s.files = files
+	for name := range s.links {
+		if err := s.validateLink(name, string(files[name].data)); err != nil {
+			return s, err
+		}
 	}
-	return !strings.HasSuffix("/"+name, "/.bundle/config") && !strings.HasSuffix(name, ".key") && !strings.HasSuffix(name, ".pem")
+	s.Digest = s.digest()
+	return s, nil
 }
 
 func localDownstream(ctx context.Context, dir, repo string) (downstreamSource, error) {
@@ -110,14 +115,14 @@ func localDownstream(ctx context.Context, dir, repo string) (downstreamSource, e
 	s.files = tree{}
 	left := int64(downstreamSourceLimit)
 	for file := range strings.SplitSeq(strings.TrimSuffix(listing.String(), "\x00"), "\x00") {
-		if file == "" {
+		if file == "" || excludedSource(file) {
 			continue
 		}
 		info, err := root.Lstat(file)
 		if errors.Is(err, os.ErrNotExist) {
 			continue
 		}
-		if err != nil || !downstreamPath(file) || info.Size() > left || len(s.files) >= 50000 {
+		if err != nil || !safeSource(file) || info.Size() > left || len(s.files) >= 50000 {
 			return s, fmt.Errorf("unsupported or oversized source %q", file)
 		}
 		if info.Mode()&os.ModeSymlink != 0 {
@@ -226,11 +231,11 @@ func publicDownstream(ctx context.Context, client *http.Client, repo, sha string
 		if !ok || !strings.EqualFold(root, path.Base(repo)+"-"+sha) {
 			return s, errors.New("archive revision mismatch")
 		}
-		if h.Typeflag == tar.TypeDir {
+		if h.Typeflag == tar.TypeDir || excludedSource(name) {
 			continue
 		}
 		_, duplicate := s.files[name]
-		if duplicate || !downstreamPath(name) || len(s.files) >= 50000 || h.Size > left {
+		if duplicate || !safeSource(name) || len(s.files) >= 50000 || h.Size > left {
 			return s, fmt.Errorf("unsupported or oversized archive entry %q", name)
 		}
 		if h.Typeflag == tar.TypeSymlink {
@@ -293,7 +298,35 @@ func producerBaseFiles(ctx context.Context, o downstreamOptions) (tree, error) {
 	if err != nil {
 		return nil, err
 	}
-	return readCommittedSource(ctx, ".", base, map[string]bool{})
+	s, err := committedDownstream(ctx, ".", base)
+	return s.files, err
+}
+
+// Compare names against the selected base before relying on filtered tree
+// digests. Disable rename detection so both the old and new paths are checked.
+func checkProducerExclusions(ctx context.Context, base, head string) error {
+	diff := []string{"diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--no-relative", "--name-only", "-z", base}
+	if head != "" {
+		diff = append(diff, head)
+	}
+	commands := [][]string{append(diff, "--")}
+	if head == "" {
+		commands = append(commands, []string{"ls-files", "-z", "--others", "--exclude-standard"})
+	}
+	for _, args := range commands {
+		var names limitedLog
+		cmd := gitCommand(ctx, ".", nil, append([]string{"--no-replace-objects", "-c", "core.fsmonitor=false"}, args...)...)
+		cmd.Stdout = &names
+		if err := cmd.Run(); err != nil || names.overflow {
+			return errors.New("cannot verify producer changes against snapshot exclusions")
+		}
+		for name := range strings.SplitSeq(names.String(), "\x00") {
+			if excludedSource(name) {
+				return fmt.Errorf("producer change includes %q, which is excluded from the tested snapshot", name)
+			}
+		}
+	}
+	return nil
 }
 
 func producerInputs(ctx context.Context, o downstreamOptions) (downstreamProducer, string, error) {
@@ -317,23 +350,7 @@ func producerInputs(ctx context.Context, o downstreamOptions) (downstreamProduce
 		if sha == "" {
 			*side, err = localDownstream(ctx, ".", "")
 		} else {
-			side.Revision = sha
-			side.links = map[string]bool{}
-			side.files, err = readCommittedSource(ctx, ".", sha, side.links)
-			if err != nil {
-				return p, pkg, err
-			}
-			for name := range side.links {
-				if err := side.validateLink(name, string(side.files[name].data)); err != nil {
-					return p, pkg, err
-				}
-			}
-			for name := range side.files {
-				if !downstreamPath(name) {
-					return p, pkg, fmt.Errorf("unsupported source %q", name)
-				}
-			}
-			side.Digest = side.digest()
+			*side, err = committedDownstream(ctx, ".", sha)
 		}
 		if err != nil {
 			return p, pkg, err
@@ -376,5 +393,5 @@ func producerInputs(ctx context.Context, o downstreamOptions) (downstreamProduce
 		}
 		revision.Build = manifest.Build.Requires
 	}
-	return p, pkg, nil
+	return p, pkg, checkProducerExclusions(ctx, o.base, o.head)
 }

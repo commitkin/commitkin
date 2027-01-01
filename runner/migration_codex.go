@@ -163,7 +163,7 @@ func (a *migrationAttempt) codex(ctx context.Context, r migrationRun, dir string
 		}
 		err = fmt.Errorf("Codex: %w (see private diagnostics.txt and events.jsonl)", err)
 	}
-	submission, readErr := readWorkspace(work)
+	submission, readErr := readAgentSubmission(work, base)
 	if readErr != nil {
 		return nil, readErr
 	}

@@ -113,6 +113,20 @@ func TestRubyMigrationInputs(t *testing.T) {
 	}
 }
 
+func TestRubyMigrationInitRejectsCommittedBundlerConfig(t *testing.T) {
+	root := releaseCheckout(t, rubyFixture(t, "2.2.22"))
+	t.Chdir(root)
+	if err := (tree{".bundle/config": regularFile([]byte("BUNDLE_PATH: vendor/bundle\n"))}).write(root); err != nil {
+		t.Fatal(err)
+	}
+	mustGit(t, root, "add", "-f", ".bundle/config")
+	mustGit(t, root, "commit", "-qm", "configure Bundler")
+	code, out, _ := cliOutput(t, "migrate", "init", "--ecosystem", "rubygems", "--package", "rack", "--to", "3.2.9")
+	if code != 2 || !strings.Contains(out, "local Bundler configuration") || fileExists("migration.json") {
+		t.Fatal(code, out)
+	}
+}
+
 func TestMinitestAssertionsRequireReview(t *testing.T) {
 	baseline := measurement{Installed: installation{Ruby: "4.0.10"}, Passed: []string{"OrderTest#test_status"}, Assertions: 2, Observed: observations{"status": 200}}
 	m := baseline

@@ -13,6 +13,7 @@ import (
 	"maps"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -116,30 +117,68 @@ func loadJSON(path string, v any) error {
 	return nil
 }
 
-func safeSource(path string) bool {
-	if !fs.ValidPath(path) || path == "." || strings.ContainsAny(path, "\\\r\n") {
+func validSourcePath(name string) bool {
+	if !fs.ValidPath(name) || name == "." || strings.ContainsAny(name, "\\\r\n") {
 		return false
 	}
-	for _, part := range strings.Split(strings.ToLower(path), "/") {
+	for part := range strings.SplitSeq(strings.ToLower(name), "/") {
 		switch part {
-		case ".git", "node_modules", ".codex", ".agents", ".commitkin-target", "commitkin.spec.ts", "commitkin_probe.py", "commitkinprobetest.php", "commitkin_probe_test.go", "commitkin_probe.rs", "commitkin_probe.rb", "auth.json", ".npmrc", ".venv", "__pycache__", ".pypirc":
-			return false
-		}
-		if strings.HasPrefix(part, ".env") && part != ".env.example" {
+		case ".git", ".commitkin-target", "commitkin.spec.ts", "commitkin_probe.py", "commitkinprobetest.php", "commitkin_probe_test.go", "commitkin_probe.rs", "commitkin_probe.rb":
 			return false
 		}
 	}
 	return true
 }
 
+// Committed migration inputs and frozen evidence share the original path
+// contract. Keep other files visible to adapter validation and protected-edit review.
+func excludedMigrationPart(part string) bool {
+	switch part {
+	case ".agents", ".codex", "node_modules", ".venv", "__pycache__", "auth.json", ".npmrc", ".pypirc":
+		return true
+	}
+	return strings.HasPrefix(part, ".env") && part != ".env.example"
+}
+
+func safeMigrationSource(name string) bool {
+	return validSourcePath(name) && !slices.ContainsFunc(strings.Split(strings.ToLower(name), "/"), excludedMigrationPart)
+}
+
+// Downstream snapshots skip these paths. New agent submissions and downstream
+// symlink targets must also respect the exclusions.
+func excludedSource(name string) bool {
+	if !validSourcePath(name) {
+		return false
+	}
+	lower := strings.ToLower(name)
+	for part := range strings.SplitSeq(lower, "/") {
+		if excludedMigrationPart(part) {
+			return true
+		}
+		switch part {
+		case ".claude", ".cursor", ".windsurf", ".gemini", ".kiro", ".cline", ".roo", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".tox":
+			return true
+		}
+	}
+	switch path.Base(lower) {
+	case ".netrc", ".gemrc", "credentials.toml", ".git-credentials", "id_rsa", "id_ed25519", "credentials", "pip.conf":
+		return true
+	}
+	return strings.HasSuffix("/"+lower, "/.bundle/config") || strings.HasSuffix(lower, ".key") || strings.HasSuffix(lower, ".pem")
+}
+
+func safeSource(name string) bool {
+	return validSourcePath(name) && !excludedSource(name)
+}
+
 // Use committed regular files only. Neither an index nor repository history goes to the agent.
 func readMigrationSource(ctx context.Context, root, rev string) (tree, error) {
-	return readCommittedSource(ctx, root, rev, nil)
+	return readCommittedSource(ctx, root, rev, nil, nil)
 }
 
 // Only archive consumers can opt in to preserving links. Workspaces written
 // on the host and migration submissions still require regular files.
-func readCommittedSource(ctx context.Context, root, rev string, links map[string]bool) (tree, error) {
+func readCommittedSource(ctx context.Context, root, rev string, links map[string]bool, exclude func(string) bool) (tree, error) {
 	if !revisionPattern.MatchString(rev) {
 		return nil, errors.New("pin the application to a full commit SHA")
 	}
@@ -164,12 +203,15 @@ func readCommittedSource(ctx context.Context, root, rev string, links map[string
 			continue
 		}
 		meta, path, _ := strings.Cut(record, "\t")
+		if exclude != nil && exclude(path) {
+			continue
+		}
 		mode, id, _ := strings.Cut(meta, " blob ")
 		link := mode == "120000" && links != nil
 		if link {
 			links[path] = true
 		}
-		if (mode != "100644" && mode != "100755" && !link) || !revisionPattern.MatchString(id) || !safeSource(path) || len(entries) >= 50000 {
+		if (mode != "100644" && mode != "100755" && !link) || !revisionPattern.MatchString(id) || !safeMigrationSource(path) || len(entries) >= 50000 {
 			return nil, fmt.Errorf("unsupported or oversized source: %s", path)
 		}
 		entries = append(entries, entry{path, id, mode == "100755"})
@@ -240,6 +282,31 @@ func (t tree) write(dir string) error {
 }
 
 func readWorkspace(dir string) (tree, error) {
+	return readWorkspaceFiles(dir, safeMigrationSource)
+}
+
+func readAgentSubmission(dir string, base tree) (tree, error) {
+	// A committed fixture may match a newer exclusion. Allow it through only
+	// if the agent preserved the file and its mode.
+	files, err := readWorkspaceFiles(dir, func(name string) bool {
+		_, existing := base[name]
+		return existing || safeSource(name)
+	})
+	if err != nil {
+		return nil, err
+	}
+	for name, before := range base {
+		if excludedSource(name) {
+			after, ok := files[name]
+			if !ok || before.executable != after.executable || !bytes.Equal(before.data, after.data) {
+				return nil, fmt.Errorf("unsupported submission path %q", name)
+			}
+		}
+	}
+	return files, nil
+}
+
+func readWorkspaceFiles(dir string, allowed func(string) bool) (tree, error) {
 	files := tree{}
 	left := int64(128 << 20)
 	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
@@ -256,7 +323,7 @@ func readWorkspace(dir string) (tree, error) {
 		if d.IsDir() {
 			return nil
 		}
-		if !safeSource(p) || !d.Type().IsRegular() {
+		if !allowed(p) || !d.Type().IsRegular() {
 			return fmt.Errorf("unsupported submission path %q", p)
 		}
 		info, err := d.Info()

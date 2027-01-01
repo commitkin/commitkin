@@ -67,7 +67,7 @@ func confirmDownstreamSetup(ctx context.Context, r downstreamReport, t downstrea
 		}
 		fmt.Fprintf(promptOutput, "Checkout HEAD: %s\n", t.Revision)
 		fmt.Fprintf(promptOutput, "Tree SHA256:   %s\n", t.Digest)
-		fmt.Fprintln(promptOutput, "               Includes uncommitted changes and unignored new files.")
+		fmt.Fprintln(promptOutput, "               Includes uncommitted changes and unignored new files outside excluded paths.")
 	} else {
 		fmt.Fprintf(promptOutput, "Consumer:      %s @ %s (%s)\n", t.Repository, t.Revision, origin)
 		if !t.Overlay {

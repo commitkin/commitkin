@@ -278,6 +278,7 @@ echo '{"type":"turn.completed","usage":{"input_tokens":10}}'
 	t.Setenv("PATH", dir)
 	t.Setenv("COMMITKIN_TEST_SECRET", "private")
 	base := migrationFixture("1.0.0")
+	base[".cursor/rules/format.mdc"] = regularFile([]byte("original"))
 	target := migrationFixture("2.0.0")
 	original := base.digest()
 	a := migrationAttempt{Condition: "original"}
@@ -294,6 +295,14 @@ echo '{"type":"turn.completed","usage":{"input_tokens":10}}'
 	if err == nil || string(partial["custom.ts"].data) != "partial\n" {
 		t.Fatal("lost failed attempt")
 	}
+	for _, name := range []string{".cursor/rules/format.mdc", ".cursor/rules/new.mdc"} {
+		if err := os.WriteFile(bin, []byte("#!/bin/sh\necho changed > "+name+"\n"), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := a.codex(t.Context(), run, dir, base, target, files); err == nil || !strings.Contains(err.Error(), "unsupported submission path") {
+			t.Fatal(name, err)
+		}
+	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	if _, err = a.codex(ctx, run, dir, base, target, files); err == nil {
@@ -303,7 +312,7 @@ echo '{"type":"turn.completed","usage":{"input_tokens":10}}'
 
 func TestMigrationWorkspaceBoundaries(t *testing.T) {
 	for _, p := range []string{"../probe.ts", "/tmp/foo", ".codex/config.toml", ".env.local", ".npmrc", "src/node_modules/a", ".git/config"} {
-		if safeSource(p) {
+		if safeSource(p) || safeMigrationSource(p) {
 			t.Error(p)
 		}
 	}
@@ -452,5 +461,24 @@ func TestMigrationExecutableSnapshot(t *testing.T) {
 	patch, err := migrationDiff(t.Context(), root, snapshot, changed)
 	if err != nil || !bytes.Contains(patch, []byte("old mode 100755\nnew mode 100644")) {
 		t.Fatal(string(patch), err)
+	}
+}
+
+func TestMigrationReferencePreservesProtectedFixtureEdits(t *testing.T) {
+	base := migrationFixture("1.0.0")
+	root := releaseCheckout(t, base)
+	const fixture = "test/fixtures/client.pem"
+	if err := (tree{fixture: regularFile([]byte("fixture"))}).write(root); err != nil {
+		t.Fatal(err)
+	}
+	mustGit(t, root, "add", "-f", fixture)
+	mustGit(t, root, "commit", "-qm", "add fixture")
+	ref, err := readMigrationSource(t.Context(), root, strings.TrimSpace(mustGit(t, root, "rev-parse", "HEAD")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	clean, review, err := (migrationScenario{}).inspect(base, base, ref)
+	if _, kept := clean[fixture]; err != nil || kept || !reflect.DeepEqual(review, []string{fixture}) {
+		t.Fatal(review, err)
 	}
 }

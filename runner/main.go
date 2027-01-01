@@ -285,7 +285,7 @@ const usage = `Usage:
   commitkin login           Sign in or check your login with commitkin login status
   commitkin logout          Revoke this device's saved login
   commitkin consumers       List downstream apps and setup gaps without running tests
-  commitkin init            Preview a consumer .commitkin.yml (--write to create)
+  commitkin init <package>  Preview a consumer .commitkin.yml (--write to create)
   commitkin verify          Verify a reviewed consumer locally in Docker
   commitkin discover --package NAME   Find account-free opt-ins without running tests
   commitkin check owner/repo          Compare a public or local consumer in Docker without an account

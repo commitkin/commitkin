@@ -42,7 +42,7 @@ func (a rubyMigration) validTarget(s migrationScenario) bool {
 	}
 	seen := map[string]bool{}
 	for _, path := range s.Minitest {
-		if !a.discover(path) || !safeSource(path) || seen[path] {
+		if !a.discover(path) || !safeMigrationSource(path) || seen[path] {
 			return false
 		}
 		seen[path] = true

@@ -19,12 +19,14 @@ Each demo creates temporary Git checkouts and prints JSON for each command. A su
 
 ## Offer tests from a consumer
 
-From a committed app's Git root, preview a proposal. Review it before creating the file. Existing files are never overwritten.
+From a committed app's Git root, preview a proposal for the upstream dependencies this app wants to test. Review it before creating the file. Existing files are never overwritten. Commitkin detects the ecosystem from root manifests (`package.json`, `pyproject.toml`/`requirements.txt`, `go.mod`, `Cargo.toml`, `Gemfile`), including target-specific Cargo dependencies. If the requested packages point to different ecosystems, the selection is ambiguous or the manifests are elsewhere, choose one ecosystem with `--ecosystem`.
 
 ```sh
-commitkin init --ecosystem npm --package @example/measures --package example-rates --human
-commitkin init --ecosystem npm --package @example/measures --package example-rates --write
+commitkin init @example/measures example-rates --human
+commitkin init @example/measures example-rates --write
 ```
+
+(The explicit `--ecosystem TYPE --package NAME` form also works.)
 
 For example, offer one TypeScript file to the measures package and the full suite to the rates package.
 
@@ -66,10 +68,12 @@ Discovery reads files without running setup or tests. Without a pin, public disc
 Review the selected revision, setup, tests, dependency code and images before running anything. Set `CONSUMER_SHA` and `CONFIG_SHA256` from the reviewed target's `revision` and `config_sha256`. Use the exact release that the consumer should install.
 
 ```sh
-commitkin verify --ecosystem npm --package @example/measures --release 1.2.3 \
+commitkin verify --package @example/measures --release 1.2.3 \
   --public --consumer example/invoices --consumer-sha "$CONSUMER_SHA" \
   --expect-config "$CONFIG_SHA256" --allow-setup
 ```
+
+(`--ecosystem` is inferred from `.commitkin.yml` on `verify`, or can be passed explicitly to verify it matches.)
 
 Use `--consumer-dir ../invoices` instead of `--public --consumer-sha "$CONSUMER_SHA"` for a local checkout. Include `--consumer example/invoices` for checks. Local inputs include tracked and unignored working changes. Use `--config FILE` to try a reviewed local overlay on either source. Report it as a local proposal. A changed config digest stops selection. The optional `--release` checks what setup actually installed. It never adds a missing dependency.
 
@@ -84,7 +88,9 @@ commitkin check example/invoices
 commitkin check ../invoices
 ```
 
-For a public repository, Commitkin resolves the default branch commit and fetches `.commitkin.yml` for review. It downloads the full source archive only after approval, so the consumer tree digest is unavailable until then. For a local checkout, the prompt shows the directory, HEAD and a digest of the working tree, including any uncommitted changes and new files that Git doesn't ignore.
+For a public repository, Commitkin resolves the default branch commit and fetches `.commitkin.yml` for review. It downloads the full source archive only after approval, so the consumer tree digest is unavailable until then. For a local checkout, the prompt shows the directory, HEAD and a digest of the snapshot, including eligible uncommitted changes and new files that Git doesn't ignore.
+
+Downstream snapshots omit agent settings, caches and common credential paths such as `.agents/`, `node_modules/`, `auth.json` and `*.pem`. If a producer change touches an excluded path, `check` names the path and exits with code 2 before setup. This applies to working trees and pinned commits.
 
 Commitkin checks the local Docker images and shows the config SHA-256, image ID, setup mode and test command before asking for approval. With `--offline-setup`, dependency preparation requires a cache hit. Public source downloads still contact GitHub. Interactive terminals print a human-readable summary by default. Pass `--json` for versioned JSON or pipe stdout.
 

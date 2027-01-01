@@ -726,7 +726,7 @@ func replayMigration(ctx context.Context, store, id string) (measurement, error)
 		return result, errors.New("recorded attempt changed")
 	}
 	for name, hash := range r.Guidance {
-		if !safeSource(name) || filepath.Base(name) != name {
+		if !safeMigrationSource(name) || filepath.Base(name) != name {
 			return result, errors.New("invalid guidance name")
 		}
 		data, err := os.ReadFile(filepath.Join(path, "guidance", name))

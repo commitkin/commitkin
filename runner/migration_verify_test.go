@@ -148,6 +148,9 @@ func TestMigrationReplayPlatform(t *testing.T) {
 	id := strings.Repeat("c", 32)
 	dir := filepath.Join(store, id)
 	base, target := migrationFixture("1.0.0"), migrationFixture("2.0.0")
+	const rules = ".cursor/rules/format.mdc"
+	base[rules] = regularFile([]byte("original"))
+	target[rules] = base[rules]
 	run := migrationRun{ID: id, Version: 1, Scenario: migrationScenario{Package: "library", To: "2.0.0"},
 		Platform: "linux/amd64", Image: "sha256:" + strings.Repeat("d", 64), Source: base.digest(), Target: target.digest(), Probe: checksum(nil)}
 	a := migrationAttempt{ID: id + "-01", Source: target.digest(), Patch: checksum(nil)}
@@ -187,5 +190,11 @@ esac
 	calls, _ = os.ReadFile(os.Getenv("CALLS"))
 	if err == nil || !strings.Contains(string(calls), "run --pull=never --platform=linux/amd64") {
 		t.Fatal(err, string(calls))
+	}
+	if err := os.WriteFile(filepath.Join(dir, a.ID, "submission", rules), []byte("changed"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := replayMigration(t.Context(), store, a.ID); err == nil || !strings.Contains(err.Error(), "frozen migration inputs changed") {
+		t.Fatal(err)
 	}
 }

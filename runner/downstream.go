@@ -126,8 +126,12 @@ func parseDownstreamArgs(fs *flag.FlagSet, args []string) ([]string, error) {
 	return positional, nil
 }
 
-func resolveCheckTarget(o *downstreamOptions, positional []string) error {
+func resolveDownstreamPositional(o *downstreamOptions, positional []string) error {
 	if len(positional) == 0 {
+		return nil
+	}
+	if o.command == "init" {
+		o.packages = append(o.packages, positional...)
 		return nil
 	}
 	if o.command != "check" {
@@ -225,10 +229,10 @@ func runDownstream(ctx context.Context, client *http.Client, args []string) int 
 			fmt.Fprintln(fs.Output(), "Usage: commitkin discover --ecosystem TYPE --package NAME [--consumer owner/repo | --consumer-dir DIR]")
 			fmt.Fprintln(fs.Output(), "Find account-free downstream opt-ins and review targets without running tests.")
 		case "verify":
-			fmt.Fprintln(fs.Output(), "Usage: commitkin verify --ecosystem TYPE --package NAME [--consumer-dir DIR | --public --consumer owner/repo --consumer-sha SHA] --allow-setup")
+			fmt.Fprintln(fs.Output(), "Usage: commitkin verify --package NAME [--ecosystem TYPE] [--consumer-dir DIR | --public --consumer owner/repo --consumer-sha SHA] --allow-setup")
 			fmt.Fprintln(fs.Output(), "Verify a reviewed consumer's .commitkin.yml locally in Docker.")
 		case "init":
-			fmt.Fprintln(fs.Output(), "Usage: commitkin init --ecosystem TYPE --package NAME [--consumer-dir DIR] [--write]")
+			fmt.Fprintln(fs.Output(), "Usage: commitkin init <package...> [--ecosystem TYPE] [--consumer-dir DIR] [--write]")
 			fmt.Fprintln(fs.Output(), "Preview or create a consumer .commitkin.yml without replacing an existing file.")
 		}
 		fs.PrintDefaults()
@@ -241,7 +245,7 @@ func runDownstream(ctx context.Context, client *http.Client, args []string) int 
 		err = errors.New("choose either --human or --json")
 	}
 	if err == nil {
-		err = resolveCheckTarget(&o, positional)
+		err = resolveDownstreamPositional(&o, positional)
 	}
 	report := downstreamReport{Version: 1, Command: o.command, Ecosystem: o.eco, Verdict: "incomplete", Targets: []downstreamTarget{}}
 	if err == nil {
@@ -271,11 +275,11 @@ func (r *downstreamReport) run(ctx context.Context, client *http.Client, o downs
 	if o.command == "check" {
 		return r.runCheck(ctx, client, o)
 	}
-	if o.eco == "" {
-		return errors.New("supply --ecosystem npm, python, go, rust or ruby")
-	}
-	if !slices.Contains(setupRecipeEcosystems, o.eco) {
+	if o.eco != "" && !slices.Contains(setupRecipeEcosystems, o.eco) {
 		return errors.New("unsupported ecosystem")
+	}
+	if o.command == "discover" && o.eco == "" {
+		return errors.New("supply --ecosystem npm, python, go, rust or ruby")
 	}
 	if len(o.packages) > 1 && o.command != "init" || len(o.repos) > 1 && o.command != "discover" {
 		return errors.New("select one consumer and package")
@@ -283,17 +287,22 @@ func (r *downstreamReport) run(ctx context.Context, client *http.Client, o downs
 	if o.dir != "" && (o.public || o.sha != "") {
 		return errors.New("choose a local checkout or a public revision")
 	}
-	if err := normalizeDownstreamPackages(&o); err != nil {
-		return err
-	}
-	if o.pkg == "" {
-		return errors.New("supply --package NAME")
-	}
-	r.Package = o.pkg
 	if o.command == "init" || o.command == "verify" && !o.public && o.sha == "" && len(o.repos) == 0 {
 		if o.dir == "" {
 			o.dir = "."
 		}
+	}
+	if len(o.packages) == 0 {
+		if o.command == "init" {
+			return initMissingPackageError(ctx, o)
+		}
+		return errors.New("supply --package NAME")
+	}
+	if o.eco != "" {
+		if err := normalizeDownstreamPackages(&o); err != nil {
+			return err
+		}
+		r.Package = o.pkg
 	}
 	if o.dir != "" && len(o.repos) == 0 {
 		o.repos = []string{""}
@@ -336,6 +345,12 @@ func (r *downstreamReport) run(ctx context.Context, client *http.Client, o downs
 		}
 		target := downstreamTarget{downstreamSource: s}
 		if err == nil {
+			err = target.loadManifest(o)
+		}
+		if err == nil && o.eco == "" {
+			err = r.inferTargetEcosystem(&target, &o)
+		}
+		if err == nil {
 			err = r.selectTarget(ctx, &target, o)
 		}
 		if err != nil {
@@ -368,6 +383,70 @@ func (r *downstreamReport) run(ctx context.Context, client *http.Client, o downs
 		return err
 	}
 	return r.executeDownstream(ctx, o, environment{})
+}
+
+func initMissingPackageError(ctx context.Context, o downstreamOptions) error {
+	repo := ""
+	if len(o.repos) == 1 {
+		repo = o.repos[0]
+	}
+	if s, err := localDownstream(ctx, o.dir, repo); err == nil {
+		if lib := detectProducerHint(o.eco, s.files); lib != "" {
+			return fmt.Errorf(`supply an upstream dependency to offer tests for. The .commitkin.yml file belongs in a downstream consumer app.
+In that app, run "commitkin init %[1]s" and review the proposed configuration.
+Run "commitkin init %[1]s --write" to create the file, then run "commitkin check <app>" here.`, lib)
+		}
+	}
+	return errors.New("supply an upstream dependency to offer tests for (e.g. commitkin init <package> or --package NAME)")
+}
+
+func (t *downstreamTarget) loadManifest(o downstreamOptions) error {
+	if o.config != "" && !t.Overlay {
+		data, err := readBoundedFile(o.config, maxDownstreamConfig)
+		if err != nil {
+			return err
+		}
+		t.applyOverlay(data)
+	}
+	data, exists := t.files[downstreamFile]
+	if !exists {
+		return nil
+	}
+	t.Source = "manifest"
+	if o.command == "init" {
+		return errors.New(".commitkin.yml already exists, refusing to replace it")
+	}
+	t.Manifest = checksum(data.data)
+	if o.expected != "" && t.Manifest != o.expected {
+		return errors.New("stale verification: .commitkin.yml changed")
+	}
+	cfg, err := parseDownstream(data.data)
+	if err != nil {
+		return err
+	}
+	t.Config = &cfg
+	return nil
+}
+
+func (r *downstreamReport) inferTargetEcosystem(t *downstreamTarget, o *downstreamOptions) error {
+	if t.Config != nil {
+		o.eco = t.Config.Ecosystem
+	} else {
+		eco, err := detectConsumerEcosystem(t.files, o.packages)
+		if err != nil {
+			if o.command == "verify" {
+				return errors.New("no maintained .commitkin.yml, review the suggested source separately")
+			}
+			return err
+		}
+		o.eco = eco
+	}
+	r.Ecosystem = o.eco
+	if err := normalizeDownstreamPackages(o); err != nil {
+		return err
+	}
+	r.Package = o.pkg
+	return nil
 }
 
 func normalizeDownstreamPackages(o *downstreamOptions) error {
@@ -523,33 +602,25 @@ func (r *downstreamReport) runCheck(ctx context.Context, client *http.Client, o 
 		s.applyOverlay(overlayData)
 	}
 
+	target := downstreamTarget{downstreamSource: s}
+	if err := target.loadManifest(o); err != nil {
+		target.Gap = err.Error()
+		r.Targets = append(r.Targets, target)
+		return err
+	}
 	if o.eco == "" {
-		var parseErr error
-		data, exists := s.files[downstreamFile]
-		if exists {
-			var cfg downstreamConfig
-			cfg, parseErr = parseDownstream(data.data)
-			if parseErr == nil {
-				o.eco = cfg.Ecosystem
+		if target.Config != nil {
+			o.eco = target.Config.Ecosystem
+		} else {
+			baseFiles, err := producerBaseFiles(ctx, o)
+			if err != nil {
+				return err
 			}
-		}
-		if o.eco == "" {
-			baseFiles, baseErr := producerBaseFiles(ctx, o)
-			if baseErr == nil {
-				if detected, detectErr := detectProducerEcosystem(baseFiles); detectErr == nil {
-					o.eco = detected
-				} else if !exists {
-					r.Targets = append(r.Targets, downstreamTarget{downstreamSource: s, Gap: detectErr.Error()})
-					return detectErr
-				} else {
-					r.Targets = append(r.Targets, downstreamTarget{downstreamSource: s, Source: "manifest", Manifest: checksum(data.data), Gap: parseErr.Error()})
-					return parseErr
-				}
-			} else if exists && parseErr != nil {
-				r.Targets = append(r.Targets, downstreamTarget{downstreamSource: s, Source: "manifest", Manifest: checksum(data.data), Gap: parseErr.Error()})
-				return parseErr
-			} else {
-				return baseErr
+			o.eco, err = detectProducerEcosystem(baseFiles)
+			if err != nil {
+				target.Gap = err.Error()
+				r.Targets = append(r.Targets, target)
+				return err
 			}
 		}
 		r.Ecosystem = o.eco
@@ -559,15 +630,16 @@ func (r *downstreamReport) runCheck(ctx context.Context, client *http.Client, o 
 		return err
 	}
 	p, pkg, err := producerInputs(ctx, o)
+	r.Package = pkg
 	if err != nil {
+		target.Gap = err.Error()
+		r.Targets = append(r.Targets, target)
 		return err
 	}
 	r.Producer = &p
 	o.pkg = pkg
 	o.packages = []string{pkg}
-	r.Package = pkg
 
-	target := downstreamTarget{downstreamSource: s}
 	err = r.selectTarget(ctx, &target, o)
 	if err != nil {
 		target.Gap = err.Error()
@@ -626,16 +698,14 @@ func (r *downstreamReport) runCheck(ctx context.Context, client *http.Client, o 
 }
 
 func (r *downstreamReport) selectTarget(ctx context.Context, t *downstreamTarget, o downstreamOptions) error {
-	if o.config != "" && !t.Overlay {
-		data, err := readBoundedFile(o.config, maxDownstreamConfig)
-		if err != nil {
-			return err
+	if t.Config != nil {
+		if o.eco != t.Config.Ecosystem || t.Config.Dependencies[o.pkg] == "" {
+			return errors.New("consumer does not opt in for this ecosystem and package")
 		}
-		t.applyOverlay(data)
+		return nil
 	}
-	data, exists := t.files[downstreamFile]
 	var registry setupRecipeBundle
-	if !exists && o.registry != "" {
+	if o.registry != "" {
 		raw, err := readBoundedFile(o.registry, maxSetupRecipeFileBytes)
 		if err != nil {
 			return err
@@ -651,17 +721,13 @@ func (r *downstreamReport) selectTarget(ctx context.Context, t *downstreamTarget
 		return err
 	}
 	if t.Recipe != nil && t.Local {
-		committed := downstreamSource{links: map[string]bool{}}
-		committed.files, err = readCommittedSource(ctx, o.dir, t.Revision, committed.links)
-		if err != nil || committed.digest() != t.Digest {
+		committed, err := committedDownstream(ctx, o.dir, t.Revision)
+		if err != nil || committed.Digest != t.Digest {
 			t.Recipe = nil
 			return errors.New("stale setup recipe, local source differs from the selected revision or cannot be verified")
 		}
 	}
 	if o.command == "init" {
-		if exists {
-			return errors.New(".commitkin.yml already exists, refusing to replace it")
-		}
 		c, source, err := downstreamProposal(o.eco, t.files, o.packages, t.Recipe)
 		if err != nil {
 			return err
@@ -690,30 +756,15 @@ func (r *downstreamReport) selectTarget(ctx context.Context, t *downstreamTarget
 		}
 		return nil
 	}
-	if !exists {
-		if t.Source == "ci" || t.Source == "fallback" {
-			proposal, source, err := downstreamProposal(o.eco, t.files, o.packages, nil)
-			if err != nil {
-				return err
-			}
-			t.Source = source
-			t.Config = &proposal
+	if t.Source == "ci" || t.Source == "fallback" {
+		proposal, source, err := downstreamProposal(o.eco, t.files, o.packages, nil)
+		if err != nil {
+			return err
 		}
-		return errors.New("no maintained .commitkin.yml, review the suggested source separately")
+		t.Source = source
+		t.Config = &proposal
 	}
-	t.Manifest = checksum(data.data)
-	if o.expected != "" && t.Manifest != o.expected {
-		return errors.New("stale verification: .commitkin.yml changed")
-	}
-	c, err := parseDownstream(data.data)
-	if err != nil {
-		return err
-	}
-	t.Config = &c
-	if o.eco != c.Ecosystem || c.Dependencies[o.pkg] == "" {
-		return errors.New("consumer does not opt in for this ecosystem and package")
-	}
-	return nil
+	return errors.New("no maintained .commitkin.yml, review the suggested source separately")
 }
 
 func (r downstreamReport) printHuman() {
@@ -734,7 +785,7 @@ func (r downstreamReport) printHuman() {
 		if t.Manifest != "" {
 			fmt.Println("Config SHA-256", t.Manifest)
 		}
-		if t.Config != nil && r.Ecosystem != "" {
+		if t.Config != nil && r.Ecosystem != "" && t.Config.Dependencies[r.Package] != "" {
 			label := downstreamAdapters[r.Ecosystem].label
 			fmt.Printf("%s · %s %s · %s\n", r.Package, label, t.Config.Runtime, t.Config.Dependencies[r.Package])
 		}
@@ -759,10 +810,12 @@ func (r downstreamReport) printHuman() {
 		if len(r.Execution.Attempts) == 0 {
 			fmt.Println("No completed test attempts.")
 		}
-	} else {
+	} else if r.Command != "init" && len(r.Targets) > 0 {
 		fmt.Println("No tests ran.")
 	}
-	fmt.Println(r.Verdict)
+	if r.Error == "" || len(r.Targets) > 0 || r.Execution != nil {
+		fmt.Println(r.Verdict)
+	}
 	if r.Error != "" {
 		fmt.Fprintln(os.Stderr, r.Error)
 	}

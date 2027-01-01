@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"os/exec"
@@ -93,6 +94,9 @@ jobs:
 	if code, out, _ = cliOutput(t, discover...); code != 0 || !strings.Contains(out, checksum(data)) {
 		t.Fatal(code, out)
 	}
+	if code, out, _ = cliOutput(t, append(discover, "--human")...); code != 0 || !strings.Contains(out, "No tests ran.") || !strings.Contains(out, "discovered") {
+		t.Fatalf("expected discovery without test execution, got %d %s", code, out)
+	}
 	if code, out, _ = cliOutput(t, "verify", "--ecosystem", "python", "--package", "sample-cost"); code != 2 || !strings.Contains(out, "--allow-setup") {
 		t.Fatal(out)
 	}
@@ -107,6 +111,38 @@ jobs:
 	}
 	if code, out, _ = cliOutput(t, append(discover, "--registry", "absent")...); code != 2 || !strings.Contains(out, "manifest") || !strings.Contains(out, "invalid .commitkin.yml") {
 		t.Fatal(out)
+	}
+}
+
+func TestDownstreamChecksReviewedDigestBeforeInference(t *testing.T) {
+	const reviewed = "version: 1\necosystem: npm\nsetup: [npm ci]\ndependencies:\n  '@example/measures': npm test\n"
+	const replacement = "version: 1\necosystem: ruby\nsetup: [bundle install]\ndependencies:\n  money: bundle exec ruby -Itest test/invoice_test.rb\n"
+	consumer := releaseCheckout(t, tree{downstreamFile: regularFile([]byte(reviewed))})
+	producer := releaseCheckout(t, tree{"package.json": regularFile([]byte(`{"name":"@example/measures"}`))})
+	t.Chdir(producer)
+	if err := os.WriteFile(filepath.Join(consumer, downstreamFile), []byte(replacement), 0644); err != nil {
+		t.Fatal(err)
+	}
+	overlay := filepath.Join(t.TempDir(), "invalid.yml")
+	if err := os.WriteFile(overlay, []byte("invalid: ["), 0644); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		args []string
+		data string
+	}{
+		{[]string{"verify"}, replacement},
+		{[]string{"verify", "--ecosystem", "npm"}, replacement},
+		{[]string{"verify", "--config", overlay}, "invalid: ["},
+		{[]string{"check"}, replacement},
+	} {
+		args := append(tc.args, "--consumer-dir", consumer, "--package", "@example/measures", "--expect-config", checksum([]byte(reviewed)))
+		code, out, _ := cliOutput(t, args...)
+		var report downstreamReport
+		if code != 2 || json.Unmarshal([]byte(out), &report) != nil || report.Error != "stale verification: .commitkin.yml changed" ||
+			len(report.Targets) != 1 || report.Targets[0].Manifest != checksum([]byte(tc.data)) || report.Targets[0].Config != nil || report.Execution != nil {
+			t.Errorf("%v: expected stale config with the replacement digest, got %d %s", tc.args, code, out)
+		}
 	}
 }
 
@@ -464,6 +500,72 @@ func TestDownstreamBuildRequirementsByRevision(t *testing.T) {
 	}
 }
 
+func TestDownstreamCheckReportsExcludedProducerChanges(t *testing.T) {
+	consumer := releaseCheckout(t, tree{downstreamFile: regularFile([]byte(downstreamSample))})
+	root := releaseCheckout(t, tree{"pyproject.toml": regularFile([]byte("[project]\nname='sample-cost'\n"))})
+	t.Chdir(root)
+	const path = "data/auth.json"
+	if err := (tree{path: regularFile([]byte("original"))}).write(root); err != nil {
+		t.Fatal(err)
+	}
+	mustGit(t, root, "add", "-f", path)
+	mustGit(t, root, "commit", "-qm", "add data")
+	base := strings.TrimSpace(mustGit(t, root, "rev-parse", "HEAD"))
+	checkGap := func(args ...string) {
+		t.Helper()
+		code, out, _ := cliOutput(t, append([]string{"check", consumer, "--json"}, args...)...)
+		var report downstreamReport
+		if code != 2 || json.Unmarshal([]byte(out), &report) != nil || report.Verdict != "incomplete" || report.Package != "sample-cost" || report.Execution != nil ||
+			len(report.Targets) != 1 || report.Targets[0].Gap != report.Error || !strings.Contains(report.Error, "excluded") ||
+			!strings.Contains(report.Error, path) || strings.Contains(out, "private-value") {
+			t.Fatalf("expected an excluded producer change before setup, got %d %s", code, out)
+		}
+	}
+	if err := os.WriteFile(path, []byte("private-value"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	checkGap()
+	if _, _, err := producerInputs(t.Context(), downstreamOptions{eco: "python", base: base, head: base}); err != nil {
+		t.Fatal("working changes affected a pinned comparison", err)
+	}
+	mustGit(t, root, "add", path)
+	if err := os.WriteFile("pyproject.toml", []byte("[project]\nname='sample-cost'\nversion='2.0'\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	checkGap()
+	mustGit(t, root, "commit", "-qm", "change data")
+	head := strings.TrimSpace(mustGit(t, root, "rev-parse", "HEAD"))
+	checkGap("--base", base)
+	checkGap("--base", base, "--head", head)
+
+	// An unchanged exclusion must not block other work or enter either snapshot.
+	p, _, err := producerInputs(t.Context(), downstreamOptions{eco: "python"})
+	if err != nil || p.Base.Digest == p.Candidate.Digest {
+		t.Fatal(err, p.Base.Digest, p.Candidate.Digest)
+	}
+	for _, side := range []downstreamRevision{p.Base, p.Candidate} {
+		if _, ok := side.files[path]; ok {
+			t.Fatal("excluded file in producer snapshot")
+		}
+	}
+	mustGit(t, root, "rm", "-q", path)
+	checkGap()
+	mustGit(t, root, "commit", "-qm", "remove data")
+	if err := (tree{
+		path:         regularFile([]byte("private-value")),
+		".gitignore": regularFile([]byte("!data/\n!data/auth.json\n")),
+	}).write(root); err != nil {
+		t.Fatal(err)
+	}
+	checkGap()
+	if err := os.WriteFile(".gitignore", []byte("data/auth.json\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := producerInputs(t.Context(), downstreamOptions{eco: "python"}); err != nil {
+		t.Fatal("ignored untracked file blocked the comparison", err)
+	}
+}
+
 func TestDownstreamCacheIntegrity(t *testing.T) {
 	dir := t.TempDir()
 	file := filepath.Join(dir, "snapshot")
@@ -688,10 +790,11 @@ func TestDownstreamAdapterHelpers(t *testing.T) {
 }
 
 func TestDownstreamRequiresEcosystem(t *testing.T) {
+	empty := releaseCheckout(t, tree{"README.md": regularFile([]byte("hi\n"))})
+	t.Chdir(empty)
 	for _, args := range [][]string{
 		{"init", "--package", "sample-cost"},
 		{"discover", "--package", "sample-cost", "--consumer", "example/invoices"},
-		{"verify", "--package", "sample-cost"},
 	} {
 		code, out, _ := cliOutput(t, args...)
 		var report downstreamReport
@@ -784,11 +887,11 @@ func TestDownstreamCheckPositionalAndFlagParsing(t *testing.T) {
 		t.Fatal(err)
 	}
 	opts := downstreamOptions{command: "check"}
-	if err := resolveCheckTarget(&opts, []string{"acme/invoices"}); err != nil || opts.dir != "acme/invoices" || opts.public {
+	if err := resolveDownstreamPositional(&opts, []string{"acme/invoices"}); err != nil || opts.dir != "acme/invoices" || opts.public {
 		t.Fatalf("expected existing local dir to resolve locally, got %+v %v", opts, err)
 	}
 	opts = downstreamOptions{command: "check", public: true}
-	if err := resolveCheckTarget(&opts, []string{"acme/invoices"}); err != nil || opts.dir != "" || !opts.public || !slices.Equal(opts.repos, []string{"acme/invoices"}) {
+	if err := resolveDownstreamPositional(&opts, []string{"acme/invoices"}); err != nil || opts.dir != "" || !opts.public || !slices.Equal(opts.repos, []string{"acme/invoices"}) {
 		t.Fatalf("expected --public to force public repo, got %+v %v", opts, err)
 	}
 }
@@ -1246,5 +1349,341 @@ func TestDownstreamDockerDiagnostics(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), tc.want) || strings.Contains(err.Error(), tc.unwanted) {
 			t.Errorf("%q: expected %q without %q, got %v", tc.message, tc.want, tc.unwanted, err)
 		}
+	}
+}
+
+func TestDownstreamInitUsesDeclaredUpstreamNames(t *testing.T) {
+	const cargo = `[dependencies]
+json = { package = "example_json", version = "1" }
+plain = "1"
+[dev-dependencies]
+helper = { package = "example-helper", version = "1" }
+[build-dependencies]
+builder = { version = "1" }
+[target.'cfg(unix)'.dependencies]
+unix_lib = { package = "example-unix", version = "1" }
+[target.'cfg(windows)'.dev-dependencies]
+win_test = "1"
+[target.x86_64-unknown-linux-gnu.build-dependencies]
+linux_build = { package = "example-build", version = "1" }
+`
+	const gemspec = `Gem::Specification.new do |spec|
+  # spec.add_dependency "commented"
+  spec.add_runtime_dependency("active") # spec.add_dependency "also-commented"
+end
+`
+	for _, tc := range []struct {
+		file, contents, ecosystem string
+		declared, ambiguous       []string
+	}{
+		{"Cargo.toml", cargo, "rust",
+			[]string{"example_json", "plain", "example-helper", "builder", "example-unix", "win_test", "example-build"},
+			[]string{"json", "helper", "unix_lib", "linux_build"}},
+		{"example.gemspec", gemspec, "ruby", []string{"active"}, []string{"commented", "also-commented"}},
+	} {
+		t.Run(tc.ecosystem, func(t *testing.T) {
+			t.Chdir(releaseCheckout(t, tree{
+				"package.json": regularFile([]byte(`{"private":true}`)),
+				tc.file:        regularFile([]byte(tc.contents)),
+			}))
+			code, out, _ := cliOutput(t, append([]string{"init"}, tc.declared...)...)
+			var report downstreamReport
+			if code != 0 || json.Unmarshal([]byte(out), &report) != nil || report.Ecosystem != tc.ecosystem || report.Verdict != "preview" {
+				t.Errorf("expected %s from %v, got %d %s", tc.ecosystem, tc.declared, code, out)
+			}
+			for _, name := range tc.ambiguous {
+				code, out, _ := cliOutput(t, "init", name)
+				if code != 2 || !strings.Contains(out, "multiple ecosystems detected") {
+					t.Errorf("expected ambiguity for %s, got %d %s", name, code, out)
+				}
+			}
+		})
+	}
+}
+
+func TestDownstreamInitRequiresExplicitEcosystemForConflictingDeclarations(t *testing.T) {
+	root := releaseCheckout(t, tree{
+		"package.json": regularFile([]byte(`{"dependencies":{"@example/measures":"1","url":"1"}}`)),
+		"Gemfile":      regularFile([]byte("gem 'rack'\n")),
+		"Cargo.toml":   regularFile([]byte("[target.'cfg(unix)'.dependencies]\nurl = '2'\n")),
+	})
+	t.Chdir(root)
+	for _, packages := range [][]string{{"@example/measures", "rack"}, {"rack", "@example/measures"}, {"url"}} {
+		code, out, _ := cliOutput(t, append([]string{"init", "--write"}, packages...)...)
+		if code != 2 || !strings.Contains(out, "multiple ecosystems detected") || !strings.Contains(out, "--ecosystem") || fileExists(downstreamFile) {
+			t.Fatalf("expected ambiguity for %v, got %d %s", packages, code, out)
+		}
+	}
+	code, out, _ := cliOutput(t, "init", "url", "--ecosystem", "rust")
+	var report downstreamReport
+	if code != 0 || json.Unmarshal([]byte(out), &report) != nil || report.Ecosystem != "rust" || report.Verdict != "preview" {
+		t.Fatal(code, out)
+	}
+}
+
+func TestDownstreamInitDetectsEcosystemAndPositionalPackages(t *testing.T) {
+	t.Setenv("COMMITKIN_URL", "invalid")
+
+	for _, tc := range []struct {
+		name  string
+		files tree
+		args  []string
+		want  string
+		deps  []string
+	}{
+		{
+			name:  "npm private app without name",
+			files: tree{"package.json": regularFile([]byte(`{"private":true,"dependencies":{"@example/measures":"1.0.0"}}`))},
+			args:  []string{"init", "@example/measures", "example-rates"},
+			want:  "npm",
+			deps:  []string{"@example/measures", "example-rates"},
+		},
+		{
+			name:  "python requirements.txt",
+			files: tree{"requirements.txt": regularFile([]byte("sample-cost==1.0.0\n"))},
+			args:  []string{"init", "Sample_Cost"},
+			want:  "python",
+			deps:  []string{"sample-cost"},
+		},
+		{
+			name:  "python pyproject without project name",
+			files: tree{"pyproject.toml": regularFile([]byte("[tool.pytest.ini_options]\n"))},
+			args:  []string{"init", "--package", "sample-cost"},
+			want:  "python",
+			deps:  []string{"sample-cost"},
+		},
+		{
+			name:  "go module",
+			files: tree{"go.mod": regularFile([]byte("module example.org/app\n\ngo 1.27\n"))},
+			args:  []string{"init", "example.org/measures/v2"},
+			want:  "go",
+			deps:  []string{"example.org/measures/v2"},
+		},
+		{
+			name:  "rust crate",
+			files: tree{"Cargo.toml": regularFile([]byte("[package]\nname = \"app\"\nversion = \"0.1.0\"\n"))},
+			args:  []string{"init", "example-measures"},
+			want:  "rust",
+			deps:  []string{"example-measures"},
+		},
+		{
+			name:  "ruby app with Gemfile",
+			files: tree{"Gemfile": regularFile([]byte("source 'https://rubygems.org'\ngem 'railtree'\n"))},
+			args:  []string{"init", "railtree"},
+			want:  "ruby",
+			deps:  []string{"railtree"},
+		},
+		{
+			name: "multi-ecosystem disambiguated by Gemfile dependency",
+			files: tree{
+				"package.json": regularFile([]byte(`{"private":true,"dependencies":{"vite":"6.0.0"}}`)),
+				"Gemfile":      regularFile([]byte("source 'https://rubygems.org'\ngem 'railtree'\n")),
+			},
+			args: []string{"init", "railtree"},
+			want: "ruby",
+			deps: []string{"railtree"},
+		},
+		{
+			name: "multi-ecosystem disambiguated by npm scope syntax",
+			files: tree{
+				"package.json": regularFile([]byte(`{"private":true}`)),
+				"Gemfile":      regularFile([]byte("source 'https://rubygems.org'\n")),
+			},
+			args: []string{"init", "@example/measures"},
+			want: "npm",
+			deps: []string{"@example/measures"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := releaseCheckout(t, tc.files)
+			t.Chdir(root)
+			code, out, _ := cliOutput(t, tc.args...)
+			var report downstreamReport
+			if code != 0 || json.Unmarshal([]byte(out), &report) != nil || report.Ecosystem != tc.want || report.Verdict != "preview" {
+				t.Fatalf("expected ecosystem=%s preview, got code=%d out=%s", tc.want, code, out)
+			}
+			cfg, err := parseDownstream([]byte(report.Preview))
+			if err != nil || cfg.Ecosystem != tc.want || len(cfg.Dependencies) != len(tc.deps) {
+				t.Fatalf("unexpected preview: err=%v preview=%s", err, report.Preview)
+			}
+			for _, dep := range tc.deps {
+				if cfg.Dependencies[dep] == "" {
+					t.Errorf("missing dependency %q in preview:\n%s", dep, report.Preview)
+				}
+			}
+		})
+	}
+
+	// Ambiguous multi-ecosystem repo asks for --ecosystem.
+	ambiguous := releaseCheckout(t, tree{
+		"package.json": regularFile([]byte(`{"private":true}`)),
+		"Gemfile":      regularFile([]byte("source 'https://rubygems.org'\n")),
+	})
+	t.Chdir(ambiguous)
+	code, out, _ := cliOutput(t, "init", "shared-name")
+	if code != 2 || !strings.Contains(out, "multiple ecosystems detected (npm, ruby)") {
+		t.Fatalf("expected ambiguous error, got code=%d out=%s", code, out)
+	}
+
+	// Repo with no root manifests asks for --ecosystem.
+	empty := releaseCheckout(t, tree{"README.md": regularFile([]byte("hi\n"))})
+	t.Chdir(empty)
+	code, out, _ = cliOutput(t, "init", "railtree")
+	if code != 2 || !strings.Contains(out, "could not detect ecosystem") {
+		t.Fatalf("expected undetected error, got code=%d out=%s", code, out)
+	}
+
+	// Running init without a package inside a Ruby gem prints consumer-vs-producer guidance without "No tests ran."
+	gemRepo := releaseCheckout(t, tree{"railtree.gemspec": regularFile([]byte("Gem::Specification.new { |s| s.name = 'railtree' }\n"))})
+	t.Chdir(gemRepo)
+	code, out, errOut := cliOutput(t, "init", "--human")
+	if code != 2 || strings.Contains(out, "No tests ran.") || !strings.Contains(errOut, "downstream consumer app") {
+		t.Fatalf("expected consumer-vs-producer hint without 'No tests ran.', got code=%d out=%q err=%q", code, out, errOut)
+	}
+	hint := errOut
+	for _, step := range []string{"commitkin init railtree", "review", "commitkin init railtree --write", "commitkin check <app>"} {
+		var found bool
+		_, hint, found = strings.Cut(hint, step)
+		if !found {
+			t.Fatalf("expected %q in order in the initialization hint: %s", step, errOut)
+		}
+	}
+
+	// Write + verify without --ecosystem infers ecosystem from .commitkin.yml, and refuses to overwrite existing file.
+	rubyApp := releaseCheckout(t, tree{"Gemfile": regularFile([]byte("source 'https://rubygems.org'\ngem 'railtree'\n"))})
+	t.Chdir(rubyApp)
+	code, out, _ = cliOutput(t, "init", "railtree", "--write", "--human")
+	if code != 0 || strings.Contains(out, "No tests ran.") || !fileExists(downstreamFile) {
+		t.Fatalf("expected clean human write without 'No tests ran.', got code=%d out=%q", code, out)
+	}
+	code, out, _ = cliOutput(t, "init", "railtree")
+	if code != 2 || !strings.Contains(out, "already exists") {
+		t.Fatalf("expected existing file refusal, got code=%d out=%s", code, out)
+	}
+	code, out, _ = cliOutput(t, "verify", "--package", "railtree")
+	var verifyReport downstreamReport
+	if code != 2 || json.Unmarshal([]byte(out), &verifyReport) != nil || verifyReport.Ecosystem != "ruby" || !strings.Contains(verifyReport.Error, "--allow-setup") {
+		t.Fatalf("expected verify to infer ruby from .commitkin.yml, got code=%d out=%s", code, out)
+	}
+}
+
+func TestDownstreamExcludesAgentCachesAndCredentials(t *testing.T) {
+	t.Setenv("COMMITKIN_URL", "invalid")
+	files := tree{
+		"Gemfile":                          regularFile([]byte("source 'https://rubygems.org'\ngem 'railtree'\n")),
+		".env.example":                     regularFile([]byte("PORT=3000\n")),
+		".github/workflows/ci.yml":         regularFile([]byte("name: CI\n")),
+		".agents/mcp_config.json":          regularFile([]byte(`{"mcpServers":{}}`)),
+		".codex/config.toml":               regularFile([]byte("model = 'gpt-5'\n")),
+		".claude/settings.json":            regularFile([]byte(`{}`)),
+		".cursor/rules/style.mdc":          regularFile([]byte("rule\n")),
+		".windsurf/rules/style.md":         regularFile([]byte("rule\n")),
+		".gemini/settings.json":            regularFile([]byte(`{}`)),
+		".kiro/steering/rules.md":          regularFile([]byte("rule\n")),
+		".cline/rules.md":                  regularFile([]byte("rule\n")),
+		".roo/rules.md":                    regularFile([]byte("rule\n")),
+		"node_modules/pkg/index.js":        regularFile([]byte("module.exports = {}\n")),
+		".venv/bin/python":                 regularFile([]byte("#!/bin/sh\n")),
+		"__pycache__/app.pyc":              regularFile([]byte("pyc")),
+		".pytest_cache/README.md":          regularFile([]byte("cache")),
+		".env.development":                 regularFile([]byte("SECRET=dev\n")),
+		".npmrc":                           regularFile([]byte("//registry.npmjs.org/:_authToken=secret\n")),
+		".bundle/config":                   regularFile([]byte("---\nBUNDLE_PATH: vendor/bundle\n")),
+		"config/dev.pem":                   regularFile([]byte("PRIVATE KEY\n")),
+		"config/dev.key":                   regularFile([]byte("PRIVATE KEY\n")),
+		".netrc":                           regularFile([]byte("machine github.com\n")),
+		"sub/.agents/skills/test/SKILL.md": regularFile([]byte("skill\n")),
+	}
+	root := releaseCheckout(t, files)
+	// Also place a symlink inside .agents to confirm it is skipped rather than failing validation.
+	if err := os.Symlink("../Gemfile", filepath.Join(root, ".agents", "link.md")); err != nil {
+		t.Fatal(err)
+	}
+	// Track every fixture even when the developer's global ignore file excludes it.
+	mustGit(t, root, "add", "-f", "--", ".")
+	mustGit(t, root, "commit", "-qm", "add agent symlink")
+	sha := strings.TrimSpace(mustGit(t, root, "rev-parse", "HEAD"))
+
+	local, err := localDownstream(t.Context(), root, "example/app")
+	if err != nil {
+		t.Fatalf("localDownstream failed on excluded files: %v", err)
+	}
+	committed, err := committedDownstream(t.Context(), root, sha)
+	if err != nil {
+		t.Fatalf("committedDownstream failed on excluded files: %v", err)
+	}
+	if len(committed.links) != 0 {
+		t.Fatalf("expected agent symlink to be skipped, got links=%v", committed.links)
+	}
+	archiveMap := map[string]string{}
+	for name, src := range files {
+		archiveMap[name] = string(src.data)
+	}
+	archive := testTarGzArchive(t, "example/app", sha, archiveMap)
+	client := &http.Client{Transport: transportFunc(func(req *http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(bytes.NewReader(archive))}, nil
+	})}
+	pub, err := publicDownstream(t.Context(), client, "example/app", sha, false)
+	if err != nil {
+		t.Fatalf("publicDownstream failed on excluded files: %v", err)
+	}
+
+	wantIncluded := []string{"Gemfile", ".env.example", ".github/workflows/ci.yml"}
+	for label, snap := range map[string]tree{"local": local.files, "committed": committed.files, "public": pub.files} {
+		if len(snap) != len(wantIncluded) {
+			t.Fatalf("%s snapshot expected %d files, got %d: %v", label, len(wantIncluded), len(snap), slices.Sorted(maps.Keys(snap)))
+		}
+		for _, want := range wantIncluded {
+			if _, ok := snap[want]; !ok {
+				t.Errorf("%s snapshot missing %q", label, want)
+			}
+		}
+	}
+	if local.Digest != committed.Digest || local.Digest != pub.Digest {
+		t.Fatalf("digest mismatch across snapshot readers: local=%s committed=%s public=%s", local.Digest, committed.Digest, pub.Digest)
+	}
+
+	// commitkin init works cleanly in this checkout without --ecosystem.
+	t.Chdir(root)
+	code, out, _ := cliOutput(t, "init", "railtree")
+	var report downstreamReport
+	if code != 0 || json.Unmarshal([]byte(out), &report) != nil || report.Ecosystem != "ruby" || report.Verdict != "preview" {
+		t.Fatalf("expected init preview to succeed, got code=%d out=%s", code, out)
+	}
+
+	// Security invariants: safeSource rejects all excluded paths, traversal is never skipped,
+	// symlinks into excluded paths fail, and .git / probe files remain hard errors.
+	for _, blocked := range []string{
+		".agents/mcp_config.json", ".codex/config.toml", ".claude/settings.json", ".cursor/rules/a.mdc",
+		".env.local", ".npmrc", ".bundle/config", "certs/dev.pem", "certs/dev.key", "node_modules/a/b.js",
+	} {
+		if safeSource(blocked) {
+			t.Errorf("safeSource(%q) should be false", blocked)
+		}
+	}
+	if excludedSource("../.agents/mcp_config.json") || excludedSource(".git/config") || excludedSource("commitkin_probe.rb") {
+		t.Fatal("excludedSource must not skip traversal, .git, or probe files")
+	}
+
+	// Symlink outside .agents pointing into .agents must still fail.
+	leakRepo := releaseCheckout(t, tree{"Gemfile": regularFile([]byte("source 'https://rubygems.org'\n"))})
+	if err := os.Symlink(".agents/mcp_config.json", filepath.Join(leakRepo, "leak.json")); err != nil {
+		t.Fatal(err)
+	}
+	mustGit(t, leakRepo, "add", "-f", "--", "leak.json")
+	if _, err := localDownstream(t.Context(), leakRepo, ""); err == nil || !strings.Contains(err.Error(), "unsupported source link") {
+		t.Fatalf("expected symlink targeting .agents to be rejected, got %v", err)
+	}
+
+	// Malicious .git/config inside public tarball must still fail.
+	badArchive := testTarGzArchive(t, "example/app", sha, map[string]string{
+		"Gemfile":     "source 'https://rubygems.org'\n",
+		".git/config": "[core]\n",
+	})
+	badClient := &http.Client{Transport: transportFunc(func(req *http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(bytes.NewReader(badArchive))}, nil
+	})}
+	if _, err := publicDownstream(t.Context(), badClient, "example/app", sha, false); err == nil {
+		t.Fatal("expected .git/config in archive to be rejected")
 	}
 }
