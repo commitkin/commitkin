@@ -335,6 +335,14 @@ func TestEcosystemDifferentialClassificationAndReporting(t *testing.T) {
 		}
 	}
 
+	// Local filesystem paths must not be rewritten to GitHub HTTPS URLs.
+	if got := repoCloneURL("/tmp/local-svelte"); got != "/tmp/local-svelte" {
+		t.Fatalf("expected local path preserved, got %q", got)
+	}
+	if got := repoCloneURL("sveltejs/svelte"); got != "https://github.com/sveltejs/svelte.git" {
+		t.Fatalf("expected GitHub clone URL, got %q", got)
+	}
+
 	// Discord webhook SSRF validation.
 	if err := validateDiscordWebhookURL("https://discord.com/api/webhooks/123/abc"); err != nil {
 		t.Fatalf("expected valid Discord URL, got %v", err)

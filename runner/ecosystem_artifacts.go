@@ -68,7 +68,7 @@ func defaultEcosystemRunsDir() (string, error) {
 }
 
 func repoCloneURL(repo string) string {
-	if strings.Contains(repo, "://") || strings.HasPrefix(repo, "git@") {
+	if strings.Contains(repo, "://") || strings.HasPrefix(repo, "git@") || strings.HasPrefix(repo, "/") || dirExists(repo) {
 		return repo
 	}
 	return "https://github.com/" + repo + ".git"
