@@ -1,8 +1,12 @@
 en:
   analytics:
-    heading: Product analytics
-    policy: We send PostHog anonymous daily totals for visits to the homepage, Findings and CLI guide, clicks on setup and example links, sign-in attempts, new and returning sign-ins, GitHub App installations, package registrations and first downstream checks. We group visits and actions by broad referral source, including a shared GitHub outreach tag. We don’t link these counts to people.
-    choices: Opting out sets a preference cookie across Commitkin sites. It stops browser and sign-in counts and excludes future registrations in this browser and their first checks. Previously counted registrations can still contribute a first check. GitHub reports new installations separately, so those totals can’t reflect a browser preference.
+    heading: Web and product analytics
+    web: When you’re signed out, your browser tells PostHog when you open or leave the homepage, Findings, Why Commitkin, the MCP guide or the CLI guide. It sends the public page address without query strings or fragments and may include a recognized search engine, GitHub or our shared outreach tag.
+    visitors: PostHog uses your IP address, browser information and the commitkin.com domain to estimate visitors and sessions. It can associate visits across our sites on the same day. The identifier changes daily. PostHog sets no tracking cookies and we don’t send your account details.
+    signed_in: When you sign in, the app sets a separate cookie to pause web analytics across Commitkin sites. It contains no account or session identifier. Signing out clears it and preserves your opt-out choice.
+    policy: We also send PostHog anonymous daily totals for homepage, Findings and CLI guide views, setup and example clicks, sign-in attempts, new and returning sign-ins, GitHub App installations, package registrations and first downstream checks. We group some totals by broad referral source.
+    deletion: We don’t link PostHog page events or daily totals to your Commitkin account. Deleting your account or opting out leaves previously recorded analytics in place.
+    choices: Opting out sets preference cookies across Commitkin sites and stops us from counting future visits, clicks and sign-ins from this browser. We also exclude future package registrations from this browser and their first checks. Previously counted registrations can still contribute a first check. GitHub reports new installations separately, so those totals can’t reflect a browser preference.
     allow: Turn counting on
     decline: Opt out of counting
     status:

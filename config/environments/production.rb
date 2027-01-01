@@ -60,6 +60,7 @@ Rails.application.configure do
   config.log_level = :info
 
   config.x.posthog_project_token = ENV["POSTHOG_PROJECT_TOKEN"]
+  config.x.posthog_ingestion_host = ENV["POSTHOG_INGESTION_HOST"]
   config.x.analytics_enabled = config.x.posthog_project_token.present?
   config.x.appsignal_frontend_key = ENV["APPSIGNAL_FRONTEND_API_KEY"]
   config.filter_redirect += [ "/erasures/" ]

@@ -160,7 +160,7 @@ Run the [historical acceptance test](DOCS.md#verification) to exercise package b
 
 ## Product analytics
 
-See [Anonymous onboarding totals](ANALYTICS.md) for event definitions, referral tags, opt-out limits and read-only rollout checks.
+See [Web analytics and onboarding totals](ANALYTICS.md) for the weekly digest, event definitions, referral tags, opt-out limits and read-only rollout checks.
 
 ## Contributing
 

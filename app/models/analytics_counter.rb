@@ -1,5 +1,17 @@
 class AnalyticsCounter < ApplicationRecord
   REFERRERS = %w[github-outreach github search direct other].freeze
+  # https://www.google.com/supported_domains
+  GOOGLE_DOMAINS = %w[
+    com ad ae com.af com.ag al am co.ao com.ar as at com.au az ba com.bd be bf bg com.bh bi bj com.bn com.bo
+    com.br bs bt co.bw by com.bz ca cd cf cg ch ci co.ck cl cm cn com.co co.cr com.cu cv com.cy cz de dj dk dm
+    com.do dz com.ec ee com.eg es com.et fi com.fj fm fr ga ge gg com.gh com.gi gl gm gr com.gt gy com.hk hn hr
+    ht hu co.id ie co.il im co.in iq is it je com.jm jo co.jp co.ke com.kh ki kg co.kr com.kw kz la com.lb li lk
+    co.ls lt lu lv com.ly co.ma md me mg mk ml com.mm mn com.mt mu mv mw com.mx com.my co.mz com.na com.ng
+    com.ni ne nl no com.np nr nu co.nz com.om com.pa com.pe com.pg com.ph com.pk pl pn com.pr ps pt com.py
+    com.qa ro ru rw com.sa com.sb sc se com.sg sh si sk com.sl sn so sm sr st com.sv td tg co.th com.tj tl tm tn
+    to com.tr tt com.tw co.tz com.ua co.ug co.uk com.uy co.uz com.vc co.ve co.vi com.vn vu ws rs co.za co.zm
+    co.zw cat
+  ].map { |suffix| "google.#{suffix}" }.to_set.freeze
   PAGE_EVENTS = %w[
     homepage_viewed get_started_clicked homepage_cli_clicked homepage_example_clicked homepage_findings_clicked homepage_sign_in_clicked
     findings_index_viewed findings_index_detail_clicked findings_index_sign_in_clicked
@@ -17,13 +29,24 @@ class AnalyticsCounter < ApplicationRecord
   def self.referrer_category(referer)
     return "direct" if referer.blank?
 
-    case URI.parse(referer).host.to_s.downcase
-    when /\A(?:.+\.)?github\.com\z/ then "github"
-    when /\A(?:www\.)?(?:google\.[a-z.]+|bing\.com|duckduckgo\.com)\z/ then "search"
-    else "other"
+    case referral_domain(referer)
+    when "github.com" then "github"
+    when nil then "other"
+    else "search"
+    end
+  end
+
+  def self.referral_domain(referer)
+    return if referer.blank?
+
+    host = URI.parse(referer).host.to_s.downcase.delete_prefix("www.")
+    case host
+    when /\A(?:.+\.)?github\.com\z/ then "github.com"
+    when GOOGLE_DOMAINS then "google.com"
+    when "bing.com", "duckduckgo.com" then host
     end
   rescue URI::InvalidURIError
-    "other"
+    nil
   end
 
   def self.record!(metric, referrer_category: "")

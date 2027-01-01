@@ -1,4 +1,18 @@
 module ApplicationHelper
+  def web_analytics_tag
+    config = Rails.configuration.x
+    return unless config.posthog_project_token.present? && config.posthog_ingestion_host.present?
+    return unless %w[home findings why mcp_guide cli].include?(controller_path) && content_for?(:canonical)
+    return if authenticated? || cookies[analytics_pause_cookie_name] || !count_analytics?
+
+    Rails.error.handle do
+      source = params[:ref] == "github-outreach" ? "github-outreach" : AnalyticsCounter.referral_domain(request.referer)
+      tag.meta(name: "posthog", content: config.posthog_project_token, data: {
+        host: config.posthog_ingestion_host, opt_out: analytics_opt_out_cookie_name, pause: analytics_pause_cookie_name, source:
+      })
+    end
+  end
+
   def acquisition_attributes
     return unless @referrer_category
 

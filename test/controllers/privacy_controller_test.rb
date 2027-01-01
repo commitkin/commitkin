@@ -21,7 +21,12 @@ class PrivacyControllerTest < ActionDispatch::IntegrationTest
       assert_select "article h2", text: I18n.t("privacy.show.migrations.heading")
       assert_select "article p", text: I18n.t("privacy.show.migrations.body")
       assert_select "article p", text: I18n.t("privacy.show.migrations.details")
+      assert_select "article p", text: I18n.t("privacy.show.retention.details")
+      assert_select "#analytics p", text: I18n.t("analytics.web")
+      assert_select "#analytics p", text: I18n.t("analytics.visitors")
+      assert_select "#analytics p", text: I18n.t("analytics.signed_in")
       assert_select "#analytics p", text: I18n.t("analytics.policy")
+      assert_select "#analytics p", text: I18n.t("analytics.deletion")
       assert_select "#analytics p", text: I18n.t("analytics.choices")
       assert_select "article a[href=?]", host == "www.commitkin.com" ? "https://app.commitkin.com/account" : "/account"
       assert_select "article a[href=?]", "#{Rails.configuration.x.source_url}/issues"

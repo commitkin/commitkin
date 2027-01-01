@@ -2,7 +2,11 @@
 <% if Rails.configuration.x.analytics_enabled %>
   <section id="analytics" class="analytics-preferences stack" aria-labelledby="analytics-heading">
     <h2 id="analytics-heading"><%= t("analytics.heading") %></h2>
+    <p><%= t("analytics.web") %></p>
+    <p><%= t("analytics.visitors") %></p>
+    <p><%= t("analytics.signed_in") %></p>
     <p><%= t("analytics.policy") %></p>
+    <p><%= t("analytics.deletion") %></p>
     <p><%= t("analytics.choices") %></p>
     <% if count_analytics? %>
       <p><%= t("analytics.status.allowed") %></p>

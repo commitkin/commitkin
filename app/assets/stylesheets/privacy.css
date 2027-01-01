@@ -54,6 +54,7 @@
 
 @layer components {
 	.analytics-preferences {
+		scroll-margin-block-start: var(--space-3xl);
 		padding: var(--space-m) var(--space-l);
 		background: var(--surface-sunken);
 		border: 1px solid var(--line);

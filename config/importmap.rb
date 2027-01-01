@@ -2,6 +2,8 @@
 
 pin "application"
 pin "appsignal"
+pin "web_analytics"
+pin "posthog-js", preload: false # @1.469.0 dist/module.slim.no-external.js
 pin "local-time", to: "local-time.es2017-esm.js"
 pin "@hotwired/turbo-rails", to: "turbo.min.js"
 pin "@hotwired/stimulus", to: "stimulus.min.js"

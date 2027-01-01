@@ -1,8 +1,27 @@
-# Anonymous onboarding totals
+# Web analytics and onboarding totals
+
+## Weekly Web Analytics digest
+
+PostHog uses individual `$pageview` and `$pageleave` events for its built-in Web Analytics reports. The browser sends these events on signed-out visits to the homepage, Findings index and details, Why Commitkin, the MCP guide and the CLI guide. Turbo previews, prefetches and fragment changes, including Back and Forward between topics, do not count. Returning from a different page counts again. While the SDK loads, completed visits keep their original timestamps and sources. Sign-in, device and account pages, signed-in views, legal pages and downloads are excluded.
+
+The browser sends the canonical page address without queries or fragments. Recognized referrals map to GitHub, Google, Bing or DuckDuckGo. The exact `?ref=github-outreach` tag sets the GitHub source and outreach campaign. Other referring sites are omitted and may appear as direct traffic. No account details, repository data from signed-in pages or arbitrary referral paths are sent.
+
+PostHog uses the connection IP, browser user agent, [root domain](https://github.com/PostHog/posthog/blob/91bf421c3992a75773e7b2a5194978f76b57fa22/nodejs/src/ingestion/common/cookieless/cookieless-manager.ts#L260-L263) and a daily salt to estimate visitors. Both hosts share `commitkin.com`, so PostHog can associate same-day visits across the marketing site and the app. Returning on another day can count as another visitor. Visitors sharing a network and browser configuration can count as one.
+
+The SDK uses no persistent browser identifier. The app keeps its session cookie host-only and sets a separate, non-identifying flag to pause web analytics across hosts while signed in. Existing sessions pick up the flag on their next app request. Signing out clears the pause. Opting out at `/privacy#analytics` sets an independent signed HttpOnly preference and a browser-readable flag. Open tabs, cached pages and pending events check these flags before sending.
+
+### Configuration and verification
+
+1. Use the existing public `POSTHOG_PROJECT_TOKEN` and `POSTHOG_INGESTION_HOST` in production. Enable [cookieless tracking](https://posthog.com/tutorials/cookieless-tracking) in that project's Web Analytics settings before rollout. Disabled projects discard cookieless events. Development and test leave the browser integration off unless a test supplies synthetic settings.
+2. The import map pins the npm package's `dist/module.slim.no-external.js` in `vendor/javascript/posthog-js.js`. Refresh its license and pin together, omit the source map reference and run the web analytics system tests to inspect the outgoing payloads. The SDK must load no remote code.
+3. After deployment, check persisted pageviews, page leaves, populated web sessions and ingestion warnings. Verify the hosts, paths and sources. Check the digest after a complete UTC week. Delivery is best effort, and browser blocking and bot filtering can affect totals.
+4. Separately reconcile the daily counters below. Keep these reports separate. The daily totals include different pages and signed-in activity and cannot reconstruct historical sessions.
+
+## Anonymous onboarding totals
 
 Each row counts events for a UTC day, metric and optional referral category. Sum `total` across categories for the daily metric. A person can contribute many events. Stages have different units and can happen on different days or in a different order. These totals cannot measure unique visitors, cohorts or individual conversion.
 
-## What counts
+### What counts
 
 | Stage | Events | Interpretation |
 | --- | --- | --- |
@@ -19,7 +38,7 @@ Browser events depend on JavaScript and best-effort delivery. Reloads, repeat cl
 
 Local demo sign-in contributes to `signed_in` only. Seeding installations bypasses the webhook. Preview traffic and demo actions can affect local totals. Hosted demos that use real flows contribute like any other activity and cannot be separated later.
 
-## Read-only checks
+### Read-only checks
 
 For the last seven UTC dates, including today, run this in the isolated checkout. Use `--page 2` and subsequent pages if `meta.has_more` is true.
 

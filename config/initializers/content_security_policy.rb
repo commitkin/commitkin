@@ -6,11 +6,12 @@ Rails.application.configure do
     policy.style_src :self
     policy.img_src :self, :data, "https://avatars.githubusercontent.com"
     policy.font_src :self
-    if Rails.configuration.x.appsignal_frontend_key.present?
-      policy.connect_src :self, "https://appsignal-endpoint.net"
-    else
-      policy.connect_src :self
+    connections = [ :self ]
+    connections << "https://appsignal-endpoint.net" if Rails.configuration.x.appsignal_frontend_key.present?
+    if Rails.configuration.x.posthog_project_token.present? && Rails.configuration.x.posthog_ingestion_host.present?
+      connections << Rails.configuration.x.posthog_ingestion_host
     end
+    policy.connect_src(*connections)
     policy.object_src :none
     policy.base_uri :self
     policy.frame_ancestors :none

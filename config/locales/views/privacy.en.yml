@@ -2,7 +2,7 @@ en:
   privacy:
     show:
       title: Privacy
-      updated: Last updated December 29, 2026
+      updated: Last updated January 1, 2027
       summary: Commitkin reads lockfiles in connected repositories to find apps that depend on your package and reports how your changes affect their tests. Commitkin is operated by Justin Ko.
       permissions:
         heading: What the GitHub App can access
@@ -15,7 +15,7 @@ en:
       monitoring:
         heading: Infrastructure, email and monitoring
         body: Commitkin runs on Hetzner infrastructure in the European Union behind Cloudflare and uses AppSignal to monitor application errors, background jobs, server logs and availability. When a new account signs up, Commitkin sends your GitHub username, profile URL and signup timestamp through Resend to notify the operator.
-        details: Your browser reports errors and page performance to AppSignal. It stores random identifiers in local and session storage so related events can be grouped across pages and visits. GitHub, Cloudflare, AppSignal, Resend and PostHog (United States, anonymous daily totals only) may process data outside your country under their own safeguards.
+        details: Your browser reports errors and page performance to AppSignal. It stores random identifiers in local and session storage so related events can be grouped across pages and visits. GitHub, Cloudflare, AppSignal, Resend and PostHog (United States, cookieless web analytics and anonymous daily totals) may process data outside your country under their own safeguards.
       results:
         heading: Test results and visibility
         body: Commitkin records connected repositories, lockfile paths, package versions, enrollment approvals and test commands. Check history includes commit IDs, workflow run IDs, verdicts and evidence such as failing test names or diagnostic messages. The investigation CLI can retrieve authorized evidence, including test counts and image identities. Compatibility checks and investigations send no code to AI providers. Full workflow logs are hosted by GitHub under the consuming repository’s access settings.
@@ -31,7 +31,7 @@ en:
       retention:
         heading: How long records are kept
         body: GitHub sends event payloads when installations, repositories, pull requests and workflows change. Commitkin keeps the fields needed to handle each event, clears them after processing, and prunes delivery records after 14 days. Failed deliveries also expire. Account records, sessions, credentials, connected repository configurations and check history stay until you sign out, revoke them, uninstall the GitHub App or delete your account.
-        details: Deleting your account removes your profile, credentials and sessions, uninstalls your personal installation and removes its repository data. Team approvals retain their decision and date with your identity removed. GitHub keeps its own copies of checks and workflow logs.
+        details: Deleting your account removes your profile, credentials and sessions. It also uninstalls Commitkin from your personal repositories and removes their data from Commitkin. Organization installations stay in place. Team approvals retain their decision and date with your identity removed. GitHub keeps its own copies of checks and workflow logs.
       contact:
         heading: Contact and deletion requests
         delete_html: Open %{settings} to delete your account or remove an organization installation you administer. You can track completion after signing out.
