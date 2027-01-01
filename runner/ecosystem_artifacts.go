@@ -533,7 +533,20 @@ func hashDirectoryTree(root string) (string, error) {
 	slices.Sort(paths)
 	for _, rel := range paths {
 		fmt.Fprintf(h, "%s\x00", filepath.ToSlash(rel))
-		data, err := os.ReadFile(filepath.Join(root, rel))
+		full := filepath.Join(root, rel)
+		info, err := os.Lstat(full)
+		if err != nil {
+			return "", err
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			target, err := os.Readlink(full)
+			if err != nil {
+				return "", err
+			}
+			fmt.Fprintf(h, "symlink:%s\x00", target)
+			continue
+		}
+		data, err := os.ReadFile(full)
 		if err != nil {
 			return "", err
 		}

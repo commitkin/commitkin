@@ -6,8 +6,11 @@ ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
     curl \
-    git \
     gnupg \
+    software-properties-common \
+    && add-apt-repository -y ppa:git-core/ppa \
+    && apt-get update && apt-get install -y --no-install-recommends \
+    git \
     xz-utils \
     python3 \
     make \
