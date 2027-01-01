@@ -23,6 +23,7 @@ type downstreamConfig struct {
 	Runtime      string            `yaml:"runtime,omitempty" json:"runtime,omitempty"`
 	Workdir      string            `yaml:"workdir,omitempty" json:"workdir,omitempty"`
 	Services     []string          `yaml:"services,omitempty" json:"services,omitempty"`
+	AptPackages  []string          `yaml:"apt_packages,omitempty" json:"apt_packages,omitempty"`
 	Setup        []string          `yaml:"setup" json:"setup"`
 	Dependencies map[string]string `yaml:"dependencies" json:"dependencies"`
 }
@@ -71,6 +72,16 @@ func parseDownstream(data []byte) (downstreamConfig, error) {
 	}
 	if len(c.Services) > 0 && !slices.Equal(c.Services, []string{"postgres:18"}) {
 		return c, errors.New("unsupported services, only [postgres:18] is available")
+	}
+	if len(c.AptPackages) > 32 {
+		return c, errors.New("expected at most 32 apt_packages")
+	}
+	seenApt := make(map[string]bool, len(c.AptPackages))
+	for _, pkg := range c.AptPackages {
+		if !recipeAptPkgRe.MatchString(pkg) || seenApt[pkg] {
+			return c, fmt.Errorf("invalid or duplicate apt package %q", pkg)
+		}
+		seenApt[pkg] = true
 	}
 	if len(c.Setup) == 0 || len(c.Setup) > 32 || len(c.Dependencies) == 0 || len(c.Dependencies) > 128 {
 		return c, errors.New("expected 1–32 setup steps and 1–128 dependencies")
@@ -272,73 +283,30 @@ func downstreamProposal(eco string, files tree, packages []string, recipe *setup
 			return c, "registry", errors.New("recipe requires custom image, packages or environment, review it manually")
 		}
 		c.Runtime, c.Setup, command, source = version, recipe.SetupCmds, recipe.TestCmd, "registry"
-	} else if data, ok := downstreamWorkflow(files, eco); ok {
-		var doc yaml.Node
-		if err := yaml.Unmarshal(data, &doc); err != nil {
-			return c, "ci", err
+	} else {
+		ciUnsupported := ""
+		if data, ok := downstreamWorkflow(files, eco); ok {
+			ci, unsupported, err := inferFromCI(eco, files, data)
+			if err != nil {
+				return c, "ci", err
+			}
+			ciUnsupported = unsupported
+			if ci.found {
+				c.Workdir, c.Runtime, c.Services, c.AptPackages, command, source = ci.workdir, ci.runtime, ci.services, ci.aptPackages, ci.command, "ci"
+				if len(ci.setup) > 0 {
+					c.Setup = ci.setup
+				}
+			}
 		}
-		root := documentMapping(&doc)
-		jobs := mapLookup(root, "jobs")
-		for i := 0; i+1 < len(jobs.Content); i += 2 {
-			job := jobs.Content[i+1]
-			steps := mapLookup(job, "steps")
-			if steps == nil || classifySideEffectJob(jobs.Content[i].Value, job) != "" {
-				continue
+		if c.Runtime == "" {
+			v, err := detectManifestRuntime(eco, files, c.Workdir)
+			if err != nil {
+				return c, source, err
 			}
-			setup := make(map[string][]string)
-			defaultDir := extractDefaultWorkdir(job)
-			if defaultDir == "" {
-				defaultDir = extractDefaultWorkdir(root)
-			}
-			runtime := ""
-			for _, step := range steps.Content {
-				if classifyUnsafeStep(step, eco) != "" || containsSecretRef(step) || mapLookup(step, "if") != nil {
-					continue
-				}
-				if strings.HasPrefix(scalarValue(mapLookup(step, "uses")), adapter.action+"@") {
-					if v := proposalRuntime(eco, scalarValue(mapLookup(mapLookup(step, "with"), adapter.versionKey))); v != "" {
-						runtime = v
-					}
-				}
-				workdir := scalarValue(mapLookup(step, "working-directory"))
-				if workdir == "" {
-					workdir = defaultDir
-				}
-				workdir = path.Clean(workdir)
-				if workdir != "." && !safePath(workdir) {
-					continue
-				}
-				for line := range strings.Lines(scalarValue(mapLookup(step, "run"))) {
-					line = strings.TrimSpace(line)
-					if _, err := commandArgs(eco, line, true); err == nil {
-						if eco != "python" {
-							setup[workdir] = []string{line}
-						} else {
-							setup[workdir] = append(setup[workdir], line)
-						}
-						continue
-					}
-					if _, err := commandArgs(eco, line, false); err == nil {
-						if len(setup) > 0 {
-							if len(setup[workdir]) == 0 {
-								continue
-							}
-							c.Setup = setup[workdir]
-						}
-						if workdir == "." {
-							workdir = ""
-						}
-						c.Workdir, c.Runtime, command, source = workdir, runtime, line, "ci"
-						break
-					}
-				}
-				if source == "ci" {
-					break
-				}
-			}
-			if source == "ci" {
-				break
-			}
+			c.Runtime = v
+		}
+		if err := refineEcosystemProposal(eco, files, &c, &command, source == "ci", ciUnsupported); err != nil {
+			return c, source, err
 		}
 	}
 	for _, pkg := range packages {
@@ -351,6 +319,15 @@ func downstreamProposal(eco string, files tree, packages []string, recipe *setup
 }
 
 func proposalRuntime(eco, v string) string {
+	v = strings.TrimSpace(v)
+	switch eco {
+	case "npm":
+		v = strings.TrimPrefix(v, "v")
+	case "go":
+		v = strings.TrimPrefix(v, "go")
+	case "ruby":
+		v = strings.TrimPrefix(v, "ruby-")
+	}
 	if !runtimeVersion.MatchString(v) {
 		return ""
 	}

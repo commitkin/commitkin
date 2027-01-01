@@ -425,6 +425,23 @@ func nativeArgs(eco string, args []string, setup bool) ([]string, error) {
 		if len(rest) == 0 {
 			return nil, errors.New("select Minitest files")
 		}
+	case eco == "ruby" && (len(args) >= 2 && args[0] == "bin/rails" || len(args) >= 4 && args[0] == "bundle" && args[1] == "exec" && args[2] == "rails"):
+		rest = args[1:]
+		if args[0] == "bundle" {
+			rest = args[3:]
+		}
+		if len(rest) > 0 && (rest[0] == "db:test:prepare" || rest[0] == "db:prepare") {
+			rest = rest[1:]
+		}
+		if len(rest) == 0 || rest[0] != "test" {
+			return nil, errors.New("unsupported ruby test command")
+		}
+		for _, sel := range rest[1:] {
+			if !testPath.MatchString(sel) || strings.HasPrefix(sel, "-") || path.IsAbs(sel) || strings.Contains(sel, "..") {
+				return nil, errors.New("expected repository-relative test file or directory selectors")
+			}
+		}
+		return args, nil
 	case eco == "rust" && len(args) >= 2 && args[0] == "cargo" && args[1] == "test":
 		rest = args[2:]
 		positional := false

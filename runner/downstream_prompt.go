@@ -89,6 +89,9 @@ func confirmDownstreamSetup(ctx context.Context, r downstreamReport, t downstrea
 			fmt.Fprintf(promptOutput, "Services:      %s\n", strings.Join(c.Services, ", "))
 		}
 	}
+	if len(c.AptPackages) > 0 {
+		fmt.Fprintf(promptOutput, "Apt packages:  %s (layered locally on base image)\n", strings.Join(c.AptPackages, ", "))
+	}
 	fmt.Fprintf(promptOutput, "Package:       %s\n", r.Package)
 	if c.Workdir != "" && c.Workdir != "." {
 		fmt.Fprintf(promptOutput, "Workdir:       %s\n", c.Workdir)

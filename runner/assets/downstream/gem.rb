@@ -69,11 +69,20 @@ class DownstreamReporter < Minitest::AbstractReporter
     end
   end
 
-  def report
+  def self.loaded_in_process
     root = File.realpath(ENV.fetch("COMMITKIN_TARGET")) + "/"
-    @results[:loaded] = $LOADED_FEATURES.select do |file|
-      !self.class.preloaded[file] && file.start_with?(root) && File.realpath(file).start_with?(root)
-    end.sort.take(3)
+    $LOADED_FEATURES.select do |file|
+      !preloaded[file] && file.start_with?(root) && File.exist?(file) && File.realpath(file).start_with?(root)
+    end
+  end
+
+  def report
+    loaded = self.class.loaded_in_process
+    Dir.glob("/tmp/commitkin-loaded-*.json").each do |path|
+      loaded.concat(JSON.parse(File.read(path)))
+      File.delete(path)
+    end
+    @results[:loaded] = loaded.uniq.sort.take(3)
     File.write("/tmp/results.json", JSON.generate(@results))
   end
 end
@@ -118,3 +127,11 @@ unless DownstreamReporter.preloaded.empty?
   end)
 end
 ARGV.shift(ARGV.length).each { |file| require file }
+
+if defined?(ActiveSupport::Testing::Parallelization) &&
+    ActiveSupport::Testing::Parallelization.respond_to?(:run_cleanup_hook)
+  ActiveSupport::Testing::Parallelization.run_cleanup_hook do
+    loaded = DownstreamReporter.loaded_in_process
+    File.write("/tmp/commitkin-loaded-#{Process.pid}.json", JSON.generate(loaded)) unless loaded.empty?
+  end
+end

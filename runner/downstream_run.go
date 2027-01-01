@@ -215,6 +215,45 @@ func (r runtime) downstreamImage(ctx context.Context, ref string) (string, strin
 	return id, platform, nil
 }
 
+func (r runtime) buildDownstreamAptImage(ctx context.Context, baseImage string, pkgs []string, offline bool) (string, string, error) {
+	sorted := slices.Clone(pkgs)
+	slices.Sort(sorted)
+	h := sha256.New()
+	fmt.Fprintln(h, baseImage)
+	for _, pkg := range sorted {
+		if !recipeAptPkgRe.MatchString(pkg) {
+			return "", "", fmt.Errorf("invalid apt package %q", pkg)
+		}
+		fmt.Fprintln(h, pkg)
+	}
+	tag := fmt.Sprintf("commitkin-apt:%x", h.Sum(nil)[:8])
+	if id, platform, err := r.downstreamImage(ctx, tag); err == nil {
+		return id, platform, nil
+	}
+	if offline {
+		return "", "", fmt.Errorf("--offline-setup requires local apt image %s; run once without --offline-setup", tag)
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+	defer cancel()
+	baseTag := fmt.Sprintf("commitkin-base-%s:local", randomName())
+	if out, err := r.dockerCommand(ctx, "image", "tag", baseImage, baseTag).CombinedOutput(); err != nil {
+		return "", "", fmt.Errorf("tag base image for apt build: %w: %s", err, strings.TrimSpace(string(out)))
+	}
+	defer r.cleanupDocker("image", "rm", "--no-prune", baseTag)
+	dockerfile := fmt.Sprintf(
+		"FROM %s\nRUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y %s && rm -rf /var/lib/apt/lists/*\n",
+		baseTag, strings.Join(sorted, " "),
+	)
+	cmd := r.dockerCommand(ctx, "build", "--pull=false", "-t", tag, "-")
+	cmd.Stdin = strings.NewReader(dockerfile)
+	var tail logTail
+	cmd.Stdout, cmd.Stderr = io.MultiWriter(&tail, progress(ctx)), io.MultiWriter(&tail, progress(ctx))
+	if err := cmd.Run(); err != nil {
+		return "", "", fmt.Errorf("build apt image: %w: %s", err, strings.TrimSpace(string(tail)))
+	}
+	return r.downstreamImage(ctx, tag)
+}
+
 func writeDownstreamArchive(dir, name, root string, source downstreamSource) error {
 	f, err := os.OpenFile(filepath.Join(dir, name), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0444)
 	if err != nil {
@@ -369,6 +408,16 @@ func (run *downstreamRun) execute(ctx context.Context, o downstreamOptions, t do
 	}
 	run.Environment = env
 	r.image, r.platform, r.dbImage = env.Image, env.Platform, env.Postgres
+	if len(c.AptPackages) > 0 && o.image == "" {
+		run.Stage = "image"
+		id, platform, err := r.buildDownstreamAptImage(ctx, env.Image, c.AptPackages, o.offline)
+		if err != nil {
+			return err
+		}
+		env.Image, env.Platform = id, platform
+		run.Environment = env
+		r.image, r.platform = id, platform
+	}
 	if o.eco == "python" || o.eco == "rust" || o.eco == "ruby" {
 		if r.suite, err = r.eco().installSuite(work); err != nil {
 			return err

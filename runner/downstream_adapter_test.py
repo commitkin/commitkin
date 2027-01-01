@@ -26,6 +26,7 @@ os.environ.setdefault("COMMITKIN_INPUT", json.dumps({
 import run as downstream_run  # noqa: E402
 sys.modules["run"] = downstream_run
 import crates  # noqa: E402
+import gems  # noqa: E402
 import packages  # noqa: E402
 
 
@@ -140,6 +141,102 @@ class CratesHelperTest(unittest.TestCase):
                 "",
                 report_override={"passed": [], "failures": ["Downstream build failed · app · E0599"], "skipped": 0},
             )
+
+
+class GemsHelperTest(unittest.TestCase):
+    def test_parse_test_command_handles_rails_and_ruby_forms(self):
+        self.assertEqual(
+            gems.parse_test_command(["bin/rails", "db:test:prepare", "test"]),
+            (True, True, ["-Ilib:test"], []),
+        )
+        self.assertEqual(
+            gems.parse_test_command(["bundle", "exec", "rails", "test", "test/models"]),
+            (True, False, ["-Ilib:test"], ["test/models"]),
+        )
+        self.assertEqual(
+            gems.parse_test_command(["bundle", "exec", "ruby", "-Ilib:test", "test/**/*_test.rb"]),
+            (False, False, ["-Ilib:test"], ["test/**/*_test.rb"]),
+        )
+
+    def test_resolve_test_files_for_rails_excludes_system_and_expands_dirs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            for rel in (
+                "test/models/invoice_test.rb",
+                "test/lib/rates_test.rb",
+                "test/system/checkout_test.rb",
+                "test/dummy/test/ignored_test.rb",
+                "test/fixtures/files/sample_test.rb",
+            ):
+                p = root / rel
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text("# test\n")
+
+            default_files = gems.resolve_test_files(root, root, [], rails=True)
+            self.assertEqual(
+                [p.relative_to(root).as_posix() for p in default_files],
+                ["test/lib/rates_test.rb", "test/models/invoice_test.rb"],
+            )
+
+            dir_files = gems.resolve_test_files(root, root, ["test/models"], rails=True)
+            self.assertEqual(
+                [p.relative_to(root).as_posix() for p in dir_files],
+                ["test/models/invoice_test.rb"],
+            )
+
+    def test_rails_db_prepare_runs_before_minitest(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            root = base / "consumer"
+            gem_root = base / "gem"
+            results_file = base / "results.json"
+            root.mkdir()
+            gem_root.mkdir()
+            (gem_root / "lib.rb").write_text("module ExampleGem; end\n")
+            (root / "test/models").mkdir(parents=True)
+            test_file = root / "test/models/invoice_test.rb"
+            test_file.write_text("# test\n")
+            results_file.write_text(json.dumps({"passed": ["InvoiceTest#test_ok"], "failed": [], "skipped": [], "failures": [], "loaded": [str(gem_root / "lib.rb")]}))
+
+            calls = []
+
+            def fake_run(*args):
+                calls.append(list(args))
+                return ""
+
+            def fake_subproc(cmd, env=None):
+                calls.append(list(cmd))
+                Path("/tmp/results.json").write_text(results_file.read_text())
+                return types.SimpleNamespace(returncode=0)
+
+            active = {"version": "1.0.0", "registry": True, "root": str(gem_root), "dependencies": "dep-hash"}
+            cwd = Path.cwd()
+            os.chdir(root)
+            try:
+                with (
+                    mock.patch.object(gems, "ROOT", root),
+                    mock.patch.object(gems, "NAME", "example-gem"),
+                    mock.patch.object(gems, "CHANGE", base / "missing.gem"),
+                    mock.patch.object(gems, "TESTS", ["bin/rails", "db:test:prepare", "test"]),
+                    mock.patch.object(gems, "inspect", return_value=active),
+                    mock.patch.object(gems, "run", side_effect=fake_run),
+                    mock.patch.object(gems.subprocess, "run", side_effect=fake_subproc),
+                ):
+                    out = gems.test("1.0.0")
+            finally:
+                os.chdir(cwd)
+                Path("/tmp/results.json").unlink(missing_ok=True)
+
+            self.assertEqual(calls[:3], [
+                ["git", "-C", str(root), "init", "-q", "--initial-branch=main"],
+                ["git", "-C", str(root), "add", "-f", "."],
+                ["git", "-C", str(root), "-c", "user.name=Commitkin", "-c", "user.email=commitkin@invalid",
+                 "-c", "commit.gpgsign=false", "commit", "-q", "-m", "snapshot"],
+            ])
+            self.assertEqual(calls[3], ["bundle", "exec", "rails", "db:test:prepare"])
+            self.assertEqual(calls[4][:6], ["bundle", "exec", "ruby", "-Ilib:test", gems.HELPER, "test"])
+            self.assertIn(str(test_file), calls[4])
+            self.assertEqual(out["passed"], ["InvoiceTest#test_ok"])
 
 
 if __name__ == "__main__":

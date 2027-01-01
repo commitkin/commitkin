@@ -18,6 +18,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"go.yaml.in/yaml/v4"
 )
 
 const downstreamSample = `version: 1
@@ -1686,4 +1688,376 @@ func TestDownstreamExcludesAgentCachesAndCredentials(t *testing.T) {
 	if _, err := publicDownstream(t.Context(), badClient, "example/app", sha, false); err == nil {
 		t.Fatal("expected .git/config in archive to be rejected")
 	}
+}
+
+func TestDownstreamInitCrossEcosystemInference(t *testing.T) {
+	t.Run("ruby rails CI with postgres 18 and ruby-version", func(t *testing.T) {
+		files := tree{
+			"Gemfile":               regularFile([]byte("source 'https://rubygems.org'\ngem 'rails', '~> 8.1'\ngem 'pg'\ngem 'example-gem'\n")),
+			".ruby-version":         regularFile([]byte("ruby-4.0.10\n")),
+			"bin/rails":             regularFile([]byte("#!/usr/bin/env ruby\n")),
+			"config/application.rb": regularFile([]byte("module SampleApp; end\n")),
+			"config/database.yml":   regularFile([]byte("default: &default\n  adapter: postgresql\ntest:\n  <<: *default\n  database: sample_test\n")),
+			"db/schema.rb":          regularFile([]byte("ActiveRecord::Schema.define {}\n")),
+			"test/models/a_test.rb": regularFile([]byte("class ATest < ActiveSupport::TestCase; end\n")),
+			"test/system/b_test.rb": regularFile([]byte("class BTest < ApplicationSystemTestCase; end\n")),
+			".github/workflows/ci.yml": regularFile([]byte(`name: CI
+jobs:
+  system_test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: ruby/setup-ruby@v1
+        with:
+          bundler-cache: true
+      - run: bin/rails test:system
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+    steps:
+      - name: Install packages
+        run: |
+          apt_options=(-o Acquire::Retries=1)
+          sudo apt-get "${apt_options[@]}" update --error-on=any
+          sudo apt-get "${apt_options[@]}" install --no-install-recommends -y libpq-dev libvips
+      - uses: ruby/setup-ruby@v1
+        with:
+          bundler-cache: true
+      - run: bin/rails db:test:prepare test
+`)),
+		}
+		cfg, source, err := downstreamProposal("ruby", files, []string{"example-gem"}, nil)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if source != "ci" || cfg.Runtime != "4.0.10" || !slices.Equal(cfg.Services, []string{"postgres:18"}) ||
+			!slices.Equal(cfg.AptPackages, []string{"libpq-dev", "libvips"}) ||
+			!slices.Equal(cfg.Setup, []string{"bundle install"}) || cfg.Dependencies["example-gem"] != "bin/rails db:test:prepare test" {
+			t.Fatalf("unexpected rails CI proposal: source=%q cfg=%+v", source, cfg)
+		}
+		rendered, err := yaml.Marshal(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := parseDownstream(rendered); err != nil {
+			t.Fatalf("generated config must validate cleanly: %v\n%s", err, rendered)
+		}
+	})
+
+	t.Run("ruby rails split CI db prepare and test steps", func(t *testing.T) {
+		files := tree{
+			"Gemfile":                  regularFile([]byte("source 'https://rubygems.org'\ngem 'rails'\ngem 'example-gem'\n")),
+			"Gemfile.lock":             regularFile([]byte("GEM\n  specs:\n    rails (8.1.0)\n\nRUBY VERSION\n   ruby 3.4.5p0\n")),
+			"bin/rails":                regularFile([]byte("#!/usr/bin/env ruby\n")),
+			"config/application.rb":    regularFile([]byte("module SampleApp; end\n")),
+			"test/models/item_test.rb": regularFile([]byte("class ItemTest < ActiveSupport::TestCase; end\n")),
+			".github/workflows/ci.yml": regularFile([]byte(`name: CI
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - run: bundle install
+      - run: bin/rails db:test:prepare
+      - run: bin/rails test test/models
+`)),
+		}
+		cfg, source, err := downstreamProposal("ruby", files, []string{"example-gem"}, nil)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if source != "ci" || cfg.Runtime != "3.4.5" || cfg.Dependencies["example-gem"] != "bin/rails db:test:prepare test test/models" {
+			t.Fatalf("unexpected split-step proposal: source=%q cfg=%+v", source, cfg)
+		}
+	})
+
+	t.Run("ruby rails without CI infers postgres service and prepare", func(t *testing.T) {
+		files := tree{
+			"Gemfile":                regularFile([]byte("source 'https://rubygems.org'\ngem 'rails'\ngem 'pg'\ngem 'example-gem'\n")),
+			".ruby-version":          regularFile([]byte("3.4.2\n")),
+			"bin/rails":              regularFile([]byte("#!/usr/bin/env ruby\n")),
+			"config/application.rb":  regularFile([]byte("module SampleApp; end\n")),
+			"config/database.yml":    regularFile([]byte("test:\n  primary:\n    adapter: postgresql\n    host: <%= ENV['PGHOST'] %>\n")),
+			"db/schema.rb":           regularFile([]byte("ActiveRecord::Schema.define {}\n")),
+			"test/lib/check_test.rb": regularFile([]byte("class CheckTest < Minitest::Test; end\n")),
+		}
+		cfg, source, err := downstreamProposal("ruby", files, []string{"example-gem"}, nil)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if source != "fallback" || cfg.Runtime != "3.4.2" || !slices.Equal(cfg.Services, []string{"postgres:18"}) ||
+			cfg.Dependencies["example-gem"] != "bin/rails db:test:prepare test" {
+			t.Fatalf("unexpected no-CI rails proposal: source=%q cfg=%+v", source, cfg)
+		}
+	})
+
+	t.Run("ruby non-rails nested minitest uses recursive glob", func(t *testing.T) {
+		files := tree{
+			"Gemfile":                    regularFile([]byte("source 'https://rubygems.org'\ngem 'example-gem'\n")),
+			"lib/app.rb":                 regularFile([]byte("module App; end\n")),
+			"test/unit/billing_test.rb":  regularFile([]byte("class BillingTest < Minitest::Test; end\n")),
+			"test/models/ledger_test.rb": regularFile([]byte("class LedgerTest < Minitest::Test; end\n")),
+		}
+		cfg, _, err := downstreamProposal("ruby", files, []string{"example-gem"}, nil)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if cfg.Dependencies["example-gem"] != "bundle exec ruby -Ilib:test test/**/*_test.rb" {
+			t.Fatalf("unexpected nested ruby test command: %+v", cfg)
+		}
+	})
+
+	t.Run("ruby unsupported suites and databases fail clearly", func(t *testing.T) {
+		cases := []struct {
+			name    string
+			files   tree
+			wantErr string
+		}{
+			{
+				name: "rspec only",
+				files: tree{
+					"Gemfile":               regularFile([]byte("source 'https://rubygems.org'\ngem 'example-gem'\n")),
+					"spec/models/a_spec.rb": regularFile([]byte("RSpec.describe 'a' do; end\n")),
+				},
+				wantErr: "RSpec",
+			},
+			{
+				name: "system tests only",
+				files: tree{
+					"Gemfile":               regularFile([]byte("source 'https://rubygems.org'\ngem 'rails'\ngem 'example-gem'\n")),
+					"test/system/a_test.rb": regularFile([]byte("class ATest < ApplicationSystemTestCase; end\n")),
+				},
+				wantErr: "system tests",
+			},
+			{
+				name: "mysql adapter",
+				files: tree{
+					"Gemfile":               regularFile([]byte("source 'https://rubygems.org'\ngem 'rails'\ngem 'example-gem'\n")),
+					"config/application.rb": regularFile([]byte("module App; end\n")),
+					"config/database.yml":   regularFile([]byte("test:\n  adapter: trilogy\n")),
+					"test/a_test.rb":        regularFile([]byte("class ATest < ActiveSupport::TestCase; end\n")),
+				},
+				wantErr: "trilogy",
+			},
+			{
+				name: "structure.sql without schema.rb",
+				files: tree{
+					"Gemfile":               regularFile([]byte("source 'https://rubygems.org'\ngem 'rails'\ngem 'example-gem'\n")),
+					"config/application.rb": regularFile([]byte("module App; end\n")),
+					"config/database.yml":   regularFile([]byte("test:\n  adapter: postgresql\n")),
+					"db/structure.sql":      regularFile([]byte("CREATE TABLE items (id int);\n")),
+					"test/a_test.rb":        regularFile([]byte("class ATest < ActiveSupport::TestCase; end\n")),
+				},
+				wantErr: "structure.sql",
+			},
+			{
+				name: "unsupported CI service redis",
+				files: tree{
+					"Gemfile":        regularFile([]byte("source 'https://rubygems.org'\ngem 'rails'\ngem 'example-gem'\n")),
+					"test/a_test.rb": regularFile([]byte("class ATest < ActiveSupport::TestCase; end\n")),
+					".github/workflows/ci.yml": regularFile([]byte(`jobs:
+  test:
+    services:
+      redis:
+        image: redis:7
+    steps:
+      - run: bin/rails test
+`)),
+				},
+				wantErr: "redis:7",
+			},
+			{
+				name: "unsupported CI postgres version",
+				files: tree{
+					"Gemfile":        regularFile([]byte("source 'https://rubygems.org'\ngem 'rails'\ngem 'example-gem'\n")),
+					"test/a_test.rb": regularFile([]byte("class ATest < ActiveSupport::TestCase; end\n")),
+					".github/workflows/ci.yml": regularFile([]byte(`jobs:
+  test:
+    services:
+      postgres:
+        image: postgres:16
+    steps:
+      - run: bin/rails test
+`)),
+				},
+				wantErr: "postgres:16",
+			},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				_, _, err := downstreamProposal("ruby", tc.files, []string{"example-gem"}, nil)
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("expected error containing %q, got %v", tc.wantErr, err)
+				}
+			})
+		}
+	})
+
+	t.Run("npm runtime, nested node tests, and unsupported tooling", func(t *testing.T) {
+		files := tree{
+			"package.json":             regularFile([]byte(`{"name":"app","scripts":{"test":"node --test test/**/*.test.mjs"}}`)),
+			"package-lock.json":        regularFile([]byte(`{"lockfileVersion":3}`)),
+			".nvmrc":                   regularFile([]byte("v22.14.0\n")),
+			"test/unit/calc.test.mjs":  regularFile([]byte("import test from 'node:test';\n")),
+			"test/other/rate.test.mjs": regularFile([]byte("import test from 'node:test';\n")),
+		}
+		cfg, _, err := downstreamProposal("npm", files, []string{"@example/pkg"}, nil)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if cfg.Runtime != "22.14.0" || cfg.Dependencies["@example/pkg"] != "npm test" {
+			t.Fatalf("unexpected npm proposal: %+v", cfg)
+		}
+
+		// Without scripts.test, discovers nested test/**/*.test.js glob.
+		noScript := tree{
+			"package.json":           regularFile([]byte(`{"name":"app"}`)),
+			"package-lock.json":      regularFile([]byte(`{"lockfileVersion":3}`)),
+			"test/sub/alpha.test.js": regularFile([]byte("")),
+			"test/sub/beta.test.js":  regularFile([]byte("")),
+		}
+		cfg, _, err = downstreamProposal("npm", noScript, []string{"@example/pkg"}, nil)
+		if err != nil || cfg.Dependencies["@example/pkg"] != "node --test test/**/*.test.js" {
+			t.Fatalf("expected nested node --test glob, got err=%v cfg=%+v", err, cfg)
+		}
+
+		// Rejects vitest, workspaces, and non-npm lockfiles.
+		for _, tc := range []struct {
+			files   tree
+			wantErr string
+		}{
+			{tree{"package.json": regularFile([]byte(`{"scripts":{"test":"vitest run"}}`)), "package-lock.json": regularFile([]byte(`{}`))}, "vitest"},
+			{tree{"package.json": regularFile([]byte(`{"workspaces":["packages/*"]}`)), "package-lock.json": regularFile([]byte(`{}`))}, "workspaces"},
+			{tree{"package.json": regularFile([]byte(`{"name":"app"}`)), "yarn.lock": regularFile([]byte(""))}, "yarn.lock"},
+		} {
+			if _, _, err := downstreamProposal("npm", tc.files, []string{"@example/pkg"}, nil); err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("expected error containing %q, got %v", tc.wantErr, err)
+			}
+		}
+	})
+
+	t.Run("python runtime, extras, requirements, and CI postgres", func(t *testing.T) {
+		files := tree{
+			"pyproject.toml":  regularFile([]byte("[project]\nname = \"app\"\n[project.optional-dependencies]\ndev = [\"pytest\"]\n")),
+			".python-version": regularFile([]byte("3.13.2\n")),
+		}
+		cfg, _, err := downstreamProposal("python", files, []string{"example-lib"}, nil)
+		if err != nil || cfg.Runtime != "3.13" || !slices.Equal(cfg.Setup, []string{`pip install -e ".[dev]"`}) {
+			t.Fatalf("unexpected python pyproject proposal: err=%v cfg=%+v", err, cfg)
+		}
+
+		reqFiles := tree{
+			"requirements.txt":      regularFile([]byte("example-lib==1.0.0\n")),
+			"requirements-test.txt": regularFile([]byte("pytest\n")),
+			".github/workflows/ci.yml": regularFile([]byte(`jobs:
+  test:
+    services:
+      postgres:
+        image: postgres:18
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -r requirements.txt
+      - run: pytest tests
+`)),
+		}
+		cfg, source, err := downstreamProposal("python", reqFiles, []string{"example-lib"}, nil)
+		if err != nil || source != "ci" || cfg.Runtime != "3.13" || !slices.Equal(cfg.Services, []string{"postgres:18"}) || cfg.Dependencies["example-lib"] != "pytest tests" {
+			t.Fatalf("unexpected python CI proposal: err=%v source=%q cfg=%+v", err, source, cfg)
+		}
+	})
+
+	t.Run("go runtime and workspace/vendor/replace rejections", func(t *testing.T) {
+		files := tree{
+			"go.mod": regularFile([]byte("module example.com/app\n\ngo 1.24.3\n\ntoolchain go1.24.5\n")),
+		}
+		cfg, _, err := downstreamProposal("go", files, []string{"example.com/lib"}, nil)
+		if err != nil || cfg.Runtime != "1.24.5" {
+			t.Fatalf("expected go toolchain 1.24.5, got err=%v cfg=%+v", err, cfg)
+		}
+		for _, tc := range []struct {
+			files   tree
+			wantErr string
+		}{
+			{tree{"go.mod": regularFile([]byte("module example.com/app\n")), "go.work": regularFile([]byte("go 1.24\n"))}, "go.work"},
+			{tree{"go.mod": regularFile([]byte("module example.com/app\n")), "vendor/modules.txt": regularFile([]byte(""))}, "vendor/"},
+			{tree{"go.mod": regularFile([]byte("module example.com/app\nreplace example.com/lib => ../lib\n"))}, "replace"},
+		} {
+			if _, _, err := downstreamProposal("go", tc.files, []string{"example.com/lib"}, nil); err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("expected go error containing %q, got %v", tc.wantErr, err)
+			}
+		}
+	})
+
+	t.Run("rust runtime and workspace/nightly rejections", func(t *testing.T) {
+		files := tree{
+			"Cargo.toml":          regularFile([]byte("[package]\nname = \"app\"\nversion = \"0.1.0\"\n")),
+			"rust-toolchain.toml": regularFile([]byte("[toolchain]\nchannel = \"1.88.0\"\n")),
+		}
+		cfg, _, err := downstreamProposal("rust", files, []string{"example-crate"}, nil)
+		if err != nil || cfg.Runtime != "1.88.0" {
+			t.Fatalf("expected rust 1.88.0, got err=%v cfg=%+v", err, cfg)
+		}
+		for _, tc := range []struct {
+			files   tree
+			wantErr string
+		}{
+			{tree{"Cargo.toml": regularFile([]byte("[workspace]\nmembers = [\"a\"]\n"))}, "Cargo workspaces"},
+			{tree{"Cargo.toml": regularFile([]byte("[package]\nname = \"app\"\n")), "rust-toolchain.toml": regularFile([]byte("[toolchain]\nchannel = \"nightly\"\n"))}, "nightly"},
+		} {
+			if _, _, err := downstreamProposal("rust", tc.files, []string{"example-crate"}, nil); err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("expected rust error containing %q, got %v", tc.wantErr, err)
+			}
+		}
+	})
+
+	t.Run("ruby rails commandArgs grammar", func(t *testing.T) {
+		for _, okCmd := range []string{
+			"bin/rails test",
+			"bin/rails db:test:prepare test",
+			"bin/rails db:prepare test test/models",
+			"bundle exec rails db:test:prepare test test/lib/check_test.rb",
+			"bundle exec ruby -Ilib:test test/**/*_test.rb",
+		} {
+			if _, err := commandArgs("ruby", okCmd, false); err != nil {
+				t.Errorf("expected %q to be valid, got %v", okCmd, err)
+			}
+		}
+		for _, badCmd := range []string{
+			"bin/rails test:system",
+			"bin/rails test:all",
+			"bin/rails db:test:prepare",
+			"bin/rails test --seed 123",
+			"bin/rails test ../outside_test.rb",
+			"bin/rails test /etc/passwd",
+		} {
+			if _, err := commandArgs("ruby", badCmd, false); err == nil {
+				t.Errorf("expected %q to be rejected", badCmd)
+			}
+		}
+	})
+
+	t.Run("apt_packages validation and ruby-vips fallback", func(t *testing.T) {
+		validYAML := "version: 1\necosystem: ruby\napt_packages:\n  - libpq-dev\n  - libvips\nsetup:\n  - bundle install\ndependencies:\n  example-gem: bin/rails db:test:prepare test\n"
+		if cfg, err := parseDownstream([]byte(validYAML)); err != nil || !slices.Equal(cfg.AptPackages, []string{"libpq-dev", "libvips"}) {
+			t.Fatalf("expected valid apt_packages, got err=%v cfg=%+v", err, cfg)
+		}
+		for _, badPkg := range []string{"-y", "libvips;id", "UPPER", "libvips\n  - libvips"} {
+			badYAML := "version: 1\necosystem: ruby\napt_packages:\n  - " + badPkg + "\nsetup:\n  - bundle install\ndependencies:\n  example-gem: bin/rails test\n"
+			if _, err := parseDownstream([]byte(badYAML)); err == nil {
+				t.Errorf("expected invalid apt_packages %q to be rejected", badPkg)
+			}
+		}
+		vipsFiles := tree{
+			"Gemfile":               regularFile([]byte("source 'https://rubygems.org'\ngem 'rails'\ngem 'ruby-vips', require: false\ngem 'example-gem'\n")),
+			"bin/rails":             regularFile([]byte("#!/usr/bin/env ruby\n")),
+			"config/application.rb": regularFile([]byte("module SampleApp; end\n")),
+			"test/a_test.rb":        regularFile([]byte("class ATest < ActiveSupport::TestCase; end\n")),
+		}
+		cfg, _, err := downstreamProposal("ruby", vipsFiles, []string{"example-gem"}, nil)
+		if err != nil || !slices.Equal(cfg.AptPackages, []string{"libvips"}) {
+			t.Fatalf("expected ruby-vips fallback to include libvips, got err=%v cfg=%+v", err, cfg)
+		}
+	})
 }

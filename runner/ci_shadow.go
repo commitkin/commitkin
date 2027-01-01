@@ -1256,7 +1256,7 @@ var ecosystemTestPatterns = map[string][]*regexp.Regexp{
 		regexp.MustCompile(`\b(?:bundle\s+exec\s+|bin/)?rspec\b`),
 		regexp.MustCompile(`\b(?:bundle\s+exec\s+|bin/)?rails\s+(?:[\w:]+\s+)*test(?::\w+)?\b`),
 		regexp.MustCompile(`\b(?:bundle\s+exec\s+)?rake\s+(?:test|spec)\b`),
-		regexp.MustCompile(`\bruby\s+-I\s*test\b`),
+		regexp.MustCompile(`\bruby\s+-I\s*(?:lib:)?test\b`),
 		regexp.MustCompile(`\bminitest\b`),
 	},
 }

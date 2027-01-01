@@ -42,7 +42,7 @@ dependencies:
   example-rates: npm test
 ```
 
-Use one ecosystem, one shared setup and one test command per package. Pass `--ecosystem` with `npm`, `python`, `go`, `rust` or `ruby`. Quote numeric runtime strings and scoped package keys. The optional `workdir` is relative to the consumer root and applies to installation and tests. The optional `services: [postgres:18]` adds a fresh database and `DATABASE_URL` for each test attempt. Review and pull that image separately. Setup runs without this service.
+Use one ecosystem, one shared setup and one test command per package. Pass `--ecosystem` with `npm`, `python`, `go`, `rust` or `ruby`. Quote numeric runtime strings and scoped package keys. The optional `workdir` is relative to the consumer root and applies to installation and tests. The optional `services: [postgres:18]` adds a fresh database and sets `DATABASE_URL`, `PGHOST`, `PGPORT`, `PGUSER` and `PGPASSWORD` for each test attempt. Review and pull that image separately. Setup runs without this service. The optional `apt_packages` list installs validated Debian Bookworm system packages (such as `libpq-dev` or `libvips`) into a locally layered image built from the reviewed base image with an empty build context; setup and tests still run as non-root on a read-only root filesystem.
 
 | Ecosystem | Default image | Setup | Full suite or scoped command |
 | --- | --- | --- | --- |
@@ -50,11 +50,11 @@ Use one ecosystem, one shared setup and one test command per package. Pass `--ec
 | Python | `python:3.12-bookworm` | `pip install -e ".[test]"` | `pytest` or `python -m pytest tests/test_invoice.py` |
 | Go | `golang:1.27.5-bookworm` | `go mod download` | `go test ./...` or `go test -run TestInvoice ./billing` |
 | Rust | `rust:1.100.1-bookworm` | `cargo fetch --locked` | `cargo test` or `cargo test --test invoice` |
-| Ruby | `ruby:4.0.10-bookworm` | `bundle install` | `bundle exec ruby -Itest test/**/*_test.rb` or `bundle exec ruby -Itest test/invoice_test.rb` |
+| Ruby | `ruby:4.0.10-bookworm` | `bundle install` | `bin/rails db:test:prepare test`, `bundle exec ruby -Ilib:test test/**/*_test.rb`, or `bundle exec ruby -Itest test/invoice_test.rb` |
 
-Use literal commands. The file accepts up to 128 dependencies, one setup command (up to 32 for pip) and 512 bytes per command. Unknown fields, expressions, chained commands and unsupported options are errors. Adjust the test selection to the files your app actually runs. For example, the Ruby proposal selects only `test/*_test.rb` until you broaden it.
+Use literal commands. The file accepts up to 128 dependencies, one setup command (up to 32 for pip) and 512 bytes per command. Unknown fields, expressions, chained commands and unsupported options are errors. For Rails apps, `bin/rails [db:test:prepare] test [selectors...]` (or `bundle exec rails ...`) runs `db:test:prepare` when requested and executes non-system Minitest files under `test/` (excluding `test/system/`).
 
-The maintained file takes priority, even if invalid or missing the selected dependency. Without it, `--registry FILE` can supply a [verified setup recipe](../DOCS.md#shared-setup-registry) for that repository, package and exact revision. A stale match is a gap. If a recipe matches any requested package, review that package separately. Otherwise `init` pairs literal setup and test steps that share a GitHub Actions job and working directory, or uses ecosystem defaults. Review the directory, runtime, matrix, dependency versions and test selection. Suggestions alone never authorize a run.
+The maintained file takes priority, even if invalid or missing the selected dependency. Without it, `--registry FILE` can supply a [verified setup recipe](../DOCS.md#shared-setup-registry) for that repository, package and exact revision. A stale match is a gap. If a recipe matches any requested package, review that package separately. Otherwise `init` prefers existing GitHub Actions workflows (including `services: [postgres:18]` and runtime version settings), then fills in runtime versions and test commands from project manifests and directory structure (`.nvmrc`, `.python-version`, `go.mod`, `rust-toolchain.toml`, `.ruby-version`, `Gemfile.lock`, `config/database.yml`, `test/`). Unsupported requirements—such as unsupported CI services, RSpec-only or browser-system-test-only Ruby suites, non-`node --test` npm runners, or workspace/vendored manifests—are reported directly instead of generating broken defaults. Review the directory, runtime, matrix, dependency versions and test selection. Suggestions alone never authorize a run.
 
 ## Discover and verify
 

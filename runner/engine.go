@@ -410,7 +410,13 @@ func (r runtime) testSandbox(ctx context.Context, name string) ([]string, func()
 	}
 	args := append(r.sandbox(name, net, "4g"), "--rm")
 	if net != "none" {
-		args = append(args, "-e", "DATABASE_URL=postgres://postgres:"+password+"@db/consumer_test")
+		args = append(args,
+			"-e", "DATABASE_URL=postgres://postgres:"+password+"@db/consumer_test",
+			"-e", "PGHOST=db",
+			"-e", "PGPORT=5432",
+			"-e", "PGUSER=postgres",
+			"-e", "PGPASSWORD="+password,
+		)
 	}
 	return args, cleanup, nil
 }
