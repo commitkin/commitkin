@@ -1,0 +1,350 @@
+version: 1
+kind: ecosystem
+name: svelte
+
+producer:
+  repo: sveltejs/svelte
+  ecosystem: npm
+  default_branch: main
+  expected_root_name: svelte-monorepo
+  packages:
+    - name: svelte
+      dir: packages/svelte
+  build:
+    package_manager: pnpm
+    install:
+      - pnpm install --frozen-lockfile
+    commands:
+      - pnpm run build
+    verify_commands:
+      - pnpm run test
+    workdir: packages/svelte
+    env:
+      PUBLISH: "1"
+  artifact_providers:
+    - type: commit_tarball
+      name: pkg.svelte.dev
+      url_template: "https://pkg.svelte.dev/{package}/c/{sha}"
+      unpack_dir: packages/svelte
+      retry_503: true
+      max_retries: 4
+      default_retry_after_seconds: 15
+  package_manager:
+    yarn_preapprove:
+      - svelte
+      - "@sveltejs/*"
+      - devalue
+      - esm-env
+      - esrap
+      - is-reference
+      - locate-character
+      - magic-string
+      - zimmerframe
+
+companions:
+  language-tools:
+    repo: sveltejs/language-tools
+    branch: master
+    before_build:
+      - bootstrap
+    build:
+      - build
+      - pnpm --dir packages/svelte-check build
+    packages:
+      "@sveltejs/load-config": packages/load-config
+      svelte-check: packages/svelte-check
+
+  rollup-plugin-svelte:
+    repo: sveltejs/rollup-plugin-svelte
+    branch: main
+    packages:
+      rollup-plugin-svelte: "."
+
+  vite-plugin-svelte:
+    repo: sveltejs/vite-plugin-svelte
+    branch: main
+    overrides:
+      svelte-check: false
+      "@sveltejs/vite-plugin-svelte": false
+      "@sveltejs/kit": false
+    packages:
+      "@sveltejs/vite-plugin-svelte": packages/vite-plugin-svelte
+
+  sveltekit:
+    repo: sveltejs/kit
+    branch: main
+    overrides:
+      "@sveltejs/vite-plugin-svelte": true
+    packages:
+      "@sveltejs/kit": packages/kit
+      "@sveltejs/adapter-auto": packages/adapter-auto
+      "@sveltejs/adapter-node": packages/adapter-node
+      "@sveltejs/adapter-static": packages/adapter-static
+      create-svelte: packages/create-svelte
+
+defaults:
+  os: ubuntu-24.04
+  runtime: "26"
+  timeout_minutes: 30
+  memory: 8g
+  shm_size: 2g
+  pids_limit: 2048
+  mode: single
+  env:
+    CI: "true"
+    ECOSYSTEM_CI: "true"
+    TURBO_FORCE: "true"
+    TURBO_TELEMETRY_DISABLED: "1"
+    DO_NOT_TRACK: "1"
+    YARN_ENABLE_IMMUTABLE_INSTALLS: "false"
+    NODE_OPTIONS: "--max-old-space-size=6144"
+    COREPACK_DEFAULT_TO_LATEST: "0"
+    COREPACK_ENABLE_AUTO_PIN: "0"
+    COREPACK_ENABLE_STRICT: "1"
+    pnpm_config_verify_deps_before_run: "false"
+
+schedule:
+  cron: "0 5 * * 1,3,5"
+  timezone: UTC
+  enabled: true
+  mode: single
+
+notifications:
+  discord:
+    webhook_url_env: DISCORD_WEBHOOK_URL
+    username: "commitkin-ecosystem-ci (svelte)"
+    avatar_url: "https://github.com/sveltejs.png"
+  pr_comment:
+    compare_workflow: commitkin-ecosystem-ci.yml
+    compare_job_prefix: "test-ecosystem"
+
+suites:
+  bits-ui:
+    repo: huntabyte/bits-ui
+    branch: main
+    build:
+      - pnpm build
+    before_test:
+      - pnpm exec playwright install chromium
+    test:
+      - pnpm test:browser:chromium
+    browsers:
+      - chromium
+    overrides:
+      "@sveltejs/vite-plugin-svelte": false
+      "@sveltejs/vite-plugin-svelte-inspector": false
+      "@sveltejs/kit": true
+      "@sveltejs/load-config": true
+      svelte-check: true
+
+  eslint-plugin-svelte:
+    repo: sveltejs/eslint-plugin-svelte
+    branch: main
+    build:
+      - pnpm --dir packages/eslint-plugin-svelte build
+    test:
+      - pnpm --dir packages/eslint-plugin-svelte test
+
+  language-tools:
+    repo: sveltejs/language-tools
+    branch: master
+    before_build:
+      - bootstrap
+    build:
+      - build
+    test:
+      - test
+
+  layerchart:
+    repo: techniq/layerchart
+    branch: main
+    build:
+      - pnpm --dir=packages/layerchart build
+    before_test:
+      - pnpm --dir=packages/layerchart playwright install
+    test:
+      - pnpm --dir=packages/layerchart test:unit
+      - pnpm --dir=packages/layerchart test:ui
+    browsers:
+      - chromium
+      - firefox
+      - webkit
+    overrides:
+      "@sveltejs/vite-plugin-svelte": true
+      "@sveltejs/kit": true
+      "@sveltejs/load-config": true
+      svelte-check: true
+
+  mdsvex:
+    repo: pngwn/MDsveX
+    branch: main
+    build:
+      - pnpm --filter=!incremental-parse-test -r build
+    test:
+      - pnpm test:run:vitest
+
+  melt-ui:
+    repo: melt-ui/next-gen
+    branch: main
+    before_test:
+      - pnpm exec playwright install
+    test:
+      - pnpm test
+    browsers:
+      - chromium
+      - firefox
+      - webkit
+
+  prettier-plugin-svelte:
+    repo: sveltejs/prettier-plugin-svelte
+    branch: main
+    build:
+      - build
+    test:
+      - test
+
+  rollup-plugin-svelte:
+    repo: sveltejs/rollup-plugin-svelte
+    branch: main
+    test:
+      - test
+
+  shadcn-svelte:
+    repo: huntabyte/shadcn-svelte
+    branch: main
+    build:
+      - pnpm build:cli
+      - pnpm build:docs
+    test:
+      - pnpm --filter shadcn-svelte test
+    overrides:
+      "@sveltejs/vite-plugin-svelte": false
+      "@sveltejs/vite-plugin-svelte-inspector": false
+      "@sveltejs/kit": false
+
+  skeleton:
+    repo: skeletonlabs/skeleton
+    branch: main
+    build:
+      - pnpm --dir packages/skeleton-svelte build
+    before_test:
+      - pnpm exec playwright install chromium
+    test:
+      - pnpm --dir packages/skeleton-svelte exec vitest run
+      - pnpm --dir packages/skeleton-svelte check
+    browsers:
+      - chromium
+
+  storybook:
+    repo: storybookjs/storybook
+    branch: next
+    runtime: "24"
+    package_manager: yarn
+    build:
+      - svelte-ecosystem-ci:build
+    before_test:
+      - svelte-ecosystem-ci:before-test
+    test:
+      - svelte-ecosystem-ci:test
+    overrides:
+      "@sveltejs/vite-plugin-svelte": false
+      "@sveltejs/vite-plugin-svelte-inspector": false
+      "@sveltejs/kit": true
+
+  sv:
+    repo: sveltejs/cli
+    branch: main
+    build:
+      - pnpm build
+    before_test:
+      - pnpm playwright install chromium
+    test:
+      - pnpm test:ecosystem-ci
+    browsers:
+      - chromium
+
+  svelte-eslint-parser:
+    repo: sveltejs/svelte-eslint-parser
+    branch: main
+    build:
+      - build
+    test:
+      - test
+
+  svelte-loader:
+    repo: sveltejs/svelte-loader
+    branch: master
+    runtime: "24"
+    test:
+      - test
+
+  svelte-preprocess:
+    repo: sveltejs/svelte-preprocess
+    branch: main
+    build:
+      - build
+    test:
+      - test
+
+  sveltia-cms:
+    repo: sveltia/sveltia-cms
+    branch: main
+    isolated_dir: true
+    timeout_minutes: 60
+    build:
+      - build
+    before_test:
+      - pnpm exec playwright install chromium
+    test:
+      - test
+      - test:e2e
+      - check:svelte
+    browsers:
+      - chromium
+
+  sveltekit-build:
+    repo: sveltejs/kit
+    branch: main
+    before_test:
+      - pnpm playwright install chromium
+    test:
+      - test:kit:build
+    browsers:
+      - chromium
+    overrides:
+      "@sveltejs/vite-plugin-svelte": true
+      "@sveltejs/load-config": true
+      svelte-check: true
+
+  sveltekit-dev:
+    repo: sveltejs/kit
+    branch: main
+    before_test:
+      - pnpm playwright install chromium
+    test:
+      - test:kit:unit
+      - test:kit:dev
+      - lint
+      - pnpm --dir packages/kit check
+    browsers:
+      - chromium
+    overrides:
+      "@sveltejs/vite-plugin-svelte": true
+      "@sveltejs/load-config": true
+      svelte-check: true
+
+  vite-plugin-svelte:
+    repo: sveltejs/vite-plugin-svelte
+    branch: main
+    before_test:
+      - pnpm playwright install chromium
+    test:
+      - check:lint
+      - check:types
+      - test
+    browsers:
+      - chromium
+    overrides:
+      "@sveltejs/load-config": true
+      svelte-check: true
+      "@sveltejs/kit": true

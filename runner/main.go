@@ -282,6 +282,7 @@ func (f *finding) record(e evidence, err error) {
 }
 
 const usage = `Usage:
+  commitkin ecosystem         Run or manage downstream ecosystem CI matrices (init, list, plan, build, run, bisect, report, import)
   commitkin discover          Discover downstream consumers across registries, GitHub, and local directories
   commitkin check <target>    Compare local changes against a public owner/repo or local dir in Docker
   commitkin init <package>    Preview or write a consumer .commitkin.yml (--write to create)
@@ -311,6 +312,8 @@ func run(ctx context.Context, args []string, client *http.Client) int {
 		return 2
 	}
 	switch args[0] {
+	case "ecosystem":
+		return runEcosystem(ctx, client, args[1:])
 	case "discover":
 		return runAutoDiscover(ctx, client, args[1:])
 	case "go-discover":
