@@ -67,7 +67,7 @@ func executeEcosystemBisectCLI(ctx context.Context, client *http.Client, args []
 		fmt.Fprintln(os.Stderr, err)
 		return 2
 	}
-	suites, err := cfg.selectSuites(pos)
+	suites, err := cfg.selectSuites(pos, false)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 2
@@ -105,22 +105,14 @@ func executeEcosystemBisectCLI(ctx context.Context, client *http.Client, args []
 		return 2
 	}
 
-	// Pin all selected consumer revisions once so consumer churn cannot pollute bisect.
 	pinnedSuites := make([]resolvedSuite, 0, len(suites))
-	pinnedSHAs := make(map[string]string, len(suites))
 	for _, name := range suites {
-		rs, err := cfg.resolveSuite(name, "")
-		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			return 2
-		}
-		sha, err := eng.resolveConsumerSHA(ctx, rs)
+		rs, err := cfg.resolveSuite(name)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			return 2
 		}
 		pinnedSuites = append(pinnedSuites, rs)
-		pinnedSHAs[name] = sha
 	}
 
 	bisectDir, err := os.MkdirTemp("", "commitkin-eco-bisect-*")
@@ -153,7 +145,17 @@ func executeEcosystemBisectCLI(ctx context.Context, client *http.Client, args []
 		target := producerTarget{Repo: repoDir, Commit: sha}
 		for _, rs := range pinnedSuites {
 			res := eng.runSuite(ctx, rs, producerTarget{}, target, "single")
-			if res.Verdict != "passed" {
+			if len(res.ResolvedRevisions) > 0 {
+				if eng.opts.PinnedRevs == nil {
+					eng.opts.PinnedRevs = map[string]string{}
+				}
+				for repoKey, rev := range res.ResolvedRevisions {
+					if _, exists := eng.opts.PinnedRevs[repoKey]; !exists && rev != "" {
+						eng.opts.PinnedRevs[repoKey] = rev
+					}
+				}
+			}
+			if res.Verdict != "passed" && res.Verdict != "skipped" {
 				return false, res.Verdict, time.Since(stepStart).Milliseconds()
 			}
 		}

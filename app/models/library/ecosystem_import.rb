@@ -21,45 +21,74 @@ class Library::EcosystemImport
     raise InvalidConfig, "suites must be a non-empty mapping" unless suites.is_a?(Hash) && suites.any?
 
     defaults = parsed["defaults"].is_a?(Hash) ? parsed["defaults"] : {}
-    schedule = parsed["schedule"].is_a?(Hash) ? parsed["schedule"] : nil
+    adapter = parsed["adapter"].presence
+    suites_dir = parsed["suites_dir"].presence || "tests"
+    producer_repo = parsed.dig("producer", "repo").presence
+    default_branch = parsed.dig("producer", "default_branch").presence || "main"
+
+    raw_schedules =
+      if parsed["schedules"].is_a?(Array)
+        parsed["schedules"]
+      elsif parsed["schedule"].is_a?(Hash)
+        [ parsed["schedule"] ]
+      else
+        []
+      end
 
     imported_suites = []
-    imported_schedule = nil
+    imported_schedules = []
 
     ActiveRecord::Base.transaction do
       suites.each do |suite_name, spec|
+        spec = {} if spec.nil?
         raise InvalidConfig, "suite #{suite_name} must be a mapping" unless spec.is_a?(Hash)
+
+        repo_name = spec["repo"].presence || (adapter.present? ? producer_repo : nil)
+        raise InvalidConfig, "suite #{suite_name} requires repo" if repo_name.blank?
+
+        suite_config = spec.slice(
+          "module", "bulk", "selectable", "workdir", "isolated_dir",
+          "before_install", "before_build", "build", "before_test", "test",
+          "overrides", "env", "expected_failure_reason", "notes"
+        )
+        if adapter.present?
+          suite_config["adapter"] = adapter.to_s
+          suite_config["module"] ||= "#{suites_dir}/#{suite_name}.ts"
+        end
 
         record = @library.ecosystem_suites.find_or_initialize_by(name: suite_name.to_s)
         record.assign_attributes(
-          repository_full_name: spec.fetch("repo").to_s,
-          branch: spec["branch"].presence || "main",
+          repository_full_name: repo_name.to_s,
+          branch: spec["branch"].presence || default_branch,
           runtime: (spec["runtime"].presence || defaults["runtime"].presence || "26").to_s,
           package_manager: spec["package_manager"].presence,
           timeout_minutes: Integer(spec["timeout_minutes"] || defaults["timeout_minutes"] || 30),
           browsers: Array(spec["browsers"] || defaults["browsers"]).map(&:to_s),
-          config: spec.slice("workdir", "isolated_dir", "before_install", "before_build", "build", "before_test", "test", "overrides", "env", "expected_failure_reason"),
+          config: suite_config,
           enabled: true
         )
         record.save!
         imported_suites << record
       end
 
-      if schedule && schedule["cron"].present?
-        sched = @library.ecosystem_schedules.find_or_initialize_by(name: "default")
+      raw_schedules.each_with_index do |schedule, idx|
+        next unless schedule.is_a?(Hash) && schedule["cron"].present?
+
+        sched_name = schedule["name"].presence || (idx.zero? ? "default" : "schedule-#{idx + 1}")
+        sched = @library.ecosystem_schedules.find_or_initialize_by(name: sched_name.to_s)
         sched.assign_attributes(
           cron: schedule["cron"].to_s,
-          ref: schedule["ref"].presence || parsed.dig("producer", "default_branch").presence || "main",
+          ref: schedule["branch"].presence || schedule["ref"].presence || default_branch,
           mode: schedule["mode"].presence || "single",
           suite_names: Array(schedule["suites"]).map(&:to_s),
           enabled: schedule.fetch("enabled", true)
         )
         sched.save!
-        imported_schedule = sched
+        imported_schedules << sched
       end
     end
 
-    { suites: imported_suites, schedule: imported_schedule }
+    { suites: imported_suites, schedule: imported_schedules.first, schedules: imported_schedules }
   rescue Psych::SyntaxError, KeyError, ArgumentError, TypeError, ActiveRecord::RecordInvalid => error
     raise InvalidConfig, error.message
   end

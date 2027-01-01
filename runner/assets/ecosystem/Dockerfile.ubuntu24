@@ -11,6 +11,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && add-apt-repository -y ppa:git-core/ppa \
     && apt-get update && apt-get install -y --no-install-recommends \
     git \
+    git-lfs \
+    unzip \
     xz-utils \
     python3 \
     make \
@@ -83,10 +85,39 @@ RUN set -eux; \
     node -v; \
     npm -v
 
+# Install Deno v2 (required by Vitest vitest-vscode and Nuxt) and Bun (required by Nuxt).
+RUN set -eux; \
+    arch="$(uname -m)"; \
+    case "$arch" in \
+      x86_64) deno_arch="x86_64-unknown-linux-gnu"; bun_arch="linux-x64" ;; \
+      aarch64|arm64) deno_arch="aarch64-unknown-linux-gnu"; bun_arch="linux-aarch64" ;; \
+      *) echo "unsupported arch: $arch" >&2; exit 1 ;; \
+    esac; \
+    curl -fsSL "https://github.com/denoland/deno/releases/latest/download/deno-${deno_arch}.zip" -o /tmp/deno.zip; \
+    unzip -q /tmp/deno.zip -d /usr/local/bin; \
+    chmod 0755 /usr/local/bin/deno; \
+    rm -f /tmp/deno.zip; \
+    deno --version; \
+    curl -fsSL "https://github.com/oven-sh/bun/releases/latest/download/bun-${bun_arch}.zip" -o /tmp/bun.zip; \
+    unzip -q /tmp/bun.zip -d /tmp/bun-unpack; \
+    mv /tmp/bun-unpack/bun-${bun_arch}/bun /usr/local/bin/bun; \
+    chmod 0755 /usr/local/bin/bun; \
+    rm -rf /tmp/bun.zip /tmp/bun-unpack; \
+    bun --version
+
+# Install Corepack, pnpm, Yarn shim, and isolated Commitkin compat runtime dependencies.
 RUN npm install -g corepack@latest pnpm@latest \
     && corepack enable \
     && corepack enable yarn \
-    && mkdir -p /work /artifacts /cache/pnpm /cache/yarn /cache/npm /cache/corepack /cache/playwright /out \
+    && mkdir -p /opt/commitkin-compat /work /artifacts /staged /compat /cache/pnpm /cache/yarn /cache/npm /cache/corepack /cache/playwright /out \
+    && cd /opt/commitkin-compat \
+    && npm init -y >/dev/null \
+    && npm install --omit=dev --no-audit --no-fund \
+         yaml@^2.7.0 \
+         execa@^9.5.2 \
+         @antfu/ni@^24.3.0 \
+         verdaccio@^6.0.5 \
+         pacote@^19.0.0 \
     && chown -R ubuntu:ubuntu /work /artifacts /cache /out
 
 ENV COREPACK_HOME=/cache/corepack \
@@ -97,6 +128,7 @@ ENV COREPACK_HOME=/cache/corepack \
     YARN_CACHE_FOLDER=/cache/yarn \
     NPM_CONFIG_CACHE=/cache/npm \
     PLAYWRIGHT_BROWSERS_PATH=/cache/playwright \
+    COMMITKIN_COMPAT_DEPS=/opt/commitkin-compat/node_modules \
     HOME=/home/ubuntu
 
 USER ubuntu

@@ -1,0 +1,28 @@
+# Scheduled Rolldown preview workflow for vitejs/vite (replaces ecosystem-ci-rolldown.yml).
+name: Commitkin Ecosystem CI (Rolldown)
+
+on:
+  schedule:
+    - cron: "0 4 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      rolldownRef:
+        description: "Rolldown preview ref (e.g. main or commit SHA)"
+        required: false
+        type: string
+        default: main
+
+permissions: {}
+
+jobs:
+  rolldown-preview:
+    uses: ./.github/workflows/commitkin-ecosystem-ci.yml
+    with:
+      refType: branch
+      ref: main
+      repo: vitejs/vite
+      rolldownRef: ${{ inputs.rolldownRef || 'main' }}
+      suite: "-"
+      mode: single
+      sendDiscordReport: true
+    secrets: inherit

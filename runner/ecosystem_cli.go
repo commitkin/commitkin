@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -17,17 +16,18 @@ import (
 )
 
 const ecosystemUsage = `Usage:
-  commitkin ecosystem init [--write] [--name NAME]
-  commitkin ecosystem list [--config PATH] [--json|--human]
+  commitkin ecosystem init [--write] [--name NAME] [--adapter ADAPTER]
+  commitkin ecosystem snapshot <owner/repo | dir> --adapter <name> --out <dir> [--pin SHA] [--json|--human]
+  commitkin ecosystem refresh [--config PATH] [--source <owner/repo|dir>] [--to REF] [--json|--human]
+  commitkin ecosystem list [--config PATH] [--bulk] [--json|--human]
   commitkin ecosystem validate [--config PATH] [--json|--human]
-  commitkin ecosystem plan [suites...] [--config PATH] [--suite-branch BRANCH] [--json|--human]
-  commitkin ecosystem build [--config PATH] [--branch REF|--commit SHA|--tag TAG|--local] [--runtime docker|host]
-  commitkin ecosystem run [suites...] [--all] [--config PATH] [--branch REF|--commit SHA|--tag TAG|--release VER|--base REF --head REF|--local] [--mode single|differential] [--verify] [--failed] [--resume ID] [--jobs N] [--runtime docker|host]
+  commitkin ecosystem plan [suites...] [--config PATH] [--bulk] [--json|--human]
+  commitkin ecosystem build [--config PATH] [--branch REF|--commit SHA|--tag TAG|--local] [--rolldown-ref REF] [--runtime docker|host]
+  commitkin ecosystem run [suites...] [--all|--bulk] [--config PATH] [--branch REF|--commit SHA|--tag TAG|--release VER|--base REF --head REF|--local] [--mode single|differential] [--rolldown-ref REF] [--nitro-ref REF] [--h3-ref REF] [--nitro-version VER] [--pin repo=sha,...] [--verify] [--failed] [--resume ID] [--jobs N] [--runtime docker|host]
   commitkin ecosystem bisect --good REF [--bad REF] [suites...] [--config PATH]
   commitkin ecosystem report [run-id] [--format human|json|markdown|summary|pr-comment] [--discord]
-  commitkin ecosystem import <owner/repo | dir> [--out PATH] [--write] [--json|--human]
 
-Run downstream ecosystem test suites locally in isolated Docker containers or on CI without requiring downstream repositories to install Commitkin.`
+Run downstream ecosystem test suites locally in isolated Docker containers or on CI using the original tests/*.ts suite modules without requiring downstream repositories to install Commitkin.`
 
 func runEcosystem(ctx context.Context, client *http.Client, args []string) int {
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
@@ -39,6 +39,10 @@ func runEcosystem(ctx context.Context, client *http.Client, args []string) int {
 	switch sub {
 	case "init":
 		return runEcosystemInit(ctx, rest)
+	case "snapshot":
+		return executeEcosystemSnapshotCLI(ctx, client, rest)
+	case "refresh":
+		return executeEcosystemRefreshCLI(ctx, client, rest)
 	case "list":
 		return runEcosystemList(rest)
 	case "validate":
@@ -50,11 +54,9 @@ func runEcosystem(ctx context.Context, client *http.Client, args []string) int {
 	case "run":
 		return runEcosystemRun(ctx, client, rest)
 	case "bisect":
-		return runEcosystemBisect(ctx, client, rest)
+		return executeEcosystemBisectCLI(ctx, client, rest)
 	case "report":
-		return runEcosystemReport(ctx, client, rest)
-	case "import":
-		return runEcosystemImport(ctx, client, rest)
+		return executeEcosystemReportCLI(ctx, client, rest)
 	default:
 		fmt.Fprintf(os.Stderr, "unknown ecosystem subcommand %q\n\n%s\n", sub, ecosystemUsage)
 		return 2
@@ -80,7 +82,8 @@ func printEcosystemJSON(v any) {
 
 func runEcosystemList(args []string) int {
 	fs := flag.NewFlagSet("ecosystem list", flag.ContinueOnError)
-	configPath := fs.String("config", "", "path to commitkin.ecosystem.yml")
+	configPath := fs.String("config", "", "path to ecosystem.yml")
+	bulkOnly := fs.Bool("bulk", false, "list only scheduled bulk suites")
 	human := fs.Bool("human", false, "human-readable output")
 	asJSON := fs.Bool("json", false, "versioned JSON output")
 	if err := fs.Parse(args); err != nil {
@@ -95,24 +98,24 @@ func runEcosystemList(args []string) int {
 		fmt.Fprintln(os.Stderr, err)
 		return 2
 	}
-	plan, err := cfg.buildPlan(resolvedPath, digest, nil, "")
+	plan, err := cfg.buildPlan(resolvedPath, digest, nil, *bulkOnly)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 2
 	}
 	if ecosystemPreferHuman(*human, *asJSON) {
-		fmt.Printf("Ecosystem: %s (%s)\nConfig:    %s\n\n", plan.Name, plan.ProducerRepo, plan.ConfigPath)
+		fmt.Printf("Ecosystem: %s (adapter=%s, producer=%s)\nConfig:    %s\n\n", plan.Name, plan.Adapter, plan.ProducerRepo, plan.ConfigPath)
 		tw := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-		fmt.Fprintln(tw, "Suite\tRepository\tBranch\tRuntime\tTimeout\tBrowsers")
+		fmt.Fprintln(tw, "Suite\tModule\tBulk\tRuntime\tTimeout")
 		for _, s := range plan.Suites {
-			browsers := "-"
-			if len(s.Browsers) > 0 {
-				browsers = strings.Join(s.Browsers, ",")
+			bulkLabel := "yes"
+			if !s.Bulk {
+				bulkLabel = "manual"
 			}
-			fmt.Fprintf(tw, "%s\t%s\t%s\tNode %s\t%dm\t%s\n", s.Name, s.Repo, s.Branch, s.Runtime, s.TimeoutMinutes, browsers)
+			fmt.Fprintf(tw, "%s\t%s\t%s\tNode %s\t%dm\n", s.Name, s.Module, bulkLabel, s.Runtime, s.TimeoutMinutes)
 		}
 		_ = tw.Flush()
-		fmt.Printf("\n%d suite(s) configured.\n", len(plan.Suites))
+		fmt.Printf("\n%d suite(s) active (%d bulk, %d disabled excluded).\n", len(plan.Suites), plan.BulkCount, len(plan.DisabledSuites))
 		return 0
 	}
 	printEcosystemJSON(plan)
@@ -121,7 +124,7 @@ func runEcosystemList(args []string) int {
 
 func runEcosystemValidate(args []string) int {
 	fs := flag.NewFlagSet("ecosystem validate", flag.ContinueOnError)
-	configPath := fs.String("config", "", "path to commitkin.ecosystem.yml")
+	configPath := fs.String("config", "", "path to ecosystem.yml")
 	human := fs.Bool("human", false, "human-readable output")
 	asJSON := fs.Bool("json", false, "versioned JSON output")
 	if err := fs.Parse(args); err != nil {
@@ -136,35 +139,36 @@ func runEcosystemValidate(args []string) int {
 		}
 		return 2
 	}
-	order, _ := cfg.companionBuildOrder()
 	if ecosystemPreferHuman(*human, *asJSON) {
 		fmt.Printf("Valid ecosystem config: %s (%s)\n", resolvedPath, cfg.Name)
-		fmt.Printf("  Producer:   %s (%d package(s))\n", cfg.Producer.Repo, len(cfg.Producer.Packages))
-		fmt.Printf("  Companions: %d (%s)\n", len(cfg.Companions), strings.Join(order, " -> "))
-		fmt.Printf("  Suites:     %d\n", len(cfg.Suites))
+		fmt.Printf("  Adapter:    %s\n", cfg.Adapter)
+		fmt.Printf("  Producer:   %s\n", cfg.Producer.Repo)
+		fmt.Printf("  Suites:     %d active (%d bulk, %d disabled)\n", len(cfg.Suites), len(cfg.bulkSuiteNames()), len(cfg.DisabledSuites))
 		fmt.Printf("  SHA-256:    %s\n", digest)
 		return 0
 	}
 	printEcosystemJSON(map[string]any{
-		"version":         1,
-		"valid":           true,
-		"name":            cfg.Name,
-		"config_path":     resolvedPath,
-		"config_sha256":   digest,
-		"producer_repo":   cfg.Producer.Repo,
-		"companion_order": order,
-		"suite_count":     len(cfg.Suites),
+		"version":        1,
+		"valid":          true,
+		"name":           cfg.Name,
+		"adapter":        cfg.Adapter,
+		"config_path":    resolvedPath,
+		"config_sha256":  digest,
+		"producer_repo":  cfg.Producer.Repo,
+		"suite_count":    len(cfg.Suites),
+		"bulk_count":     len(cfg.bulkSuiteNames()),
+		"disabled_count": len(cfg.DisabledSuites),
 	})
 	return 0
 }
 
 func runEcosystemPlan(args []string) int {
 	fs := flag.NewFlagSet("ecosystem plan", flag.ContinueOnError)
-	configPath := fs.String("config", "", "path to commitkin.ecosystem.yml")
-	suiteBranch := fs.String("suite-branch", "", "override branch for selected suites")
+	configPath := fs.String("config", "", "path to ecosystem.yml")
+	bulkOnly := fs.Bool("bulk", false, "plan only scheduled bulk suites")
 	human := fs.Bool("human", false, "human-readable output")
 	asJSON := fs.Bool("json", false, "versioned JSON output")
-	orderedArgs, pos := splitFlagsAndPositionals(args, map[string]bool{"config": true, "suite-branch": true})
+	orderedArgs, pos := splitFlagsAndPositionals(args, map[string]bool{"config": true})
 	if err := fs.Parse(orderedArgs); err != nil {
 		return 2
 	}
@@ -173,44 +177,22 @@ func runEcosystemPlan(args []string) int {
 		fmt.Fprintln(os.Stderr, err)
 		return 2
 	}
-	plan, err := cfg.buildPlan(resolvedPath, digest, pos, *suiteBranch)
+	plan, err := cfg.buildPlan(resolvedPath, digest, pos, *bulkOnly)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 2
 	}
 	if ecosystemPreferHuman(*human, *asJSON) {
-		fmt.Printf("Ecosystem Plan: %s\n", plan.Name)
-		fmt.Printf("Producer:       %s (%s)\n", plan.ProducerRepo, strings.Join(plan.Packages, ", "))
-		if len(plan.CompanionOrder) > 0 {
-			fmt.Printf("Companion DAG:  %s\n", strings.Join(plan.CompanionOrder, " -> "))
-		}
+		fmt.Printf("Ecosystem Plan: %s (adapter=%s)\n", plan.Name, plan.Adapter)
+		fmt.Printf("Producer:       %s\n", plan.ProducerRepo)
 		fmt.Printf("Config SHA-256: %s\n\n", plan.ConfigSHA256)
 		for _, s := range plan.Suites {
-			fmt.Printf("• %s (%s@%s) — %s, Node %s, timeout %dm, memory %s\n", s.Name, s.Repo, s.Branch, s.OS, s.Runtime, s.TimeoutMinutes, s.Memory)
-			if len(s.Build) > 0 {
-				fmt.Printf("    build:       %s\n", strings.Join(s.Build, " && "))
+			scope := "bulk+manual"
+			if !s.Bulk {
+				scope = "manual-only"
 			}
-			if len(s.BeforeTest) > 0 {
-				fmt.Printf("    before_test: %s\n", strings.Join(s.BeforeTest, " && "))
-			}
-			fmt.Printf("    test:        %s\n", strings.Join(s.Test, " && "))
-			if len(s.Overrides) > 0 {
-				var parts []string
-				keys := make([]string, 0, len(s.Overrides))
-				for k := range s.Overrides {
-					keys = append(keys, k)
-				}
-				slices.Sort(keys)
-				for _, k := range keys {
-					v := s.Overrides[k]
-					if v.Bool != nil {
-						parts = append(parts, fmt.Sprintf("%s=%v", k, *v.Bool))
-					} else {
-						parts = append(parts, fmt.Sprintf("%s=%s", k, v.String))
-					}
-				}
-				fmt.Printf("    overrides:   %s\n", strings.Join(parts, ", "))
-			}
+			fmt.Printf("• %s (%s) — %s, Node %s, timeout %dm, memory %s [%s]\n",
+				s.Name, s.Module, s.OS, s.Runtime, s.TimeoutMinutes, s.Memory, scope)
 		}
 		return 0
 	}
@@ -221,8 +203,9 @@ func runEcosystemPlan(args []string) int {
 func runEcosystemInit(ctx context.Context, args []string) int {
 	fs := flag.NewFlagSet("ecosystem init", flag.ContinueOnError)
 	name := fs.String("name", "", "ecosystem name")
+	adapter := fs.String("adapter", "vite", "ecosystem adapter: svelte, vitest, vite, vue, nuxt")
 	outPath := fs.String("out", ecosystemConfigFile, "output path")
-	write := fs.Bool("write", false, "write commitkin.ecosystem.yml to disk")
+	write := fs.Bool("write", false, "write ecosystem.yml to disk")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -237,53 +220,36 @@ func runEcosystemInit(ctx context.Context, args []string) int {
 			repo = n
 		}
 	}
-	pkgName := filepath.Base(cwd)
-	pkgDir := "."
 	ecoName := *name
-	if pkg, _, err := readJSONObjectFile(filepath.Join(cwd, "package.json")); err == nil {
-		if n, ok := pkg["name"].(string); ok && n != "" {
-			pkgName = n
-		}
-	}
 	if ecoName == "" {
-		ecoName = strings.ToLower(sanitizeDockerName(strings.TrimPrefix(pkgName, "@")))
+		ecoName = strings.ToLower(sanitizeDockerName(filepath.Base(cwd)))
 	}
-	pm, _ := detectRepoPackageManager(cwd, "")
 	cfg := ecosystemConfig{
-		Version: 1,
-		Kind:    "ecosystem",
-		Name:    ecoName,
+		Version:   1,
+		Kind:      "ecosystem",
+		Name:      ecoName,
+		Adapter:   *adapter,
+		SuitesDir: "tests",
+		BuildsDir: "builds",
 		Producer: ecosystemProducerConfig{
 			Repo:          repo,
 			Ecosystem:     "npm",
 			DefaultBranch: "main",
-			Packages:      []ecosystemPackageRef{{Name: pkgName, Dir: pkgDir}},
-			Build: ecosystemProducerBuild{
-				PackageManager: pm,
-				Install:        []string{pm + " install --frozen-lockfile"},
-				Commands:       []string{pm + " run build"},
-			},
 		},
 		Defaults: ecosystemDefaults{
 			OS:             "ubuntu-24.04",
-			Runtime:        "26",
+			Runtime:        "24",
 			TimeoutMinutes: 30,
 			Memory:         "8g",
 			ShmSize:        "2g",
 			PidsLimit:      2048,
 			Mode:           "differential",
 			Env: map[string]string{
-				"CI":           "true",
-				"ECOSYSTEM_CI": "true",
+				"CI": "true",
 			},
 		},
 		Suites: map[string]ecosystemSuiteConfig{
-			"example-consumer": {
-				Repo:   "example/downstream-app",
-				Branch: "main",
-				Build:  []string{"build"},
-				Test:   []string{"test"},
-			},
+			"example-consumer": {},
 		},
 	}
 	out, err := yaml.Marshal(cfg)
@@ -307,15 +273,16 @@ func runEcosystemInit(ctx context.Context, args []string) int {
 func runEcosystemBuild(ctx context.Context, client *http.Client, args []string) int {
 	fs := flag.NewFlagSet("ecosystem build", flag.ContinueOnError)
 	var opts ecosystemRunOptions
-	fs.StringVar(&opts.ConfigPath, "config", "", "path to commitkin.ecosystem.yml")
+	fs.StringVar(&opts.ConfigPath, "config", "", "path to ecosystem.yml")
 	fs.StringVar(&opts.Repo, "repo", "", "producer repository override")
 	fs.StringVar(&opts.Branch, "branch", "", "producer branch")
 	fs.StringVar(&opts.Commit, "commit", "", "producer commit SHA")
 	fs.StringVar(&opts.Tag, "tag", "", "producer tag")
 	fs.BoolVar(&opts.Local, "local", false, "build current local working tree")
 	fs.StringVar(&opts.LocalDir, "local-dir", "", "local producer checkout directory")
-	fs.BoolVar(&opts.Verify, "verify", false, "run producer verify_commands")
-	fs.BoolVar(&opts.NoRegistry, "no-registry", false, "skip prebuilt artifact providers and force source build")
+	fs.StringVar(&opts.RolldownRef, "rolldown-ref", "", "rolldown preview ref or URL (Vite)")
+	fs.BoolVar(&opts.Verify, "verify", false, "run producer verify tests")
+	fs.BoolVar(&opts.NoRegistry, "no-registry", false, "skip prebuilt preview providers and force source build")
 	fs.StringVar(&opts.Runtime, "runtime", "docker", "execution runtime: docker or host")
 	fs.StringVar(&opts.CacheDir, "cache-dir", "", "artifact and PM cache directory")
 	fs.BoolVar(&opts.Verbose, "verbose", false, "stream build logs to stderr")
@@ -347,6 +314,7 @@ func runEcosystemBuild(ctx context.Context, client *http.Client, args []string) 
 	if ecosystemPreferHuman(opts.Human, opts.JSON) {
 		fmt.Printf("Built %s (%s)\n", rec.Name, rec.Source)
 		fmt.Printf("  Commit:    %s\n", rec.CommitSHA)
+		fmt.Printf("  Version:   %s (major %d)\n", rec.Version, rec.Major)
 		fmt.Printf("  Digest:    %s\n", rec.Digest)
 		fmt.Printf("  Cache hit: %v\n", rec.CacheHit)
 		fmt.Printf("  Duration:  %s\n", (time.Duration(rec.DurationMS) * time.Millisecond).Round(time.Millisecond))
@@ -359,20 +327,26 @@ func runEcosystemBuild(ctx context.Context, client *http.Client, args []string) 
 func runEcosystemRun(ctx context.Context, client *http.Client, args []string) int {
 	fs := flag.NewFlagSet("ecosystem run", flag.ContinueOnError)
 	var opts ecosystemRunOptions
-	var suitePins string
-	fs.StringVar(&opts.ConfigPath, "config", "", "path to commitkin.ecosystem.yml")
-	fs.BoolVar(&opts.All, "all", false, "run all configured suites")
+	var pinArg string
+	fs.StringVar(&opts.ConfigPath, "config", "", "path to ecosystem.yml")
+	fs.BoolVar(&opts.All, "all", false, "run all active configured suites")
+	fs.BoolVar(&opts.BulkOnly, "bulk", false, "run only scheduled bulk suites")
 	fs.StringVar(&opts.Repo, "repo", "", "producer repository override")
 	fs.StringVar(&opts.Branch, "branch", "", "producer branch")
 	fs.StringVar(&opts.Commit, "commit", "", "producer commit SHA")
 	fs.StringVar(&opts.Tag, "tag", "", "producer tag")
-	fs.StringVar(&opts.Release, "release", "", "producer npm release version")
+	fs.StringVar(&opts.Release, "release", "", "producer npm release version or pkg.pr.new URL")
 	fs.StringVar(&opts.Base, "base", "", "producer base ref for differential comparison")
 	fs.StringVar(&opts.Head, "head", "", "producer head ref for differential comparison")
 	fs.BoolVar(&opts.Local, "local", false, "test uncommitted local producer checkout")
 	fs.StringVar(&opts.LocalDir, "local-dir", "", "local producer checkout directory")
 	fs.StringVar(&opts.SuiteBranch, "suite-branch", "", "override downstream suite branch")
-	fs.StringVar(&suitePins, "suite-sha", "", "comma-separated suite=sha pins")
+	fs.StringVar(&pinArg, "pin", "", "comma-separated owner/repo=sha revision pins")
+	fs.StringVar(&opts.RolldownRef, "rolldown-ref", "", "rolldown preview ref or URL (Vite)")
+	fs.StringVar(&opts.NitroRef, "nitro-ref", "", "nitro companion ref (Nuxt)")
+	fs.StringVar(&opts.H3Ref, "h3-ref", "", "h3 companion ref (Nuxt)")
+	fs.StringVar(&opts.NitroVersion, "nitro-version", "", "nitro version mode (Nuxt: v2 nightly, v3 nightly)")
+	fs.IntVar(&opts.ProducerMajor, "major", 0, "explicit producer major version override")
 	fs.StringVar(&opts.Mode, "mode", "", "execution mode: single or differential")
 	fs.BoolVar(&opts.Verify, "verify", false, "verify downstream frozen baseline before applying overrides")
 	fs.BoolVar(&opts.ConfirmRetry, "confirm-retry", false, "enable repeat+rollback confirmation on failure")
@@ -381,7 +355,7 @@ func runEcosystemRun(ctx context.Context, client *http.Client, args []string) in
 	fs.IntVar(&opts.Jobs, "jobs", 1, "number of suites to execute in parallel")
 	fs.StringVar(&opts.Runtime, "runtime", "docker", "execution runtime: docker or host")
 	fs.StringVar(&opts.CacheDir, "cache-dir", "", "cache directory")
-	fs.BoolVar(&opts.NoRegistry, "no-registry", false, "skip prebuilt artifact providers and force source build")
+	fs.BoolVar(&opts.NoRegistry, "no-registry", false, "skip prebuilt preview providers and force source build")
 	fs.BoolVar(&opts.Verbose, "verbose", false, "stream execution logs to stderr")
 	fs.BoolVar(&opts.Human, "human", false, "human-readable output")
 	fs.BoolVar(&opts.JSON, "json", false, "JSON output")
@@ -389,7 +363,8 @@ func runEcosystemRun(ctx context.Context, client *http.Client, args []string) in
 	valueFlags := map[string]bool{
 		"config": true, "repo": true, "branch": true, "commit": true, "tag": true,
 		"release": true, "base": true, "head": true, "local-dir": true, "suite-branch": true,
-		"suite-sha": true, "mode": true, "resume": true, "jobs": true, "runtime": true, "cache-dir": true,
+		"pin": true, "rolldown-ref": true, "nitro-ref": true, "h3-ref": true, "nitro-version": true,
+		"major": true, "mode": true, "resume": true, "jobs": true, "runtime": true, "cache-dir": true,
 	}
 	orderedArgs, pos := splitFlagsAndPositionals(args, valueFlags)
 	if err := fs.Parse(orderedArgs); err != nil {
@@ -400,12 +375,12 @@ func runEcosystemRun(ctx context.Context, client *http.Client, args []string) in
 		return 2
 	}
 	opts.Suites = pos
-	if suitePins != "" {
-		opts.SuiteRevs = map[string]string{}
-		for _, pair := range strings.Split(suitePins, ",") {
+	if pinArg != "" {
+		opts.PinnedRevs = map[string]string{}
+		for _, pair := range strings.Split(pinArg, ",") {
 			k, v, ok := strings.Cut(strings.TrimSpace(pair), "=")
 			if ok && k != "" && v != "" {
-				opts.SuiteRevs[strings.TrimSpace(k)] = strings.TrimSpace(v)
+				opts.PinnedRevs[strings.TrimSpace(k)] = strings.TrimSpace(v)
 			}
 		}
 	}
@@ -439,7 +414,7 @@ func runEcosystemRun(ctx context.Context, client *http.Client, args []string) in
 }
 
 func printEcosystemRunHuman(r ecosystemRunReport) {
-	fmt.Printf("Ecosystem Run: %s (%s, mode=%s, runtime=%s)\n", r.RunID, r.EcosystemName, r.Mode, r.Runtime)
+	fmt.Printf("Ecosystem Run: %s (%s, adapter=%s, mode=%s, runtime=%s)\n", r.RunID, r.EcosystemName, r.Adapter, r.Mode, r.Runtime)
 	if r.Release != "" {
 		fmt.Printf("Target:        %s release %s\n", r.ProducerRepo, r.Release)
 	} else if r.BaseSHA != "" {
@@ -453,10 +428,15 @@ func printEcosystemRunHuman(r ecosystemRunReport) {
 	fmt.Fprintln(tw, "Suite\tRevision\tVerdict\tArtifact\tDuration\tNotes")
 	for _, s := range r.Suites {
 		verified := "no"
-		if s.ArtifactVerified {
+		if s.Skipped {
+			verified = "skipped"
+		} else if s.ArtifactVerified {
 			verified = "verified"
 		}
 		note := s.Error
+		if s.Skipped && s.SkipReason != "" {
+			note = s.SkipReason
+		}
 		if len(note) > 72 {
 			note = note[:69] + "..."
 		}
@@ -471,10 +451,11 @@ func printEcosystemRunHuman(r ecosystemRunReport) {
 	}
 	_ = tw.Flush()
 
-	fmt.Printf("\nVerdict: %s (%d/%d passed, %d regression(s), %d existing failure(s), %d infra/incomplete, %d cache hit(s)) in %s\n",
+	fmt.Printf("\nVerdict: %s (%d/%d passed, %d skipped, %d regression(s), %d existing failure(s), %d infra/incomplete, %d cache hit(s)) in %s\n",
 		r.Verdict,
 		r.Summary.Passed,
 		r.Summary.Total,
+		r.Summary.Skipped,
 		r.Summary.ConfirmedRegressions+r.Summary.BuildRegressions,
 		r.Summary.ExistingDownstreamFailures,
 		r.Summary.InfraFailures+r.Summary.Timeouts+r.Summary.DependencyResolutionFailure+r.Summary.Inconclusive+r.Summary.Flaky,
@@ -493,8 +474,6 @@ func shortSHA(sha string) string {
 	return sha
 }
 
-// splitFlagsAndPositionals allows flags to appear before or after positional
-// suite names (e.g., `commitkin ecosystem run bits-ui --branch main`).
 func splitFlagsAndPositionals(args []string, valueFlags map[string]bool) (flagArgs, positional []string) {
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
@@ -514,17 +493,4 @@ func splitFlagsAndPositionals(args []string, valueFlags map[string]bool) (flagAr
 		positional = append(positional, arg)
 	}
 	return flagArgs, positional
-}
-
-// Stubs implemented in ecosystem_bisect.go, ecosystem_report.go, and ecosystem_import.go.
-func runEcosystemBisect(ctx context.Context, client *http.Client, args []string) int {
-	return executeEcosystemBisectCLI(ctx, client, args)
-}
-
-func runEcosystemReport(ctx context.Context, client *http.Client, args []string) int {
-	return executeEcosystemReportCLI(ctx, client, args)
-}
-
-func runEcosystemImport(ctx context.Context, client *http.Client, args []string) int {
-	return executeEcosystemImportCLI(ctx, client, args)
 }

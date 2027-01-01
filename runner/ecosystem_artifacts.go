@@ -1,36 +1,33 @@
 package main
 
 import (
-	"archive/tar"
-	"compress/gzip"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
-	"time"
 )
 
 type ecosystemArtifactRecord struct {
-	Name       string            `json:"name"`
-	Repo       string            `json:"repo"`
-	CommitSHA  string            `json:"commit_sha"`
-	Source     string            `json:"source"` // "provider:<name>", "source_build", "local", "release"
-	CacheHit   bool              `json:"cache_hit"`
-	Digest     string            `json:"digest"`
-	HostDir    string            `json:"host_dir"`
-	Packages   map[string]string `json:"packages"` // pkgName -> relDir inside HostDir
-	Versions   map[string]string `json:"versions,omitempty"`
-	DurationMS int64             `json:"duration_ms"`
+	Name       string `json:"name"`
+	Adapter    string `json:"adapter,omitempty"`
+	Repo       string `json:"repo"`
+	CommitSHA  string `json:"commit_sha,omitempty"`
+	Source     string `json:"source"` // "provider:<name>", "source_build", "local", "release"
+	Release    string `json:"release,omitempty"`
+	PRNew      string `json:"pr_new,omitempty"`
+	Major      int    `json:"major,omitempty"`
+	Version    string `json:"version,omitempty"`
+	CacheHit   bool   `json:"cache_hit"`
+	Digest     string `json:"digest"`
+	HostDir    string `json:"host_dir,omitempty"`
+	DurationMS int64  `json:"duration_ms"`
 }
 
 func defaultEcosystemCacheDir(explicit string) (string, error) {
@@ -169,7 +166,6 @@ func checkoutGitRepo(ctx context.Context, repo, ref, commitSHA, targetDir string
 		fetchTarget = "HEAD"
 	}
 
-	// Skip network fetch if exact commit SHA already exists locally.
 	haveCommit := false
 	if len(commitSHA) == 40 && isHex(commitSHA) {
 		if err := exec.CommandContext(ctx, "git", "-C", targetDir, "cat-file", "-e", commitSHA+"^{commit}").Run(); err == nil {
@@ -184,7 +180,6 @@ func checkoutGitRepo(ctx context.Context, repo, ref, commitSHA, targetDir string
 		fetchArgs = append(fetchArgs, "origin", fetchTarget)
 		if err := runGitSimple(ctx, targetDir, fetchArgs...); err != nil {
 			if shallow {
-				// Some hosts disallow shallow fetch of arbitrary non-tip SHAs; retry unshallow.
 				if err2 := runGitSimple(ctx, targetDir, "fetch", "--no-tags", "origin", fetchTarget); err2 != nil {
 					return "", err
 				}
@@ -220,231 +215,6 @@ func runGitSimple(ctx context.Context, dir string, args ...string) error {
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("git %s: %w (%s)", strings.Join(args, " "), err, strings.TrimSpace(string(out)))
-	}
-	return nil
-}
-
-// tryArtifactProviders attempts to fetch a prebuilt package tarball from
-// configured artifact providers (e.g. pkg.svelte.dev or pkg.pr.new).
-// Returns (true, providerName, digest, nil) on success, or (false, "", "", nil)
-// when the provider does not have a build and caller should fall back to building from source.
-func tryArtifactProviders(ctx context.Context, client *http.Client, cfg *ecosystemConfig, commitSHA, producerCheckoutDir string) (bool, string, string, error) {
-	if client == nil {
-		client = &http.Client{Timeout: 60 * time.Second}
-	}
-	noRedirectClient := &http.Client{
-		Timeout:   30 * time.Second,
-		Transport: client.Transport,
-		CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			return http.ErrUseLastResponse
-		},
-	}
-
-	for _, provider := range cfg.Producer.ArtifactProviders {
-		for _, pkg := range cfg.Producer.Packages {
-			url := strings.NewReplacer(
-				"{repo}", cfg.Producer.Repo,
-				"{package}", pkg.Name,
-				"{sha}", commitSHA,
-			).Replace(provider.URLTemplate)
-
-			tarballURL, ok, err := probeArtifactProviderURL(ctx, noRedirectClient, url, provider)
-			if err != nil || !ok {
-				continue
-			}
-
-			unpackDir := provider.UnpackDir
-			if unpackDir == "" {
-				unpackDir = pkg.Dir
-			}
-			destDir := filepath.Join(producerCheckoutDir, filepath.FromSlash(unpackDir))
-			digest, err := downloadAndUnpackTarball(ctx, client, tarballURL, destDir)
-			if err != nil {
-				return false, "", "", fmt.Errorf("unpack artifact from %s: %w", tarballURL, err)
-			}
-			label := provider.Name
-			if label == "" {
-				label = provider.Type
-			}
-			return true, label, digest, nil
-		}
-	}
-	return false, "", "", nil
-}
-
-func probeArtifactProviderURL(ctx context.Context, client *http.Client, probeURL string, provider ecosystemArtifactProvider) (string, bool, error) {
-	maxAttempts := provider.MaxRetries
-	if maxAttempts <= 0 {
-		maxAttempts = 4
-	}
-	defaultWait := provider.DefaultRetryAfterSecond
-	if defaultWait <= 0 {
-		defaultWait = 15
-	}
-
-	for attempt := 0; attempt < maxAttempts; attempt++ {
-		req, err := http.NewRequestWithContext(ctx, http.MethodHead, probeURL, nil)
-		if err != nil {
-			return "", false, err
-		}
-		req.Header.Set("User-Agent", "commitkin/"+version+" (+https://github.com/commitkin/commitkin)")
-		resp, err := client.Do(req)
-		if err != nil {
-			return "", false, err
-		}
-		_ = resp.Body.Close()
-
-		if resp.StatusCode >= 300 && resp.StatusCode < 400 {
-			loc := strings.TrimSpace(resp.Header.Get("Location"))
-			if loc != "" {
-				if resolved, err := req.URL.Parse(loc); err == nil {
-					loc = resolved.String()
-				}
-				return loc, true, nil
-			}
-			return "", false, nil
-		}
-		if resp.StatusCode == http.StatusOK {
-			return probeURL, true, nil
-		}
-		if resp.StatusCode == http.StatusServiceUnavailable && provider.Retry503 && attempt+1 < maxAttempts {
-			waitSec := defaultWait
-			if ra := strings.TrimSpace(resp.Header.Get("Retry-After")); ra != "" {
-				if n, err := strconv.Atoi(ra); err == nil && n > 0 && n <= 120 {
-					waitSec = n
-				}
-			}
-			select {
-			case <-ctx.Done():
-				return "", false, ctx.Err()
-			case <-time.After(time.Duration(waitSec) * time.Second):
-			}
-			continue
-		}
-		return "", false, nil
-	}
-	return "", false, nil
-}
-
-// downloadAndUnpackTarball downloads a .tgz, computes its SHA-256, and safely
-// extracts it with --strip-components=1 into destDir (rejecting traversal/symlinks).
-func downloadAndUnpackTarball(ctx context.Context, client *http.Client, tarballURL, destDir string) (string, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, tarballURL, nil)
-	if err != nil {
-		return "", err
-	}
-	req.Header.Set("User-Agent", "commitkin/"+version+" (+https://github.com/commitkin/commitkin)")
-	resp, err := client.Do(req)
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("HTTP %d from %s", resp.StatusCode, tarballURL)
-	}
-
-	const maxTarballBytes = 128 << 20
-	tmpFile, err := os.CreateTemp("", "commitkin-artifact-*.tgz")
-	if err != nil {
-		return "", err
-	}
-	tmpPath := tmpFile.Name()
-	defer os.Remove(tmpPath)
-
-	h := sha256.New()
-	n, err := io.Copy(io.MultiWriter(tmpFile, h), io.LimitReader(resp.Body, maxTarballBytes+1))
-	_ = tmpFile.Close()
-	if err != nil {
-		return "", err
-	}
-	if n > maxTarballBytes {
-		return "", fmt.Errorf("tarball %s exceeds %d bytes", tarballURL, maxTarballBytes)
-	}
-	digest := hex.EncodeToString(h.Sum(nil))
-
-	if err := extractTarGzStripOne(tmpPath, destDir); err != nil {
-		return "", err
-	}
-	return digest, nil
-}
-
-func extractTarGzStripOne(tgzPath, destDir string) error {
-	f, err := os.Open(tgzPath)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	gz, err := gzip.NewReader(f)
-	if err != nil {
-		return err
-	}
-	defer gz.Close()
-
-	if err := os.MkdirAll(destDir, 0755); err != nil {
-		return err
-	}
-	absDest, err := filepath.Abs(destDir)
-	if err != nil {
-		return err
-	}
-
-	tr := tar.NewReader(gz)
-	const maxExtractedBytes = 256 << 20
-	var total int64
-	for {
-		hdr, err := tr.Next()
-		if errors.Is(err, io.EOF) {
-			break
-		}
-		if err != nil {
-			return err
-		}
-		clean := filepath.ToSlash(filepath.Clean(hdr.Name))
-		clean = strings.TrimPrefix(clean, "./")
-		parts := strings.SplitN(clean, "/", 2)
-		if len(parts) < 2 || parts[1] == "" {
-			continue
-		}
-		rel := filepath.Clean(parts[1])
-		if rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
-			return fmt.Errorf("unsafe tarball path %q", hdr.Name)
-		}
-		target := filepath.Join(absDest, rel)
-		if target != absDest && !strings.HasPrefix(target, absDest+string(filepath.Separator)) {
-			return fmt.Errorf("tarball entry escapes dest: %q", hdr.Name)
-		}
-		switch hdr.Typeflag {
-		case tar.TypeDir:
-			if err := os.MkdirAll(target, 0755); err != nil {
-				return err
-			}
-		case tar.TypeReg, tar.TypeRegA:
-			if err := os.MkdirAll(filepath.Dir(target), 0755); err != nil {
-				return err
-			}
-			mode := os.FileMode(hdr.Mode) & 0755
-			if mode == 0 {
-				mode = 0644
-			}
-			out, err := os.OpenFile(target, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, mode)
-			if err != nil {
-				return err
-			}
-			written, copyErr := io.Copy(out, io.LimitReader(tr, maxExtractedBytes-total+1))
-			closeErr := out.Close()
-			if copyErr != nil {
-				return copyErr
-			}
-			if closeErr != nil {
-				return closeErr
-			}
-			total += written
-			if total > maxExtractedBytes {
-				return errors.New("extracted tarball exceeds size limit")
-			}
-		case tar.TypeSymlink, tar.TypeLink:
-			return fmt.Errorf("disallowed link entry in artifact tarball: %q", hdr.Name)
-		}
 	}
 	return nil
 }
@@ -572,11 +342,13 @@ func readCachedArtifact(cacheDir, key string) (*ecosystemArtifactRecord, bool) {
 	if err := json.Unmarshal(data, &rec); err != nil || rec.Digest == "" {
 		return nil, false
 	}
-	pkgRoot := filepath.Join(cacheDir, "artifacts", key, "payload")
-	if !dirExists(pkgRoot) {
-		return nil, false
+	if rec.Release == "" && rec.PRNew == "" {
+		pkgRoot := filepath.Join(cacheDir, "artifacts", key, "payload")
+		if !dirExists(pkgRoot) {
+			return nil, false
+		}
+		rec.HostDir = pkgRoot
 	}
-	rec.HostDir = pkgRoot
 	rec.CacheHit = true
 	return &rec, true
 }
@@ -596,11 +368,13 @@ func writeCachedArtifact(cacheDir, key string, rec ecosystemArtifactRecord, payl
 	}
 	defer os.RemoveAll(tmpDir)
 
-	payloadDst := filepath.Join(tmpDir, "payload")
-	if err := copyTree(payloadSrcDir, payloadDst, true); err != nil {
-		return nil, err
+	if payloadSrcDir != "" {
+		payloadDst := filepath.Join(tmpDir, "payload")
+		if err := copyTree(payloadSrcDir, payloadDst, true); err != nil {
+			return nil, err
+		}
+		rec.HostDir = filepath.Join(finalDir, "payload")
 	}
-	rec.HostDir = filepath.Join(finalDir, "payload")
 	rec.CacheHit = false
 	metaBytes, err := json.MarshalIndent(rec, "", "  ")
 	if err != nil {
@@ -610,7 +384,6 @@ func writeCachedArtifact(cacheDir, key string, rec ecosystemArtifactRecord, payl
 		return nil, err
 	}
 	if err := os.Rename(tmpDir, finalDir); err != nil {
-		// Another parallel worker may have populated the exact same content-addressed key.
 		if existing, ok := readCachedArtifact(cacheDir, key); ok {
 			return existing, nil
 		}

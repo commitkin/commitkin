@@ -1,5 +1,5 @@
 # Drop-in workflow for sveltejs/svelte (replaces sveltejs/svelte-ecosystem-ci).
-# Copy to .github/workflows/commitkin-ecosystem-ci.yml alongside commitkin.ecosystem.yml.
+# Copy to .github/workflows/commitkin-ecosystem-ci.yml alongside .commitkin/ecosystem/ecosystem.yml.
 name: Commitkin Ecosystem CI
 
 on:
@@ -138,7 +138,7 @@ jobs:
       - name: Build or fetch producer artifact once
         run: |
           commitkin ecosystem build \
-            --config commitkin.ecosystem.yml \
+            --config .commitkin/ecosystem/ecosystem.yml \
             --repo "${{ needs.plan.outputs.repo }}" \
             "--${{ needs.plan.outputs.ref_type }}" "${{ needs.plan.outputs.ref }}" \
             --runtime host \
@@ -189,7 +189,7 @@ jobs:
         run: |
           set +e
           commitkin ecosystem run "${{ matrix.suite }}" \
-            --config commitkin.ecosystem.yml \
+            --config .commitkin/ecosystem/ecosystem.yml \
             --repo "${{ needs.plan.outputs.repo }}" \
             "--${{ needs.plan.outputs.ref_type }}" "${{ needs.plan.outputs.ref }}" \
             --mode "${{ needs.plan.outputs.mode }}" \

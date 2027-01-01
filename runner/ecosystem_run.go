@@ -2,8 +2,6 @@ package main
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,47 +17,60 @@ import (
 )
 
 type ecosystemRunOptions struct {
-	ConfigPath   string
-	Suites       []string
-	All          bool
-	Repo         string
-	Branch       string
-	Commit       string
-	Tag          string
-	Release      string
-	Base         string
-	Head         string
-	Local        bool
-	LocalDir     string
-	SuiteBranch  string
-	SuiteRevs    map[string]string // optional pinned consumer SHAs (suite -> sha)
-	Mode         string            // "single" or "differential"
-	Verify       bool
-	ConfirmRetry bool // repeat + rollback confirmation in differential mode
-	FailedOnly   bool
-	ResumeRunID  string
-	Jobs         int
-	Runtime      string // "docker" or "host"
-	CacheDir     string
-	Verbose      bool
-	NoRegistry   bool // force source build instead of prebuilt artifact providers
-	Human        bool
-	JSON         bool
+	ConfigPath    string
+	Suites        []string
+	All           bool
+	BulkOnly      bool
+	Repo          string
+	Branch        string
+	Commit        string
+	Tag           string
+	Release       string
+	Base          string
+	Head          string
+	Local         bool
+	LocalDir      string
+	SuiteBranch   string
+	PinnedRevs    map[string]string // optional repo -> sha pins
+	RolldownRef   string
+	NitroRef      string
+	H3Ref         string
+	NitroVersion  string
+	ProducerMajor int
+	Mode          string // "single" or "differential"
+	Verify        bool
+	ConfirmRetry  bool // repeat + rollback confirmation in differential mode
+	FailedOnly    bool
+	ResumeRunID   string
+	Jobs          int
+	Runtime       string // "docker" or "host"
+	CacheDir      string
+	Verbose       bool
+	NoRegistry    bool // force source build instead of prebuilt artifact providers
+	Human         bool
+	JSON          bool
 }
 
 type ecosystemAttemptSummary struct {
-	Side                  string                      `json:"side"` // "candidate", "base", "repeat", "rollback", "verify_baseline"
+	Side                  string                      `json:"side"` // "candidate", "base", "repeat", "rollback"
 	Status                string                      `json:"status"`
+	Skipped               bool                        `json:"skipped,omitempty"`
+	SkipReason            string                      `json:"skip_reason,omitempty"`
 	FailedPhase           string                      `json:"failed_phase,omitempty"`
 	Error                 string                      `json:"error,omitempty"`
 	ProducerSHA           string                      `json:"producer_sha,omitempty"`
 	ProducerDigest        string                      `json:"producer_digest,omitempty"`
 	ProducerSource        string                      `json:"producer_source,omitempty"`
+	ProducerMajor         int                         `json:"producer_major,omitempty"`
+	ProducerVersion       string                      `json:"producer_version,omitempty"`
 	PackageManager        string                      `json:"package_manager,omitempty"`
 	PackageManagerVersion string                      `json:"package_manager_version,omitempty"`
 	NodeVersion           string                      `json:"node_version,omitempty"`
+	DownstreamRepo        string                      `json:"downstream_repo,omitempty"`
+	ResolvedRevisions     map[string]string           `json:"resolved_revisions,omitempty"`
 	OverridesApplied      map[string]string           `json:"overrides_applied,omitempty"`
 	CompanionsBuilt       []string                    `json:"companions_built,omitempty"`
+	CommandsExecuted      []string                    `json:"commands_executed,omitempty"`
 	Phases                []ecosystemPhaseResult      `json:"phases,omitempty"`
 	Verification          ecosystemVerificationResult `json:"verification"`
 	LockfileVerified      bool                        `json:"lockfile_verified"`
@@ -70,11 +81,14 @@ type ecosystemAttemptSummary struct {
 
 type ecosystemSuiteResult struct {
 	Suite                 string                    `json:"suite"`
-	Repo                  string                    `json:"repo"`
-	Branch                string                    `json:"branch"`
-	Revision              string                    `json:"revision"`
+	Module                string                    `json:"module,omitempty"`
+	Repo                  string                    `json:"repo,omitempty"`
+	Revision              string                    `json:"revision,omitempty"`
+	ResolvedRevisions     map[string]string         `json:"resolved_revisions,omitempty"`
 	Runtime               string                    `json:"runtime"`
 	Verdict               string                    `json:"verdict"`
+	Skipped               bool                      `json:"skipped,omitempty"`
+	SkipReason            string                    `json:"skip_reason,omitempty"`
 	ArtifactVerified      bool                      `json:"artifact_verified"`
 	CacheHits             int                       `json:"cache_hits"`
 	DurationMS            int64                     `json:"duration_ms"`
@@ -88,11 +102,13 @@ type ecosystemRunReport struct {
 	Command       string                   `json:"command"`
 	RunID         string                   `json:"run_id"`
 	EcosystemName string                   `json:"ecosystem_name"`
+	Adapter       string                   `json:"adapter"`
 	ConfigPath    string                   `json:"config_path,omitempty"`
 	ConfigSHA256  string                   `json:"config_sha256,omitempty"`
 	Mode          string                   `json:"mode"`
 	Runtime       string                   `json:"runtime"`
 	ProducerRepo  string                   `json:"producer_repo"`
+	ProducerMajor int                      `json:"producer_major,omitempty"`
 	BaseSHA       string                   `json:"base_sha,omitempty"`
 	CandidateSHA  string                   `json:"candidate_sha,omitempty"`
 	Release       string                   `json:"release,omitempty"`
@@ -109,6 +125,7 @@ type ecosystemRunReport struct {
 type ecosystemRunSummary struct {
 	Total                       int `json:"total"`
 	Passed                      int `json:"passed"`
+	Skipped                     int `json:"skipped"`
 	ConfirmedRegressions        int `json:"confirmed_regressions"`
 	BuildRegressions            int `json:"build_regressions"`
 	ExistingDownstreamFailures  int `json:"existing_downstream_failures"`
@@ -125,6 +142,7 @@ type ecosystemRunSummary struct {
 type ecosystemEngine struct {
 	cfg        *ecosystemConfig
 	configPath string
+	stagedDir  string
 	configHash string
 	opts       ecosystemRunOptions
 	client     *http.Client
@@ -132,11 +150,9 @@ type ecosystemEngine struct {
 	runDir     string
 	runner     *ecosystemRuntimeRunner
 
-	mu             sync.Mutex
-	producerCache  map[string]*ecosystemArtifactRecord
-	companionCache map[string]*ecosystemArtifactRecord
-	companionLocks map[string]*sync.Mutex
-	consumerSHAs   map[string]string
+	mu            sync.Mutex
+	producerCache map[string]*ecosystemArtifactRecord
+	buildLocks    map[string]*sync.Mutex
 }
 
 func newEcosystemEngine(cfg *ecosystemConfig, configPath, configHash string, opts ecosystemRunOptions, client *http.Client) (*ecosystemEngine, string, error) {
@@ -163,62 +179,35 @@ func newEcosystemEngine(cfg *ecosystemConfig, configPath, configHash string, opt
 		opts.Jobs = 1
 	}
 	return &ecosystemEngine{
-		cfg:            cfg,
-		configPath:     configPath,
-		configHash:     configHash,
-		opts:           opts,
-		client:         client,
-		cacheDir:       cacheDir,
-		runDir:         runDir,
-		runner:         newEcosystemRuntimeRunner(opts.Runtime, cacheDir, opts.Verbose),
-		producerCache:  map[string]*ecosystemArtifactRecord{},
-		companionCache: map[string]*ecosystemArtifactRecord{},
-		companionLocks: map[string]*sync.Mutex{},
-		consumerSHAs:   map[string]string{},
+		cfg:           cfg,
+		configPath:    configPath,
+		stagedDir:     filepath.Dir(configPath),
+		configHash:    configHash,
+		opts:          opts,
+		client:        client,
+		cacheDir:      cacheDir,
+		runDir:        runDir,
+		runner:        newEcosystemRuntimeRunner(opts.Runtime, cacheDir, opts.Verbose),
+		producerCache: map[string]*ecosystemArtifactRecord{},
+		buildLocks:    map[string]*sync.Mutex{},
 	}, runID, nil
 }
 
 func (e *ecosystemEngine) lockFor(key string) *sync.Mutex {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	m, ok := e.companionLocks[key]
+	m, ok := e.buildLocks[key]
 	if !ok {
 		m = &sync.Mutex{}
-		e.companionLocks[key] = m
+		e.buildLocks[key] = m
 	}
 	return m
-}
-
-func (e *ecosystemEngine) resolveConsumerSHA(ctx context.Context, suite resolvedSuite) (string, error) {
-	if e.opts.SuiteRevs != nil {
-		if pinned := strings.TrimSpace(e.opts.SuiteRevs[suite.Name]); pinned != "" {
-			return pinned, nil
-		}
-	}
-	if suite.Revision != "" {
-		return suite.Revision, nil
-	}
-	key := suite.Repo + "@" + suite.Branch
-	e.mu.Lock()
-	if sha, ok := e.consumerSHAs[key]; ok {
-		e.mu.Unlock()
-		return sha, nil
-	}
-	e.mu.Unlock()
-
-	sha, err := resolveRemoteGitSHA(ctx, suite.Repo, suite.Branch)
-	if err != nil {
-		return "", err
-	}
-	e.mu.Lock()
-	e.consumerSHAs[key] = sha
-	e.mu.Unlock()
-	return sha, nil
 }
 
 type producerTarget struct {
 	Repo     string
 	Ref      string
+	Tag      string
 	Commit   string
 	LocalDir string
 	Release  string
@@ -305,27 +294,23 @@ func (e *ecosystemEngine) resolveProducerTarget(ctx context.Context, side string
 	if err != nil {
 		return producerTarget{}, err
 	}
-	return producerTarget{Repo: repo, Ref: ref, Commit: sha}, nil
+	return producerTarget{Repo: repo, Ref: ref, Tag: e.opts.Tag, Commit: sha}, nil
 }
 
-// prepareProducerArtifact builds or fetches the upstream producer packages once
-// and caches them in the content-addressed artifact store.
+// prepareProducerArtifact executes the adapter's build_producer action once inside
+// an isolated container and caches the resulting artifact (or remote preview URL)
+// in the content-addressed artifact store for reuse across all suites.
 func (e *ecosystemEngine) prepareProducerArtifact(ctx context.Context, target producerTarget, nodeMajor string) (*ecosystemArtifactRecord, error) {
 	started := time.Now()
 	if target.Release != "" {
-		pkgs := map[string]string{}
-		vers := map[string]string{}
-		for _, p := range e.cfg.Producer.Packages {
-			pkgs[p.Name] = ""
-			vers[p.Name] = target.Release
-		}
 		return &ecosystemArtifactRecord{
 			Name:       e.cfg.Name,
+			Adapter:    e.cfg.Adapter,
 			Repo:       target.Repo,
 			Source:     "release",
+			Release:    target.Release,
+			Version:    target.Release,
 			Digest:     "release:" + target.Release,
-			Packages:   pkgs,
-			Versions:   vers,
 			DurationMS: time.Since(started).Milliseconds(),
 		}, nil
 	}
@@ -339,18 +324,33 @@ func (e *ecosystemEngine) prepareProducerArtifact(ctx context.Context, target pr
 	}
 
 	var identity string
+	var commitSHA string
 	if target.LocalDir != "" {
 		treeHash, err := hashDirectoryTree(target.LocalDir)
 		if err != nil {
 			return nil, fmt.Errorf("hash local producer tree: %w", err)
 		}
 		identity = "local:" + treeHash
+		if out, err := exec.CommandContext(ctx, "git", "-C", target.LocalDir, "rev-parse", "HEAD").Output(); err == nil {
+			commitSHA = strings.TrimSpace(string(out)) + "-dirty"
+		} else {
+			commitSHA = identity
+		}
 	} else {
 		identity = "git:" + target.Commit
+		commitSHA = target.Commit
 	}
 
-	buildSpecBytes, _ := json.Marshal(e.cfg.Producer.Build)
-	cacheKey := artifactCacheKey("producer", e.cfg.Name, target.Repo, identity, buildNode, string(buildSpecBytes), fmt.Sprintf("verify=%v", e.opts.Verify), fmt.Sprintf("noreg=%v", e.opts.NoRegistry))
+	cacheKey := artifactCacheKey(
+		"producer-v2",
+		e.cfg.Adapter,
+		target.Repo,
+		identity,
+		buildNode,
+		e.opts.RolldownRef,
+		fmt.Sprintf("verify=%v", e.opts.Verify),
+		fmt.Sprintf("noreg=%v", e.opts.NoRegistry),
+	)
 
 	mu := e.lockFor("producer:" + cacheKey)
 	mu.Lock()
@@ -373,144 +373,115 @@ func (e *ecosystemEngine) prepareProducerArtifact(ctx context.Context, target pr
 	defer os.RemoveAll(workDir)
 	_ = os.Chmod(workDir, 0777)
 
-	repoDir := filepath.Join(workDir, "repo")
-	var commitSHA string
-	if target.LocalDir != "" {
-		if err := copyTree(target.LocalDir, repoDir, true); err != nil {
+	producerRepo := target.Repo
+	isLocal := target.LocalDir != ""
+	var producerHostDir string
+
+	// If target.Repo is a local git directory (e.g. local base commit or --local),
+	// stage the checked-out commit or working tree inside workDir so Docker sees it.
+	if isLocal {
+		dst := filepath.Join(workDir, "workspace", "local-producer")
+		if err := copyTree(target.LocalDir, dst, true); err != nil {
 			return nil, fmt.Errorf("snapshot local producer: %w", err)
 		}
-		if out, err := exec.CommandContext(ctx, "git", "-C", target.LocalDir, "rev-parse", "HEAD").Output(); err == nil {
-			commitSHA = strings.TrimSpace(string(out)) + "-dirty"
-		} else {
-			commitSHA = identity
-		}
-	} else {
-		commitSHA, err = checkoutGitRepo(ctx, target.Repo, target.Ref, target.Commit, repoDir, true)
-		if err != nil {
-			return nil, fmt.Errorf("checkout producer %s: %w", target.Repo, err)
-		}
-	}
-
-	if e.cfg.Producer.ExpectedRootName != "" {
-		pkg, _, err := readJSONObjectFile(filepath.Join(repoDir, "package.json"))
-		if err != nil {
-			return nil, fmt.Errorf("read producer package.json: %w", err)
-		}
-		gotName, _ := pkg["name"].(string)
-		if gotName != e.cfg.Producer.ExpectedRootName {
-			return nil, fmt.Errorf("expected producer package.json name %q, got %q", e.cfg.Producer.ExpectedRootName, gotName)
-		}
-	}
-
-	sourceKind := "source_build"
-	var tarballDigest string
-	usedProvider := false
-
-	if target.LocalDir == "" && !e.opts.Verify && !e.opts.NoRegistry && len(e.cfg.Producer.ArtifactProviders) > 0 {
-		ok, provName, digest, err := tryArtifactProviders(ctx, e.client, e.cfg, commitSHA, repoDir)
-		if err != nil {
-			if e.opts.Verbose {
-				fmt.Fprintf(os.Stderr, "[commitkin] artifact provider failed (%v), falling back to source build\n", err)
-			}
-		} else if ok {
-			usedProvider = true
-			sourceKind = "provider:" + provName
-			tarballDigest = digest
-		}
-	}
-
-	if !usedProvider {
-		containerRepoDir := repoDir
 		if e.opts.Runtime == "docker" {
-			containerRepoDir = "/work/repo"
+			producerHostDir = "/work/workspace/local-producer"
+		} else {
+			producerHostDir = dst
 		}
-		env := make(map[string]string)
-		maps.Copy(env, e.cfg.Defaults.Env)
-		maps.Copy(env, e.cfg.Producer.Build.Env)
-
-		installCmds := e.cfg.Producer.Build.Install
-		if len(installCmds) == 0 {
-			installCmds = []string{"pnpm install --frozen-lockfile"}
+		producerRepo = e.cfg.Producer.Repo
+	} else if dirExists(target.Repo) {
+		dst := filepath.Join(workDir, "workspace", "local-producer")
+		if _, err := checkoutGitRepo(ctx, target.Repo, target.Ref, target.Commit, dst, false); err != nil {
+			return nil, fmt.Errorf("checkout local producer commit %s: %w", target.Commit, err)
 		}
-		buildCmds := e.cfg.Producer.Build.Commands
-		if len(buildCmds) == 0 {
-			buildCmds = []string{"pnpm run build"}
+		isLocal = true
+		if e.opts.Runtime == "docker" {
+			producerHostDir = "/work/workspace/local-producer"
+		} else {
+			producerHostDir = dst
 		}
-
-		res, err := e.runner.run(ctx, ecosystemExecRequest{
-			Label:       "producer-" + e.cfg.Name,
-			NodeMajor:   buildNode,
-			Timeout:     20 * time.Minute,
-			Memory:      e.cfg.Defaults.Memory,
-			ShmSize:     e.cfg.Defaults.ShmSize,
-			PidsLimit:   e.cfg.Defaults.PidsLimit,
-			CPUs:        e.cfg.Defaults.CPUs,
-			WorkHostDir: workDir,
-			Spec: ecosystemDriverSpec{
-				Action:          "build_producer",
-				RepoDir:         containerRepoDir,
-				Workdir:         e.cfg.Producer.Build.Workdir,
-				PackageManager:  e.cfg.Producer.Build.PackageManager,
-				InstallCommands: installCmds,
-				BuildCommands:   buildCmds,
-				Verify:          e.opts.Verify,
-				VerifyCommands:  e.cfg.Producer.Build.VerifyCommands,
-				Env:             env,
-			},
-		})
-		if err != nil {
-			return nil, fmt.Errorf("producer build execution error: %w", err)
-		}
-		if res.Status != "passed" {
-			return nil, fmt.Errorf("producer build failed (%s): %s", res.FailedPhase, res.Error)
-		}
+		producerRepo = e.cfg.Producer.Repo
 	}
 
-	// Stage only the exported package directories into the immutable artifact cache.
-	stageDir := filepath.Join(workDir, "staged-packages")
-	pkgs := map[string]string{}
-	vers := map[string]string{}
-	digestHasher := sha256.New()
-	if tarballDigest != "" {
-		digestHasher.Write([]byte(tarballDigest))
+	spec := ecosystemWorkerSpec{
+		Action:          "build_producer",
+		Adapter:         e.cfg.Adapter,
+		ProducerRepo:    producerRepo,
+		ProducerBranch:  target.Ref,
+		ProducerTag:     target.Tag,
+		ProducerCommit:  target.Commit,
+		ProducerMajor:   e.opts.ProducerMajor,
+		ProducerHostDir: producerHostDir,
+		Local:           isLocal,
+		Verify:          e.opts.Verify,
+		NoRegistry:      e.opts.NoRegistry,
+		RolldownRef:     e.opts.RolldownRef,
+		NitroRef:        e.opts.NitroRef,
+		H3Ref:           e.opts.H3Ref,
+		NitroVersion:    e.opts.NitroVersion,
+		Env:             e.cfg.Defaults.Env,
 	}
-	for _, p := range e.cfg.Producer.Packages {
-		srcPkgDir := filepath.Join(repoDir, filepath.FromSlash(p.Dir))
-		if !fileExists(filepath.Join(srcPkgDir, "package.json")) {
-			return nil, fmt.Errorf("producer package %q missing package.json at %s", p.Name, p.Dir)
-		}
-		relOut := p.Dir
-		if relOut == "" || relOut == "." {
-			relOut = sanitizeDockerName(p.Name)
-		}
-		dstPkgDir := filepath.Join(stageDir, filepath.FromSlash(relOut))
-		if err := copyTree(srcPkgDir, dstPkgDir, true); err != nil {
-			return nil, fmt.Errorf("stage producer package %s: %w", p.Name, err)
-		}
-		pkgHash, err := hashDirectoryTree(dstPkgDir)
-		if err != nil {
-			return nil, err
-		}
-		fmt.Fprintf(digestHasher, "%s=%s\n", p.Name, pkgHash)
-		if pkgObj, _, err := readJSONObjectFile(filepath.Join(dstPkgDir, "package.json")); err == nil {
-			if v, ok := pkgObj["version"].(string); ok {
-				vers[p.Name] = v
-			}
-		}
-		pkgs[p.Name] = filepath.ToSlash(relOut)
+
+	logPath := filepath.Join(e.runDir, "logs", fmt.Sprintf("producer-%s-%s.log", e.cfg.Adapter, shortSHA(commitSHA)))
+	logFile, _ := os.Create(logPath)
+	if logFile != nil {
+		defer logFile.Close()
+	}
+
+	res, err := e.runner.run(ctx, ecosystemExecRequest{
+		Label:       "producer-" + e.cfg.Adapter,
+		NodeMajor:   buildNode,
+		Timeout:     30 * time.Minute,
+		Memory:      e.cfg.Defaults.Memory,
+		ShmSize:     e.cfg.Defaults.ShmSize,
+		PidsLimit:   e.cfg.Defaults.PidsLimit,
+		CPUs:        e.cfg.Defaults.CPUs,
+		StagedDir:   e.stagedDir,
+		WorkHostDir: workDir,
+		Spec:        spec,
+		LogWriter:   logFile,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("producer build execution error: %w", err)
+	}
+	if res.Status != "passed" {
+		return nil, fmt.Errorf("producer build failed (%s): %s", res.FailedPhase, res.Error)
 	}
 
 	rec := ecosystemArtifactRecord{
 		Name:       e.cfg.Name,
+		Adapter:    e.cfg.Adapter,
 		Repo:       target.Repo,
 		CommitSHA:  commitSHA,
-		Source:     sourceKind,
-		Digest:     hex.EncodeToString(digestHasher.Sum(nil)),
-		Packages:   pkgs,
-		Versions:   vers,
+		Source:     res.ProducerSource,
+		Release:    res.ProducerRelease,
+		PRNew:      res.ProducerPRNew,
+		Major:      res.ProducerMajor,
+		Version:    res.ProducerVersion,
 		DurationMS: time.Since(started).Milliseconds(),
 	}
-	cached, err := writeCachedArtifact(e.cacheDir, cacheKey, rec, stageDir)
+
+	var payloadSrcDir string
+	if rec.Release != "" || rec.PRNew != "" {
+		rec.Digest = artifactCacheKey(rec.Source, rec.Release, rec.PRNew, commitSHA)
+	} else {
+		hostBuiltDir := res.ProducerDir
+		if e.opts.Runtime == "docker" && strings.HasPrefix(hostBuiltDir, "/work/") {
+			hostBuiltDir = filepath.Join(workDir, filepath.FromSlash(strings.TrimPrefix(hostBuiltDir, "/work/")))
+		}
+		if hostBuiltDir == "" || !dirExists(hostBuiltDir) {
+			return nil, fmt.Errorf("producer build succeeded but output dir %q not found", res.ProducerDir)
+		}
+		digest, err := hashDirectoryTree(hostBuiltDir)
+		if err != nil {
+			return nil, fmt.Errorf("hash built producer dir: %w", err)
+		}
+		rec.Digest = digest
+		payloadSrcDir = hostBuiltDir
+	}
+
+	cached, err := writeCachedArtifact(e.cacheDir, cacheKey, rec, payloadSrcDir)
 	if err != nil {
 		return nil, err
 	}
@@ -518,312 +489,12 @@ func (e *ecosystemEngine) prepareProducerArtifact(ctx context.Context, target pr
 	return cached, nil
 }
 
-// ensureCompanionArtifact builds a companion repository (e.g. vite-plugin-svelte,
-// sveltekit, language-tools, rollup-plugin-svelte) against the candidate producer
-// artifact + any required upstream companions, caching the result for reuse.
-func (e *ecosystemEngine) ensureCompanionArtifact(ctx context.Context, companionID string, producer *ecosystemArtifactRecord, nodeMajor string) (*ecosystemArtifactRecord, error) {
-	comp, ok := e.cfg.Companions[companionID]
-	if !ok {
-		return nil, fmt.Errorf("unknown companion %q", companionID)
-	}
-	buildNode := comp.Runtime
-	if buildNode == "" {
-		buildNode = nodeMajor
-	}
-	if buildNode == "" {
-		buildNode = e.cfg.Defaults.Runtime
-	}
-	if buildNode == "" {
-		buildNode = "26"
-	}
-
-	branch := comp.Branch
-	if branch == "" {
-		branch = "main"
-	}
-	compSHA := comp.Revision
-	if compSHA == "" {
-		var err error
-		compSHA, err = resolveRemoteGitSHA(ctx, comp.Repo, branch)
-		if err != nil {
-			return nil, fmt.Errorf("resolve companion %s (%s@%s): %w", companionID, comp.Repo, branch, err)
-		}
-	}
-
-	// Build any upstream companions explicitly required by this companion first.
-	pkgOwner := e.cfg.companionPackageIndex()
-	upstreamCompanions := map[string]*ecosystemArtifactRecord{}
-	var upstreamDigests []string
-	var depIDs []string
-	for pkg, val := range comp.Overrides {
-		if val.IsTrue() {
-			if owner, exists := pkgOwner[pkg]; exists && owner != companionID {
-				depIDs = append(depIDs, owner)
-			}
-		}
-	}
-	slices.Sort(depIDs)
-	depIDs = slices.Compact(depIDs)
-	for _, depID := range depIDs {
-		depRec, err := e.ensureCompanionArtifact(ctx, depID, producer, buildNode)
-		if err != nil {
-			return nil, err
-		}
-		upstreamCompanions[depID] = depRec
-		upstreamDigests = append(upstreamDigests, depID+"="+depRec.Digest)
-	}
-
-	compSpecBytes, _ := json.Marshal(comp)
-	cacheKey := artifactCacheKey(append([]string{"companion", companionID, compSHA, producer.Digest, buildNode, string(compSpecBytes)}, upstreamDigests...)...)
-
-	mu := e.lockFor("companion:" + cacheKey)
-	mu.Lock()
-	defer mu.Unlock()
-
-	if rec, ok := e.companionCache[cacheKey]; ok {
-		copied := *rec
-		copied.CacheHit = true
-		return &copied, nil
-	}
-	if cached, ok := readCachedArtifact(e.cacheDir, cacheKey); ok {
-		e.companionCache[cacheKey] = cached
-		return cached, nil
-	}
-
-	started := time.Now()
-	workDir, err := os.MkdirTemp("", "commitkin-eco-comp-"+sanitizeDockerName(companionID)+"-*")
-	if err != nil {
-		return nil, err
-	}
-	defer os.RemoveAll(workDir)
-	_ = os.Chmod(workDir, 0777)
-
-	repoDir := filepath.Join(workDir, "repo")
-	if _, err := checkoutGitRepo(ctx, comp.Repo, branch, compSHA, repoDir, true); err != nil {
-		return nil, fmt.Errorf("checkout companion %s: %w", companionID, err)
-	}
-
-	artifactsDir := filepath.Join(workDir, "artifacts")
-	if err := os.MkdirAll(artifactsDir, 0777); err != nil {
-		return nil, err
-	}
-	_ = os.Chmod(artifactsDir, 0777)
-
-	overrideHostPaths := map[string]string{}
-	overrideRuntimePaths := map[string]string{}
-	overrideSpecs := map[string]string{}
-
-	stageRecord := func(prefix string, rec *ecosystemArtifactRecord, onlyWanted map[string]bool) error {
-		if rec.Source == "release" {
-			for pkgName, ver := range rec.Versions {
-				if onlyWanted != nil && !onlyWanted[pkgName] {
-					continue
-				}
-				overrideSpecs[pkgName] = ver
-			}
-			return nil
-		}
-		dstRoot := filepath.Join(artifactsDir, prefix)
-		if err := copyTree(rec.HostDir, dstRoot, true); err != nil {
-			return err
-		}
-		for pkgName, rel := range rec.Packages {
-			if onlyWanted != nil && !onlyWanted[pkgName] {
-				continue
-			}
-			hostPkg := filepath.Join(dstRoot, filepath.FromSlash(rel))
-			runtimePkg := hostPkg
-			if e.opts.Runtime == "docker" {
-				runtimePkg = filepath.ToSlash(filepath.Join("/artifacts", prefix, filepath.FromSlash(rel)))
-			}
-			overrideHostPaths[pkgName] = hostPkg
-			overrideRuntimePaths[pkgName] = runtimePkg
-			overrideSpecs[pkgName] = "file:" + runtimePkg
-		}
-		return nil
-	}
-
-	if err := stageRecord("producer", producer, nil); err != nil {
-		return nil, err
-	}
-	for _, depID := range depIDs {
-		depRec := upstreamCompanions[depID]
-		wanted := map[string]bool{}
-		for pkgName := range depRec.Packages {
-			if val, exists := comp.Overrides[pkgName]; exists && val.IsTrue() {
-				wanted[pkgName] = true
-			}
-		}
-		if err := stageRecord("comp-"+depID, depRec, wanted); err != nil {
-			return nil, err
-		}
-		// Expand workspace:* siblings inside staged companion repo.
-		dstRoot := filepath.Join(artifactsDir, "comp-"+depID)
-		if err := expandWorkspaceSiblingOverrides(overrideHostPaths, dstRoot, depRec.Packages); err != nil {
-			return nil, err
-		}
-		for pkgName, rel := range depRec.Packages {
-			if _, ok := overrideHostPaths[pkgName]; ok {
-				if _, hasRt := overrideRuntimePaths[pkgName]; !hasRt {
-					hostPkg := filepath.Join(dstRoot, filepath.FromSlash(rel))
-					rtPkg := hostPkg
-					if e.opts.Runtime == "docker" {
-						rtPkg = filepath.ToSlash(filepath.Join("/artifacts", "comp-"+depID, filepath.FromSlash(rel)))
-					}
-					overrideRuntimePaths[pkgName] = rtPkg
-					overrideSpecs[pkgName] = "file:" + rtPkg
-				}
-			}
-		}
-	}
-	// Apply explicit string overrides and drop explicit false overrides.
-	for pkgName, val := range comp.Overrides {
-		if val.IsFalse() {
-			delete(overrideSpecs, pkgName)
-			delete(overrideHostPaths, pkgName)
-			delete(overrideRuntimePaths, pkgName)
-		} else if val.String != "" {
-			overrideSpecs[pkgName] = val.String
-		}
-	}
-
-	if err := patchLinkedPackageWorkspaceDeps(overrideHostPaths, overrideRuntimePaths); err != nil {
-		return nil, err
-	}
-
-	pm, pmVerHint := detectRepoPackageManager(repoDir, "")
-	if pmVerHint == "" && pm == "pnpm" {
-		pmVerHint = e.probeContainerPMVersion(ctx, buildNode, workDir, pm)
-	}
-	if err := applyJSOverrides(jsOverrideOptions{
-		RepoDir:        repoDir,
-		PackageManager: pm,
-		PMVersion:      pmVerHint,
-		Overrides:      overrideSpecs,
-		YarnPreapprove: e.cfg.Producer.PackageManager.YarnPreapprove,
-	}); err != nil {
-		return nil, fmt.Errorf("apply overrides for companion %s: %w", companionID, err)
-	}
-
-	containerRepoDir := repoDir
-	if e.opts.Runtime == "docker" {
-		containerRepoDir = "/work/repo"
-	}
-	env := make(map[string]string)
-	maps.Copy(env, e.cfg.Defaults.Env)
-	maps.Copy(env, comp.Env)
-
-	res, err := e.runner.run(ctx, ecosystemExecRequest{
-		Label:        "comp-" + companionID,
-		NodeMajor:    buildNode,
-		Timeout:      20 * time.Minute,
-		Memory:       e.cfg.Defaults.Memory,
-		ShmSize:      e.cfg.Defaults.ShmSize,
-		PidsLimit:    e.cfg.Defaults.PidsLimit,
-		CPUs:         e.cfg.Defaults.CPUs,
-		WorkHostDir:  workDir,
-		ArtifactsDir: artifactsDir,
-		Spec: ecosystemDriverSpec{
-			Action:         "companion",
-			RepoDir:        containerRepoDir,
-			PackageManager: pm,
-			BeforeInstall:  comp.BeforeInstall,
-			BeforeBuild:    comp.BeforeBuild,
-			Build:          comp.Build,
-			Env:            env,
-		},
-	})
-	if err != nil {
-		return nil, fmt.Errorf("companion %s build error: %w", companionID, err)
-	}
-	if res.Status != "passed" {
-		return nil, fmt.Errorf("companion %s build failed (%s): %s", companionID, res.FailedPhase, res.Error)
-	}
-
-	stageDir := filepath.Join(workDir, "staged-companion")
-	pkgs := map[string]string{}
-	vers := map[string]string{}
-	digestHasher := sha256.New()
-	pkgNames := make([]string, 0, len(comp.Packages))
-	for k := range comp.Packages {
-		pkgNames = append(pkgNames, k)
-	}
-	slices.Sort(pkgNames)
-	for _, pkgName := range pkgNames {
-		rel := comp.Packages[pkgName]
-		srcPkgDir := filepath.Join(repoDir, filepath.FromSlash(rel))
-		if !fileExists(filepath.Join(srcPkgDir, "package.json")) {
-			continue
-		}
-		relOut := rel
-		if relOut == "" || relOut == "." {
-			relOut = sanitizeDockerName(pkgName)
-		}
-		dstPkgDir := filepath.Join(stageDir, filepath.FromSlash(relOut))
-		if err := copyTree(srcPkgDir, dstPkgDir, true); err != nil {
-			return nil, fmt.Errorf("stage companion %s/%s: %w", companionID, pkgName, err)
-		}
-		h, err := hashDirectoryTree(dstPkgDir)
-		if err != nil {
-			return nil, err
-		}
-		fmt.Fprintf(digestHasher, "%s=%s\n", pkgName, h)
-		if pkgObj, _, err := readJSONObjectFile(filepath.Join(dstPkgDir, "package.json")); err == nil {
-			if v, ok := pkgObj["version"].(string); ok {
-				vers[pkgName] = v
-			}
-		}
-		pkgs[pkgName] = filepath.ToSlash(relOut)
-	}
-
-	rec := ecosystemArtifactRecord{
-		Name:       companionID,
-		Repo:       comp.Repo,
-		CommitSHA:  compSHA,
-		Source:     "source_build",
-		Digest:     hex.EncodeToString(digestHasher.Sum(nil)),
-		Packages:   pkgs,
-		Versions:   vers,
-		DurationMS: time.Since(started).Milliseconds(),
-	}
-	cached, err := writeCachedArtifact(e.cacheDir, cacheKey, rec, stageDir)
-	if err != nil {
-		return nil, err
-	}
-	e.companionCache[cacheKey] = cached
-	return cached, nil
-}
-
-func (e *ecosystemEngine) probeContainerPMVersion(ctx context.Context, nodeMajor, workHostDir, pm string) string {
-	containerRepoDir := filepath.Join(workHostDir, "repo")
-	if e.opts.Runtime == "docker" {
-		containerRepoDir = "/work/repo"
-	}
-	res, err := e.runner.run(ctx, ecosystemExecRequest{
-		Label:       "pm-probe",
-		NodeMajor:   nodeMajor,
-		Timeout:     2 * time.Minute,
-		Memory:      "2g",
-		WorkHostDir: workHostDir,
-		Spec: ecosystemDriverSpec{
-			Action:         "pm_version",
-			RepoDir:        containerRepoDir,
-			PackageManager: pm,
-			Env:            e.cfg.Defaults.Env,
-		},
-	})
-	if err == nil && res.PackageManagerVersion != "" {
-		return res.PackageManagerVersion
-	}
-	return ""
-}
-
 func (e *ecosystemEngine) executeSuiteAttempt(
 	ctx context.Context,
 	suite resolvedSuite,
-	consumerSHA string,
 	side string,
 	producer *ecosystemArtifactRecord,
+	pinnedRevs map[string]string,
 ) (ecosystemAttemptSummary, int) {
 	started := time.Now()
 	cacheHits := 0
@@ -837,6 +508,8 @@ func (e *ecosystemEngine) executeSuiteAttempt(
 		att.ProducerSHA = producer.CommitSHA
 		att.ProducerDigest = producer.Digest
 		att.ProducerSource = producer.Source
+		att.ProducerMajor = producer.Major
+		att.ProducerVersion = producer.Version
 	}
 
 	logPath := filepath.Join(e.runDir, "logs", fmt.Sprintf("%s-%s.log", suite.Name, side))
@@ -850,8 +523,6 @@ func (e *ecosystemEngine) executeSuiteAttempt(
 	defer logFile.Close()
 	att.LogPath = logPath
 
-	// Always place the suite checkout in a fresh temp dir outside any ancestor tsconfig.json
-	// (critical for TypeScript 6 / sveltia-cms).
 	workDir, err := os.MkdirTemp("", "commitkin-eco-suite-"+sanitizeDockerName(suite.Name)+"-*")
 	if err != nil {
 		att.Status = "infra_failure"
@@ -862,282 +533,77 @@ func (e *ecosystemEngine) executeSuiteAttempt(
 	defer os.RemoveAll(workDir)
 	_ = os.Chmod(workDir, 0777)
 
-	repoDir := filepath.Join(workDir, "repo")
-	if _, err := checkoutGitRepo(ctx, suite.Repo, suite.Branch, consumerSHA, repoDir, true); err != nil {
-		att.Status = "infra_failure"
-		att.FailedPhase = "checkout"
-		att.Error = err.Error()
-		att.DurationMS = time.Since(started).Milliseconds()
-		return att, cacheHits
-	}
-
-	containerRepoDir := repoDir
-	if e.opts.Runtime == "docker" {
-		containerRepoDir = "/work/repo"
-	}
-
-	pm, pmVerHint := detectRepoPackageManager(repoDir, suite.PackageManager)
-	if pmVerHint == "" && pm == "pnpm" {
-		pmVerHint = e.probeContainerPMVersion(ctx, suite.Runtime, workDir, pm)
-	}
-	att.PackageManager = pm
-
-	// Optional baseline verification before applying overrides (--verify).
-	if side == "verify_baseline" {
-		res, err := e.runner.run(ctx, ecosystemExecRequest{
-			Label:       suite.Name + "-verify",
-			NodeMajor:   suite.Runtime,
-			Timeout:     time.Duration(suite.TimeoutMinutes) * time.Minute,
-			Memory:      suite.Memory,
-			ShmSize:     suite.ShmSize,
-			PidsLimit:   suite.PidsLimit,
-			CPUs:        suite.CPUs,
-			WorkHostDir: workDir,
-			LogWriter:   logFile,
-			Spec: ecosystemDriverSpec{
-				Action:         "suite",
-				RepoDir:        containerRepoDir,
-				Workdir:        suite.Workdir,
-				PackageManager: pm,
-				FrozenInstall:  true,
-				BeforeInstall:  suite.BeforeInstall,
-				BeforeBuild:    suite.BeforeBuild,
-				Build:          suite.Build,
-				BeforeTest:     suite.BeforeTest,
-				Test:           suite.Test,
-				Env:            suite.Env,
-			},
-		})
-		att.Status = res.Status
-		att.FailedPhase = res.FailedPhase
-		att.Error = res.Error
-		att.PackageManagerVersion = res.PackageManagerVersion
-		att.NodeVersion = res.NodeVersion
-		att.Phases = res.Phases
-		att.TimedOut = res.TimedOut
-		att.DurationMS = time.Since(started).Milliseconds()
-		if err != nil && att.Error == "" {
-			att.Error = err.Error()
-		}
-		return att, cacheHits
-	}
-
-	// Determine which companions this suite requires (explicit true OR auto from root deps).
-	rootDeps, err := readRootManifestDepNames(repoDir)
-	if err != nil {
-		att.Status = "infra_failure"
-		att.FailedPhase = "read_manifest"
-		att.Error = err.Error()
-		att.DurationMS = time.Since(started).Milliseconds()
-		return att, cacheHits
-	}
-
-	needsCompanionPkg := func(pkgName string) bool {
-		if val, explicit := suite.Overrides[pkgName]; explicit {
-			return val.IsTrue()
-		}
-		return rootDeps[pkgName]
-	}
-
-	companionOrder, _ := e.cfg.companionBuildOrder()
-	var neededCompanions []string
-	if producer.Source != "release" {
-		for _, compID := range companionOrder {
-			comp := e.cfg.Companions[compID]
-			for pkgName := range comp.Packages {
-				if needsCompanionPkg(pkgName) {
-					neededCompanions = append(neededCompanions, compID)
-					break
-				}
-			}
-		}
-	}
-
-	artifactsDir := filepath.Join(workDir, "artifacts")
-	if err := os.MkdirAll(artifactsDir, 0777); err != nil {
-		att.Status = "infra_failure"
-		att.Error = err.Error()
-		att.DurationMS = time.Since(started).Milliseconds()
-		return att, cacheHits
-	}
-	_ = os.Chmod(artifactsDir, 0777)
-
-	overrideHostPaths := map[string]string{}
-	overrideRuntimePaths := map[string]string{}
-	overrideSpecs := map[string]string{}
-	expectedProofs := map[string]ecosystemExpectedPackageProof{}
-	primaryProducerPkgs := map[string]bool{}
-	for _, p := range e.cfg.Producer.Packages {
-		primaryProducerPkgs[p.Name] = true
-	}
-
-	// Stage producer packages.
-	if producer.Source == "release" {
-		for pkgName, ver := range producer.Versions {
-			overrideSpecs[pkgName] = ver
-			expectedProofs[pkgName] = ecosystemExpectedPackageProof{
-				Mode:            "release",
-				Version:         ver,
-				StrictAllCopies: true,
-			}
-		}
-	} else {
-		dstRoot := filepath.Join(artifactsDir, "producer")
-		if err := copyTree(producer.HostDir, dstRoot, true); err != nil {
+	var artifactsHostDir string
+	var prebuiltProducerDir string
+	if producer != nil && producer.HostDir != "" {
+		artifactsHostDir = filepath.Join(workDir, "artifacts")
+		dstProd := filepath.Join(artifactsHostDir, "producer")
+		if err := copyTree(producer.HostDir, dstProd, true); err != nil {
 			att.Status = "infra_failure"
-			att.Error = fmt.Sprintf("stage producer artifacts: %v", err)
+			att.Error = fmt.Sprintf("stage cached producer artifact: %v", err)
 			att.DurationMS = time.Since(started).Milliseconds()
 			return att, cacheHits
 		}
-		for pkgName, rel := range producer.Packages {
-			hostPkg := filepath.Join(dstRoot, filepath.FromSlash(rel))
-			rtPkg := hostPkg
-			if e.opts.Runtime == "docker" {
-				rtPkg = filepath.ToSlash(filepath.Join("/artifacts", "producer", filepath.FromSlash(rel)))
-			}
-			overrideHostPaths[pkgName] = hostPkg
-			overrideRuntimePaths[pkgName] = rtPkg
-			overrideSpecs[pkgName] = "file:" + rtPkg
-			digests, ver, err := computePackageVerificationDigests(hostPkg)
-			if err != nil {
-				att.Status = "infra_failure"
-				att.Error = fmt.Sprintf("hash producer package %s: %v", pkgName, err)
-				att.DurationMS = time.Since(started).Milliseconds()
-				return att, cacheHits
-			}
-			expectedProofs[pkgName] = ecosystemExpectedPackageProof{
-				Mode:            "local",
-				Version:         ver,
-				Dir:             rtPkg,
-				Digests:         digests,
-				StrictAllCopies: primaryProducerPkgs[pkgName],
-			}
+		_ = os.Chmod(artifactsHostDir, 0777)
+		if e.opts.Runtime == "docker" {
+			prebuiltProducerDir = "/artifacts/producer"
+		} else {
+			prebuiltProducerDir = dstProd
 		}
 	}
 
-	// Build & stage needed companions (in topological order, reusing cached builds).
-	for _, compID := range neededCompanions {
-		compRec, err := e.ensureCompanionArtifact(ctx, compID, producer, suite.Runtime)
-		if err != nil {
-			att.Status = "build_failure"
-			att.FailedPhase = "companion:" + compID
-			att.Error = err.Error()
-			att.DurationMS = time.Since(started).Milliseconds()
-			return att, cacheHits
-		}
-		if compRec.CacheHit {
-			cacheHits++
-		}
-		att.CompanionsBuilt = append(att.CompanionsBuilt, compID)
-
-		dstRoot := filepath.Join(artifactsDir, "comp-"+compID)
-		if err := copyTree(compRec.HostDir, dstRoot, true); err != nil {
-			att.Status = "infra_failure"
-			att.Error = fmt.Sprintf("stage companion %s: %v", compID, err)
-			att.DurationMS = time.Since(started).Milliseconds()
-			return att, cacheHits
-		}
-
-		for pkgName, rel := range compRec.Packages {
-			if !needsCompanionPkg(pkgName) {
-				continue
-			}
-			hostPkg := filepath.Join(dstRoot, filepath.FromSlash(rel))
-			rtPkg := hostPkg
-			if e.opts.Runtime == "docker" {
-				rtPkg = filepath.ToSlash(filepath.Join("/artifacts", "comp-"+compID, filepath.FromSlash(rel)))
-			}
-			overrideHostPaths[pkgName] = hostPkg
-			overrideRuntimePaths[pkgName] = rtPkg
-			overrideSpecs[pkgName] = "file:" + rtPkg
-		}
-
-		// Expand workspace:* sibling dependencies within this companion repo.
-		if err := expandWorkspaceSiblingOverrides(overrideHostPaths, dstRoot, compRec.Packages); err != nil {
-			att.Status = "infra_failure"
-			att.Error = fmt.Sprintf("expand workspace siblings for %s: %v", compID, err)
-			att.DurationMS = time.Since(started).Milliseconds()
-			return att, cacheHits
-		}
-		for pkgName, rel := range compRec.Packages {
-			if hostPkg, ok := overrideHostPaths[pkgName]; ok {
-				if _, hasRt := overrideRuntimePaths[pkgName]; !hasRt {
-					rtPkg := hostPkg
-					if e.opts.Runtime == "docker" {
-						rtPkg = filepath.ToSlash(filepath.Join("/artifacts", "comp-"+compID, filepath.FromSlash(rel)))
-					}
-					overrideRuntimePaths[pkgName] = rtPkg
-					overrideSpecs[pkgName] = "file:" + rtPkg
-				}
-			}
-		}
+	env := make(map[string]string, len(suite.Env)+2)
+	maps.Copy(env, suite.Env)
+	if e.opts.SuiteBranch != "" {
+		env["SUITE_BRANCH"] = e.opts.SuiteBranch
 	}
 
-	// Apply explicit string overrides and drop explicit false overrides.
-	for pkgName, val := range suite.Overrides {
-		if val.IsFalse() {
-			delete(overrideSpecs, pkgName)
-			delete(overrideHostPaths, pkgName)
-			delete(overrideRuntimePaths, pkgName)
-			delete(expectedProofs, pkgName)
-		} else if val.String != "" {
-			overrideSpecs[pkgName] = val.String
-			delete(overrideHostPaths, pkgName)
-			delete(overrideRuntimePaths, pkgName)
-			expectedProofs[pkgName] = ecosystemExpectedPackageProof{
-				Mode:    "release",
-				Version: val.String,
-			}
+	mergedPins := make(map[string]string)
+	maps.Copy(mergedPins, e.opts.PinnedRevs)
+	maps.Copy(mergedPins, pinnedRevs)
+
+	release := e.opts.Release
+	prNew := ""
+	prodCommit := ""
+	prodMajor := e.opts.ProducerMajor
+	prodVersion := ""
+	prodSource := ""
+	if producer != nil {
+		if producer.Release != "" {
+			release = producer.Release
 		}
+		prNew = producer.PRNew
+		prodCommit = producer.CommitSHA
+		if producer.Major > 0 {
+			prodMajor = producer.Major
+		}
+		prodVersion = producer.Version
+		prodSource = producer.Source
 	}
 
-	// Rewrite workspace:* in staged companion packages to file:<runtimePath> BEFORE hashing.
-	if err := patchLinkedPackageWorkspaceDeps(overrideHostPaths, overrideRuntimePaths); err != nil {
-		att.Status = "infra_failure"
-		att.Error = fmt.Sprintf("patch companion workspace deps: %v", err)
-		att.DurationMS = time.Since(started).Milliseconds()
-		return att, cacheHits
+	spec := ecosystemWorkerSpec{
+		Action:                 "run_suite",
+		Adapter:                e.cfg.Adapter,
+		Suite:                  suite.Name,
+		ProducerRepo:           e.cfg.Producer.Repo,
+		ProducerBranch:         e.opts.Branch,
+		ProducerTag:            e.opts.Tag,
+		ProducerCommit:         prodCommit,
+		ProducerMajor:          prodMajor,
+		ProducerVersion:        prodVersion,
+		PrebuiltProducerDir:    prebuiltProducerDir,
+		PrebuiltProducerSource: prodSource,
+		Release:                release,
+		PRNew:                  prNew,
+		Verify:                 e.opts.Verify,
+		NoRegistry:             e.opts.NoRegistry,
+		RolldownRef:            e.opts.RolldownRef,
+		NitroRef:               e.opts.NitroRef,
+		H3Ref:                  e.opts.H3Ref,
+		NitroVersion:           e.opts.NitroVersion,
+		PinnedRevisions:        mergedPins,
+		Env:                    env,
 	}
-
-	// Compute verification digests for staged companion packages too.
-	for pkgName, hostPkg := range overrideHostPaths {
-		if _, exists := expectedProofs[pkgName]; exists {
-			continue
-		}
-		if digests, ver, err := computePackageVerificationDigests(hostPkg); err == nil {
-			expectedProofs[pkgName] = ecosystemExpectedPackageProof{
-				Mode:    "local",
-				Version: ver,
-				Dir:     overrideRuntimePaths[pkgName],
-				Digests: digests,
-			}
-		}
-	}
-
-	// Snapshot pre-run digest of staged producer packages to detect tampering.
-	preArtifactDigests := map[string]string{}
-	for pkgName, hostPkg := range overrideHostPaths {
-		if primaryProducerPkgs[pkgName] {
-			if h, err := hashDirectoryTree(hostPkg); err == nil {
-				preArtifactDigests[pkgName] = h
-			}
-		}
-	}
-
-	if err := applyJSOverrides(jsOverrideOptions{
-		RepoDir:        repoDir,
-		PackageManager: pm,
-		PMVersion:      pmVerHint,
-		Overrides:      overrideSpecs,
-		YarnPreapprove: e.cfg.Producer.PackageManager.YarnPreapprove,
-	}); err != nil {
-		att.Status = "dependency_resolution_failure"
-		att.FailedPhase = "apply_overrides"
-		att.Error = err.Error()
-		att.DurationMS = time.Since(started).Milliseconds()
-		return att, cacheHits
-	}
-	att.OverridesApplied = overrideSpecs
 
 	res, err := e.runner.run(ctx, ecosystemExecRequest{
 		Label:        suite.Name + "-" + side,
@@ -1147,65 +613,45 @@ func (e *ecosystemEngine) executeSuiteAttempt(
 		ShmSize:      suite.ShmSize,
 		PidsLimit:    suite.PidsLimit,
 		CPUs:         suite.CPUs,
+		StagedDir:    e.stagedDir,
 		WorkHostDir:  workDir,
-		ArtifactsDir: artifactsDir,
+		ArtifactsDir: artifactsHostDir,
 		LogWriter:    logFile,
-		Spec: ecosystemDriverSpec{
-			Action:           "suite",
-			RepoDir:          containerRepoDir,
-			Workdir:          suite.Workdir,
-			PackageManager:   pm,
-			BeforeInstall:    suite.BeforeInstall,
-			BeforeBuild:      suite.BeforeBuild,
-			Build:            suite.Build,
-			BeforeTest:       suite.BeforeTest,
-			Test:             suite.Test,
-			Env:              suite.Env,
-			ExpectedPackages: expectedProofs,
-		},
+		Spec:         spec,
 	})
+
 	att.Status = res.Status
+	att.Skipped = res.Skipped
+	att.SkipReason = res.SkipReason
 	att.FailedPhase = res.FailedPhase
 	att.Error = res.Error
+	att.PackageManager = res.PackageManager
 	att.PackageManagerVersion = res.PackageManagerVersion
 	att.NodeVersion = res.NodeVersion
+	if res.ProducerMajor > 0 {
+		att.ProducerMajor = res.ProducerMajor
+	}
+	if res.ProducerVersion != "" {
+		att.ProducerVersion = res.ProducerVersion
+	}
+	if res.ProducerSource != "" {
+		att.ProducerSource = res.ProducerSource
+	}
+	att.DownstreamRepo = res.DownstreamRepo
+	att.ResolvedRevisions = res.ResolvedRevisions
+	att.OverridesApplied = res.OverridesApplied
+	att.CompanionsBuilt = res.CompanionsBuilt
+	att.CommandsExecuted = res.CommandsExecuted
 	att.Phases = res.Phases
 	att.Verification = res.Verification
+	att.LockfileVerified = res.Verification.LockfileVerified
 	att.TimedOut = res.TimedOut
 	att.DurationMS = time.Since(started).Milliseconds()
 	if err != nil && att.Error == "" {
 		att.Error = err.Error()
 	}
 
-	// Host-side pnpm-lock.yaml multi-document override verification whenever install completed.
-	installSucceeded := att.Status == "passed" || att.FailedPhase == "before_build" || att.FailedPhase == "build" || att.FailedPhase == "before_test" || att.FailedPhase == "test"
-	if pm == "pnpm" && installSucceeded {
-		if lockErr := assertPnpmLockfileOverrides(repoDir, overrideSpecs); lockErr != nil {
-			att.LockfileVerified = false
-			att.Status = "dependency_resolution_failure"
-			att.FailedPhase = "verify_lockfile"
-			att.Error = lockErr.Error()
-		} else {
-			att.LockfileVerified = true
-		}
-	} else if installSucceeded {
-		att.LockfileVerified = att.Verification.Verified
-	}
-
-	// Verify untrusted container did not tamper with staged producer artifacts.
-	if att.Status == "passed" {
-		for pkgName, wantHash := range preArtifactDigests {
-			gotHash, err := hashDirectoryTree(overrideHostPaths[pkgName])
-			if err != nil || gotHash != wantHash {
-				att.Status = "dependency_resolution_failure"
-				att.FailedPhase = "artifact_integrity"
-				att.Error = fmt.Sprintf("staged artifact for %s was modified during test run", pkgName)
-				break
-			}
-		}
-	}
-
-	// Missing verification evidence can never be classified as passed.
+	// Missing verification evidence can never be classified as passed (skipped suites don't run).
 	if att.Status == "passed" && (!att.Verification.Checked || !att.Verification.Verified) {
 		att.Status = "dependency_resolution_failure"
 		att.FailedPhase = "verify_overrides"
@@ -1215,24 +661,28 @@ func (e *ecosystemEngine) executeSuiteAttempt(
 	return att, cacheHits
 }
 
+func primaryRevision(att ecosystemAttemptSummary) string {
+	if att.DownstreamRepo != "" && att.ResolvedRevisions != nil {
+		if sha := att.ResolvedRevisions[strings.ToLower(att.DownstreamRepo)]; sha != "" {
+			return sha
+		}
+	}
+	for _, sha := range att.ResolvedRevisions {
+		if sha != "" {
+			return sha
+		}
+	}
+	return ""
+}
+
 func (e *ecosystemEngine) runSuite(ctx context.Context, suite resolvedSuite, baseTarget, candTarget producerTarget, mode string) ecosystemSuiteResult {
 	started := time.Now()
 	sr := ecosystemSuiteResult{
 		Suite:                 suite.Name,
-		Repo:                  suite.Repo,
-		Branch:                suite.Branch,
+		Module:                suite.Module,
 		Runtime:               suite.Runtime,
 		ExpectedFailureReason: suite.ExpectedFailureReason,
 	}
-
-	consumerSHA, err := e.resolveConsumerSHA(ctx, suite)
-	if err != nil {
-		sr.Verdict = "infra_failure"
-		sr.Error = fmt.Sprintf("resolve consumer revision: %v", err)
-		sr.DurationMS = time.Since(started).Milliseconds()
-		return sr
-	}
-	sr.Revision = consumerSHA
 
 	candProducer, err := e.prepareProducerArtifact(ctx, candTarget, suite.Runtime)
 	if err != nil {
@@ -1243,32 +693,22 @@ func (e *ecosystemEngine) runSuite(ctx context.Context, suite resolvedSuite, bas
 	}
 
 	if mode == "single" {
-		if e.opts.Verify {
-			vAtt, hits := e.executeSuiteAttempt(ctx, suite, consumerSHA, "verify_baseline", nil)
-			sr.Attempts = append(sr.Attempts, vAtt)
-			sr.CacheHits += hits
-			if vAtt.Status != "passed" {
-				sr.Verdict = classifySingleStatus(vAtt)
-				if vAtt.Status == "test_failure" || vAtt.Status == "build_failure" {
-					sr.Verdict = "existing_downstream_failure"
-				}
-				sr.Error = vAtt.Error
-				sr.DurationMS = time.Since(started).Milliseconds()
-				return sr
-			}
-		}
-
-		att, hits := e.executeSuiteAttempt(ctx, suite, consumerSHA, "candidate", candProducer)
+		att, hits := e.executeSuiteAttempt(ctx, suite, "candidate", candProducer, nil)
 		sr.Attempts = append(sr.Attempts, att)
 		sr.CacheHits += hits
-		sr.ArtifactVerified = att.Verification.Verified && att.LockfileVerified
+		sr.Repo = att.DownstreamRepo
+		sr.Revision = primaryRevision(att)
+		sr.ResolvedRevisions = att.ResolvedRevisions
+		sr.Skipped = att.Skipped
+		sr.SkipReason = att.SkipReason
+		sr.ArtifactVerified = att.Verification.Verified
 		sr.Verdict = classifySingleStatus(att)
 		sr.Error = att.Error
 		sr.DurationMS = time.Since(started).Milliseconds()
 		return sr
 	}
 
-	// Differential mode: base vs candidate on the exact same pinned consumer revision.
+	// Differential mode: base vs candidate on the exact same pinned downstream & companion revisions.
 	baseProducer, err := e.prepareProducerArtifact(ctx, baseTarget, suite.Runtime)
 	if err != nil {
 		sr.Verdict = "infra_failure"
@@ -1277,19 +717,44 @@ func (e *ecosystemEngine) runSuite(ctx context.Context, suite resolvedSuite, bas
 		return sr
 	}
 
-	baseAtt, hits := e.executeSuiteAttempt(ctx, suite, consumerSHA, "base", baseProducer)
+	baseAtt, hits := e.executeSuiteAttempt(ctx, suite, "base", baseProducer, nil)
 	sr.Attempts = append(sr.Attempts, baseAtt)
 	sr.CacheHits += hits
+	sr.Repo = baseAtt.DownstreamRepo
+	sr.Revision = primaryRevision(baseAtt)
+	sr.ResolvedRevisions = baseAtt.ResolvedRevisions
 
-	candAtt, hits := e.executeSuiteAttempt(ctx, suite, consumerSHA, "candidate", candProducer)
+	if baseAtt.Status == "skipped" {
+		sr.Verdict = "skipped"
+		sr.Skipped = true
+		sr.SkipReason = baseAtt.SkipReason
+		sr.DurationMS = time.Since(started).Milliseconds()
+		return sr
+	}
+
+	// Pin exact revisions observed during base run so candidate cannot drift.
+	pinnedFromBase := maps.Clone(baseAtt.ResolvedRevisions)
+	candAtt, hits := e.executeSuiteAttempt(ctx, suite, "candidate", candProducer, pinnedFromBase)
 	sr.Attempts = append(sr.Attempts, candAtt)
 	sr.CacheHits += hits
+	if sr.Repo == "" {
+		sr.Repo = candAtt.DownstreamRepo
+	}
+	if sr.Revision == "" {
+		sr.Revision = primaryRevision(candAtt)
+	}
+	sr.ArtifactVerified = baseAtt.Verification.Verified && candAtt.Verification.Verified
 
-	sr.ArtifactVerified = baseAtt.Verification.Verified && candAtt.Verification.Verified && baseAtt.LockfileVerified && candAtt.LockfileVerified
+	if candAtt.Status == "skipped" {
+		sr.Verdict = "skipped"
+		sr.Skipped = true
+		sr.SkipReason = candAtt.SkipReason
+		sr.DurationMS = time.Since(started).Milliseconds()
+		return sr
+	}
 
-	// Confirm regressions via repeat + rollback when enabled (default in differential mode).
 	if baseAtt.Status == "passed" && (candAtt.Status == "test_failure" || candAtt.Status == "build_failure") && e.opts.ConfirmRetry {
-		repeatAtt, hits := e.executeSuiteAttempt(ctx, suite, consumerSHA, "repeat", candProducer)
+		repeatAtt, hits := e.executeSuiteAttempt(ctx, suite, "repeat", candProducer, pinnedFromBase)
 		sr.Attempts = append(sr.Attempts, repeatAtt)
 		sr.CacheHits += hits
 		if repeatAtt.Status == "passed" {
@@ -1298,7 +763,7 @@ func (e *ecosystemEngine) runSuite(ctx context.Context, suite resolvedSuite, bas
 			sr.DurationMS = time.Since(started).Milliseconds()
 			return sr
 		}
-		rollbackAtt, hits := e.executeSuiteAttempt(ctx, suite, consumerSHA, "rollback", baseProducer)
+		rollbackAtt, hits := e.executeSuiteAttempt(ctx, suite, "rollback", baseProducer, pinnedFromBase)
 		sr.Attempts = append(sr.Attempts, rollbackAtt)
 		sr.CacheHits += hits
 		if rollbackAtt.Status != "passed" {
@@ -1318,6 +783,8 @@ func classifySingleStatus(att ecosystemAttemptSummary) string {
 	switch att.Status {
 	case "passed":
 		return "passed"
+	case "skipped":
+		return "skipped"
 	case "timeout":
 		return "timeout"
 	case "dependency_resolution_failure":
@@ -1334,9 +801,10 @@ func classifySingleStatus(att ecosystemAttemptSummary) string {
 }
 
 func classifyDifferential(base, cand ecosystemAttemptSummary) (string, string) {
-	// Explicit infrastructure, timeout, or dependency resolution errors always surface honestly.
 	for _, att := range []ecosystemAttemptSummary{cand, base} {
 		switch att.Status {
+		case "skipped":
+			return "skipped", att.SkipReason
 		case "timeout":
 			return "timeout", att.Error
 		case "dependency_resolution_failure":
@@ -1379,11 +847,9 @@ func (e *ecosystemEngine) executeRun(ctx context.Context) (ecosystemRunReport, e
 		}
 	}
 	if mode == "differential" && !e.opts.ConfirmRetry {
-		// Default to confirmation retries in differential mode unless explicitly disabled.
 		e.opts.ConfirmRetry = true
 	}
 
-	// Load prior results when resuming or re-running failed suites.
 	priorResults := map[string]ecosystemSuiteResult{}
 	if e.opts.ResumeRunID != "" || e.opts.FailedOnly {
 		if prev, err := loadEcosystemRunReport(e.opts.ResumeRunID); err == nil {
@@ -1397,7 +863,7 @@ func (e *ecosystemEngine) executeRun(ctx context.Context) (ecosystemRunReport, e
 	if e.opts.All {
 		requested = nil
 	}
-	selectedNames, err := e.cfg.selectSuites(requested)
+	selectedNames, err := e.cfg.selectSuites(requested, e.opts.BulkOnly)
 	if err != nil {
 		return ecosystemRunReport{}, err
 	}
@@ -1406,16 +872,12 @@ func (e *ecosystemEngine) executeRun(ctx context.Context) (ecosystemRunReport, e
 	var carried []ecosystemSuiteResult
 	for _, name := range selectedNames {
 		if prev, ok := priorResults[name]; ok {
-			if e.opts.FailedOnly && prev.Verdict == "passed" {
-				carried = append(carried, prev)
-				continue
-			}
-			if e.opts.ResumeRunID != "" && !e.opts.FailedOnly && prev.Verdict == "passed" {
+			if prev.Verdict == "passed" || prev.Verdict == "skipped" {
 				carried = append(carried, prev)
 				continue
 			}
 		}
-		rs, err := e.cfg.resolveSuite(name, e.opts.SuiteBranch)
+		rs, err := e.cfg.resolveSuite(name)
 		if err != nil {
 			return ecosystemRunReport{}, err
 		}
@@ -1439,6 +901,7 @@ func (e *ecosystemEngine) executeRun(ctx context.Context) (ecosystemRunReport, e
 		Command:       "ecosystem run",
 		RunID:         filepath.Base(e.runDir),
 		EcosystemName: e.cfg.Name,
+		Adapter:       e.cfg.Adapter,
 		ConfigPath:    e.configPath,
 		ConfigSHA256:  e.configHash,
 		Mode:          mode,
@@ -1450,10 +913,10 @@ func (e *ecosystemEngine) executeRun(ctx context.Context) (ecosystemRunReport, e
 		StartedAt:     started.Format(time.RFC3339),
 	}
 
-	// Build candidate producer once upfront for the default Node major so parallel workers reuse it.
 	if len(toRun) > 0 {
 		if prodRec, err := e.prepareProducerArtifact(ctx, candTarget, e.cfg.Defaults.Runtime); err == nil {
 			report.ProducerBuild = prodRec
+			report.ProducerMajor = prodRec.Major
 			if report.CandidateSHA == "" {
 				report.CandidateSHA = prodRec.CommitSHA
 			}
@@ -1477,8 +940,7 @@ func (e *ecosystemEngine) executeRun(ctx context.Context) (ecosystemRunReport, e
 				if ctx.Err() != nil {
 					results[idx] = ecosystemSuiteResult{
 						Suite:   toRun[idx].Name,
-						Repo:    toRun[idx].Repo,
-						Branch:  toRun[idx].Branch,
+						Module:  toRun[idx].Module,
 						Runtime: toRun[idx].Runtime,
 						Verdict: "infra_failure",
 						Error:   ctx.Err().Error(),
@@ -1514,6 +976,8 @@ func (r *ecosystemRunReport) summarize() {
 		switch sr.Verdict {
 		case "passed":
 			s.Passed++
+		case "skipped":
+			s.Skipped++
 		case "confirmed_regression":
 			s.ConfirmedRegressions++
 			s.Failed++
@@ -1600,12 +1064,9 @@ func loadEcosystemRunReport(runID string) (ecosystemRunReport, error) {
 		}
 		runID = strings.TrimSpace(string(latest))
 	}
-	if strings.ContainsAny(runID, `/\`) || runID == "." || runID == ".." {
-		return ecosystemRunReport{}, fmt.Errorf("invalid run id %q", runID)
-	}
 	data, err := os.ReadFile(filepath.Join(runsRoot, runID, "run.json"))
 	if err != nil {
-		return ecosystemRunReport{}, fmt.Errorf("load run %q: %w", runID, err)
+		return ecosystemRunReport{}, fmt.Errorf("load ecosystem run %q: %w", runID, err)
 	}
 	var report ecosystemRunReport
 	if err := json.Unmarshal(data, &report); err != nil {

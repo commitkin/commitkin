@@ -1,314 +1,298 @@
 package main
 
 import (
-	"archive/tar"
-	"bytes"
-	"compress/gzip"
 	"encoding/json"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync/atomic"
 	"testing"
 )
 
-func TestSvelteEcosystemConfigValidatesAndPlansAll19Suites(t *testing.T) {
-	cfgPath := filepath.Join("..", "ecosystems", "svelte", "commitkin.ecosystem.yml")
-	cfg, resolved, digest, err := loadEcosystemConfig(cfgPath)
-	if err != nil {
-		t.Fatalf("load svelte ecosystem config: %v", err)
-	}
-	if resolved == "" || len(digest) != 64 {
-		t.Fatalf("unexpected resolved path or digest: %q %q", resolved, digest)
-	}
-	if cfg.Name != "svelte" || cfg.Producer.Repo != "sveltejs/svelte" {
-		t.Fatalf("unexpected producer: %+v", cfg.Producer)
-	}
-	if len(cfg.Suites) != 19 {
-		t.Fatalf("expected 19 mandatory suites, got %d: %v", len(cfg.Suites), cfg.suiteNames())
-	}
-
-	plan, err := cfg.buildPlan(resolved, digest, nil, "")
-	if err != nil {
-		t.Fatalf("buildPlan: %v", err)
-	}
-	// Companion DAG must build vite-plugin-svelte before sveltekit.
-	vpsIdx := slices.Index(plan.CompanionOrder, "vite-plugin-svelte")
-	kitIdx := slices.Index(plan.CompanionOrder, "sveltekit")
-	if vpsIdx < 0 || kitIdx < 0 || vpsIdx >= kitIdx {
-		t.Fatalf("expected vite-plugin-svelte before sveltekit in companion DAG, got %v", plan.CompanionOrder)
-	}
-
-	byName := map[string]resolvedSuite{}
-	for _, s := range plan.Suites {
-		byName[s.Name] = s
-	}
-	if byName["storybook"].Runtime != "24" || byName["storybook"].Branch != "next" {
-		t.Fatalf("storybook mismatch: %+v", byName["storybook"])
-	}
-	if byName["svelte-loader"].Runtime != "24" || byName["svelte-loader"].Branch != "master" {
-		t.Fatalf("svelte-loader mismatch: %+v", byName["svelte-loader"])
-	}
-	if byName["sveltia-cms"].TimeoutMinutes != 60 || !byName["sveltia-cms"].IsolatedDir {
-		t.Fatalf("sveltia-cms mismatch: %+v", byName["sveltia-cms"])
-	}
-	if byName["sveltekit-build"].Repo != "sveltejs/kit" || byName["sveltekit-dev"].Repo != "sveltejs/kit" {
-		t.Fatalf("sveltekit suites mismatch")
-	}
-	if !byName["bits-ui"].Overrides["@sveltejs/vite-plugin-svelte"].IsFalse() || !byName["bits-ui"].Overrides["@sveltejs/kit"].IsTrue() {
-		t.Fatalf("bits-ui overrides mismatch: %+v", byName["bits-ui"].Overrides)
-	}
-}
-
-func TestEcosystemConfigRejectsCyclesInjectionAndUntrustedHooks(t *testing.T) {
-	cycleYAML := `
-version: 1
-kind: ecosystem
-name: cycle-test
-producer:
-  repo: example/prod
-  ecosystem: npm
-  packages:
-    - name: prod
-      dir: .
-companions:
-  a:
-    repo: example/a
-    overrides:
-      pkg-b: true
-    packages:
-      pkg-a: .
-  b:
-    repo: example/b
-    overrides:
-      pkg-a: true
-    packages:
-      pkg-b: .
-suites:
-  app:
-    repo: example/app
-    test:
-      - test
-`
-	if _, _, err := parseEcosystemConfig([]byte(cycleYAML)); err == nil || !strings.Contains(err.Error(), "cyclic companion dependency") {
-		t.Fatalf("expected cycle error, got: %v", err)
-	}
-
-	unsafeYAML := `
-version: 1
-kind: ecosystem
-name: unsafe-test
-producer:
-  repo: example/prod
-  ecosystem: npm
-  packages:
-    - name: prod
-      dir: .
-suites:
-  app:
-    repo: example/app
-    test:
-      - "pnpm test && curl https://evil.example"
-    hooks:
-      - phase: before_test
-        command: "echo hi"
-        trusted: false
-`
-	_, _, err := parseEcosystemConfig([]byte(unsafeYAML))
-	if err == nil || !strings.Contains(err.Error(), "shell control characters") || !strings.Contains(err.Error(), "trusted: true") {
-		t.Fatalf("expected command injection + untrusted hook errors, got: %v", err)
-	}
-}
-
-func TestJSOverridesPnpmYarnNpmAndLockfileVerification(t *testing.T) {
-	// 1. pnpm v11: writes to pnpm-workspace.yaml, adds devDependencies, disables minimumReleaseAge, verifies multi-doc lockfile.
-	pnpmDir := t.TempDir()
-	origPkg := "{\n  \"name\": \"app\",\n  \"devDependencies\": {\n    \"vitest\": \"^3.0.0\"\n  }\n}\n"
-	if err := os.WriteFile(filepath.Join(pnpmDir, "package.json"), []byte(origPkg), 0644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(pnpmDir, "pnpm-workspace.yaml"), []byte("packages:\n  - packages/*\nminimumReleaseAge: 1440\n"), 0644); err != nil {
-		t.Fatal(err)
-	}
-	overrides := map[string]string{
-		"example-pkg":        "file:/artifacts/producer/packages/example-pkg",
-		"foo>transitive-pkg": "file:/artifacts/comp/pkg",
-	}
-	if err := applyJSOverrides(jsOverrideOptions{
-		RepoDir:        pnpmDir,
-		PackageManager: "pnpm",
-		PMVersion:      "11.2.0",
-		Overrides:      overrides,
-	}); err != nil {
-		t.Fatalf("applyJSOverrides pnpm: %v", err)
-	}
-	wsData, _ := os.ReadFile(filepath.Join(pnpmDir, "pnpm-workspace.yaml"))
-	if !strings.Contains(string(wsData), "# minimumReleaseAge: 1440 -- disabled by commitkin") {
-		t.Fatalf("expected minimumReleaseAge commented out, got:\n%s", wsData)
-	}
-	if !strings.Contains(string(wsData), "file:/artifacts/producer/packages/example-pkg") {
-		t.Fatalf("expected override in pnpm-workspace.yaml, got:\n%s", wsData)
-	}
-	pkgData, _ := os.ReadFile(filepath.Join(pnpmDir, "package.json"))
-	if !strings.Contains(string(pkgData), `"example-pkg": "file:/artifacts/producer/packages/example-pkg"`) {
-		t.Fatalf("expected non-selector override in devDependencies, got:\n%s", pkgData)
-	}
-	if strings.Contains(string(pkgData), "foo>transitive-pkg") {
-		t.Fatalf("selector override should not be placed in devDependencies:\n%s", pkgData)
-	}
-
-	// Verify multi-document pnpm 11 lockfile assertion.
-	multiDocLock := "lockfileVersion: '9.0'\n---\noverrides:\n  example-pkg: file:/artifacts/producer/packages/example-pkg\n  foo>transitive-pkg: file:/artifacts/comp/pkg\n"
-	if err := os.WriteFile(filepath.Join(pnpmDir, "pnpm-lock.yaml"), []byte(multiDocLock), 0644); err != nil {
-		t.Fatal(err)
-	}
-	if err := assertPnpmLockfileOverrides(pnpmDir, overrides); err != nil {
-		t.Fatalf("expected multi-doc pnpm lockfile verification to pass, got: %v", err)
-	}
-	if err := assertPnpmLockfileOverrides(pnpmDir, map[string]string{"example-pkg": "file:/wrong"}); err == nil {
-		t.Fatal("expected mismatching lockfile override to fail")
-	}
-
-	// 2. Yarn: resolutions + .yarnrc.yml npmPreapprovedPackages.
-	yarnDir := t.TempDir()
-	_ = os.WriteFile(filepath.Join(yarnDir, "package.json"), []byte("{\n  \"name\": \"yarn-app\"\n}\n"), 0644)
-	_ = os.WriteFile(filepath.Join(yarnDir, ".yarnrc.yml"), []byte("npmMinimalAgeGate: 7d\nnpmPreapprovedPackages:\n  - existing-pkg\n"), 0644)
-	if err := applyJSOverrides(jsOverrideOptions{
-		RepoDir:        yarnDir,
-		PackageManager: "yarn",
-		Overrides:      map[string]string{"example-pkg": "file:/artifacts/example"},
-		YarnPreapprove: []string{"example-pkg", "@example/*"},
-	}); err != nil {
-		t.Fatalf("applyJSOverrides yarn: %v", err)
-	}
-	rcData, _ := os.ReadFile(filepath.Join(yarnDir, ".yarnrc.yml"))
-	if !strings.Contains(string(rcData), "existing-pkg") || !strings.Contains(string(rcData), "@example/*") {
-		t.Fatalf("unexpected .yarnrc.yml:\n%s", rcData)
-	}
-
-	// 3. npm: overrides + direct dependency rewrite.
-	npmDir := t.TempDir()
-	_ = os.WriteFile(filepath.Join(npmDir, "package.json"), []byte("{\n  \"name\": \"npm-app\",\n  \"dependencies\": {\n    \"example-pkg\": \"^1.0.0\"\n  }\n}\n"), 0644)
-	if err := applyJSOverrides(jsOverrideOptions{
-		RepoDir:        npmDir,
-		PackageManager: "npm",
-		Overrides:      map[string]string{"example-pkg": "file:/artifacts/example"},
-	}); err != nil {
-		t.Fatalf("applyJSOverrides npm: %v", err)
-	}
-	npmPkg, _, err := readJSONObjectFile(filepath.Join(npmDir, "package.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if npmPkg["dependencies"].(map[string]any)["example-pkg"] != "file:/artifacts/example" {
-		t.Fatalf("expected direct npm dependency rewritten, got %+v", npmPkg)
-	}
-}
-
-func TestWorkspaceSiblingExpansionAndPatching(t *testing.T) {
-	dir := t.TempDir()
-	pkgA := filepath.Join(dir, "packages", "a")
-	pkgB := filepath.Join(dir, "packages", "b")
-	_ = os.MkdirAll(pkgA, 0755)
-	_ = os.MkdirAll(pkgB, 0755)
-	_ = os.WriteFile(filepath.Join(pkgA, "package.json"), []byte("{\n  \"name\": \"@ex/a\",\n  \"dependencies\": {\n    \"@ex/b\": \"workspace:*\"\n  }\n}\n"), 0644)
-	_ = os.WriteFile(filepath.Join(pkgB, "package.json"), []byte("{\n  \"name\": \"@ex/b\",\n  \"version\": \"1.0.0\"\n}\n"), 0644)
-
-	packages := map[string]string{"@ex/a": "packages/a", "@ex/b": "packages/b"}
-	hostPaths := map[string]string{"@ex/a": pkgA}
-	if err := expandWorkspaceSiblingOverrides(hostPaths, dir, packages); err != nil {
-		t.Fatal(err)
-	}
-	if hostPaths["@ex/b"] != pkgB {
-		t.Fatalf("expected @ex/b added via workspace sibling expansion, got %+v", hostPaths)
-	}
-	runtimePaths := map[string]string{
-		"@ex/a": "/artifacts/comp/packages/a",
-		"@ex/b": "/artifacts/comp/packages/b",
-	}
-	if err := patchLinkedPackageWorkspaceDeps(hostPaths, runtimePaths); err != nil {
-		t.Fatal(err)
-	}
-	patchedA, _, err := readJSONObjectFile(filepath.Join(pkgA, "package.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := patchedA["dependencies"].(map[string]any)["@ex/b"]; got != "file:/artifacts/comp/packages/b" {
-		t.Fatalf("expected workspace:* rewritten to file:/artifacts/..., got %v", got)
-	}
-}
-
-func TestArtifactProviderCommitTarballRetryAndUnpack(t *testing.T) {
-	// Build a valid in-memory .tgz containing package/package.json and package/index.js.
-	var tgz bytes.Buffer
-	gw := gzip.NewWriter(&tgz)
-	tw := tar.NewWriter(gw)
-	files := map[string]string{
-		"package/package.json": `{"name":"example-lib","version":"5.0.0-next.1","main":"index.js"}`,
-		"package/index.js":     "export const version = '5.0.0-next.1';\n",
-	}
-	for name, content := range files {
-		_ = tw.WriteHeader(&tar.Header{Name: name, Mode: 0644, Size: int64(len(content))})
-		_, _ = tw.Write([]byte(content))
-	}
-	_ = tw.Close()
-	_ = gw.Close()
-
-	var headCalls atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch {
-		case r.Method == http.MethodHead && r.URL.Path == "/example-lib/c/abc123":
-			if headCalls.Add(1) == 1 {
-				w.Header().Set("Retry-After", "1")
-				w.WriteHeader(http.StatusServiceUnavailable)
-				return
-			}
-			w.Header().Set("Location", "/downloads/example-lib-abc123.tgz")
-			w.WriteHeader(http.StatusFound)
-		case r.Method == http.MethodGet && r.URL.Path == "/downloads/example-lib-abc123.tgz":
-			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write(tgz.Bytes())
-		default:
-			w.WriteHeader(http.StatusNotFound)
-		}
-	}))
-	defer srv.Close()
-
-	cfg := &ecosystemConfig{
-		Producer: ecosystemProducerConfig{
-			Repo:     "example/repo",
-			Packages: []ecosystemPackageRef{{Name: "example-lib", Dir: "packages/example-lib"}},
-			ArtifactProviders: []ecosystemArtifactProvider{{
-				Type:                    "commit_tarball",
-				Name:                    "test-registry",
-				URLTemplate:             srv.URL + "/{package}/c/{sha}",
-				UnpackDir:               "packages/example-lib",
-				Retry503:                true,
-				MaxRetries:              3,
-				DefaultRetryAfterSecond: 1,
-			}},
+func TestAll107EcosystemSuitesMembershipAndByteIdentity(t *testing.T) {
+	expected := map[string]struct {
+		producerRepo string
+		active       []string
+		bulkCount    int
+		disabled     []string
+		builds       []string
+	}{
+		"svelte": {
+			producerRepo: "sveltejs/svelte",
+			active: []string{
+				"bits-ui", "eslint-plugin-svelte", "language-tools", "layerchart", "mdsvex",
+				"melt-ui", "prettier-plugin-svelte", "rollup-plugin-svelte", "shadcn-svelte",
+				"skeleton", "storybook", "sv", "svelte-eslint-parser", "svelte-loader",
+				"svelte-preprocess", "sveltekit-build", "sveltekit-dev", "sveltia-cms",
+				"vite-plugin-svelte",
+			},
+			bulkCount: 19,
+			disabled:  []string{"_carbon-components-svelte", "_histoire", "_selftest"},
+			builds:    []string{"builds/language-tools.ts", "builds/rollup-plugin-svelte.ts", "builds/sveltekit.ts", "builds/vite-plugin-svelte.ts"},
+		},
+		"vitest": {
+			producerRepo: "vitest-dev/vitest",
+			active: []string{
+				"aria-live-capture", "chromatic", "cloudflare-vitest-plugin", "nuxt-test-utils",
+				"vitest-benchmark-large", "vitest-browser-examples", "vitest-browser-low-disk",
+				"vitest-coverage-large-browser", "vitest-coverage-large-node", "vitest-in-webcontainer",
+				"vitest-pool-example", "vitest-reporters-large", "vitest-sonar-reporter", "vitest-vscode",
+			},
+			bulkCount: 14,
+			disabled:  []string{"_selftest"},
+		},
+		"vite": {
+			producerRepo: "vitejs/vite",
+			active: []string{
+				"analogjs", "astro", "histoire", "iles", "laravel", "marko", "module-federation",
+				"netlify-vite-plugin", "nitro", "nuxt", "nx", "quasar", "qwik", "react-router",
+				"seedcord", "storybook", "sveltekit", "tanstack-start", "unocss", "vike", "vinext",
+				"vite-plugin-cloudflare", "vite-plugin-pwa", "vite-plugin-react", "vite-plugin-rsc",
+				"vite-plugin-svelte", "vite-plugin-vue", "vite-setup-catalogue", "vitepress",
+				"vitest", "vuepress", "waku",
+			},
+			bulkCount: 29,
+			disabled:  []string{"_selftest", "hydrogen", "ladle", "one", "rakkas", "redwoodjs"},
+			builds:    []string{"builds/vite-plugin-react.ts", "builds/vite-plugin-svelte.ts", "builds/vite-plugin-vue.ts"},
+		},
+		"vue": {
+			producerRepo: "vuejs/core",
+			active: []string{
+				"language-tools", "nuxt", "pinia", "primevue", "quasar", "radix-vue", "router",
+				"test-utils", "vant", "vite-plugin-vue", "vitepress", "vue-i18n", "vue-macros",
+				"vue-simple-compiler", "vuetify", "vueuse",
+			},
+			bulkCount: 16,
+			disabled:  []string{"_selftest", "naive-ui"},
+		},
+		"nuxt": {
+			producerRepo: "nuxt/nuxt",
+			active: []string{
+				"bridge", "cli", "content", "devtools", "docus", "elk", "example-layers-monorepo",
+				"examples", "fonts", "i18n-module", "icon", "image", "module-builder", "npmx",
+				"nuxt-com", "og-image", "pinia", "sanity-module", "scripts", "sitemap", "starter",
+				"storybook", "tailwindcss", "test-utils", "ui", "vite-pwa",
+			},
+			bulkCount: 26,
+			disabled:  []string{"_selftest", "antoine-zanardi-portfolio", "histoire", "werewolves-assistant"},
+			builds:    []string{"builds/h3.ts", "builds/nitro.ts"},
 		},
 	}
 
-	destRepo := t.TempDir()
-	ok, name, digest, err := tryArtifactProviders(t.Context(), srv.Client(), cfg, "abc123", destRepo)
-	if err != nil || !ok || name != "test-registry" || len(digest) != 64 {
-		t.Fatalf("expected artifact provider success after 503 retry, got ok=%v name=%q digest=%q err=%v", ok, name, digest, err)
+	totalActive := 0
+	totalByteIdenticalSuites := 0
+
+	for eco, want := range expected {
+		t.Run(eco, func(t *testing.T) {
+			snapDir := filepath.Join("..", "ecosystems", eco)
+			cfgPath := filepath.Join(snapDir, ecosystemConfigFile)
+			cfg, resolved, digest, err := loadEcosystemConfig(cfgPath)
+			if err != nil {
+				t.Fatalf("loadEcosystemConfig(%s): %v", cfgPath, err)
+			}
+			if resolved == "" || len(digest) != 64 {
+				t.Fatalf("unexpected resolved/digest: %q %q", resolved, digest)
+			}
+			if cfg.Adapter != eco || cfg.Producer.Repo != want.producerRepo {
+				t.Fatalf("adapter=%q repo=%q want adapter=%q repo=%q", cfg.Adapter, cfg.Producer.Repo, eco, want.producerRepo)
+			}
+
+			gotActive := cfg.suiteNames()
+			if !slices.Equal(gotActive, want.active) {
+				t.Fatalf("active suites mismatch:\ngot:  %v\nwant: %v", gotActive, want.active)
+			}
+			if gotBulk := len(cfg.bulkSuiteNames()); gotBulk != want.bulkCount {
+				t.Fatalf("bulk suite count = %d, want %d", gotBulk, want.bulkCount)
+			}
+			if !slices.Equal(cfg.DisabledSuites, want.disabled) {
+				t.Fatalf("disabled suites mismatch:\ngot:  %v\nwant: %v", cfg.DisabledSuites, want.disabled)
+			}
+
+			// Verify PROVENANCE.json SHA-256 digests match every vendored file byte-for-byte.
+			provBytes, err := os.ReadFile(filepath.Join(snapDir, provenanceFileName))
+			if err != nil {
+				t.Fatalf("read PROVENANCE.json: %v", err)
+			}
+			var prov ecosystemProvenance
+			if err := json.Unmarshal(provBytes, &prov); err != nil {
+				t.Fatalf("parse PROVENANCE.json: %v", err)
+			}
+			if prov.PinnedCommit == "" || len(prov.PinnedCommit) != 40 {
+				t.Fatalf("expected 40-char pinned commit in PROVENANCE.json, got %q", prov.PinnedCommit)
+			}
+
+			provByPath := map[string]provenanceFileRecord{}
+			for _, f := range prov.Files {
+				provByPath[f.Path] = f
+				full := filepath.Join(snapDir, filepath.FromSlash(f.Path))
+				data, err := os.ReadFile(full)
+				if err != nil {
+					t.Fatalf("read vendored file %s: %v", f.Path, err)
+				}
+				if gotSum := sha256Hex(data); gotSum != f.SHA256 {
+					t.Fatalf("SHA-256 mismatch for %s: disk=%s provenance=%s", f.Path, gotSum, f.SHA256)
+				}
+			}
+
+			for _, suite := range want.active {
+				rel := "tests/" + suite + ".ts"
+				rec, ok := provByPath[rel]
+				if !ok {
+					t.Fatalf("missing provenance record for %s", rel)
+				}
+				if rec.ReuseStatus != "byte_identical" {
+					t.Fatalf("expected %s byte_identical, got %q", rel, rec.ReuseStatus)
+				}
+				totalByteIdenticalSuites++
+			}
+			for _, b := range want.builds {
+				if _, ok := provByPath[b]; !ok {
+					t.Fatalf("missing provenance record for companion build %s", b)
+				}
+			}
+			totalActive += len(gotActive)
+		})
 	}
-	if headCalls.Load() != 2 {
-		t.Fatalf("expected 2 HEAD calls (503 then 302), got %d", headCalls.Load())
+
+	if totalActive != 107 {
+		t.Fatalf("expected exactly 107 active suites across 5 ecosystems, got %d", totalActive)
 	}
-	digests, ver, err := computePackageVerificationDigests(filepath.Join(destRepo, "packages", "example-lib"))
-	if err != nil || ver != "5.0.0-next.1" || digests["index.js"] == "" || digests["package.json"] == "" {
-		t.Fatalf("unexpected verification digests: ver=%q digests=%+v err=%v", ver, digests, err)
+	if totalByteIdenticalSuites != 107 {
+		t.Fatalf("expected 107/107 byte-identical active suite files, got %d", totalByteIdenticalSuites)
+	}
+}
+
+func TestEcosystemConfigValidationAnd108thSuiteExtensibility(t *testing.T) {
+	// Rejects YAML aliases, unsupported adapter, and path escapes.
+	badYAML := `
+version: 1
+kind: ecosystem
+name: bad
+adapter: unknown-fw
+suites_dir: ../outside
+producer:
+  repo: example/prod
+  ecosystem: npm
+suites:
+  demo: {}
+`
+	if _, _, err := parseEcosystemConfig([]byte(badYAML)); err == nil ||
+		!strings.Contains(err.Error(), "unsupported adapter") ||
+		!strings.Contains(err.Error(), "escapes repository root") {
+		t.Fatalf("expected validation errors, got: %v", err)
+	}
+
+	aliasYAML := "defaults: &d\n  runtime: \"24\"\nsuites:\n  a: *d\n"
+	if _, _, err := parseEcosystemConfig([]byte(aliasYAML)); err == nil || !strings.Contains(err.Error(), "aliases") {
+		t.Fatalf("expected YAML alias rejection, got: %v", err)
+	}
+
+	// Prove adding a conventional 108th suite requires ONLY adding tests/custom-app.ts
+	// and registering it in ecosystem.yml — zero core runner changes!
+	tmpDir := t.TempDir()
+	if err := copyTree(filepath.Join("..", "ecosystems", "vite"), tmpDir, false); err != nil {
+		t.Fatal(err)
+	}
+	newSuitePath := filepath.Join(tmpDir, "tests", "custom-108th-app.ts")
+	newSuiteBody := `import { runInRepo } from '../utils.ts'
+import type { RunOptions } from '../types.d.ts'
+
+export async function test(options: RunOptions) {
+	await runInRepo({
+		...options,
+		repo: 'example/custom-108th-app',
+		build: 'build',
+		test: 'test',
+	})
+}
+`
+	if err := os.WriteFile(newSuitePath, []byte(newSuiteBody), 0644); err != nil {
+		t.Fatal(err)
+	}
+	cfgPath := filepath.Join(tmpDir, ecosystemConfigFile)
+	origBytes, err := os.ReadFile(cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	updated := strings.Replace(string(origBytes), "    waku: {}", "    waku: {}\n    custom-108th-app: {}", 1)
+	if err := os.WriteFile(cfgPath, []byte(updated), 0644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, _, _, err := loadEcosystemConfig(cfgPath)
+	if err != nil {
+		t.Fatalf("expected 108th suite to validate with zero core changes, got: %v", err)
+	}
+	if len(cfg.Suites) != 33 {
+		t.Fatalf("expected 33 suites (32 vite + 1 custom), got %d", len(cfg.Suites))
+	}
+	rs, err := cfg.resolveSuite("custom-108th-app")
+	if err != nil || rs.Module != "tests/custom-108th-app.ts" {
+		t.Fatalf("unexpected resolved 108th suite: %+v err=%v", rs, err)
+	}
+}
+
+func TestEcosystemSnapshotAndRefreshPreservesLocalEdits(t *testing.T) {
+	// Create a synthetic upstream *-ecosystem-ci repository.
+	srcRepo := t.TempDir()
+	_ = os.MkdirAll(filepath.Join(srcRepo, ".github", "workflows"), 0755)
+	_ = os.MkdirAll(filepath.Join(srcRepo, "tests"), 0755)
+	_ = os.WriteFile(filepath.Join(srcRepo, "LICENSE"), []byte("MIT License\n"), 0644)
+	_ = os.WriteFile(filepath.Join(srcRepo, ".github", "workflows", "ecosystem-ci-selected.yml"), []byte(`
+on:
+  workflow_dispatch:
+    inputs:
+      suite:
+        options:
+          - alpha
+          - beta
+jobs:
+  run:
+    timeout-minutes: 30
+`), 0644)
+	_ = os.WriteFile(filepath.Join(srcRepo, "tests", "alpha.ts"), []byte("export async function test() { /* v1 */ }\n"), 0644)
+	_ = os.WriteFile(filepath.Join(srcRepo, "tests", "beta.ts"), []byte("export async function test() { /* v1 */ }\n"), 0644)
+	_ = os.WriteFile(filepath.Join(srcRepo, "tests", "_selftest.ts"), []byte("export async function test() {}\n"), 0644)
+
+	snapDir := filepath.Join(t.TempDir(), "snap")
+	res1, err := exportEcosystemSnapshot(t.Context(), srcRepo, "vite", "", snapDir, false)
+	if err != nil {
+		t.Fatalf("initial snapshot: %v", err)
+	}
+	if len(res1.Provenance.ActiveSuites) != 2 || !slices.Equal(res1.Provenance.DisabledSuites, []string{"_selftest"}) {
+		t.Fatalf("unexpected initial snapshot: %+v", res1.Provenance)
+	}
+
+	// Maintainer edits alpha.ts locally; upstream updates both alpha.ts and beta.ts.
+	localEdit := "export async function test() { /* local maintainer edit */ }\n"
+	if err := os.WriteFile(filepath.Join(snapDir, "tests", "alpha.ts"), []byte(localEdit), 0644); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.WriteFile(filepath.Join(srcRepo, "tests", "alpha.ts"), []byte("export async function test() { /* upstream v2 */ }\n"), 0644)
+	_ = os.WriteFile(filepath.Join(srcRepo, "tests", "beta.ts"), []byte("export async function test() { /* upstream v2 */ }\n"), 0644)
+
+	res2, err := exportEcosystemSnapshot(t.Context(), srcRepo, "vite", "", snapDir, true)
+	if err != nil {
+		t.Fatalf("refresh snapshot: %v", err)
+	}
+	if !slices.Equal(res2.Preserved, []string{"tests/alpha.ts"}) {
+		t.Fatalf("expected tests/alpha.ts preserved, got preserved=%v updated=%v", res2.Preserved, res2.Updated)
+	}
+	if !slices.Equal(res2.Updated, []string{"tests/beta.ts"}) {
+		t.Fatalf("expected tests/beta.ts updated, got %v", res2.Updated)
+	}
+	gotAlpha, _ := os.ReadFile(filepath.Join(snapDir, "tests", "alpha.ts"))
+	if string(gotAlpha) != localEdit {
+		t.Fatalf("local edit was overwritten: %q", string(gotAlpha))
+	}
+	gotBeta, _ := os.ReadFile(filepath.Join(snapDir, "tests", "beta.ts"))
+	if !strings.Contains(string(gotBeta), "upstream v2") {
+		t.Fatalf("beta.ts was not refreshed: %q", string(gotBeta))
 	}
 }
 
 func TestEcosystemDifferentialClassificationAndReporting(t *testing.T) {
 	pass := ecosystemAttemptSummary{Status: "passed"}
+	skip := ecosystemAttemptSummary{Status: "skipped", Skipped: true, SkipReason: "not supported on major 5"}
 	testFail := ecosystemAttemptSummary{Status: "test_failure", Error: "1 failed"}
 	buildFail := ecosystemAttemptSummary{Status: "build_failure", Error: "tsc failed"}
 	depFail := ecosystemAttemptSummary{Status: "dependency_resolution_failure", Error: "mismatch"}
@@ -321,6 +305,7 @@ func TestEcosystemDifferentialClassificationAndReporting(t *testing.T) {
 		want string
 	}{
 		{"pass", pass, pass, "passed"},
+		{"skipped", skip, pass, "skipped"},
 		{"regression", pass, testFail, "confirmed_regression"},
 		{"build regression", pass, buildFail, "build_regression"},
 		{"existing failure", testFail, testFail, "existing_downstream_failure"},
@@ -333,6 +318,10 @@ func TestEcosystemDifferentialClassificationAndReporting(t *testing.T) {
 		if got != tc.want {
 			t.Fatalf("%s: got %q want %q", tc.name, got, tc.want)
 		}
+	}
+
+	if got := classifySingleStatus(skip); got != "skipped" {
+		t.Fatalf("expected skipped verdict, got %q", got)
 	}
 
 	// Local filesystem paths must not be rewritten to GitHub HTTPS URLs.
@@ -376,95 +365,4 @@ func TestEcosystemDifferentialClassificationAndReporting(t *testing.T) {
 	if !strings.Contains(comment, "| `broken-suite` |") || !strings.Contains(comment, ":white_check_mark: `ok-suite`") {
 		t.Fatalf("unexpected PR comment:\n%s", comment)
 	}
-}
-
-func TestStaticEcosystemCIImporter(t *testing.T) {
-	dir := t.TempDir()
-	_ = os.MkdirAll(filepath.Join(dir, "builds"), 0755)
-	_ = os.MkdirAll(filepath.Join(dir, "tests"), 0755)
-	_ = os.MkdirAll(filepath.Join(dir, ".github", "workflows"), 0755)
-
-	_ = os.WriteFile(filepath.Join(dir, "package.json"), []byte(`{"name":"demo-ecosystem-ci"}`), 0644)
-	_ = os.WriteFile(filepath.Join(dir, "utils.ts"), []byte(`
-const REGISTRY = 'https://pkg.example.dev'
-const expected = 'demo-monorepo'
-const SVELTE_PACKAGES = ['demo', '@demo/*']
-export function setup() {
-  const repo = options.repo || 'example/demo'
-  overrides.demo ||= `+"`${options.demoPath}/packages/demo`"+`
-  process.env.PUBLISH = '1'
-}
-`), 0644)
-	_ = os.WriteFile(filepath.Join(dir, "builds", "plugin.ts"), []byte(`
-export async function build(options) {
-  return runInRepo({
-    ...options,
-    repo: 'example/plugin',
-    branch: 'main',
-    build: 'build',
-  })
-}
-export const packages = {
-  '@demo/plugin': 'packages/plugin',
-}
-`), 0644)
-	_ = os.WriteFile(filepath.Join(dir, "tests", "app-a.ts"), []byte(`
-export async function test(options) {
-  await runInRepo({
-    ...options,
-    repo: 'example/app-a',
-    build: 'pnpm build',
-    beforeTest: 'pnpm exec playwright install chromium',
-    test: ['unit', 'e2e'].map((s) => `+"`pnpm --dir app ${s}`"+`),
-    overrides: {
-      '@demo/plugin': true,
-    },
-  })
-}
-`), 0644)
-	_ = os.WriteFile(filepath.Join(dir, "tests", "app-b.ts"), []byte(`
-import { test as base } from './app-a.ts'
-export async function test(options) {
-  await base(options, ['test:build'])
-}
-`), 0644)
-	_ = os.WriteFile(filepath.Join(dir, ".github", "workflows", "ecosystem-ci.yml"), []byte(`
-on:
-  schedule:
-    - cron: "0 5 * * 1,3,5"
-jobs:
-  test-ecosystem:
-    timeout-minutes: ${{ matrix.suite == 'app-b' && 60 || 30 }}
-    steps:
-      - uses: actions/setup-node@v7
-        with:
-          node-version: ${{ contains(fromJSON('["app-b"]'), matrix.suite) && '^24' || '^26' }}
-      - run: echo "$DISCORD_WEBHOOK_URL"
-`), 0644)
-
-	summary, yamlOut, err := importEcosystemCIRepo(t.Context(), dir)
-	if err != nil {
-		t.Fatalf("importEcosystemCIRepo: %v", err)
-	}
-	if summary.EcosystemName != "demo" || summary.ProducerRepo != "example/demo" {
-		t.Fatalf("unexpected import metadata: %+v", summary)
-	}
-	if len(summary.CompanionsFound) != 1 || len(summary.SuitesFound) != 2 {
-		t.Fatalf("expected 1 companion & 2 suites, got %+v", summary)
-	}
-	if !slices.Equal(summary.Config.Suites["app-a"].Test, []string{"pnpm --dir app unit", "pnpm --dir app e2e"}) {
-		t.Fatalf("unexpected .map() expansion: %+v", summary.Config.Suites["app-a"].Test)
-	}
-	if summary.Config.Suites["app-b"].Runtime != "24" || summary.Config.Suites["app-b"].TimeoutMinutes != 60 ||
-		!slices.Equal(summary.Config.Suites["app-b"].Test, []string{"test:build"}) {
-		t.Fatalf("unexpected delegated suite app-b: %+v", summary.Config.Suites["app-b"])
-	}
-	if summary.Config.Schedule == nil || summary.Config.Schedule.Cron != "0 5 * * 1,3,5" {
-		t.Fatalf("expected cron imported, got %+v", summary.Config.Schedule)
-	}
-	// Re-parse emitted YAML to guarantee self-contained validity.
-	if _, _, err := parseEcosystemConfig([]byte(yamlOut)); err != nil {
-		t.Fatalf("generated YAML failed validation: %v\n%s", err, yamlOut)
-	}
-	_ = json.Valid([]byte(`{}`))
 }

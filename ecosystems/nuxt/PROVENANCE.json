@@ -1,0 +1,218 @@
+{
+  "version": 1,
+  "ecosystem": "nuxt",
+  "adapter": "nuxt",
+  "source_repo": "nuxt/ecosystem-ci",
+  "pinned_commit": "1ecc92bba9715165aaafe88f5c165a37d542e1cb",
+  "producer_repo": "nuxt/nuxt",
+  "license": "LICENSE",
+  "active_suites": [
+    "bridge",
+    "cli",
+    "content",
+    "devtools",
+    "docus",
+    "elk",
+    "example-layers-monorepo",
+    "examples",
+    "fonts",
+    "i18n-module",
+    "icon",
+    "image",
+    "module-builder",
+    "npmx",
+    "nuxt-com",
+    "og-image",
+    "pinia",
+    "sanity-module",
+    "scripts",
+    "sitemap",
+    "starter",
+    "storybook",
+    "tailwindcss",
+    "test-utils",
+    "ui",
+    "vite-pwa"
+  ],
+  "bulk_suites": [
+    "bridge",
+    "cli",
+    "content",
+    "devtools",
+    "docus",
+    "elk",
+    "example-layers-monorepo",
+    "examples",
+    "fonts",
+    "i18n-module",
+    "icon",
+    "image",
+    "module-builder",
+    "npmx",
+    "nuxt-com",
+    "og-image",
+    "pinia",
+    "sanity-module",
+    "scripts",
+    "sitemap",
+    "starter",
+    "storybook",
+    "tailwindcss",
+    "test-utils",
+    "ui",
+    "vite-pwa"
+  ],
+  "disabled_suites": [
+    "_selftest",
+    "antoine-zanardi-portfolio",
+    "histoire",
+    "werewolves-assistant"
+  ],
+  "files": [
+    {
+      "path": "LICENSE",
+      "sha256": "606f0128e81f6a52284966ac0e2b2532917f0dd3d836f7f4392aa99f5163e43a",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "builds/h3.ts",
+      "sha256": "e580efebd9c0040e2fd9d6bdc001ace3c64270d195482b4f6512eb102293b856",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "builds/nitro.ts",
+      "sha256": "3777ccd0e930255517368ae60451673496971a62ff0c362956204be1b979cb02",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/bridge.ts",
+      "sha256": "76ec2482f631e8484cca95a96e3a93b33f922c5724bcffb8d369eec17686984e",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/cli.ts",
+      "sha256": "3b0bbb0e3854ccc65a8660369ea49aa50bffd8b3dcbca226be8a449ab6cfd7ac",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/content.ts",
+      "sha256": "1f6af1b37f4a140128ee9ff47ffc2ffc16b954f29d0d2605671fee8d02cc01d5",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/devtools.ts",
+      "sha256": "f7e1e2df1600312ac11c9a0680ab112e120fd4485a798ffa49fa859e62ed08e9",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/docus.ts",
+      "sha256": "cd1b8346da135d96fb6ffefa387b0fc943cdd7f1b724c38ef0fe49a17706b052",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/elk.ts",
+      "sha256": "20686f3e4c52daeda2a25f697c28e0d5456cc9352ee9da483c954e148ee7e010",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/example-layers-monorepo.ts",
+      "sha256": "55d336c87d9810402954048c0272d4583f6318d76302f35dfe8013b689947d98",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/examples.ts",
+      "sha256": "ff98893fd69998c50446fcdc237779713818bbd63a1c74bcd7cd3a52f2deb75d",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/fonts.ts",
+      "sha256": "8fd9df72587afbdfb3bd74033e527436d77800290ff078ed81ea760987066bdd",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/i18n-module.ts",
+      "sha256": "e45f20397ff540c94474c44b2c8716d4a684d6938acf208236b252cc197b5e61",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/icon.ts",
+      "sha256": "0a15e90e2be3381e71d7c274df3ee9ccf64814c2170e4d08a4e8297593cdbff2",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/image.ts",
+      "sha256": "9079c1dc50eb7ce7115a69f4e6878267412f262ccb22c244e29cd4734e359ad4",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/module-builder.ts",
+      "sha256": "d947c62fc413cdc9076103c58163c293ac44223a9826ef9820c7ac7834600bda",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/npmx.ts",
+      "sha256": "f3bd22a91431e28248d12433b1b6731f1edc10c541e3b607d7ed2a1039c70865",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/nuxt-com.ts",
+      "sha256": "bfad4e7e16a012cbfd9436347ced878cab73b46eded7295bd104b4b2411d8602",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/og-image.ts",
+      "sha256": "83e99652c3b2c4ca17d9c1f3ecdb7ecd920d13b45125ed8f53cbcc0fce24ddae",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/pinia.ts",
+      "sha256": "18e996bc4bb6ad4d7f83cd66a4bd2f10d4fab347269f4d5b893efffe597ae3ea",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/sanity-module.ts",
+      "sha256": "877a006df28226522824f3a57baf6c305c75c5fea79f89b0164f09ef7823a7f4",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/scripts.ts",
+      "sha256": "696c9664a3d4a8728689c44ccb44ca5e1dc63002934227cf162de9044f58a009",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/sitemap.ts",
+      "sha256": "6e9e9dd22ab5dc186bbcf580f2e992cd599848cd4db549a54a2fab69a34312a2",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/starter.ts",
+      "sha256": "aace6a8b7ec1727373d51a92af2d78fa596c3f545b93dae3cb23f95c5f6733d3",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/storybook.ts",
+      "sha256": "5cd06dc920c30d41c28a4288614cd551cb6ba9707e68937f50c522e9f2a07296",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/tailwindcss.ts",
+      "sha256": "f7f861f0263d90e636afcf8f7656d04920cda64cbf514849089f17056cdfb2ce",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/test-utils.ts",
+      "sha256": "92a3b6bd7fe814ed8edfb3bfa9a877054a0a6052ccf19c3c491a072f453dac84",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/ui.ts",
+      "sha256": "22bbf61d357ff5898a8a47ff42a782fd098539067876655671dd3d9f0a910dad",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/vite-pwa.ts",
+      "sha256": "5d44de5f1669fa816d27b4bcb2a18b5af9ec2cbf55a47f59d95fc358cb1f0f90",
+      "reuse_status": "byte_identical"
+    }
+  ]
+}

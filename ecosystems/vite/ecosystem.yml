@@ -1,0 +1,87 @@
+version: 1
+kind: ecosystem
+name: vite
+adapter: vite
+suites_dir: tests
+builds_dir: builds
+producer:
+    repo: vitejs/vite
+    ecosystem: npm
+    default_branch: main
+defaults:
+    os: ubuntu-24.04
+    runtime: "26"
+    timeout_minutes: 30
+    memory: 8g
+    shm_size: 2g
+    pids_limit: 2048
+    mode: single
+    env:
+        CI: "true"
+        COREPACK_DEFAULT_TO_LATEST: "0"
+        COREPACK_ENABLE_AUTO_PIN: "0"
+        COREPACK_ENABLE_STRICT: "1"
+        DO_NOT_TRACK: "1"
+        NODE_OPTIONS: --max-old-space-size=6144
+        TURBO_TELEMETRY_DISABLED: "1"
+schedules:
+    - name: default
+      cron: 0 5 * * 1,3,5
+      timezone: UTC
+      branch: main
+      enabled: true
+      mode: single
+    - name: rolldown-preview
+      cron: 0 4 * * 1-5
+      timezone: UTC
+      branch: main
+      rolldown_ref: main
+      enabled: true
+      mode: single
+notifications:
+    discord:
+        webhook_url_env: DISCORD_WEBHOOK_URL
+        username: commitkin-ecosystem-ci (vite)
+suites:
+    analogjs: {}
+    astro: {}
+    histoire:
+        bulk: false
+    iles:
+        bulk: false
+    laravel: {}
+    marko: {}
+    module-federation: {}
+    netlify-vite-plugin: {}
+    nitro: {}
+    nuxt: {}
+    nx:
+        bulk: false
+    quasar: {}
+    qwik: {}
+    react-router: {}
+    seedcord: {}
+    storybook: {}
+    sveltekit: {}
+    tanstack-start: {}
+    unocss: {}
+    vike: {}
+    vinext: {}
+    vite-plugin-cloudflare: {}
+    vite-plugin-pwa: {}
+    vite-plugin-react: {}
+    vite-plugin-rsc: {}
+    vite-plugin-svelte: {}
+    vite-plugin-vue: {}
+    vite-setup-catalogue: {}
+    vitepress: {}
+    vitest: {}
+    vuepress: {}
+    waku: {}
+disabled_suites:
+    - _selftest
+    - hydrogen
+    - ladle
+    - one
+    - rakkas
+    - redwoodjs

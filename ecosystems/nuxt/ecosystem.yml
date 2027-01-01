@@ -1,0 +1,75 @@
+version: 1
+kind: ecosystem
+name: nuxt
+adapter: nuxt
+suites_dir: tests
+builds_dir: builds
+producer:
+    repo: nuxt/nuxt
+    ecosystem: npm
+    default_branch: 4.x
+defaults:
+    os: ubuntu-24.04
+    runtime: "24"
+    timeout_minutes: 30
+    memory: 8g
+    shm_size: 2g
+    pids_limit: 2048
+    mode: single
+    env:
+        CI: "true"
+        COREPACK_DEFAULT_TO_LATEST: "0"
+        COREPACK_ENABLE_AUTO_PIN: "0"
+        COREPACK_ENABLE_STRICT: "1"
+        DO_NOT_TRACK: "1"
+        NODE_OPTIONS: --max-old-space-size=6144
+        TURBO_TELEMETRY_DISABLED: "1"
+schedules:
+    - name: nuxt-4
+      cron: 0 5 * * 1,3,5
+      timezone: UTC
+      branch: 4.x
+      enabled: true
+      mode: single
+    - name: nuxt-5-main
+      cron: 0 7 * * 1,3,5
+      timezone: UTC
+      branch: main
+      enabled: true
+      mode: single
+notifications:
+    discord:
+        webhook_url_env: DISCORD_WEBHOOK_URL
+        username: commitkin-ecosystem-ci (nuxt)
+suites:
+    bridge: {}
+    cli: {}
+    content: {}
+    devtools: {}
+    docus: {}
+    elk: {}
+    example-layers-monorepo: {}
+    examples: {}
+    fonts: {}
+    i18n-module: {}
+    icon: {}
+    image: {}
+    module-builder: {}
+    npmx: {}
+    nuxt-com: {}
+    og-image: {}
+    pinia: {}
+    sanity-module: {}
+    scripts: {}
+    sitemap: {}
+    starter: {}
+    storybook: {}
+    tailwindcss: {}
+    test-utils: {}
+    ui: {}
+    vite-pwa: {}
+disabled_suites:
+    - _selftest
+    - antoine-zanardi-portfolio
+    - histoire
+    - werewolves-assistant

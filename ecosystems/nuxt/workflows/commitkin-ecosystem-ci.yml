@@ -1,0 +1,223 @@
+# Drop-in workflow for nuxt/nuxt (replaces nuxt/ecosystem-ci).
+# Preserves separate Nuxt 4 (4.x at 05:00 UTC) and Nuxt 5 (main at 07:00 UTC) schedules
+# and evaluates upstream `export const skip` major gating inside the worker.
+name: Commitkin Ecosystem CI
+
+on:
+  schedule:
+    - cron: "0 5 * * 1,3,5" # Nuxt 4 (4.x)
+    - cron: "0 7 * * 1,3,5" # Nuxt 5 (main)
+  workflow_dispatch:
+    inputs:
+      refType:
+        description: "Type of producer ref"
+        required: true
+        type: choice
+        options: [branch, tag, commit, release]
+        default: branch
+      ref:
+        description: "Producer ref or release version (4.x for Nuxt 4, main for Nuxt 5)"
+        required: true
+        type: string
+        default: 4.x
+      repo:
+        description: "Producer repository (owner/repo)"
+        required: true
+        type: string
+        default: nuxt/nuxt
+      suite:
+        description: "Suite to run ('-' runs all 26 active suites; major-gated suites skip cleanly)"
+        required: false
+        type: choice
+        default: "-"
+        options:
+          - "-"
+          - bridge
+          - cli
+          - content
+          - devtools
+          - docus
+          - elk
+          - example-layers-monorepo
+          - examples
+          - fonts
+          - i18n-module
+          - icon
+          - image
+          - module-builder
+          - npmx
+          - nuxt-com
+          - og-image
+          - pinia
+          - sanity-module
+          - scripts
+          - sitemap
+          - starter
+          - storybook
+          - tailwindcss
+          - test-utils
+          - ui
+          - vite-pwa
+      nitroRef:
+        description: "Optional Nitro companion branch/commit"
+        required: false
+        type: string
+      h3Ref:
+        description: "Optional H3 companion branch/commit"
+        required: false
+        type: string
+      nitroVersion:
+        description: "Optional Nitro nightly mode (v2 nightly, v3 nightly)"
+        required: false
+        type: string
+      mode:
+        description: "Execution mode (single or differential)"
+        required: false
+        type: choice
+        default: single
+        options: [single, differential]
+      sendDiscordReport:
+        description: "Send per-suite notifications to Discord"
+        required: false
+        type: boolean
+        default: false
+  repository_dispatch:
+    types: [ecosystem-ci]
+
+concurrency:
+  group: commitkin-ecosystem-nuxt-${{ github.event_name }}-${{ github.event.schedule || inputs.ref || github.event.client_payload.ref || '4.x' }}-${{ inputs.suite || github.event.client_payload.suite || 'all' }}
+  cancel-in-progress: ${{ github.event_name != 'schedule' }}
+
+permissions: {}
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      suites: ${{ steps.select.outputs.suites }}
+      ref_type: ${{ steps.select.outputs.ref_type }}
+      ref: ${{ steps.select.outputs.ref }}
+      repo: ${{ steps.select.outputs.repo }}
+      mode: ${{ steps.select.outputs.mode }}
+      nitro_ref: ${{ steps.select.outputs.nitro_ref }}
+      h3_ref: ${{ steps.select.outputs.h3_ref }}
+      nitro_version: ${{ steps.select.outputs.nitro_version }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: curl -fsSL https://app.commitkin.com/install.sh | sh
+      - id: select
+        env:
+          SCHED_CRON: ${{ github.event.schedule }}
+          INPUT_SUITE: ${{ inputs.suite || github.event.client_payload.suite || '-' }}
+          INPUT_REF_TYPE: ${{ inputs.refType || github.event.client_payload.refType || 'branch' }}
+          INPUT_REF: ${{ inputs.ref || github.event.client_payload.ref || '' }}
+          INPUT_REPO: ${{ inputs.repo || github.event.client_payload.repo || github.repository }}
+          INPUT_MODE: ${{ inputs.mode || github.event.client_payload.mode || 'single' }}
+          INPUT_NITRO_REF: ${{ inputs.nitroRef || github.event.client_payload.nitroRef || '' }}
+          INPUT_H3_REF: ${{ inputs.h3Ref || github.event.client_payload.h3Ref || '' }}
+          INPUT_NITRO_VER: ${{ inputs.nitroVersion || github.event.client_payload.nitroVersion || '' }}
+        run: |
+          if [ -z "$INPUT_REF" ]; then
+            if [ "$SCHED_CRON" = "0 7 * * 1,3,5" ]; then
+              INPUT_REF="main"
+            else
+              INPUT_REF="4.x"
+            fi
+          fi
+          if [ "$INPUT_SUITE" = "-" ] || [ -z "$INPUT_SUITE" ]; then
+            SUITES=$(commitkin ecosystem list --config .commitkin/ecosystem/ecosystem.yml --bulk --json | jq -c '[.suites[].name]')
+          else
+            SUITES=$(jq -cn --arg s "$INPUT_SUITE" '[$s]')
+          fi
+          echo "suites=$SUITES" >> "$GITHUB_OUTPUT"
+          echo "ref_type=$INPUT_REF_TYPE" >> "$GITHUB_OUTPUT"
+          echo "ref=$INPUT_REF" >> "$GITHUB_OUTPUT"
+          echo "repo=$INPUT_REPO" >> "$GITHUB_OUTPUT"
+          echo "mode=$INPUT_MODE" >> "$GITHUB_OUTPUT"
+          echo "nitro_ref=$INPUT_NITRO_REF" >> "$GITHUB_OUTPUT"
+          echo "h3_ref=$INPUT_H3_REF" >> "$GITHUB_OUTPUT"
+          echo "nitro_version=$INPUT_NITRO_VER" >> "$GITHUB_OUTPUT"
+
+  build-producer:
+    needs: plan
+    if: needs.plan.outputs.ref_type != 'release'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - run: curl -fsSL https://app.commitkin.com/install.sh | sh
+      - run: |
+          commitkin ecosystem build \
+            --config .commitkin/ecosystem/ecosystem.yml \
+            --repo "${{ needs.plan.outputs.repo }}" \
+            "--${{ needs.plan.outputs.ref_type }}" "${{ needs.plan.outputs.ref }}" \
+            --runtime docker \
+            --cache-dir "${{ runner.temp }}/commitkin-cache" \
+            --human
+      - uses: actions/upload-artifact@v4
+        with:
+          name: producer-artifact-cache
+          path: ${{ runner.temp }}/commitkin-cache/artifacts
+          retention-days: 1
+
+  test-ecosystem:
+    needs: [plan, build-producer]
+    if: always() && needs.plan.result == 'success' && (needs.build-producer.result == 'success' || needs.build-producer.result == 'skipped')
+    timeout-minutes: 30
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: ${{ fromJSON(needs.plan.outputs.suites) }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: curl -fsSL https://app.commitkin.com/install.sh | sh
+      - if: needs.plan.outputs.ref_type != 'release'
+        uses: actions/download-artifact@v4
+        with:
+          name: producer-artifact-cache
+          path: ${{ runner.temp }}/commitkin-cache/artifacts
+      - name: Run downstream suite (no secrets exposed)
+        run: |
+          set +e
+          commitkin ecosystem run "${{ matrix.suite }}" \
+            --config .commitkin/ecosystem/ecosystem.yml \
+            --repo "${{ needs.plan.outputs.repo }}" \
+            "--${{ needs.plan.outputs.ref_type }}" "${{ needs.plan.outputs.ref }}" \
+            ${NITRO_REF:+--nitro-ref "$NITRO_REF"} \
+            ${H3_REF:+--h3-ref "$H3_REF"} \
+            ${NITRO_VER:+--nitro-version "$NITRO_VER"} \
+            --mode "${{ needs.plan.outputs.mode }}" \
+            --runtime docker \
+            --cache-dir "${{ runner.temp }}/commitkin-cache" \
+            --json > "${{ runner.temp }}/suite-report.json"
+          code=$?
+          commitkin ecosystem report --file "${{ runner.temp }}/suite-report.json" --format summary --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          exit $code
+        env:
+          NITRO_REF: ${{ needs.plan.outputs.nitro_ref }}
+          H3_REF: ${{ needs.plan.outputs.h3_ref }}
+          NITRO_VER: ${{ needs.plan.outputs.nitro_version }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: report-${{ matrix.suite }}
+          path: ${{ runner.temp }}/suite-report.json
+          retention-days: 7
+      - name: Send Discord notification (isolated from untrusted execution)
+        if: always() && (inputs.sendDiscordReport || github.event_name == 'schedule')
+        run: |
+          commitkin ecosystem report \
+            --file "${{ runner.temp }}/suite-report.json" \
+            --format human \
+            --discord \
+            --workflow-name "${{ github.workflow }} (${{ needs.plan.outputs.ref }})" \
+            --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}

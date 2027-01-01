@@ -154,7 +154,7 @@ jobs:
         run: |
           set +e
           commitkin ecosystem run "${{ matrix.suite }}" \
-            --config commitkin.ecosystem.yml \
+            --config .commitkin/ecosystem/ecosystem.yml \
             --repo "${{ needs.authorize.outputs.head_repo }}" \
             --commit "${{ needs.authorize.outputs.head_sha }}" \
             --mode single \

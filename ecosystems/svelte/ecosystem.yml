@@ -1,0 +1,64 @@
+version: 1
+kind: ecosystem
+name: svelte
+adapter: svelte
+suites_dir: tests
+builds_dir: builds
+producer:
+    repo: sveltejs/svelte
+    ecosystem: npm
+    default_branch: main
+defaults:
+    os: ubuntu-24.04
+    runtime: "26"
+    timeout_minutes: 30
+    memory: 8g
+    shm_size: 2g
+    pids_limit: 2048
+    mode: single
+    env:
+        CI: "true"
+        COREPACK_DEFAULT_TO_LATEST: "0"
+        COREPACK_ENABLE_AUTO_PIN: "0"
+        COREPACK_ENABLE_STRICT: "1"
+        DO_NOT_TRACK: "1"
+        NODE_OPTIONS: --max-old-space-size=6144
+        TURBO_TELEMETRY_DISABLED: "1"
+schedules:
+    - name: default
+      cron: 0 5 * * 1,3,5
+      timezone: UTC
+      branch: main
+      enabled: true
+      mode: single
+notifications:
+    discord:
+        webhook_url_env: DISCORD_WEBHOOK_URL
+        username: commitkin-ecosystem-ci (svelte)
+suites:
+    bits-ui: {}
+    eslint-plugin-svelte: {}
+    language-tools: {}
+    layerchart: {}
+    mdsvex: {}
+    melt-ui: {}
+    prettier-plugin-svelte: {}
+    rollup-plugin-svelte: {}
+    shadcn-svelte: {}
+    skeleton: {}
+    storybook:
+        runtime: "24"
+    sv: {}
+    svelte-eslint-parser: {}
+    svelte-loader:
+        runtime: "24"
+    svelte-preprocess: {}
+    sveltekit-build: {}
+    sveltekit-dev: {}
+    sveltia-cms:
+        timeout_minutes: 60
+    vite-plugin-svelte: {}
+disabled_suites:
+    - _carbon-components-svelte
+    - _histoire
+    - _selftest

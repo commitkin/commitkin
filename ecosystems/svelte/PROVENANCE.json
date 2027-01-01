@@ -1,0 +1,178 @@
+{
+  "version": 1,
+  "ecosystem": "svelte",
+  "adapter": "svelte",
+  "source_repo": "sveltejs/svelte-ecosystem-ci",
+  "pinned_commit": "277890a4b14dbfc27298bc9cd1e7d1a4220f236c",
+  "producer_repo": "sveltejs/svelte",
+  "license": "LICENSE",
+  "active_suites": [
+    "bits-ui",
+    "eslint-plugin-svelte",
+    "language-tools",
+    "layerchart",
+    "mdsvex",
+    "melt-ui",
+    "prettier-plugin-svelte",
+    "rollup-plugin-svelte",
+    "shadcn-svelte",
+    "skeleton",
+    "storybook",
+    "sv",
+    "svelte-eslint-parser",
+    "svelte-loader",
+    "svelte-preprocess",
+    "sveltekit-build",
+    "sveltekit-dev",
+    "sveltia-cms",
+    "vite-plugin-svelte"
+  ],
+  "bulk_suites": [
+    "bits-ui",
+    "eslint-plugin-svelte",
+    "language-tools",
+    "layerchart",
+    "mdsvex",
+    "melt-ui",
+    "prettier-plugin-svelte",
+    "rollup-plugin-svelte",
+    "shadcn-svelte",
+    "skeleton",
+    "storybook",
+    "sv",
+    "svelte-eslint-parser",
+    "svelte-loader",
+    "svelte-preprocess",
+    "sveltekit-build",
+    "sveltekit-dev",
+    "sveltia-cms",
+    "vite-plugin-svelte"
+  ],
+  "disabled_suites": [
+    "_carbon-components-svelte",
+    "_histoire",
+    "_selftest"
+  ],
+  "files": [
+    {
+      "path": "LICENSE",
+      "sha256": "9d3fc3655d8b7aa650bb62f5a419c653bdd2060151a0659b08a84c62103b767f",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "builds/language-tools.ts",
+      "sha256": "68881432c0e8ff21ae8385ab5247a5bc2a972e6409ad574f0df754bec2d633b1",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "builds/rollup-plugin-svelte.ts",
+      "sha256": "4619e3d9da6791a6415e55fbdd86c6d2bdc134e27f461f89db05eb5737324853",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "builds/sveltekit.ts",
+      "sha256": "cbd86cd9355799629f021985ad5d12ac954e6f2a328857e4dc35fbbb462be458",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "builds/vite-plugin-svelte.ts",
+      "sha256": "a2267c8caca0de34dfd0991229ed7910165aa7ef2e21de5e0abed0351839d0e8",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/bits-ui.ts",
+      "sha256": "e7c10e9bd2233223a9460ad581b1e814703e2fa98f2937a80b91806fbcd3cbb5",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/eslint-plugin-svelte.ts",
+      "sha256": "5d3f22392c54dbf7be07d4e00495a8079b8a32c783c8e8ca1f41c3a0369145f5",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/language-tools.ts",
+      "sha256": "d790d96afafd84978eef18fabfd08e9ecec2bdc1a25da98443bf5c4cba80afea",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/layerchart.ts",
+      "sha256": "2660e3b93f4267208743d57fb3f3f33911e6d6adbf0c0e19d34ac6d149baac13",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/mdsvex.ts",
+      "sha256": "1d37b0ecbed9d94b0ebdee4291781616becc27838a66b18ceb8dcb394044aec8",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/melt-ui.ts",
+      "sha256": "dd0abc516a3b39087136b134ea7d16f1c4a955c4742a4ed55f5d809a82117a0b",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/prettier-plugin-svelte.ts",
+      "sha256": "81e94f866dacb67b4633c79153053ad37056d9d721b3a9973aa956428102aee7",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/rollup-plugin-svelte.ts",
+      "sha256": "f7eb57e1a1088d84e55fbffeaa17f9c6b383968cdcfe607ee8701811d072fee6",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/shadcn-svelte.ts",
+      "sha256": "e43fc8ebeb84c56f1c56614c79ade022165809fab3f14e5e75787a2301cf3bfa",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/skeleton.ts",
+      "sha256": "ee792390e4ee10fb20e9797f82c772cd599473dca7a26a71f39118f2b55f360e",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/storybook.ts",
+      "sha256": "7e3236aa6b1219e5bb1952eb996d3e86d23f5f80746ee43f3eb6a986237e61dc",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/sv.ts",
+      "sha256": "c7d8dd6ff0e2eb0b23e486a0333815bf7bfa4a7fa05b3bbb20c12119d29fd4fe",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/svelte-eslint-parser.ts",
+      "sha256": "7e7f79ea4a175bb3844acf42426f67a14030aa1f9722b86c9badea63a357897c",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/svelte-loader.ts",
+      "sha256": "5f38d29b8d97826f8db2f825bc0e70ef1e8c288bd16d678dea555e16489f04ed",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/svelte-preprocess.ts",
+      "sha256": "309d4c157b60e52971f07c770fe44ed4c406dda2e8d4e3a4e8f47ad548a90f02",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/sveltekit-build.ts",
+      "sha256": "687460b588809cee34ceeb77397532a703182113a95879f39da84da044519f92",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/sveltekit-dev.ts",
+      "sha256": "46bd5606fc05b1aae9d1ffbf22b10bfd96a1ef3a26c883e305bd763ded21a449",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/sveltia-cms.ts",
+      "sha256": "93b865a52cd941a3a33ba5255ae4d396627b9128080724d47a452408ebf456ba",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/vite-plugin-svelte.ts",
+      "sha256": "709f8db9d74b81b2107cb55a830ff1db6ecd477c1dc0cfd58b31160b9a1c47d3",
+      "reuse_status": "byte_identical"
+    }
+  ]
+}

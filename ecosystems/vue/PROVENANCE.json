@@ -1,0 +1,136 @@
+{
+  "version": 1,
+  "ecosystem": "vue",
+  "adapter": "vue",
+  "source_repo": "vuejs/ecosystem-ci",
+  "pinned_commit": "0196c3c8fa10dd6dc7ef0a73626ee75137b4cf86",
+  "producer_repo": "vuejs/core",
+  "license": "LICENSE",
+  "active_suites": [
+    "language-tools",
+    "nuxt",
+    "pinia",
+    "primevue",
+    "quasar",
+    "radix-vue",
+    "router",
+    "test-utils",
+    "vant",
+    "vite-plugin-vue",
+    "vitepress",
+    "vue-i18n",
+    "vue-macros",
+    "vue-simple-compiler",
+    "vuetify",
+    "vueuse"
+  ],
+  "bulk_suites": [
+    "language-tools",
+    "nuxt",
+    "pinia",
+    "primevue",
+    "quasar",
+    "radix-vue",
+    "router",
+    "test-utils",
+    "vant",
+    "vite-plugin-vue",
+    "vitepress",
+    "vue-i18n",
+    "vue-macros",
+    "vue-simple-compiler",
+    "vuetify",
+    "vueuse"
+  ],
+  "disabled_suites": [
+    "_selftest",
+    "naive-ui"
+  ],
+  "files": [
+    {
+      "path": "LICENSE",
+      "sha256": "5efbc709efb63945aa82f3f074d763f9b5ab6062b28093996e5a8c7dd2b64b5d",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/language-tools.ts",
+      "sha256": "8fec36afcf29ac58c63b14219dd1fecfe2de38e8f12b73a7272e147ed4cac7a7",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/nuxt.ts",
+      "sha256": "032270073c085cdca26975b7e80f888bed13e8d5a2a3ea2368a35d0e94975299",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/pinia.ts",
+      "sha256": "588b0f690dc33dd96dc1bca6a923f0295fbe2a073fd30fe90323bb1230a3d5e2",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/primevue.ts",
+      "sha256": "7d871753e535907085145491ab6066726fd83eeead0d7bac0c2d943483bab331",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/quasar.ts",
+      "sha256": "57c8e6dcfb76d1b164b88f40982883491270db598d2ae8df10750a105ce61cf4",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/radix-vue.ts",
+      "sha256": "403366ccb1b55204f5dc2664a45ad529aae705a86796f6f6840bd4a185a8be1b",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/router.ts",
+      "sha256": "c7e2f6f9d7a7ce4f8c012e1b920d86d58594b609caea896f8ef105b40d27daac",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/test-utils.ts",
+      "sha256": "6f304b2d2d307953f0ec5a0d1143e92cfb52021e50aabc2885a66e3ca393fe13",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/vant.ts",
+      "sha256": "0ace517d7dab71c01323463cb29d6d883fabfe32c752369fa0a48872e6d85089",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/vite-plugin-vue.ts",
+      "sha256": "88baabe6ffed96426210c71f299bfce6eed7b4ecb516484ec0d480a73958dcfc",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/vitepress.ts",
+      "sha256": "e2437287793c08bdd7e4833c0b1f18021ae722d3c80058e237bc28a3cba2ab99",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/vue-i18n.ts",
+      "sha256": "2c524df7c66075910cb2f58c5da7b8d5c505324c81d08e9f698cd1a5f2a22d93",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/vue-macros.ts",
+      "sha256": "9f1cced5302830de657c851c6904ef1351a79bbbba65da219a2fabf1d12f540e",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/vue-simple-compiler.ts",
+      "sha256": "63caf6a91f3cfca77420fb3e25319ddaef1eaf5bf5ec4fcf5f39f69e47935a90",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/vuetify.ts",
+      "sha256": "baa15806d43b9fe2e1f3afa7d52a542cca797c6c010e5a1d993d56dd40dac8d7",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/vueuse.ts",
+      "sha256": "6b289e287b46399924ea187c52309ea6f877bf5abdbe31efb2c1eedf63e6bfdf",
+      "reuse_status": "byte_identical"
+    }
+  ]
+}

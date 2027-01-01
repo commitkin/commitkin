@@ -122,6 +122,8 @@ func verdictEmoji(verdict string) string {
 	switch verdict {
 	case "passed", "fixed_downstream_failure":
 		return ":white_check_mark:"
+	case "skipped":
+		return ":fast_forward:"
 	case "confirmed_regression", "build_regression", "existing_downstream_failure", "dependency_resolution_failure":
 		return ":x:"
 	case "timeout":

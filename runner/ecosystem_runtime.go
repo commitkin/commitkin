@@ -4,12 +4,13 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	_ "embed"
+	"embed"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -22,34 +23,35 @@ import (
 //go:embed assets/ecosystem/Dockerfile.ubuntu24
 var ecosystemDockerfileUbuntu24 []byte
 
-//go:embed assets/ecosystem/driver.mjs
-var ecosystemDriverScript []byte
+//go:embed assets/ecosystem/compat/* assets/ecosystem/compat/adapters/*
+var ecosystemCompatFS embed.FS
 
-type ecosystemDriverSpec struct {
-	Action           string                                   `json:"action"`
-	RepoDir          string                                   `json:"repo_dir"`
-	Workdir          string                                   `json:"workdir,omitempty"`
-	PackageManager   string                                   `json:"package_manager,omitempty"`
-	FrozenInstall    bool                                     `json:"frozen_install,omitempty"`
-	InstallCommands  []string                                 `json:"install_commands,omitempty"`
-	BeforeInstall    []string                                 `json:"before_install,omitempty"`
-	BeforeBuild      []string                                 `json:"before_build,omitempty"`
-	BuildCommands    []string                                 `json:"build_commands,omitempty"`
-	Build            []string                                 `json:"build,omitempty"`
-	BeforeTest       []string                                 `json:"before_test,omitempty"`
-	Test             []string                                 `json:"test,omitempty"`
-	Verify           bool                                     `json:"verify,omitempty"`
-	VerifyCommands   []string                                 `json:"verify_commands,omitempty"`
-	Env              map[string]string                        `json:"env,omitempty"`
-	ExpectedPackages map[string]ecosystemExpectedPackageProof `json:"expected_packages,omitempty"`
-}
-
-type ecosystemExpectedPackageProof struct {
-	Mode            string            `json:"mode"` // "local" or "release"
-	Version         string            `json:"version,omitempty"`
-	Dir             string            `json:"dir,omitempty"`
-	Digests         map[string]string `json:"digests,omitempty"`
-	StrictAllCopies bool              `json:"strict_all_copies,omitempty"`
+type ecosystemWorkerSpec struct {
+	Action                 string            `json:"action"` // "plan_suite", "build_producer", "run_suite"
+	Adapter                string            `json:"adapter"`
+	Suite                  string            `json:"suite,omitempty"`
+	StagedDir              string            `json:"staged_dir"`
+	Workspace              string            `json:"workspace"`
+	ProducerRepo           string            `json:"producer_repo,omitempty"`
+	ProducerBranch         string            `json:"producer_branch,omitempty"`
+	ProducerTag            string            `json:"producer_tag,omitempty"`
+	ProducerCommit         string            `json:"producer_commit,omitempty"`
+	ProducerMajor          int               `json:"producer_major,omitempty"`
+	ProducerVersion        string            `json:"producer_version,omitempty"`
+	ProducerHostDir        string            `json:"producer_host_dir,omitempty"`
+	PrebuiltProducerDir    string            `json:"prebuilt_producer_dir,omitempty"`
+	PrebuiltProducerSource string            `json:"prebuilt_producer_source,omitempty"`
+	Release                string            `json:"release,omitempty"`
+	PRNew                  string            `json:"pr_new,omitempty"`
+	Local                  bool              `json:"local,omitempty"`
+	Verify                 bool              `json:"verify,omitempty"`
+	NoRegistry             bool              `json:"no_registry,omitempty"`
+	RolldownRef            string            `json:"rolldown_ref,omitempty"`
+	NitroRef               string            `json:"nitro_ref,omitempty"`
+	H3Ref                  string            `json:"h3_ref,omitempty"`
+	NitroVersion           string            `json:"nitro_version,omitempty"`
+	PinnedRevisions        map[string]string `json:"pinned_revisions,omitempty"`
+	Env                    map[string]string `json:"env,omitempty"`
 }
 
 type ecosystemPhaseResult struct {
@@ -74,28 +76,47 @@ type ecosystemPackageVerification struct {
 	ExpectedMode    string                      `json:"expected_mode"`
 	ExpectedVersion string                      `json:"expected_version,omitempty"`
 	ExpectedDir     string                      `json:"expected_dir,omitempty"`
+	ExpectedURL     string                      `json:"expected_url,omitempty"`
 	ExpectedDigests map[string]string           `json:"expected_digests,omitempty"`
 	ResolvedCopies  []ecosystemPackageCopyProof `json:"resolved_copies,omitempty"`
 	Verified        bool                        `json:"verified"`
 }
 
 type ecosystemVerificationResult struct {
-	Checked  bool                                    `json:"checked"`
-	Verified bool                                    `json:"verified"`
-	Packages map[string]ecosystemPackageVerification `json:"packages,omitempty"`
-	Errors   []string                                `json:"errors,omitempty"`
+	Checked          bool                                    `json:"checked"`
+	Verified         bool                                    `json:"verified"`
+	LockfileVerified bool                                    `json:"lockfile_verified"`
+	Packages         map[string]ecosystemPackageVerification `json:"packages,omitempty"`
+	Errors           []string                                `json:"errors,omitempty"`
 }
 
-type ecosystemDriverResult struct {
-	Mode                  string                      `json:"mode"`
+type ecosystemWorkerResult struct {
+	Action                string                      `json:"action"`
+	Adapter               string                      `json:"adapter"`
+	Suite                 string                      `json:"suite,omitempty"`
 	Status                string                      `json:"status"`
+	Skipped               bool                        `json:"skipped,omitempty"`
+	SkipReason            string                      `json:"skip_reason,omitempty"`
 	FailedPhase           string                      `json:"failed_phase,omitempty"`
 	Error                 string                      `json:"error,omitempty"`
 	PackageManager        string                      `json:"package_manager,omitempty"`
 	PackageManagerVersion string                      `json:"package_manager_version,omitempty"`
 	NodeVersion           string                      `json:"node_version,omitempty"`
+	ProducerMajor         int                         `json:"producer_major,omitempty"`
+	ProducerVersion       string                      `json:"producer_version,omitempty"`
+	ProducerSource        string                      `json:"producer_source,omitempty"`
+	ProducerDir           string                      `json:"producer_dir,omitempty"`
+	ProducerRelease       string                      `json:"producer_release,omitempty"`
+	ProducerPRNew         string                      `json:"producer_pr_new,omitempty"`
+	DownstreamRepo        string                      `json:"downstream_repo,omitempty"`
+	ResolvedRevisions     map[string]string           `json:"resolved_revisions,omitempty"`
+	OverridesApplied      map[string]string           `json:"overrides_applied,omitempty"`
+	CompanionsBuilt       []string                    `json:"companions_built,omitempty"`
+	CommandsExecuted      []string                    `json:"commands_executed,omitempty"`
 	Phases                []ecosystemPhaseResult      `json:"phases,omitempty"`
 	Verification          ecosystemVerificationResult `json:"verification"`
+	ExpectedFailureReason string                      `json:"expected_failure_reason,omitempty"`
+	DisableWorkflow       any                         `json:"disable_workflow,omitempty"`
 	TimedOut              bool                        `json:"timed_out,omitempty"`
 	DurationMS            int64                       `json:"duration_ms"`
 }
@@ -196,9 +217,10 @@ type ecosystemExecRequest struct {
 	ShmSize      string
 	PidsLimit    int
 	CPUs         float64
-	WorkHostDir  string // mounted at /work in docker
-	ArtifactsDir string // mounted at /artifacts in docker (optional)
-	Spec         ecosystemDriverSpec
+	StagedDir    string // producer snapshot directory containing tests/ and builds/ (mounted :ro at /staged)
+	WorkHostDir  string // ephemeral workspace directory (mounted :rw at /work)
+	ArtifactsDir string // optional prebuilt producer artifact dir (mounted :rw at /artifacts)
+	Spec         ecosystemWorkerSpec
 	LogWriter    io.Writer
 }
 
@@ -218,7 +240,32 @@ func (r *ecosystemRuntimeRunner) ensureSharedCacheDirs() (map[string]string, err
 	return dirs, nil
 }
 
-func (r *ecosystemRuntimeRunner) run(ctx context.Context, req ecosystemExecRequest) (ecosystemDriverResult, error) {
+func extractCompatLayer(dstDir string) error {
+	return fs.WalkDir(ecosystemCompatFS, "assets/ecosystem/compat", func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel := strings.TrimPrefix(p, "assets/ecosystem/compat")
+		rel = strings.TrimPrefix(rel, "/")
+		if rel == "" {
+			return os.MkdirAll(dstDir, 0755)
+		}
+		target := filepath.Join(dstDir, filepath.FromSlash(rel))
+		if d.IsDir() {
+			return os.MkdirAll(target, 0755)
+		}
+		data, err := ecosystemCompatFS.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		if err := os.MkdirAll(filepath.Dir(target), 0755); err != nil {
+			return err
+		}
+		return os.WriteFile(target, data, 0644)
+	})
+}
+
+func (r *ecosystemRuntimeRunner) run(ctx context.Context, req ecosystemExecRequest) (ecosystemWorkerResult, error) {
 	started := time.Now()
 	if req.Timeout <= 0 {
 		req.Timeout = 30 * time.Minute
@@ -228,46 +275,65 @@ func (r *ecosystemRuntimeRunner) run(ctx context.Context, req ecosystemExecReque
 
 	cacheDirs, err := r.ensureSharedCacheDirs()
 	if err != nil {
-		return ecosystemDriverResult{Status: "infra_failure", Error: err.Error()}, err
+		return ecosystemWorkerResult{Status: "infra_failure", Error: err.Error()}, err
 	}
 
 	ioDir, err := os.MkdirTemp("", "commitkin-eco-io-*")
 	if err != nil {
-		return ecosystemDriverResult{Status: "infra_failure", Error: err.Error()}, err
+		return ecosystemWorkerResult{Status: "infra_failure", Error: err.Error()}, err
 	}
 	defer os.RemoveAll(ioDir)
 	_ = os.Chmod(ioDir, 0755)
 
+	compatDir := filepath.Join(ioDir, "compat")
 	inDir := filepath.Join(ioDir, "in")
 	outDir := filepath.Join(ioDir, "out")
+	if err := extractCompatLayer(compatDir); err != nil {
+		return ecosystemWorkerResult{Status: "infra_failure", Error: err.Error()}, err
+	}
 	if err := os.MkdirAll(inDir, 0755); err != nil {
-		return ecosystemDriverResult{Status: "infra_failure", Error: err.Error()}, err
+		return ecosystemWorkerResult{Status: "infra_failure", Error: err.Error()}, err
 	}
 	if err := os.MkdirAll(outDir, 0777); err != nil {
-		return ecosystemDriverResult{Status: "infra_failure", Error: err.Error()}, err
+		return ecosystemWorkerResult{Status: "infra_failure", Error: err.Error()}, err
 	}
 	_ = os.Chmod(outDir, 0777)
 
-	driverHostPath := filepath.Join(inDir, "driver.mjs")
-	if err := os.WriteFile(driverHostPath, ecosystemDriverScript, 0644); err != nil {
-		return ecosystemDriverResult{Status: "infra_failure", Error: err.Error()}, err
-	}
-	specHostPath := filepath.Join(inDir, "spec.json")
-	specBytes, err := json.MarshalIndent(req.Spec, "", "  ")
-	if err != nil {
-		return ecosystemDriverResult{Status: "infra_failure", Error: err.Error()}, err
-	}
-	if err := os.WriteFile(specHostPath, specBytes, 0644); err != nil {
-		return ecosystemDriverResult{Status: "infra_failure", Error: err.Error()}, err
+	spec := req.Spec
+	if r.mode == "docker" {
+		spec.StagedDir = "/staged"
+		spec.Workspace = "/work/workspace"
+	} else {
+		spec.StagedDir = req.StagedDir
+		spec.Workspace = filepath.Join(req.WorkHostDir, "workspace")
 	}
 
+	specHostPath := filepath.Join(inDir, "spec.json")
+	specBytes, err := json.MarshalIndent(spec, "", "  ")
+	if err != nil {
+		return ecosystemWorkerResult{Status: "infra_failure", Error: err.Error()}, err
+	}
+	if err := os.WriteFile(specHostPath, specBytes, 0644); err != nil {
+		return ecosystemWorkerResult{Status: "infra_failure", Error: err.Error()}, err
+	}
 	resultHostPath := filepath.Join(outDir, "result.json")
 
 	var cmd *exec.Cmd
 	var containerName string
 	if r.mode == "host" {
-		cmd = exec.CommandContext(runCtx, "node", driverHostPath, specHostPath, resultHostPath)
+		loaderPath := filepath.Join(compatDir, "loader.mjs")
+		runtimePath := filepath.Join(compatDir, "runtime.ts")
+		cmd = exec.CommandContext(runCtx, "node",
+			"--experimental-strip-types",
+			"--disable-warning=ExperimentalWarning",
+			"--import", loaderPath,
+			runtimePath,
+			specHostPath,
+			resultHostPath,
+		)
 		cmd.Env = append(filteredHostEnv(),
+			"COMMITKIN_COMPAT_DIR="+compatDir,
+			"COMMITKIN_STAGED_DIR="+req.StagedDir,
 			"PNPM_STORE_DIR="+cacheDirs["pnpm"],
 			"YARN_CACHE_FOLDER="+cacheDirs["yarn"],
 			"NPM_CONFIG_CACHE="+cacheDirs["npm"],
@@ -277,7 +343,7 @@ func (r *ecosystemRuntimeRunner) run(ctx context.Context, req ecosystemExecReque
 	} else {
 		image, err := r.ensureDockerImage(runCtx, req.NodeMajor)
 		if err != nil {
-			return ecosystemDriverResult{Status: "infra_failure", Error: err.Error(), DurationMS: time.Since(started).Milliseconds()}, err
+			return ecosystemWorkerResult{Status: "infra_failure", Error: err.Error(), DurationMS: time.Since(started).Milliseconds()}, err
 		}
 		containerName = fmt.Sprintf("commitkin-eco-%d-%s", time.Now().UnixNano(), sanitizeDockerName(req.Label))
 		args := []string{
@@ -299,9 +365,11 @@ func (r *ecosystemRuntimeRunner) run(ctx context.Context, req ecosystemExecReque
 		if req.CPUs > 0 {
 			args = append(args, fmt.Sprintf("--cpus=%.2f", req.CPUs))
 		}
-		// Mount ephemeral per-run workspace, artifacts, I/O, and persistent PM/browser caches.
 		args = append(args,
+			"-e", "COMMITKIN_COMPAT_DIR=/compat",
+			"-e", "COMMITKIN_STAGED_DIR=/staged",
 			"-v", req.WorkHostDir+":/work:rw",
+			"-v", compatDir+":/compat:ro",
 			"-v", inDir+":/in:ro",
 			"-v", outDir+":/out:rw",
 			"-v", cacheDirs["pnpm"]+":/cache/pnpm:rw",
@@ -310,12 +378,21 @@ func (r *ecosystemRuntimeRunner) run(ctx context.Context, req ecosystemExecReque
 			"-v", cacheDirs["corepack"]+":/cache/corepack:rw",
 			"-v", cacheDirs["playwright"]+":/cache/playwright:rw",
 		)
+		if req.StagedDir != "" {
+			args = append(args, "-v", req.StagedDir+":/staged:ro")
+		}
 		if req.ArtifactsDir != "" {
 			args = append(args, "-v", req.ArtifactsDir+":/artifacts:rw")
 		}
 		args = append(args,
 			image,
-			"node", "/in/driver.mjs", "/in/spec.json", "/out/result.json",
+			"node",
+			"--experimental-strip-types",
+			"--disable-warning=ExperimentalWarning",
+			"--import", "/compat/loader.mjs",
+			"/compat/runtime.ts",
+			"/in/spec.json",
+			"/out/result.json",
 		)
 		cmd = exec.CommandContext(runCtx, "docker", args...)
 	}
@@ -334,11 +411,10 @@ func (r *ecosystemRuntimeRunner) run(ctx context.Context, req ecosystemExecReque
 
 	runErr := cmd.Run()
 	if containerName != "" && runCtx.Err() != nil {
-		// Guarantee container cleanup on timeout or user cancellation.
 		_ = exec.Command("docker", "rm", "-f", containerName).Run()
 	}
 
-	var res ecosystemDriverResult
+	var res ecosystemWorkerResult
 	if data, err := os.ReadFile(resultHostPath); err == nil {
 		_ = json.Unmarshal(data, &res)
 	}
@@ -358,7 +434,7 @@ func (r *ecosystemRuntimeRunner) run(ctx context.Context, req ecosystemExecReque
 	if res.Status == "" {
 		if runErr != nil {
 			res.Status = "infra_failure"
-			res.Error = fmt.Sprintf("driver exited without result: %v (%s)", runErr, tailString(logBuf.String(), 2048))
+			res.Error = fmt.Sprintf("worker exited without result: %v (%s)", runErr, tailString(logBuf.String(), 2048))
 		} else {
 			res.Status = "passed"
 		}
@@ -366,8 +442,6 @@ func (r *ecosystemRuntimeRunner) run(ctx context.Context, req ecosystemExecReque
 	return res, nil
 }
 
-// filteredHostEnv strips sensitive tokens/secrets before launching untrusted
-// host-mode test processes.
 func filteredHostEnv() []string {
 	var out []string
 	for _, kv := range os.Environ() {

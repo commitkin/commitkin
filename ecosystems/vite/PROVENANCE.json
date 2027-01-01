@@ -1,0 +1,264 @@
+{
+  "version": 1,
+  "ecosystem": "vite",
+  "adapter": "vite",
+  "source_repo": "vitejs/vite-ecosystem-ci",
+  "pinned_commit": "d476c356210268ca6ebc4fe50a383851641d3507",
+  "producer_repo": "vitejs/vite",
+  "license": "LICENSE",
+  "active_suites": [
+    "analogjs",
+    "astro",
+    "histoire",
+    "iles",
+    "laravel",
+    "marko",
+    "module-federation",
+    "netlify-vite-plugin",
+    "nitro",
+    "nuxt",
+    "nx",
+    "quasar",
+    "qwik",
+    "react-router",
+    "seedcord",
+    "storybook",
+    "sveltekit",
+    "tanstack-start",
+    "unocss",
+    "vike",
+    "vinext",
+    "vite-plugin-cloudflare",
+    "vite-plugin-pwa",
+    "vite-plugin-react",
+    "vite-plugin-rsc",
+    "vite-plugin-svelte",
+    "vite-plugin-vue",
+    "vite-setup-catalogue",
+    "vitepress",
+    "vitest",
+    "vuepress",
+    "waku"
+  ],
+  "bulk_suites": [
+    "analogjs",
+    "astro",
+    "laravel",
+    "marko",
+    "module-federation",
+    "netlify-vite-plugin",
+    "nitro",
+    "nuxt",
+    "quasar",
+    "qwik",
+    "react-router",
+    "seedcord",
+    "storybook",
+    "sveltekit",
+    "tanstack-start",
+    "unocss",
+    "vike",
+    "vinext",
+    "vite-plugin-cloudflare",
+    "vite-plugin-pwa",
+    "vite-plugin-react",
+    "vite-plugin-rsc",
+    "vite-plugin-svelte",
+    "vite-plugin-vue",
+    "vite-setup-catalogue",
+    "vitepress",
+    "vitest",
+    "vuepress",
+    "waku"
+  ],
+  "disabled_suites": [
+    "_selftest",
+    "hydrogen",
+    "ladle",
+    "one",
+    "rakkas",
+    "redwoodjs"
+  ],
+  "files": [
+    {
+      "path": "LICENSE",
+      "sha256": "4bd9879f92515c6ec92c955d25ff888771cd3ee3551b24c73d3bcb5945148973",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "builds/vite-plugin-react.ts",
+      "sha256": "9bc5ee8d180127f8b5376b1962fd34707b4223a26593dfabff91ccaf35c8252e",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "builds/vite-plugin-svelte.ts",
+      "sha256": "ef9d63c991d4415686c5610210955641b687d7eee935872a88e10da4866bf614",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "builds/vite-plugin-vue.ts",
+      "sha256": "36554536496f72aa3a1fb322a07f4c2b286fd58814b1ca8b86485bc59ad85d8f",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/analogjs.ts",
+      "sha256": "0885e4a6d4acd35ed86a88beef9dd8257fcaa5b9e1b7f434ec12576b6e58e7ce",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/astro.ts",
+      "sha256": "e268296406cac7b91594492c062fc905d7291a279e823982105e59c78ab07707",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/histoire.ts",
+      "sha256": "12f956f98be4cb42cc1af9888d5452d3a4a28a3582b7c1000cca379d3f7048bb",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/iles.ts",
+      "sha256": "4c3be5896a66ab7c7f99af67c8e8e0b8119d94ac7f527ac10aa7dfc30e77e5ec",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/laravel.ts",
+      "sha256": "e70525d97e1085ca94fd32b27b2e9923a38785219ac5070287e58d4509d75bef",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/marko.ts",
+      "sha256": "651c49f0ad8a7442194effa68c8a0d1167356e06353d184729e61961300ebc9b",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/module-federation.ts",
+      "sha256": "0484406652849e5e3e83b427cb6eb3085cce6a4f190945f766250cc96d12c865",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/netlify-vite-plugin.ts",
+      "sha256": "7e077250cb0b695aa9e6ba53fdbc4cdce468632bfc1f5d59b808ac281fe1cd92",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/nitro.ts",
+      "sha256": "77910a8c8377abbc2433f7a29e96c2a1d9ca769e2c9dfb6050498e9bd4eb0602",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/nuxt.ts",
+      "sha256": "ba9ec26692caa54429a09c3edcbe7777cd6c2e2c5829e9efe0c10e7021a4c47a",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/nx.ts",
+      "sha256": "17e1385e43bdee89a8cf378c0facb3c8eeaa1c05c7868095d2ea339cf4559441",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/quasar.ts",
+      "sha256": "367c4e63c3d082896c055649d12fafcfe56b5ae8df321c79a7b138a7065fa1db",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/qwik.ts",
+      "sha256": "4f22970dca07a59e5d10dc6f44e61036820eb01c4a911530e8e086912624bdae",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/react-router.ts",
+      "sha256": "aec8cc7f18e03ea78433fa7dd3bbf838758e8e98579ad7356e22a57743e82877",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/seedcord.ts",
+      "sha256": "3664c7c654445f89e0c03dfe3018a67aab647763eb0a842a52eaa0d60bad9620",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/storybook.ts",
+      "sha256": "e94b71de7f8afa64a5f64d8eedfff8250f89b447fcd9331e7c7bf44a648386ff",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/sveltekit.ts",
+      "sha256": "748f816c722bc6814f2b518cc5d67ecbf8ed9ba6cfccafdbb5039934f2969d0f",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/tanstack-start.ts",
+      "sha256": "0e30239e1571e7af955258a17a128658323368fde21275d5990640fd627c249a",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/unocss.ts",
+      "sha256": "80242b25d97588a5a88385021402b9a27200b802fb3cfe23720691dc7d35ebd0",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/vike.ts",
+      "sha256": "116836b399e6c0753953ec37c9d52a6a26fc18892ba693313418822fc3c03014",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/vinext.ts",
+      "sha256": "af2fb99be973c2db326b4b5cfb4404db650d3a093c7bbb2823b1d6fd3d3a795f",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/vite-plugin-cloudflare.ts",
+      "sha256": "38ddd44b9443e8949866d9d52897b80dc2ddd1fe8d136228788aae2997d1d2ae",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/vite-plugin-pwa.ts",
+      "sha256": "58b59d6d2dca79535e23968dacc1de42be7045d5e86f00f5e2b9b77ec18af579",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/vite-plugin-react.ts",
+      "sha256": "a4258b2b8da06ba20346d59bb847e0b1e3932b423f7582cb51de8f6b7ea893ac",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/vite-plugin-rsc.ts",
+      "sha256": "76b55cca5510c37a41ca3fd74c550256d13d742d078dfc97251920c15ee8997e",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/vite-plugin-svelte.ts",
+      "sha256": "d8006508166d51a7156ebbee71a4c7164b4e62a9f30551862e721bc66c119d38",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/vite-plugin-vue.ts",
+      "sha256": "86d37535825f67bc97ceb5aca69ddefc2178c166914d5a4a7f8e33cebf9318c5",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/vite-setup-catalogue.ts",
+      "sha256": "6b45429c51da30e9291c8f2ae7a01ea1be680ad3e619871d0fa39769cc66d456",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/vitepress.ts",
+      "sha256": "a7b36f1b3a57286c7fef8a3ad7b55069e10ede2659c7569a1f20cd8a95d6bf25",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/vitest.ts",
+      "sha256": "1ce128e881c0bdeb705e647fc88ee9a062b1cb8c9d6451aa961ac1e7b2bcc39b",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/vuepress.ts",
+      "sha256": "05decb232d4d0ab5a8bb050e5a5f8174121a96159331660fde83cbe84d86a977",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/waku.ts",
+      "sha256": "5581990ab70ffe50f7cc60417be2c4085950a431446a53e7fc510c0e7c40a6e4",
+      "reuse_status": "byte_identical"
+    }
+  ]
+}

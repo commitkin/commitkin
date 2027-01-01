@@ -47,6 +47,18 @@ class EcosystemCITest < ActiveSupport::TestCase
     assert_equal [ "test:e2e" ], two.test_commands
   end
 
+  test "imports module-backed ecosystem.yml with multiple schedules" do
+    library = create(:library)
+    nuxt_yaml = Rails.root.join("ecosystems/nuxt/ecosystem.yml").read
+
+    result = Library::EcosystemImport.new(library).import_yaml!(nuxt_yaml)
+
+    assert_equal 26, result[:suites].size
+    assert_equal 2, result[:schedules].size
+    assert_equal %w[nuxt-4 nuxt-5-main], result[:schedules].map(&:name).sort
+    assert_equal "tests/icon.ts", library.ecosystem_suites.find_by!(name: "icon").config["module"]
+  end
+
   test "dispatches due ecosystem schedules and creates scheduled comparisons" do
     library = create(:library)
     suite = library.ecosystem_suites.create!(name: "downstream-a", repository_full_name: "example/downstream-a", config: { "test" => [ "test" ] })

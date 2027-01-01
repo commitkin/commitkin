@@ -29,7 +29,7 @@ class ComparisonsController < ApplicationController
     @investigation = output if @verdict == "failure" || (@advisory_entries && output.advisory_regression?)
     @can_approve = @producer_visible && @comparison.awaiting_approval? && access.administrator?(@comparison.repository.github_installation)
     @can_retry = @producer_visible &&
-      @comparison.executions.where(status: %w[regression baseline_failure flaky incomplete]).exists? &&
+      @comparison.executions.where.not(ecosystem_suite_id: nil).where(status: %w[regression baseline_failure flaky incomplete]).exists? &&
       access.administrator?(@comparison.repository.github_installation)
     consumer_executions = @comparison.executions.where(consumer: Consumer.where(repository: access.repositories))
       .includes(consumer: { repository: { github_installation: :account } }).order(:created_at).to_a

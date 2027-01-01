@@ -1,0 +1,121 @@
+{
+  "version": 1,
+  "ecosystem": "vitest",
+  "adapter": "vitest",
+  "source_repo": "vitest-dev/vitest-ecosystem-ci",
+  "pinned_commit": "6ae64bd3293e908786c4209436d043cd0176391a",
+  "producer_repo": "vitest-dev/vitest",
+  "license": "LICENSE",
+  "active_suites": [
+    "aria-live-capture",
+    "chromatic",
+    "cloudflare-vitest-plugin",
+    "nuxt-test-utils",
+    "vitest-benchmark-large",
+    "vitest-browser-examples",
+    "vitest-browser-low-disk",
+    "vitest-coverage-large-browser",
+    "vitest-coverage-large-node",
+    "vitest-in-webcontainer",
+    "vitest-pool-example",
+    "vitest-reporters-large",
+    "vitest-sonar-reporter",
+    "vitest-vscode"
+  ],
+  "bulk_suites": [
+    "aria-live-capture",
+    "chromatic",
+    "cloudflare-vitest-plugin",
+    "nuxt-test-utils",
+    "vitest-benchmark-large",
+    "vitest-browser-examples",
+    "vitest-browser-low-disk",
+    "vitest-coverage-large-browser",
+    "vitest-coverage-large-node",
+    "vitest-in-webcontainer",
+    "vitest-pool-example",
+    "vitest-reporters-large",
+    "vitest-sonar-reporter",
+    "vitest-vscode"
+  ],
+  "disabled_suites": [
+    "_selftest"
+  ],
+  "files": [
+    {
+      "path": "LICENSE",
+      "sha256": "6c80b3f73f8d65d8a538f0c6333a636f134a7db2679679f60fc350286bc73b20",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/aria-live-capture.ts",
+      "sha256": "b2e710504321b05e0f9e1dafeb8699ca5cb285879a9642dbe92cd82000e32fbf",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/chromatic.ts",
+      "sha256": "d400b4aa2e152f581036d1a746a26509beac3976b1dde894ea93883b1cafa160",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/cloudflare-vitest-plugin.ts",
+      "sha256": "727a6b79fe13deb36a0641d3f79682e3583cb54ec9656739e2f9d5028ae69de7",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/nuxt-test-utils.ts",
+      "sha256": "f4aeac794b4744fbfafd732b794ece784a096167909d1a2567831b5a1e13915b",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/vitest-benchmark-large.ts",
+      "sha256": "8248954bbf951012467c785c07ae9d8cbea3dee2e22c2dc55b85564ae6827d62",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/vitest-browser-examples.ts",
+      "sha256": "93f229d6266fc091984adbe43a74ac791631c023220bb60f09ce8982c4826632",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/vitest-browser-low-disk.ts",
+      "sha256": "1c0acce4480896ba8c7d136783552e0a3b210eec882ea505bdcfc53aa45dce3d",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/vitest-coverage-large-browser.ts",
+      "sha256": "6df74ce8b98d68a07c96c4a728d3f90cf50a5d3da0f8fbcb960610c25b488e35",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/vitest-coverage-large-node.ts",
+      "sha256": "0455743a6ff34da537233379b1c8764afe16fa5af958d1686cfdb6b20bf8c7d1",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/vitest-in-webcontainer.ts",
+      "sha256": "d40a4c66cac33b36092a4cce4e7ead4c743f829ba91d49926946d59a2c1914de",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/vitest-pool-example.ts",
+      "sha256": "fc6908ac13f9ba0345b5ac413ec1575234acb5f3150a08e4133fe67b1c3c0c6c",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/vitest-reporters-large.ts",
+      "sha256": "3ea05757811821cc90dddac95e0a268450f05080ec9a2fe600dc78e29b87d787",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/vitest-sonar-reporter.ts",
+      "sha256": "0b8975d115d5dda850c6746a000687bbd6b4b611762c75b5a10a54aa47e2ac36",
+      "reuse_status": "byte_identical"
+    },
+    {
+      "path": "tests/vitest-vscode.ts",
+      "sha256": "63ad4df76f50de451284b4e179d99d2162d6bbeddd66693e7fb0eed720f1370e",
+      "reuse_status": "byte_identical"
+    }
+  ]
+}

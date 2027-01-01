@@ -1,0 +1,153 @@
+# Drop-in PR comment trigger workflow for vitest-dev/vitest.
+# Supports `/ecosystem-ci run [suite...]` and `/commitkin run [suite...]`.
+name: Commitkin Ecosystem PR
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+jobs:
+  authorize:
+    runs-on: ubuntu-24.04
+    if: >-
+      github.event.issue.pull_request &&
+      (startsWith(github.event.comment.body, '/ecosystem-ci run') || startsWith(github.event.comment.body, '/commitkin run'))
+    permissions:
+      issues: write
+      pull-requests: read
+      contents: read
+    outputs:
+      pr_number: ${{ steps.pr.outputs.pr_number }}
+      head_repo: ${{ steps.pr.outputs.head_repo }}
+      head_sha: ${{ steps.pr.outputs.head_sha }}
+      suites: ${{ steps.pr.outputs.suites }}
+      comment_id: ${{ steps.progress.outputs.comment_id }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: curl -fsSL https://app.commitkin.com/install.sh | sh
+      - name: Verify commenter triage permission
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const user = context.payload.sender.login
+            let allowed = false
+            try {
+              const { data } = await github.rest.repos.getCollaboratorPermissionLevel({
+                owner: context.repo.owner, repo: context.repo.repo, username: user,
+              })
+              allowed = Boolean(data.user?.permissions?.triage)
+            } catch (err) { core.warning(String(err)) }
+            await github.rest.reactions.createForIssueComment({
+              owner: context.repo.owner, repo: context.repo.repo,
+              comment_id: context.payload.comment.id, content: allowed ? '+1' : '-1',
+            })
+            if (!allowed) core.setFailed(`User ${user} lacks triage permission.`)
+      - name: Load configured suites
+        id: catalog
+        run: |
+          echo "all=$(commitkin ecosystem list --config .commitkin/ecosystem/ecosystem.yml --json | jq -c '[.suites[].name]')" >> "$GITHUB_OUTPUT"
+          echo "bulk=$(commitkin ecosystem list --config .commitkin/ecosystem/ecosystem.yml --bulk --json | jq -c '[.suites[].name]')" >> "$GITHUB_OUTPUT"
+      - name: Pin reviewed PR commit SHA and enforce anti-injection check
+        id: pr
+        uses: actions/github-script@v7
+        env:
+          ALL_SUITES: ${{ steps.catalog.outputs.all }}
+          BULK_SUITES: ${{ steps.catalog.outputs.bulk }}
+        with:
+          script: |
+            const { data: pr } = await github.rest.pulls.get({
+              owner: context.repo.owner, repo: context.repo.repo, pull_number: context.issue.number,
+            })
+            if (new Date(pr.head.repo.pushed_at) > new Date(context.payload.comment.created_at)) {
+              const msg = '⚠️ Security warning: PR was updated after the trigger command was posted. Review and re-run.'
+              await github.rest.issues.createComment({ owner: context.repo.owner, repo: context.repo.repo, issue_number: context.issue.number, body: msg })
+              core.setFailed(msg)
+              return
+            }
+            const all = JSON.parse(process.env.ALL_SUITES)
+            const bulk = JSON.parse(process.env.BULK_SUITES)
+            const raw = context.payload.comment.body.trim().split('\n')[0].replace(/^\/(?:ecosystem-ci|commitkin)\s+run/, '').trim()
+            const selected = raw === '' || raw === '-' ? bulk : raw.split(/\s+/).filter((s) => all.includes(s))
+            if (selected.length === 0) { core.setFailed(`No valid suites in: ${raw}`); return }
+            core.setOutput('pr_number', String(context.issue.number))
+            core.setOutput('head_repo', pr.head.repo.full_name)
+            core.setOutput('head_sha', pr.head.sha)
+            core.setOutput('suites', JSON.stringify(selected))
+      - name: Post progress comment
+        id: progress
+        uses: actions/github-script@v7
+        env:
+          HEAD_SHA: ${{ steps.pr.outputs.head_sha }}
+        with:
+          script: |
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`
+            const { data: comment } = await github.rest.issues.createComment({
+              owner: context.repo.owner, repo: context.repo.repo, issue_number: context.issue.number,
+              body: `⏳ Triggered Commitkin ecosystem CI on \`${process.env.HEAD_SHA.slice(0, 7)}\`: [Open](${runUrl})`,
+            })
+            core.setOutput('comment_id', String(comment.id))
+
+  run-suite:
+    needs: authorize
+    timeout-minutes: 60
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: ${{ fromJSON(needs.authorize.outputs.suites) }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: curl -fsSL https://app.commitkin.com/install.sh | sh
+      - run: |
+          commitkin ecosystem run "${{ matrix.suite }}" \
+            --config .commitkin/ecosystem/ecosystem.yml \
+            --repo "${{ needs.authorize.outputs.head_repo }}" \
+            --commit "${{ needs.authorize.outputs.head_sha }}" \
+            --mode single \
+            --runtime docker \
+            --json > "${{ runner.temp }}/report-${{ matrix.suite }}.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pr-report-${{ matrix.suite }}
+          path: ${{ runner.temp }}/report-${{ matrix.suite }}.json
+          retention-days: 7
+
+  publish-comment:
+    needs: [authorize, run-suite]
+    if: always() && needs.authorize.result == 'success'
+    runs-on: ubuntu-24.04
+    permissions:
+      issues: write
+      actions: read
+    steps:
+      - name: Post consolidated PR summary
+        uses: actions/github-script@v7
+        env:
+          PR_NUMBER: ${{ needs.authorize.outputs.pr_number }}
+          HEAD_SHA: ${{ needs.authorize.outputs.head_sha }}
+          COMMENT_ID: ${{ needs.authorize.outputs.comment_id }}
+        with:
+          script: |
+            const { data: { jobs } } = await github.rest.actions.listJobsForWorkflowRun({
+              owner: context.repo.owner, repo: context.repo.repo, run_id: context.runId, per_page: 100,
+            })
+            const results = jobs.filter((j) => j.name.startsWith('run-suite (')).map((j) => ({
+              suite: j.name.replace(/^run-suite \(([^)]+)\)$/, '$1'), conclusion: j.conclusion || 'failure', link: j.html_url,
+            }))
+            const emoji = { success: ':white_check_mark:', failure: ':x:', cancelled: ':stop_button:' }
+            const ok = results.filter((r) => r.conclusion === 'success').map((r) => `[${r.suite}](${r.link})`)
+            const failed = results.filter((r) => r.conclusion !== 'success').map((r) => `| ${r.suite} | ${emoji[r.conclusion] || ''} [${r.conclusion}](${r.link}) |`)
+            const sha = process.env.HEAD_SHA
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`
+            let body = `📝 Ran Commitkin ecosystem CI on [\`${sha.slice(0, 7)}\`](${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/pull/${process.env.PR_NUMBER}/commits/${sha}): [Open](${runUrl})\n\n`
+            if (failed.length) body += `| suite | result |\n|-------|--------|\n${failed.join('\n')}\n\n`
+            if (ok.length) body += `:white_check_mark: ${ok.join(', ')}\n`
+            await github.rest.issues.createComment({ owner: context.repo.owner, repo: context.repo.repo, issue_number: Number(process.env.PR_NUMBER), body })
+            if (process.env.COMMENT_ID) {
+              await github.rest.issues.deleteComment({ owner: context.repo.owner, repo: context.repo.repo, comment_id: Number(process.env.COMMENT_ID) })
+            }
