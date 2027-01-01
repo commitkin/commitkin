@@ -10,6 +10,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -83,7 +84,7 @@ def resolve_git_sha(repo: str, ref: str) -> str:
     ).strip()
     for line in out.splitlines():
         parts = line.split()
-        if len(parts) >= 2 and len(parts[0]) == 40:
+        if len(parts) >= 2 and len(parts[0]) == 40 and parts[1] == f"refs/heads/{ref}":
             return parts[0]
     raise RuntimeError(f"Could not resolve {repo}@{ref}: {out}")
 
@@ -139,12 +140,11 @@ def run_commitkin_suite(
     started = time.time()
     log_path.parent.mkdir(parents=True, exist_ok=True)
     with open(log_path, "wb") as lf:
-        proc = subprocess.run(
-            cmd,
-            stdout=subprocess.PIPE,
-            stderr=lf,
-            timeout=timeout_sec + 180,
-        )
+        try:
+            proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=lf, timeout=timeout_sec + 180)
+        except subprocess.TimeoutExpired:
+            return {"verdict": "timeout", "exit_code": 124, "timed_out": True, "artifact_verified": False,
+                    "duration_ms": int((time.time() - started) * 1000), "log_path": str(log_path)}
     duration_ms = int((time.time() - started) * 1000)
     raw = proc.stdout.decode("utf-8", errors="replace").strip()
     try:
@@ -156,6 +156,11 @@ def run_commitkin_suite(
     attempt = (suite_res.get("attempts") or [{}])[0]
     return {
         "exit_code": proc.returncode,
+        "producer_sha": attempt.get("producer_sha"),
+        "failure_signature": failure_signature("\n".join(
+            phase.get("output_tail", "") for phase in attempt.get("phases", [])
+            if phase.get("phase") == attempt.get("failed_phase") and phase.get("exit_code")
+        )),
         "verdict": suite_res.get("verdict") or report.get("verdict") or "infra_failure",
         "skipped": bool(suite_res.get("skipped")),
         "skip_reason": suite_res.get("skip_reason") or "",
@@ -190,18 +195,31 @@ def run_reference_suite(
     node_major = meta["suite_nodes"].get(suite, meta["node_default"])
     image = dockerfile_image_tag(node_major)
     src_ref_repo = ref_repos_dir / meta["ref_dir_name"]
+    expected = load_provenance(eco)["pinned_commit"]
     if not src_ref_repo.is_dir():
-        return {"status": "infra_failure", "error": f"reference repo missing: {src_ref_repo}"}
+        return {"status": "infra_failure", "duration_ms": 0, "error": f"reference repo missing: {src_ref_repo}"}
 
     started = time.time()
     work_dir = Path(tempfile.mkdtemp(prefix=f"commitkin-ref-{eco}-{suite}-"))
     try:
         os.chmod(work_dir, 0o777)
         ref_copy = work_dir / "ref"
-        shutil.copytree(src_ref_repo, ref_copy, symlinks=True)
+        try:
+            head = subprocess.check_output(["git", "-C", src_ref_repo, "rev-parse", "HEAD"], text=True).strip()
+            dirty = subprocess.check_output(["git", "-C", src_ref_repo, "status", "--porcelain"], text=True)
+            if head != expected or dirty:
+                return {"status": "infra_failure", "duration_ms": 0, "error": "reference checkout differs from provenance"}
+            subprocess.run(["git", "clone", "--quiet", "--no-local", "--no-checkout", src_ref_repo, ref_copy], check=True)
+            subprocess.run(["git", "-C", ref_copy, "checkout", "--quiet", "--detach", expected], check=True)
+        except subprocess.CalledProcessError:
+            return {"status": "infra_failure", "duration_ms": 0, "error": "cannot stage pinned reference checkout"}
+        for root, dirs, files in os.walk(ref_copy):
+            os.chmod(root, 0o777)
+            for name in files:
+                file = Path(root, name)
+                if not file.is_symlink():
+                    file.chmod(file.stat().st_mode | 0o222)
 
-        # Build the exact reference CLI invocation matching upstream workflows.
-        ref_cli_args = ["test", suite]
         if eco == "svelte":
             cli = f"pnpm tsx ecosystem-ci.ts --commit {producer_sha} setup-svelte && pnpm tsx ecosystem-ci.ts test {suite}"
         elif eco == "vitest":
@@ -219,6 +237,7 @@ def run_reference_suite(
         else:
             raise ValueError(eco)
 
+        cli = cli.replace(" && ", "\necho suite > /work/phase\n")
         # For Nuxt, honor upstream skip check first just like upstream workflow's `plan` job.
         if eco == "nuxt":
             skip_check = f"node -e \"import('./tests/{suite}.ts').then(m => {{ if (m.skip) console.log('REF_SKIP_EXPORT=' + JSON.stringify(m.skip)); }})\" || true"
@@ -226,6 +245,21 @@ def run_reference_suite(
         else:
             script = f"set -e\ncd /work/ref\npnpm install --frozen-lockfile\n{cli}\n"
 
+        script = script.replace("pnpm install --frozen-lockfile", "echo install > /work/phase\npnpm install --frozen-lockfile\necho producer > /work/phase")
+        script = """set -e
+capture_revisions() {
+  set +e
+  find /work -type d \\( -name node_modules -o -name .git \\) -prune -name .git -print |
+    while read -r gitdir; do
+      dir=$(dirname "$gitdir")
+      [ "$dir" = /work/ref ] && continue
+      url=$(git -c safe.directory='*' -C "$dir" remote get-url origin) || continue
+      sha=$(git -c safe.directory='*' -C "$dir" rev-parse HEAD) || continue
+      printf '%s %s\\n' "$url" "$sha"
+    done > /work/revisions
+}
+trap capture_revisions EXIT
+""" + script
         pnpm_cache = cache_dir / "pm" / "pnpm"
         yarn_cache = cache_dir / "pm" / "yarn"
         npm_cache = cache_dir / "pm" / "npm"
@@ -233,6 +267,7 @@ def run_reference_suite(
         pw_cache = cache_dir / "browsers" / "playwright"
         for d in (pnpm_cache, yarn_cache, npm_cache, corepack_cache, pw_cache):
             d.mkdir(parents=True, exist_ok=True)
+            d.chmod(0o777)
 
         docker_cmd = [
             "docker",
@@ -270,7 +305,13 @@ def run_reference_suite(
                 rc = 124
                 timed_out = True
         duration_ms = int((time.time() - started) * 1000)
-        log_tail = log_path.read_text(errors="replace")[-2000:]
+        log_tail = log_path.read_text(errors="replace")[-8192:]
+        revisions = reference_revisions(work_dir / "revisions")
+        phase_path = work_dir / "phase"
+        phase = phase_path.read_text().strip() if phase_path.is_file() else "startup"
+        signature = failure_signature(log_tail) if phase == "suite" else None
+        if signature:
+            phase = "test" if signature.startswith("test:") else "build"
         if timed_out:
             status = "timeout"
         elif rc == 0:
@@ -279,8 +320,13 @@ def run_reference_suite(
             else:
                 status = "passed"
         else:
-            status = "failed"
+            status = "failed" if signature else "inconclusive"
         return {
+            "snapshot_sha": expected,
+            "producer_sha": revisions.pop(meta["producer_repo"].lower(), None),
+            "resolved_revisions": revisions,
+            "failed_phase": phase if rc else "",
+            "failure_signature": signature,
             "exit_code": rc,
             "status": status,
             "timed_out": timed_out,
@@ -292,19 +338,51 @@ def run_reference_suite(
         shutil.rmtree(work_dir, ignore_errors=True)
 
 
-def classify_parity(ck: dict, ref: dict | None) -> str:
-    ck_v = ck.get("verdict", "")
+def reference_revisions(path: Path) -> dict[str, str]:
+    revisions = {}
+    if not path.is_file():
+        return revisions
+    for line in path.read_text().splitlines():
+        match = re.fullmatch(r"(?:https://github\.com/|git@github\.com:)([\w.-]+/[\w.-]+?)\s+([a-f0-9]{40})", line)
+        if match:
+            repo = match[1].removesuffix(".git").lower()
+            revisions[repo] = match[2] if revisions.get(repo, match[2]) == match[2] else "ambiguous"
+    return revisions
+
+
+def failure_signature(output: str) -> str | None:
+    clean = re.sub(r"\x1b\[[0-9;]*m", "", output)
+    errors = [line.strip() for line in clean.splitlines()
+              if re.search(r"\b(AssertionError|FAIL\s+\S+|error TS\d+:)", line)]
+    if not errors:
+        return None
+    phase = "build" if all(re.search(r"error TS\d+:", line) for line in errors) else "test"
+    return phase + ":" + hashlib.sha256("\n".join(errors).encode()).hexdigest()
+
+
+def classify_parity(commitkin: dict, ref: dict | None) -> str:
     if ref is None:
         return "commitkin_only"
-    ref_s = ref.get("status", "")
-    if ck_v == "skipped" and ref_s == "skipped":
+    verdict, status = commitkin.get("verdict"), ref.get("status")
+    if not ref.get("snapshot_sha") or not commitkin.get("producer_sha") or commitkin["producer_sha"] != ref.get("producer_sha"):
+        return "inconclusive"
+    if verdict == "skipped" and status == "skipped":
         return "match_skipped"
-    if ck_v == "passed" and ref_s == "passed":
-        return "match_pass" if ck.get("artifact_verified") else "mismatch_unverified"
-    if ck_v in ("confirmed_regression", "build_regression", "existing_downstream_failure") and ref_s == "failed":
-        return "match_fail"
-    if ck_v == "timeout" and ref_s == "timeout":
-        return "match_timeout"
+    revisions = commitkin.get("resolved_revisions") or {}
+    if (not revisions or not commitkin.get("downstream_revision") or
+            revisions.get(commitkin.get("downstream_repo", "").lower()) != commitkin["downstream_revision"] or
+            revisions != ref.get("resolved_revisions") or not commitkin.get("artifact_verified")):
+        return "inconclusive"
+    if verdict == "passed" and status == "passed":
+        return "match_pass"
+    if verdict in ("test_failure", "build_failure") and status == "failed":
+        phase = verdict.removesuffix("_failure")
+        if (phase == ref.get("failed_phase") == commitkin.get("failed_phase") and
+                commitkin.get("failure_signature") and commitkin["failure_signature"] == ref.get("failure_signature")):
+            return "match_fail"
+        return "inconclusive"
+    if status not in ("passed", "failed", "skipped") or verdict not in ("passed", "test_failure", "build_failure", "skipped"):
+        return "inconclusive"
     return "mismatch"
 
 
@@ -325,6 +403,7 @@ def generate_report(out_dir: Path, ecosystems: list[str]) -> str:
         "artifact_verified": 0,
         "parity_match": 0,
         "parity_mismatch": 0,
+        "inconclusive": 0,
         "unrun": 0,
     }
     remaining = []
@@ -349,31 +428,36 @@ def generate_report(out_dir: Path, ecosystems: list[str]) -> str:
                     )
                     continue
                 rec = json.loads(rp.read_text())
-                ck = rec.get("commitkin") or {}
+                commitkin = rec.get("commitkin") or {}
                 ref = rec.get("reference")
-                verdict = ck.get("verdict", "unknown")
-                art = "verified" if ck.get("artifact_verified") else ("skipped" if ck.get("skipped") else "no")
+                verdict = commitkin.get("verdict", "unknown")
+                art = "verified" if commitkin.get("artifact_verified") else ("skipped" if commitkin.get("skipped") else "no")
                 ref_s = ref.get("status", "-") if ref else "not_run"
-                parity = rec.get("parity", "pending")
-                dur_s = f"{(ck.get('duration_ms', 0) / 1000):.1f}s"
+                parity = classify_parity(commitkin, ref)
+                if ref and (ref.get("snapshot_sha") != prov["pinned_commit"] or
+                            commitkin.get("producer_sha") != rec.get("producer_sha")):
+                    parity = "inconclusive"
+                dur_s = f"{(commitkin.get('duration_ms', 0) / 1000):.1f}s"
                 if variant in ("default", "nuxt4"):
                     counts["executed"] += 1
                     if verdict == "passed":
                         counts["passed"] += 1
                     elif verdict == "skipped":
                         counts["skipped"] += 1
-                    elif verdict in ("confirmed_regression", "build_regression", "existing_downstream_failure"):
+                    elif verdict in ("test_failure", "build_failure", "confirmed_regression", "build_regression", "existing_downstream_failure"):
                         counts["failed"] += 1
                     else:
                         counts["infra"] += 1
-                    if ck.get("artifact_verified"):
+                    if commitkin.get("artifact_verified"):
                         counts["artifact_verified"] += 1
                     if parity.startswith("match_"):
                         counts["parity_match"] += 1
                     elif parity == "mismatch":
                         counts["parity_mismatch"] += 1
+                    elif parity == "inconclusive":
+                        counts["inconclusive"] += 1
                 lines.append(
-                    f"| {eco} | `{suite}` | {variant} | `{rel}` (`{sha8}`) | {reuse} | `{rec.get('producer_sha', '')[:8]}` | `{(ck.get('downstream_revision') or '-')[:8]}` | `{verdict}` | {art} | `{ref_s}` | `{parity}` | {dur_s} |"
+                    f"| {eco} | `{suite}` | {variant} | `{rel}` (`{sha8}`) | {reuse} | `{rec.get('producer_sha', '')[:8]}` | `{(commitkin.get('downstream_revision') or '-')[:8]}` | `{verdict}` | {art} | `{ref_s}` | `{parity}` | {dur_s} |"
                 )
 
     summary = [
@@ -383,7 +467,7 @@ def generate_report(out_dir: Path, ecosystems: list[str]) -> str:
         f"- Executed: **{counts['executed']}** (Unrun: **{counts['unrun']}**)",
         f"- Passed: **{counts['passed']}** | Skipped (honest major/bridge gating): **{counts['skipped']}** | Failed: **{counts['failed']}** | Infra/Incomplete: **{counts['infra']}**",
         f"- Cryptographically artifact-verified: **{counts['artifact_verified']}**",
-        f"- Reference parity matches: **{counts['parity_match']}** | Mismatches: **{counts['parity_mismatch']}**",
+        f"- Reference parity matches: **{counts['parity_match']}** | Mismatches: **{counts['parity_mismatch']}** | Inconclusive: **{counts['inconclusive']}**",
     ]
     if remaining:
         summary += [
@@ -457,11 +541,14 @@ def main() -> int:
                     continue
                 rp = record_path(out_dir, eco, variant, suite)
                 existing = json.loads(rp.read_text()) if rp.exists() else None
+                if existing and (existing.get("producer_sha") != prod_sha or
+                                 existing.get("snapshot_sha") != prov["pinned_commit"]):
+                    existing = None
                 if args.resume and existing:
-                    ck_done = bool(existing.get("commitkin"))
+                    commitkin_done = bool(existing.get("commitkin"))
                     ref_done = bool(existing.get("reference")) or args.mode == "commitkin"
-                    ck_ok = existing.get("commitkin", {}).get("verdict") in ("passed", "skipped")
-                    if ck_done and ref_done and (not args.retry_failed or ck_ok):
+                    commitkin_ok = existing.get("commitkin", {}).get("verdict") in ("passed", "skipped")
+                    if commitkin_done and ref_done and (not args.retry_failed or commitkin_ok):
                         print(f"[skip-cached] {eco}/{variant}/{suite} -> {existing.get('parity')}")
                         continue
 
@@ -474,12 +561,13 @@ def main() -> int:
                     "producer_sha": prod_sha,
                 }
                 rec["producer_sha"] = prod_sha
+                rec["snapshot_sha"] = prov["pinned_commit"]
 
                 if args.mode in ("both", "commitkin"):
                     print(f"[commitkin] {eco}/{variant}/{suite} @ {prod_sha[:8]} ...", flush=True)
-                    ck_log = out_dir / "logs" / eco / variant / f"{suite}-commitkin.log"
+                    commitkin_log = out_dir / "logs" / eco / variant / f"{suite}-commitkin.log"
                     rec["commitkin"] = run_commitkin_suite(
-                        args.binary, eco, suite, variant, prod_sha, cache_dir, ck_log, timeout_sec
+                        args.binary, eco, suite, variant, prod_sha, cache_dir, commitkin_log, timeout_sec
                     )
                     print(
                         f"  -> verdict={rec['commitkin']['verdict']} verified={rec['commitkin']['artifact_verified']} ({rec['commitkin']['duration_ms']/1000:.1f}s)",
