@@ -28,7 +28,6 @@ export interface AdapterContext {
 	producerVersion: string
 	primaryPackages: string[]
 	yarnPreapprove?: string[]
-	useSuiteBranchEnv?: boolean
 	ecosystemCIEnvValue?: string
 	packOverridesForYarn?: boolean
 	packOverridesForPnpm?: boolean
@@ -96,6 +95,7 @@ export interface RuntimeState {
 	adapter: AdapterContext | null
 	root: string
 	stagedDir: string
+	buildsDir?: string
 	workspace: string
 	cwd: string
 	env: ProcessEnv
@@ -169,6 +169,7 @@ export function setPhase(phase: string) {
 export function initRuntimeState(opts: {
 	adapter: AdapterContext
 	stagedDir: string
+	buildsDir?: string
 	workspace: string
 	pinnedRevisions?: Record<string, string>
 	extraEnv?: ProcessEnv
@@ -176,6 +177,7 @@ export function initRuntimeState(opts: {
 	state.adapter = opts.adapter
 	state.root = opts.stagedDir
 	state.stagedDir = opts.stagedDir
+	state.buildsDir = opts.buildsDir
 	state.workspace = opts.workspace
 	state.cwd = opts.workspace
 	state.pinnedRevisions = {}
@@ -454,8 +456,8 @@ export async function runInRepo(options: RunOptions & RepoOptions): Promise<{ di
 	const verify = options.verify ?? false
 	const skipGit = options.skipGit ?? false
 	let branch = options.branch ?? 'main'
-	if (!state.inCompanionBuild && adapter.useSuiteBranchEnv && process.env.SUITE_BRANCH) {
-		branch = process.env.SUITE_BRANCH
+	if (!state.inCompanionBuild && state.env.SUITE_BRANCH) {
+		branch = state.env.SUITE_BRANCH
 	}
 
 	const repoName = options.repo.substring(options.repo.lastIndexOf('/') + 1)
@@ -499,7 +501,7 @@ export async function runInRepo(options: RunOptions & RepoOptions): Promise<{ di
 	const resolutionPins = prep.resolutionPins || new Set<string>()
 	const expectedProofs: Record<string, ExpectedPackageProof> = { ...(prep.expectedProofs || {}) }
 
-	if (!options.release && !options.prNew) {
+	if ((!options.release && !options.prNew) || options.nitroRef || options.h3Ref) {
 		const compResult = await buildOverrides(pkg, options, overrides, adapter)
 		setCwd(dir)
 		overrides = { ...overrides, ...compResult.overrides }
@@ -602,7 +604,7 @@ export async function runInRepo(options: RunOptions & RepoOptions): Promise<{ di
 
 	// Pre-build cryptographic artifact verification (never run tests against an unintended registry fallback!).
 	if (!state.inCompanionBuild && Object.keys(expectedProofs).length > 0) {
-		const ok = verifySubstitutions(dir, expectedProofs, state.overridesApplied, state.detectedPM, adapter)
+		const ok = await verifySubstitutions(dir, expectedProofs, state.overridesApplied, state.detectedPM, adapter)
 		if (!ok) {
 			state.failedPhase = 'verify_overrides'
 			state.failedStatus = 'dependency_resolution_failure'
@@ -620,7 +622,7 @@ export async function runInRepo(options: RunOptions & RepoOptions): Promise<{ di
 
 	// Post-test re-verification.
 	if (!state.inCompanionBuild && Object.keys(expectedProofs).length > 0) {
-		const ok = verifySubstitutions(dir, expectedProofs, state.overridesApplied, state.detectedPM, adapter)
+		const ok = await verifySubstitutions(dir, expectedProofs, state.overridesApplied, state.detectedPM, adapter)
 		if (!ok) {
 			state.failedPhase = 'post_verify_overrides'
 			state.failedStatus = 'dependency_resolution_failure'
@@ -731,7 +733,7 @@ async function buildOverrides(
 	repoOverrides: Overrides,
 	adapter: AdapterContext,
 ): Promise<{ overrides: Overrides; proofs: Record<string, ExpectedPackageProof> }> {
-	const buildsPath = path.join(state.stagedDir, 'builds')
+	const buildsPath = path.join(state.stagedDir, state.buildsDir || 'builds')
 	if (!fs.existsSync(buildsPath)) {
 		return { overrides: {}, proofs: {} }
 	}
@@ -987,7 +989,7 @@ async function applyPackageOverridesUnified(input: ApplyOverridesInput) {
 			if (wsData.blockExoticSubdeps != null || (hasURLOverride && pnpmMajor >= 11)) {
 				wsData.blockExoticSubdeps = false
 			}
-			if (wsData.strictDepBuilds != null) wsData.strictDepBuilds = false
+			if (wsData.strictDepBuilds != null || pnpmMajor >= 11) wsData.strictDepBuilds = false
 			if (wsData.trustPolicy != null) wsData.trustPolicy = 'off'
 			if (wsData.verifyDepsBeforeRun != null) wsData.verifyDepsBeforeRun = false
 			if (wsData.patchedDependencies && typeof wsData.patchedDependencies === 'object') {
@@ -1122,6 +1124,24 @@ function findInstalledCopies(repoDir: string, pkgName: string): string[] {
 		}
 	}
 
+	const visitedModules = new Set<string>()
+	const checkTree = (nmDir: string) => {
+		if (!fs.existsSync(nmDir)) return
+		const real = fs.realpathSync(nmDir)
+		if (visitedModules.has(real)) return
+		visitedModules.add(real)
+		checkNM(nmDir)
+		for (const entry of fs.readdirSync(nmDir, { withFileTypes: true })) {
+			if (!entry.isDirectory() || entry.name.startsWith('.')) continue
+			const child = path.join(nmDir, entry.name)
+			if (entry.name.startsWith('@')) {
+				for (const scoped of fs.readdirSync(child)) checkTree(path.join(child, scoped, 'node_modules'))
+			} else {
+				checkTree(path.join(child, 'node_modules'))
+			}
+		}
+	}
+
 	const hasRootPnpmStore = fs.existsSync(path.join(repoDir, 'node_modules', '.pnpm'))
 	const walk = (dir: string, depth: number) => {
 		if (depth > 4) return
@@ -1137,14 +1157,11 @@ function findInstalledCopies(repoDir: string, pkgName: string): string[] {
 		}
 		const nm = path.join(dir, 'node_modules')
 		if (fs.existsSync(nm) && fs.statSync(nm).isDirectory()) {
-			checkNM(nm)
+			checkTree(nm)
 			const pnpmStore = path.join(nm, '.pnpm')
 			if (fs.existsSync(pnpmStore) && fs.statSync(pnpmStore).isDirectory()) {
-				const safePrefix = pkgName.replace('/', '+') + '@'
 				for (const entry of fs.readdirSync(pnpmStore)) {
-					if (entry.startsWith(safePrefix)) {
-						checkNM(path.join(pnpmStore, entry, 'node_modules'))
-					}
+					checkNM(path.join(pnpmStore, entry, 'node_modules'))
 				}
 			}
 		}
@@ -1192,13 +1209,39 @@ function checkPnpmLockfileOverrides(repoDir: string, overrides: Record<string, s
 	return errors
 }
 
-function verifySubstitutions(
+// Compare extracted preview files with each installed copy. A URL in an
+// overrides declaration alone says nothing about what the resolver installed.
+async function previewDigests(url: string, name: string) {
+	const pacote = (await import('pacote')).default
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'commitkin-preview-'))
+	try {
+		await pacote.extract(url, dir, { ignoreScripts: true })
+		if (JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')).name !== name) {
+			throw new Error('unexpected preview package name')
+		}
+		const digests: Record<string, string> = {}
+		for (const rel of fs.readdirSync(dir, { recursive: true, encoding: 'utf8' })) {
+			const file = path.join(dir, rel)
+			const info = fs.lstatSync(file)
+			if (info.isDirectory()) continue
+			if (!info.isFile()) throw new Error('unsupported preview file')
+			digests[rel] = crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')
+		}
+		if (!digests['package.json'] || Object.keys(digests).length < 2) throw new Error('empty preview')
+		return digests
+	} finally {
+		fs.rmSync(dir, { recursive: true, force: true })
+	}
+}
+
+export async function verifySubstitutions(
 	repoDir: string,
 	expectedPackages: Record<string, ExpectedPackageProof>,
 	appliedOverrides: Record<string, string>,
 	pm: string,
 	adapter: AdapterContext,
-): boolean {
+): Promise<boolean> {
+	state.verification.verified = false
 	state.verification.checked = true
 	state.verification.errors = []
 	state.verification.packages = {}
@@ -1217,6 +1260,16 @@ function verifySubstitutions(
 	let allOk = state.verification.errors.length === 0
 	for (const [pkgName, expected] of Object.entries(expectedPackages)) {
 		const copies = findInstalledCopies(repoDir, pkgName)
+		if (expected.mode === 'url') {
+			expected.strictAllCopies = true
+			try {
+				if (!expected.url) throw new Error('missing preview URL')
+				expected.digests ??= await previewDigests(expected.url, pkgName)
+			} catch (err) {
+				allOk = false
+				state.verification.errors.push(`cannot verify preview for ${pkgName}: ${err}`)
+			}
+		}
 		const proof: PackageVerification = {
 			expected_mode: expected.mode,
 			expected_version: expected.version,
@@ -1228,15 +1281,6 @@ function verifySubstitutions(
 		}
 
 		if (copies.length === 0) {
-			// Check lockfile directly for URL / tarball / PnP resolution if not unpacked into top-level node_modules.
-			const lockPath = path.join(repoDir, pm === 'pnpm' ? 'pnpm-lock.yaml' : pm === 'yarn' ? 'yarn.lock' : 'package-lock.json')
-			if (fs.existsSync(lockPath)) {
-				const lockText = fs.readFileSync(lockPath, 'utf8')
-				if (expected.url && lockText.includes(expected.url)) {
-					proof.resolved_copies.push({ path: lockPath, version: expected.version, matched: true, via: 'lockfile-url' })
-					proof.verified = true
-				}
-			}
 			if (!proof.verified && expected.strictAllCopies) {
 				allOk = false
 				state.verification.errors.push(`primary package ${pkgName} not found in installed node_modules`)
@@ -1261,20 +1305,13 @@ function verifySubstitutions(
 					matched = false
 					mismatches.push(`version=${installedVersion} want=${expected.version}`)
 				}
-			} else if (expected.mode === 'url') {
-				// For pkg.pr.new URLs, verify either lockfile URL or matching version/store entry.
-				const lockPath = path.join(repoDir, 'pnpm-lock.yaml')
-				if (expected.url && fs.existsSync(lockPath)) {
-					const lockText = fs.readFileSync(lockPath, 'utf8')
-					if (!lockText.includes(expected.url)) {
-						matched = false
-						mismatches.push(`lockfile missing ${expected.url}`)
-					}
-				}
+			} else if (expected.mode === 'url' && !expected.digests) {
+				matched = false
+				mismatches.push('no verified preview contents')
 			} else if (expected.digests && Object.keys(expected.digests).length > 0) {
 				const isPackedTarball = typeof appliedOverrides[pkgName] === 'string' && appliedOverrides[pkgName].endsWith('.tgz')
 				for (const [rel, wantHash] of Object.entries(expected.digests)) {
-					if (isPackedTarball && rel === 'package.json') {
+					if (expected.mode !== 'url' && isPackedTarball && rel === 'package.json') {
 						if (expected.version && installedVersion !== expected.version) {
 							matched = false
 							mismatches.push(`version=${installedVersion} want=${expected.version}`)
