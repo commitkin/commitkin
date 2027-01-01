@@ -98,6 +98,7 @@ type ecosystemSuiteResult struct {
 }
 
 type ecosystemRunReport struct {
+	Identity      string                   `json:"identity"`
 	Version       int                      `json:"version"`
 	Command       string                   `json:"command"`
 	RunID         string                   `json:"run_id"`
@@ -166,7 +167,10 @@ func newEcosystemEngine(cfg *ecosystemConfig, configPath, configHash string, opt
 	}
 	runID := opts.ResumeRunID
 	if runID == "" {
-		runID = fmt.Sprintf("%s-%s", cfg.Name, time.Now().UTC().Format("20060102-150405"))
+		runID = fmt.Sprintf("%s-%s-%s", cfg.Name, time.Now().UTC().Format("20060102-150405"), randomName()[10:18])
+	}
+	if !filepath.IsLocal(runID) || runID == "." || filepath.Base(runID) != runID {
+		return nil, "", errors.New("invalid run ID")
 	}
 	runDir := filepath.Join(runsRoot, runID)
 	if err := os.MkdirAll(filepath.Join(runDir, "logs"), 0755); err != nil {
@@ -248,7 +252,11 @@ func (e *ecosystemEngine) resolveProducerTarget(ctx context.Context, side string
 		if ref == "" {
 			ref = "main"
 		}
-		sha, err := resolveRemoteGitSHA(ctx, repo, ref)
+		lookup := ref
+		if e.opts.Base == "" && !strings.HasPrefix(ref, "refs/") {
+			lookup = "refs/heads/" + ref
+		}
+		sha, err := resolveRemoteGitSHA(ctx, repo, lookup)
 		if err != nil {
 			return producerTarget{}, err
 		}
@@ -290,7 +298,15 @@ func (e *ecosystemEngine) resolveProducerTarget(ctx context.Context, side string
 	if ref == "" {
 		ref = "main"
 	}
-	sha, err := resolveRemoteGitSHA(ctx, repo, ref)
+	lookup := ref
+	if e.opts.Head == "" && e.opts.Commit == "" {
+		if e.opts.Tag != "" {
+			lookup = "refs/tags/" + strings.TrimPrefix(ref, "refs/tags/")
+		} else {
+			lookup = "refs/heads/" + strings.TrimPrefix(ref, "refs/heads/")
+		}
+	}
+	sha, err := resolveRemoteGitSHA(ctx, repo, lookup)
 	if err != nil {
 		return producerTarget{}, err
 	}
@@ -331,7 +347,10 @@ func (e *ecosystemEngine) prepareProducerArtifact(ctx context.Context, target pr
 			return nil, fmt.Errorf("hash local producer tree: %w", err)
 		}
 		identity = "local:" + treeHash
-		if out, err := exec.CommandContext(ctx, "git", "-C", target.LocalDir, "rev-parse", "HEAD").Output(); err == nil {
+		if target.Commit != "" {
+			commitSHA = target.Commit
+			identity += ":" + commitSHA
+		} else if out, err := exec.CommandContext(ctx, "git", "-C", target.LocalDir, "rev-parse", "HEAD").Output(); err == nil {
 			commitSHA = strings.TrimSpace(string(out)) + "-dirty"
 		} else {
 			commitSHA = identity
@@ -356,13 +375,18 @@ func (e *ecosystemEngine) prepareProducerArtifact(ctx context.Context, target pr
 	mu.Lock()
 	defer mu.Unlock()
 
-	if rec, ok := e.producerCache[cacheKey]; ok {
-		copied := *rec
+	e.mu.Lock()
+	record, ok := e.producerCache[cacheKey]
+	e.mu.Unlock()
+	if ok {
+		copied := *record
 		copied.CacheHit = true
 		return &copied, nil
 	}
 	if cached, ok := readCachedArtifact(e.cacheDir, cacheKey); ok {
+		e.mu.Lock()
 		e.producerCache[cacheKey] = cached
+		e.mu.Unlock()
 		return cached, nil
 	}
 
@@ -384,6 +408,11 @@ func (e *ecosystemEngine) prepareProducerArtifact(ctx context.Context, target pr
 		if err := copyTree(target.LocalDir, dst, true); err != nil {
 			return nil, fmt.Errorf("snapshot local producer: %w", err)
 		}
+		// Initialize a lightweight git repo in the staged snapshot so producer
+		// build scripts that invoke `git grep` or `git rev-parse` (e.g. vuejs/core) work.
+		_ = runGitSimple(ctx, dst, "init", "-q")
+		_ = runGitSimple(ctx, dst, "add", "-A")
+		_ = runGitSimple(ctx, dst, "-c", "user.name=commitkin", "-c", "user.email=commitkin@local", "commit", "-q", "--no-gpg-sign", "-m", "local-snapshot")
 		if e.opts.Runtime == "docker" {
 			producerHostDir = "/work/workspace/local-producer"
 		} else {
@@ -446,7 +475,7 @@ func (e *ecosystemEngine) prepareProducerArtifact(ctx context.Context, target pr
 		return nil, fmt.Errorf("producer build execution error: %w", err)
 	}
 	if res.Status != "passed" {
-		return nil, fmt.Errorf("producer build failed (%s): %s", res.FailedPhase, res.Error)
+		return nil, &producerPreparationError{res}
 	}
 
 	rec := ecosystemArtifactRecord{
@@ -485,7 +514,9 @@ func (e *ecosystemEngine) prepareProducerArtifact(ctx context.Context, target pr
 	if err != nil {
 		return nil, err
 	}
+	e.mu.Lock()
 	e.producerCache[cacheKey] = cached
+	e.mu.Unlock()
 	return cached, nil
 }
 
@@ -562,7 +593,7 @@ func (e *ecosystemEngine) executeSuiteAttempt(
 	maps.Copy(mergedPins, e.opts.PinnedRevs)
 	maps.Copy(mergedPins, pinnedRevs)
 
-	release := e.opts.Release
+	release := ""
 	prNew := ""
 	prodCommit := ""
 	prodMajor := e.opts.ProducerMajor
@@ -582,9 +613,10 @@ func (e *ecosystemEngine) executeSuiteAttempt(
 	}
 
 	spec := ecosystemWorkerSpec{
-		Action:                 "run_suite",
-		Adapter:                e.cfg.Adapter,
-		Suite:                  suite.Name,
+		Action:  "run_suite",
+		Adapter: e.cfg.Adapter,
+		Suite:   suite.Name,
+		Module:  suite.Module, BuildsDir: e.cfg.BuildsDir,
 		ProducerRepo:           e.cfg.Producer.Repo,
 		ProducerBranch:         e.opts.Branch,
 		ProducerTag:            e.opts.Tag,
@@ -652,7 +684,7 @@ func (e *ecosystemEngine) executeSuiteAttempt(
 	}
 
 	// Missing verification evidence can never be classified as passed (skipped suites don't run).
-	if att.Status == "passed" && (!att.Verification.Checked || !att.Verification.Verified) {
+	if att.Status == "passed" && !verifiedAttempt(att) {
 		att.Status = "dependency_resolution_failure"
 		att.FailedPhase = "verify_overrides"
 		att.Error = "candidate dependency substitution was not verified"
@@ -675,6 +707,29 @@ func primaryRevision(att ecosystemAttemptSummary) string {
 	return ""
 }
 
+type producerPreparationError struct{ ecosystemWorkerResult }
+
+func (p *producerPreparationError) Error() string {
+	return fmt.Sprintf("producer preparation failed (%s): %s", p.FailedPhase, p.ecosystemWorkerResult.Error)
+}
+
+func (p *producerPreparationError) verdict() string {
+	switch p.Status {
+	case "timeout", "dependency_resolution_failure":
+		return p.Status
+	case "build_failure":
+		return "build_failure"
+	}
+	if p.FailedPhase == "producer_build" {
+		for _, phase := range p.Phases {
+			if phase.ExitCode != 0 && phase.Phase == "producer_build" {
+				return "build_failure"
+			}
+		}
+	}
+	return "infra_failure"
+}
+
 func (e *ecosystemEngine) runSuite(ctx context.Context, suite resolvedSuite, baseTarget, candTarget producerTarget, mode string) ecosystemSuiteResult {
 	started := time.Now()
 	sr := ecosystemSuiteResult{
@@ -686,7 +741,12 @@ func (e *ecosystemEngine) runSuite(ctx context.Context, suite resolvedSuite, bas
 
 	candProducer, err := e.prepareProducerArtifact(ctx, candTarget, suite.Runtime)
 	if err != nil {
-		sr.Verdict = "build_regression"
+		sr.Verdict = "infra_failure"
+		var failure *producerPreparationError
+		if errors.As(err, &failure) {
+			sr.Verdict = failure.verdict()
+			sr.Attempts = []ecosystemAttemptSummary{{Side: "candidate", ProducerSHA: candTarget.Commit, Status: sr.Verdict, FailedPhase: failure.FailedPhase, Error: failure.Error(), Phases: failure.Phases}}
+		}
 		sr.Error = err.Error()
 		sr.DurationMS = time.Since(started).Milliseconds()
 		return sr
@@ -701,7 +761,7 @@ func (e *ecosystemEngine) runSuite(ctx context.Context, suite resolvedSuite, bas
 		sr.ResolvedRevisions = att.ResolvedRevisions
 		sr.Skipped = att.Skipped
 		sr.SkipReason = att.SkipReason
-		sr.ArtifactVerified = att.Verification.Verified
+		sr.ArtifactVerified = verifiedAttempt(att)
 		sr.Verdict = classifySingleStatus(att)
 		sr.Error = att.Error
 		sr.DurationMS = time.Since(started).Milliseconds()
@@ -743,7 +803,7 @@ func (e *ecosystemEngine) runSuite(ctx context.Context, suite resolvedSuite, bas
 	if sr.Revision == "" {
 		sr.Revision = primaryRevision(candAtt)
 	}
-	sr.ArtifactVerified = baseAtt.Verification.Verified && candAtt.Verification.Verified
+	sr.ArtifactVerified = verifiedAttempt(baseAtt) && verifiedAttempt(candAtt)
 
 	if candAtt.Status == "skipped" {
 		sr.Verdict = "skipped"
@@ -757,7 +817,7 @@ func (e *ecosystemEngine) runSuite(ctx context.Context, suite resolvedSuite, bas
 		repeatAtt, hits := e.executeSuiteAttempt(ctx, suite, "repeat", candProducer, pinnedFromBase)
 		sr.Attempts = append(sr.Attempts, repeatAtt)
 		sr.CacheHits += hits
-		if repeatAtt.Status == "passed" {
+		if repeatAtt.Status == "passed" && comparableAttempt(candAtt, repeatAtt) {
 			sr.Verdict = "flaky"
 			sr.Error = "candidate failed once then passed on repeat"
 			sr.DurationMS = time.Since(started).Milliseconds()
@@ -766,15 +826,9 @@ func (e *ecosystemEngine) runSuite(ctx context.Context, suite resolvedSuite, bas
 		rollbackAtt, hits := e.executeSuiteAttempt(ctx, suite, "rollback", baseProducer, pinnedFromBase)
 		sr.Attempts = append(sr.Attempts, rollbackAtt)
 		sr.CacheHits += hits
-		if rollbackAtt.Status != "passed" {
-			sr.Verdict = "flaky"
-			sr.Error = "base passed initially but failed on rollback verification"
-			sr.DurationMS = time.Since(started).Milliseconds()
-			return sr
-		}
 	}
 
-	sr.Verdict, sr.Error = classifyDifferential(baseAtt, candAtt)
+	sr.Verdict, sr.Error = classifyDifferential(baseAtt, candAtt, sr.Attempts[2:]...)
 	sr.DurationMS = time.Since(started).Milliseconds()
 	return sr
 }
@@ -789,18 +843,38 @@ func classifySingleStatus(att ecosystemAttemptSummary) string {
 		return "timeout"
 	case "dependency_resolution_failure":
 		return "dependency_resolution_failure"
-	case "build_failure":
-		return "build_regression"
-	case "infra_failure":
-		return "infra_failure"
-	case "test_failure":
-		return "confirmed_regression"
+	case "build_failure", "test_failure", "infra_failure":
+		return att.Status
 	default:
 		return "inconclusive"
 	}
 }
 
-func classifyDifferential(base, cand ecosystemAttemptSummary) (string, string) {
+func verifiedAttempt(a ecosystemAttemptSummary) bool {
+	return a.Verification.Checked && a.Verification.Verified && a.ProducerDigest != "" &&
+		len(a.ResolvedRevisions) > 0 && !a.TimedOut
+}
+
+func comparableAttempt(original, repeat ecosystemAttemptSummary) bool {
+	return verifiedAttempt(original) && verifiedAttempt(repeat) && original.ProducerSHA == repeat.ProducerSHA &&
+		original.ProducerDigest == repeat.ProducerDigest && original.DownstreamRepo == repeat.DownstreamRepo &&
+		maps.Equal(original.ResolvedRevisions, repeat.ResolvedRevisions)
+}
+
+func failureSignature(a ecosystemAttemptSummary) string {
+	for _, phase := range slices.Backward(a.Phases) {
+		if phase.ExitCode != 0 && phase.Phase == a.FailedPhase && strings.TrimSpace(phase.OutputTail) != "" {
+			output := phase.OutputTail
+			if phase.Workdir != "" {
+				output = strings.ReplaceAll(output, phase.Workdir, "<workdir>")
+			}
+			return artifactCacheKey(a.Status, a.FailedPhase, phase.Command, fmt.Sprint(phase.ExitCode), strings.TrimSpace(output))
+		}
+	}
+	return ""
+}
+
+func classifyDifferential(base, cand ecosystemAttemptSummary, confirmation ...ecosystemAttemptSummary) (string, string) {
 	for _, att := range []ecosystemAttemptSummary{cand, base} {
 		switch att.Status {
 		case "skipped":
@@ -814,15 +888,24 @@ func classifyDifferential(base, cand ecosystemAttemptSummary) (string, string) {
 		}
 	}
 
+	if !verifiedAttempt(base) || !verifiedAttempt(cand) || !maps.Equal(base.ResolvedRevisions, cand.ResolvedRevisions) || base.DownstreamRepo != cand.DownstreamRepo {
+		return "inconclusive", "missing substitution evidence or different downstream revisions"
+	}
 	basePassed := base.Status == "passed"
 	candPassed := cand.Status == "passed"
 
 	switch {
 	case basePassed && candPassed:
 		return "passed", ""
-	case basePassed && cand.Status == "build_failure":
-		return "build_regression", cand.Error
-	case basePassed && cand.Status == "test_failure":
+	case basePassed && (cand.Status == "test_failure" || cand.Status == "build_failure"):
+		if len(confirmation) != 2 || !comparableAttempt(cand, confirmation[0]) || !comparableAttempt(base, confirmation[1]) ||
+			confirmation[0].Status != cand.Status || failureSignature(cand) == "" || failureSignature(cand) != failureSignature(confirmation[0]) ||
+			confirmation[1].Status != "passed" {
+			return "inconclusive", "repeat and rollback did not confirm the same failure"
+		}
+		if cand.Status == "build_failure" {
+			return "build_regression", cand.Error
+		}
 		return "confirmed_regression", cand.Error
 	case !basePassed && candPassed:
 		return "fixed_downstream_failure", ""
@@ -831,6 +914,29 @@ func classifyDifferential(base, cand ecosystemAttemptSummary) (string, string) {
 	default:
 		return "inconclusive", cand.Error
 	}
+}
+
+func (e *ecosystemEngine) runIdentity(mode string, base, cand producerTarget) (string, error) {
+	staged, err := hashDirectoryTree(e.stagedDir)
+	if err != nil {
+		return "", err
+	}
+	local := ""
+	if cand.LocalDir != "" {
+		local, err = hashDirectoryTree(cand.LocalDir)
+		if err != nil {
+			return "", err
+		}
+	}
+	opts := e.opts
+	opts.ResumeRunID, opts.FailedOnly, opts.Jobs, opts.Verbose, opts.JSON, opts.Human, opts.CacheDir = "", false, 0, false, false, false, ""
+	opts.Mode = mode
+	opts.Suites = slices.Sorted(slices.Values(opts.Suites))
+	data, err := json.Marshal([]any{e.cfg, e.configHash, staged, local, base, cand, opts})
+	if err != nil {
+		return "", err
+	}
+	return sha256Hex(data), nil
 }
 
 func (e *ecosystemEngine) executeRun(ctx context.Context) (ecosystemRunReport, error) {
@@ -850,12 +956,35 @@ func (e *ecosystemEngine) executeRun(ctx context.Context) (ecosystemRunReport, e
 		e.opts.ConfirmRetry = true
 	}
 
+	candTarget, err := e.resolveProducerTarget(ctx, "candidate")
+	if err != nil {
+		return ecosystemRunReport{}, err
+	}
+	var baseTarget producerTarget
+	if mode == "differential" {
+		baseTarget, err = e.resolveProducerTarget(ctx, "base")
+		if err != nil {
+			return ecosystemRunReport{}, err
+		}
+	}
+
+	identity, err := e.runIdentity(mode, baseTarget, candTarget)
+	if err != nil {
+		return ecosystemRunReport{}, err
+	}
 	priorResults := map[string]ecosystemSuiteResult{}
 	if e.opts.ResumeRunID != "" || e.opts.FailedOnly {
-		if prev, err := loadEcosystemRunReport(e.opts.ResumeRunID); err == nil {
-			for _, sr := range prev.Suites {
-				priorResults[sr.Suite] = sr
-			}
+		prev, err := readEcosystemRunReport(filepath.Dir(e.runDir), e.opts.ResumeRunID)
+		if err != nil {
+			return ecosystemRunReport{}, err
+		}
+		if (e.opts.ResumeRunID != "" && prev.RunID != e.opts.ResumeRunID) || prev.Identity != identity || prev.ConfigSHA256 != e.configHash || prev.Adapter != e.cfg.Adapter ||
+			prev.EcosystemName != e.cfg.Name || prev.Mode != mode || prev.BaseSHA != baseTarget.Commit ||
+			(candTarget.LocalDir == "" && prev.CandidateSHA != candTarget.Commit) {
+			return ecosystemRunReport{}, errors.New("previous run does not match this producer, configuration, or suite snapshot")
+		}
+		for _, sr := range prev.Suites {
+			priorResults[sr.Suite] = sr
 		}
 	}
 
@@ -872,7 +1001,10 @@ func (e *ecosystemEngine) executeRun(ctx context.Context) (ecosystemRunReport, e
 	var carried []ecosystemSuiteResult
 	for _, name := range selectedNames {
 		if prev, ok := priorResults[name]; ok {
-			if prev.Verdict == "passed" || prev.Verdict == "skipped" {
+			if prev.Module != e.cfg.suiteModulePath(name) {
+				return ecosystemRunReport{}, fmt.Errorf("suite %s module changed", name)
+			}
+			if (prev.Verdict == "passed" && prev.ArtifactVerified) || prev.Verdict == "skipped" {
 				carried = append(carried, prev)
 				continue
 			}
@@ -884,20 +1016,11 @@ func (e *ecosystemEngine) executeRun(ctx context.Context) (ecosystemRunReport, e
 		toRun = append(toRun, rs)
 	}
 
-	candTarget, err := e.resolveProducerTarget(ctx, "candidate")
-	if err != nil {
-		return ecosystemRunReport{}, err
-	}
-	var baseTarget producerTarget
-	if mode == "differential" {
-		baseTarget, err = e.resolveProducerTarget(ctx, "base")
-		if err != nil {
-			return ecosystemRunReport{}, err
-		}
-	}
-
 	report := ecosystemRunReport{
 		Version:       1,
+		Identity:      identity,
+		Suites:        carried,
+		Verdict:       "incomplete",
 		Command:       "ecosystem run",
 		RunID:         filepath.Base(e.runDir),
 		EcosystemName: e.cfg.Name,
@@ -913,6 +1036,9 @@ func (e *ecosystemEngine) executeRun(ctx context.Context) (ecosystemRunReport, e
 		StartedAt:     started.Format(time.RFC3339),
 	}
 
+	if err := saveEcosystemRunReport(e.runDir, report); err != nil {
+		return report, err
+	}
 	if len(toRun) > 0 {
 		if prodRec, err := e.prepareProducerArtifact(ctx, candTarget, e.cfg.Defaults.Runtime); err == nil {
 			report.ProducerBuild = prodRec
@@ -923,37 +1049,35 @@ func (e *ecosystemEngine) executeRun(ctx context.Context) (ecosystemRunReport, e
 		}
 	}
 
-	results := make([]ecosystemSuiteResult, len(toRun))
 	jobs := min(max(e.opts.Jobs, 1), max(len(toRun), 1))
-	workCh := make(chan int, len(toRun))
-	for i := range toRun {
-		workCh <- i
+	workCh := make(chan resolvedSuite, len(toRun))
+	results := make(chan ecosystemSuiteResult, len(toRun))
+	for _, suite := range toRun {
+		workCh <- suite
 	}
 	close(workCh)
-
-	var wg sync.WaitGroup
 	for range jobs {
-		wg.Add(1)
 		go func() {
-			defer wg.Done()
-			for idx := range workCh {
+			for suite := range workCh {
 				if ctx.Err() != nil {
-					results[idx] = ecosystemSuiteResult{
-						Suite:   toRun[idx].Name,
-						Module:  toRun[idx].Module,
-						Runtime: toRun[idx].Runtime,
-						Verdict: "infra_failure",
-						Error:   ctx.Err().Error(),
-					}
-					continue
+					results <- ecosystemSuiteResult{Suite: suite.Name, Module: suite.Module, Runtime: suite.Runtime, Verdict: "infra_failure", Error: ctx.Err().Error()}
+				} else {
+					results <- e.runSuite(ctx, suite, baseTarget, candTarget, mode)
 				}
-				results[idx] = e.runSuite(ctx, toRun[idx], baseTarget, candTarget, mode)
 			}
 		}()
 	}
-	wg.Wait()
-
-	allSuites := append(carried, results...)
+	var checkpointErr error
+	for range toRun {
+		report.Suites = append(report.Suites, <-results)
+		if err := saveEcosystemRunReport(e.runDir, report); err != nil {
+			checkpointErr = err
+		}
+	}
+	if checkpointErr != nil {
+		return report, fmt.Errorf("checkpoint ecosystem run: %w", checkpointErr)
+	}
+	allSuites := report.Suites
 	slices.SortFunc(allSuites, func(a, b ecosystemSuiteResult) int {
 		return strings.Compare(a.Suite, b.Suite)
 	})
@@ -962,8 +1086,7 @@ func (e *ecosystemEngine) executeRun(ctx context.Context) (ecosystemRunReport, e
 	report.DurationMS = time.Since(started).Milliseconds()
 	report.summarize()
 
-	_ = saveEcosystemRunReport(e.runDir, report)
-	return report, nil
+	return report, saveEcosystemRunReport(e.runDir, report)
 }
 
 func (r *ecosystemRunReport) summarize() {
@@ -978,6 +1101,8 @@ func (r *ecosystemRunReport) summarize() {
 			s.Passed++
 		case "skipped":
 			s.Skipped++
+		case "test_failure", "build_failure":
+			s.Failed++
 		case "confirmed_regression":
 			s.ConfirmedRegressions++
 			s.Failed++
@@ -1018,8 +1143,10 @@ func (r *ecosystemRunReport) summarize() {
 		r.Verdict = "regression"
 	case hasIncomplete:
 		r.Verdict = "incomplete"
-	case s.ExistingDownstreamFailures > 0:
+	case s.Failed > 0:
 		r.Verdict = "failed"
+	case s.Total == s.Skipped:
+		r.Verdict = "skipped"
 	default:
 		r.Verdict = "passed"
 	}
@@ -1030,7 +1157,7 @@ func (r ecosystemRunReport) exitCode() int {
 		return 2
 	}
 	switch r.Verdict {
-	case "passed":
+	case "passed", "skipped":
 		return 0
 	case "regression", "failed":
 		return 1
@@ -1039,17 +1166,29 @@ func (r ecosystemRunReport) exitCode() int {
 	}
 }
 
+func writeEcosystemCheckpoint(path string, data []byte) error {
+	f, err := os.CreateTemp(filepath.Dir(path), ".checkpoint-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	_, err = f.Write(data)
+	if err = errors.Join(err, f.Close()); err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), path)
+}
+
 func saveEcosystemRunReport(runDir string, report ecosystemRunReport) error {
 	data, err := json.MarshalIndent(report, "", "  ")
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(runDir, "run.json"), append(data, '\n'), 0644); err != nil {
+	if err := writeEcosystemCheckpoint(filepath.Join(runDir, "run.json"), append(data, '\n')); err != nil {
 		return err
 	}
 	runsRoot := filepath.Dir(runDir)
-	_ = os.WriteFile(filepath.Join(runsRoot, "latest"), []byte(report.RunID+"\n"), 0644)
-	return nil
+	return writeEcosystemCheckpoint(filepath.Join(runsRoot, "latest"), []byte(report.RunID+"\n"))
 }
 
 func loadEcosystemRunReport(runID string) (ecosystemRunReport, error) {
@@ -1057,12 +1196,19 @@ func loadEcosystemRunReport(runID string) (ecosystemRunReport, error) {
 	if err != nil {
 		return ecosystemRunReport{}, err
 	}
+	return readEcosystemRunReport(runsRoot, runID)
+}
+
+func readEcosystemRunReport(runsRoot, runID string) (ecosystemRunReport, error) {
 	if strings.TrimSpace(runID) == "" {
 		latest, err := os.ReadFile(filepath.Join(runsRoot, "latest"))
 		if err != nil {
 			return ecosystemRunReport{}, errors.New("no previous ecosystem run found")
 		}
 		runID = strings.TrimSpace(string(latest))
+	}
+	if !filepath.IsLocal(runID) || runID == "." || filepath.Base(runID) != runID {
+		return ecosystemRunReport{}, errors.New("invalid run ID")
 	}
 	data, err := os.ReadFile(filepath.Join(runsRoot, runID, "run.json"))
 	if err != nil {
