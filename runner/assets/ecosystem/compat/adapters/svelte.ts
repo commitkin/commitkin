@@ -98,9 +98,11 @@ export async function createSvelteAdapter(spec: any) {
 			})
 		}
 		setCwd(producerPath)
-		const sha = fs.existsSync(path.join(producerPath, '.git'))
-			? (await $`git log -1 --pretty=format:%H`).trim()
-			: String(s.producer_commit || '')
+		const sha = s.producer_commit
+			? String(s.producer_commit)
+			: fs.existsSync(path.join(producerPath, '.git'))
+				? (await $`git log -1 --pretty=format:%H`).trim()
+				: ''
 		let source = 'source_build'
 
 		if (!s.local && !s.verify && !s.no_registry) {

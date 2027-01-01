@@ -192,6 +192,9 @@ export function initRuntimeState(opts: {
 		NODE_OPTIONS: process.env.NODE_OPTIONS || '--max-old-space-size=6144',
 		ECOSYSTEM_CI: opts.adapter.ecosystemCIEnvValue || 'true',
 		pnpm_config_verify_deps_before_run: 'false',
+		GIT_CONFIG_COUNT: '1',
+		GIT_CONFIG_KEY_0: 'safe.directory',
+		GIT_CONFIG_VALUE_0: '*',
 		...(opts.adapter.extraEnv || {}),
 		...(opts.extraEnv || {}),
 	}
