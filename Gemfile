@@ -16,7 +16,7 @@ gem "toml-rb", ">= 6.0"
 # JWT helper for GitHub App authentication
 gem "jwt"
 gem "mcp", "~> 1.14.0"
-gem "doorkeeper", "~> 5.9.10"
+gem "doorkeeper", "~> 6.0.0"
 # Use the Puma web server [https://github.com/puma/puma]
 gem "puma", ">= 5.0"
 # Use JavaScript with ESM import maps [https://github.com/rails/importmap-rails]

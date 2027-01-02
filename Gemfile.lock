@@ -125,7 +125,7 @@ GEM
       irb (~> 1.17)
       reline (>= 0.3.8)
     diff-lcs (2.1.0)
-    doorkeeper (5.9.10)
+    doorkeeper (6.0.0)
       railties (>= 5)
     dotenv (3.2.0)
     drb (2.3.2)
@@ -237,14 +237,14 @@ GEM
       logger
       openssl (>= 3.2.0)
     nio4r (2.7.5)
-    nokogiri (1.19.8)
+    nokogiri (1.20.0)
       mini_portile2 (~> 2.8.2)
       racc (~> 1.4)
-    nokogiri (1.19.8-aarch64-linux-gnu)
+    nokogiri (1.20.0-aarch64-linux-gnu)
       racc (~> 1.4)
-    nokogiri (1.19.8-arm64-darwin)
+    nokogiri (1.20.0-arm64-darwin)
       racc (~> 1.4)
-    nokogiri (1.19.8-x86_64-linux-gnu)
+    nokogiri (1.20.0-x86_64-linux-gnu)
       racc (~> 1.4)
     oauth2 (2.1.0)
       anonymous_loader (~> 0.1, >= 0.1.5)
@@ -346,7 +346,7 @@ GEM
       railties (>= 8.0)
     rainbow (3.1.1)
     rake (13.4.2)
-    rbs (4.4.0)
+    rbs (4.4.1)
       logger
       prism (>= 1.6.0)
       tsort
@@ -472,7 +472,7 @@ GEM
     websocket-extensions (0.3.0)
     xpath (3.2.0)
       nokogiri (~> 1.8)
-    zeitwerk (2.8.3)
+    zeitwerk (2.8.4)
 
 PLATFORMS
   aarch64-linux
@@ -489,7 +489,7 @@ DEPENDENCIES
   capybara
   cloudflare-rails
   debug
-  doorkeeper (~> 5.9.10)
+  doorkeeper (~> 6.0.0)
   factory_bot_rails
   faraday (>= 2.0)
   faraday-retry
