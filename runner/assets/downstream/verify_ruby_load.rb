@@ -23,7 +23,7 @@ module CommitkinRubyLoadProof
       {
         name: entry["name"].to_s,
         root: File.realpath(root) + File::SEPARATOR,
-        ext_root: (entry["ext_root"] && File.exist?(entry["ext_root"])) ? File.realpath(entry["ext_root"]) + File::SEPARATOR : nil,
+        ext_root: (entry["ext_root"] && File.exist?(entry["ext_root"])) ? File.realpath(entry["ext_root"]) + File::SEPARATOR : nil
       }
     end
   rescue StandardError
@@ -63,7 +63,7 @@ module CommitkinRubyLoadProof
         rec = {
           package: entry[:name],
           file: real,
-          binary: is_binary,
+          binary: is_binary
         }
         rec[:sha256] = @compiled.fetch(real) { Digest::SHA256.file(real).hexdigest }
         records << rec
@@ -86,7 +86,7 @@ module CommitkinRubyLoadProof
 
   module RSpecResults
     def example_finished(example)
-      CommitkinRubyLoadProof.event(test: [example.id, example.full_description],
+      CommitkinRubyLoadProof.event(test: [ example.id, example.full_description ],
         skipped: example.execution_result.status == :pending, dry_run: RSpec.configuration.dry_run?)
       super
     end
