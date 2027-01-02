@@ -728,7 +728,11 @@ func expandSourceSuites(srcCfg sourceConfig, rs *resolvedSource, defaultEco stri
 				s.Repo = normalizeGitHubRepo(v)
 			}
 			if v := stringFromMap(entry.fields, fieldKey("path", "path")); v != "" {
-				s.Path = v
+				rel, err := validateSourceRelativePath(v)
+				if err != nil {
+					return nil, fmt.Errorf("source %q (%s) suite %q: %w", rs.Name, invFile, name, err)
+				}
+				s.Path = rel
 			}
 			if v := stringFromMap(entry.fields, fieldKey("ref", "ref")); v != "" {
 				s.Ref = v
@@ -736,6 +740,9 @@ func expandSourceSuites(srcCfg sourceConfig, rs *resolvedSource, defaultEco stri
 				s.Ref = v
 			}
 			if v := stringFromMap(entry.fields, fieldKey("workdir", "workdir")); v != "" {
+				if v != "." && !safePath(v) {
+					return nil, fmt.Errorf("source %q (%s) suite %q: invalid workdir %q", rs.Name, invFile, name, v)
+				}
 				s.Workdir = v
 			}
 			if v := stringFromMap(entry.fields, fieldKey("gemfile", "gemfile")); v != "" {
@@ -777,6 +784,19 @@ func expandSourceSuites(srcCfg sourceConfig, rs *resolvedSource, defaultEco stri
 	default:
 		return nil, fmt.Errorf("unsupported source kind %q", rs.Kind)
 	}
+}
+
+func validateSourceRelativePath(raw string) (string, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" || filepath.IsAbs(trimmed) || strings.HasPrefix(trimmed, "/") || strings.Contains(trimmed, "\\") {
+		return "", fmt.Errorf("inventory path %q must be a safe relative path within the source repository", raw)
+	}
+	trimmed = strings.TrimPrefix(trimmed, "./")
+	trimmed = strings.TrimRight(trimmed, "/")
+	if trimmed == "" || !safePath(trimmed) {
+		return "", fmt.Errorf("inventory path %q must be a safe relative path within the source repository", raw)
+	}
+	return trimmed, nil
 }
 
 type inventoryEntry struct {

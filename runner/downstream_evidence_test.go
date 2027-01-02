@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"compress/gzip"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -10,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -504,6 +506,82 @@ func TestDownstreamProducerTimeouts(t *testing.T) {
 		var r downstreamCheckReport
 		if code != 2 || json.Unmarshal([]byte(out), &r) != nil || r.Verdict != "timeout" || r.ElapsedMs >= 20000 {
 			t.Fatal(code, out)
+		}
+	}
+}
+
+func TestExternalInventoryRejectsHostPaths(t *testing.T) {
+	hostSecretDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(hostSecretDir, "secret.txt"), []byte("host-only"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	makeSource := func(appsYAML string) *resolvedSource {
+		files := tree{
+			"apps.yml":                    regularFile([]byte(appsYAML)),
+			"fixtures/good/package.json":  regularFile([]byte(`{"name":"good"}`)),
+			"fixtures/good/test/ok.test":  regularFile([]byte("ok\n")),
+		}
+		return &resolvedSource{
+			Name:       "ext-inv",
+			Kind:       "inventory_yaml",
+			Revision:   "1111111111111111111111111111111111111111",
+			FileHashes: map[string]string{},
+			source:     downstreamSource{files: files, Digest: files.digest()},
+		}
+	}
+
+	srcCfg := sourceConfig{
+		Name: "ext-inv",
+		Kind: "inventory_yaml",
+		Inventory: &inventoryConfig{
+			File:        "apps.yml",
+			EntriesPath: "targets",
+			Fields: map[string]string{
+				"name": "name",
+				"path": "path",
+			},
+		},
+	}
+
+	// Host absolute paths and parent traversal must be rejected at inventory expansion time.
+	for _, bad := range []string{hostSecretDir, "/etc", "../outside", "fixtures/../../etc", `fixtures\good`} {
+		rs := makeSource("targets:\n  - name: bad\n    path: " + strconv.Quote(bad) + "\n")
+		if _, err := expandSourceSuites(srcCfg, rs, "npm", nil); err == nil {
+			t.Fatalf("expected expandSourceSuites to reject inventory path %q", bad)
+		}
+	}
+
+	// fetchConsumerSnapshot must never fall back to localDirSnapshot for external source suites.
+	rs := makeSource("targets:\n  - name: good\n    path: fixtures/good\n")
+	for _, bad := range []string{hostSecretDir, "/etc", "../outside"} {
+		s := resolvedSuite{
+			Name:       "ext-inv:bad",
+			Origin:     "inventory_yaml",
+			SourceName: "ext-inv",
+			Path:       bad,
+			sourceRef:  rs,
+		}
+		if _, err := fetchConsumerSnapshot(context.Background(), nil, s); err == nil {
+			t.Fatalf("expected fetchConsumerSnapshot to reject source-scoped host path %q", bad)
+		}
+		sNoRef := s
+		sNoRef.sourceRef = nil
+		if _, err := fetchConsumerSnapshot(context.Background(), nil, sNoRef); err == nil {
+			t.Fatalf("expected fetchConsumerSnapshot to reject missing sourceRef for %q", bad)
+		}
+	}
+
+	// Valid relative fixture subtrees inside the source snapshot must succeed.
+	for _, good := range []string{"fixtures/good", "./fixtures/good", "fixtures/good/"} {
+		rsGood := makeSource("targets:\n  - name: good\n    path: " + strconv.Quote(good) + "\n")
+		suites, err := expandSourceSuites(srcCfg, rsGood, "npm", nil)
+		if err != nil || len(suites) != 1 || suites[0].Path != "fixtures/good" {
+			t.Fatalf("expected %q to resolve to fixtures/good, got suites=%+v err=%v", good, suites, err)
+		}
+		snap, err := fetchConsumerSnapshot(context.Background(), nil, suites[0])
+		if err != nil || snap.files["package.json"].data == nil {
+			t.Fatalf("expected relative fixture %q to extract from source snapshot: err=%v files=%v", good, err, snap.files)
 		}
 	}
 }

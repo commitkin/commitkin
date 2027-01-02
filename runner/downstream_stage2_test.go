@@ -492,14 +492,25 @@ test('checks ok and env', () => {
 `)),
 	})
 
-	// Declarative YAML inventory source (zero repo-specific code!)
+	// Declarative YAML inventory source with an in-source fixture subtree (zero repo-specific code!)
 	yamlSource := releaseCheckout(t, tree{
 		"apps.yml": regularFile([]byte(`targets:
   - app_name: inv-good
-    local_dir: ` + consumerGood + `
+    local_dir: fixtures/good-app
     run_cmd: node --test test/good.test.js
     vars:
       FROM_INVENTORY: "yes"
+`)),
+		"fixtures/good-app/package.json":            regularFile([]byte(`{"name":"good-app","version":"1.0.0","dependencies":{"@fixture/check-lib":"1.0.0"}}`)),
+		"fixtures/good-app/vendor/lib/package.json": regularFile([]byte(`{"name":"@fixture/check-lib","version":"1.0.0","main":"index.js"}`)),
+		"fixtures/good-app/vendor/lib/index.js":     regularFile([]byte(`module.exports = { ok: () => true };` + "\n")),
+		"fixtures/good-app/test/good.test.js": regularFile([]byte(`const test = require('node:test');
+const assert = require('node:assert/strict');
+const lib = require('@fixture/check-lib');
+test('checks ok and env', () => {
+  assert.equal(process.env.FROM_INVENTORY, 'yes');
+  assert.equal(lib.ok(), true);
+});
 `)),
 	})
 
@@ -604,8 +615,8 @@ sources:
 		t.Fatalf("YAML inventory suite should confirm regression: code=%d out=%s", code, out)
 	}
 
-	// 6. Replay with mutated consumer file -> MUST report unavailable/changed input explicitly and exit 2!
-	if err := os.WriteFile(filepath.Join(consumerGood, "test/good.test.js"), []byte("// mutated\n"), 0644); err != nil {
+	// 6. Replay with mutated source fixture file -> MUST report unavailable/changed input explicitly and exit 2!
+	if err := os.WriteFile(filepath.Join(yamlSource, "fixtures/good-app/test/good.test.js"), []byte("// mutated\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
 	code, out, _ = cliOutput(t, "replay", resFile, "--allow-setup", "--json")

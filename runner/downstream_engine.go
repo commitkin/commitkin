@@ -791,13 +791,20 @@ func fetchConsumerSnapshot(ctx context.Context, client *http.Client, s resolvedS
 		return *s.snapshot, nil
 	}
 	if s.Path != "" {
-		// Support paths relative to an external source repository (e.g., Puma's Solid Queue fixture!)
-		if s.sourceRef != nil && !filepath.IsAbs(s.Path) {
-			sub := extractSubtree(s.sourceRef.source, s.Path)
+		// External sources may only reference relative fixture subtrees inside their source snapshot.
+		if s.sourceRef != nil || s.SourceName != "" {
+			if s.sourceRef == nil {
+				return downstreamSource{}, fmt.Errorf("missing loaded source %q for fixture path %s", s.SourceName, s.Path)
+			}
+			rel, err := validateSourceRelativePath(s.Path)
+			if err != nil {
+				return downstreamSource{}, err
+			}
+			sub := extractSubtree(s.sourceRef.source, rel)
 			if len(sub.files) > 0 {
 				return sub, nil
 			}
-			return downstreamSource{}, fmt.Errorf("missing fixture %s in source %s", s.Path, s.SourceName)
+			return downstreamSource{}, fmt.Errorf("missing fixture %s in source %s", rel, s.SourceName)
 		}
 		return localDirSnapshot(ctx, s.Path, s.Repo)
 	}
