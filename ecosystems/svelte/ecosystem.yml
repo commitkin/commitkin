@@ -8,6 +8,31 @@ producer:
     repo: sveltejs/svelte
     ecosystem: npm
     default_branch: main
+    primary_packages:
+        - svelte
+    packages:
+        svelte: packages/svelte
+    install_command: pnpm --dir packages/svelte install --frozen-lockfile
+    build_commands:
+        - pnpm --dir packages/svelte run build
+    verify_command: pnpm --dir packages/svelte run test
+    build_env:
+        PUBLISH: "1"
+    preview_url: https://pkg.svelte.dev/svelte/c/{commit}
+    preview_mode: tarball_unpack
+    preview_unpack_dir: packages/svelte
+    yarn_preapprove:
+        - svelte
+        - "@sveltejs/*"
+        - devalue
+        - esm-env
+        - esrap
+        - is-reference
+        - locate-character
+        - magic-string
+        - zimmerframe
+    path_option: sveltePath
+    major_option: svelteMajor
 defaults:
     os: ubuntu-24.04
     runtime: "26"

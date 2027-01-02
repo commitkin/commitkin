@@ -8,6 +8,24 @@ producer:
     repo: vitejs/vite
     ecosystem: npm
     default_branch: main
+    primary_packages:
+        - vite
+    packages:
+        vite: packages/vite
+        "@vitejs/plugin-legacy": packages/plugin-legacy
+    install_command: pnpm install --frozen-lockfile
+    build_commands:
+        - pnpm run build
+    verify_command: pnpm run test
+    pack_for_yarn: true
+    preview_url: https://pkg.pr.new/vite@{commit}
+    passthrough_deps_from: packages/vite/package.json
+    auto_passthrough_deps:
+        - rollup
+    static_overrides:
+        "vitest@<3.2.0>vite": "^6.3.5"
+    path_option: vitePath
+    major_option: viteMajor
 defaults:
     os: ubuntu-24.04
     runtime: "26"

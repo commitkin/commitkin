@@ -33,9 +33,14 @@ export interface RunOptions {
 	agentVersion?: string
 	build?: Task | Task[]
 	test?: Task | Task[]
+	e2e?: Task | Task[]
 	beforeInstall?: Task | Task[]
+	afterInstall?: Task | Task[]
 	beforeBuild?: Task | Task[]
 	beforeTest?: Task | Task[]
+	stackPath?: string
+	projectPath?: string
+	[key: string]: any
 
 	// Framework-specific fields passed through transparently by adapters
 	sveltePath?: string

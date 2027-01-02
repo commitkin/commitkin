@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Commitkin unified Ecosystem CI worker entrypoint.
+// Commitkin unified TypeScript runInRepo worker entrypoint.
 // Executes inside an isolated disposable container (no credentials, no host FS access).
 
 import fs from 'node:fs'
@@ -7,11 +7,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { initRuntimeState, state } from './utils.ts'
 import { stopRegistry } from './registry.ts'
-import { createSvelteAdapter } from './adapters/svelte.ts'
-import { createVitestAdapter } from './adapters/vitest.ts'
-import { createViteAdapter } from './adapters/vite.ts'
-import { createVueAdapter } from './adapters/vue.ts'
-import { createNuxtAdapter } from './adapters/nuxt.ts'
+import { createProducer } from './producer.ts'
 
 const specPath = process.argv[2]
 const outPath = process.argv[3]
@@ -24,7 +20,7 @@ const spec = JSON.parse(fs.readFileSync(specPath, 'utf8'))
 
 const result: Record<string, any> = {
 	action: spec.action || 'run_suite',
-	adapter: spec.adapter,
+	adapter: spec.adapter || '',
 	suite: spec.suite || '',
 	status: 'passed',
 	skipped: false,
@@ -65,40 +61,24 @@ function writeResult() {
 	fs.writeFileSync(outPath, JSON.stringify(result, null, 2) + '\n', 'utf8')
 }
 
-async function createAdapter(name: string) {
-	switch (name) {
-		case 'svelte':
-			return createSvelteAdapter(spec)
-		case 'vitest':
-			return createVitestAdapter(spec)
-		case 'vite':
-			return createViteAdapter(spec)
-		case 'vue':
-			return createVueAdapter(spec)
-		case 'nuxt':
-			return createNuxtAdapter(spec)
-		default:
-			throw new Error(`Unsupported ecosystem adapter: ${name}`)
-	}
-}
-
 async function main() {
-	const stagedDir = spec.staged_dir || '/staged'
+	const stagedDir = fs.realpathSync(spec.staged_dir || '/staged')
 	const workspace = spec.workspace || '/work/workspace'
-	const adapterBundle = await createAdapter(spec.adapter)
+	const producerBundle = await createProducer(spec)
 
 	initRuntimeState({
-		adapter: adapterBundle.context,
+		adapter: producerBundle.context,
 		stagedDir,
+		buildsDir: spec.builds_dir,
 		workspace,
 		pinnedRevisions: spec.pinned_revisions || {},
 		extraEnv: spec.env || {},
 	})
 
 	if (spec.action === 'plan_suite') {
-		const suitePath = path.join(stagedDir, 'tests', `${spec.suite}.ts`)
+		const suitePath = path.join(stagedDir, spec.module || `tests/${spec.suite}.ts`)
 		const mod = await import(pathToFileURL(suitePath).href)
-		const major = Number(spec.producer_major || adapterBundle.context.producerMajor || 0)
+		const major = Number(spec.producer_major || producerBundle.context.producerMajor || 0)
 		if (mod.skip != null) {
 			if (typeof mod.skip === 'string') {
 				result.skipped = true
@@ -118,7 +98,7 @@ async function main() {
 	}
 
 	if (spec.action === 'build_producer') {
-		const built = await adapterBundle.prepareProducer(spec)
+		const built = await producerBundle.prepareProducer(spec)
 		result.producer_major = built.major
 		result.producer_version = built.version
 		result.producer_source = built.source
@@ -128,13 +108,13 @@ async function main() {
 		return
 	}
 
-	// Default action: run_suite (executes the byte-identical tests/<suite>.ts module!).
-	const prepared = await adapterBundle.prepareProducer(spec)
+	// Default action: run_suite (executes the unchanged upstream suite module).
+	const prepared = await producerBundle.prepareProducer(spec)
 	result.producer_major = prepared.major
 	result.producer_version = prepared.version
 	result.producer_source = prepared.source
 
-	const suitePath = path.join(stagedDir, 'tests', `${spec.suite}.ts`)
+	const suitePath = path.join(stagedDir, spec.module || `tests/${spec.suite}.ts`)
 	if (!fs.existsSync(suitePath)) {
 		throw new Error(`Suite module not found: ${suitePath}`)
 	}
@@ -147,7 +127,7 @@ async function main() {
 		result.expected_failure_reason = mod.rolldownViteExpectedFailureReason.trim()
 	}
 
-	// Honor upstream suite skip export (e.g. Nuxt major gating & bridge).
+	// Honor upstream suite skip export (e.g. major-version gating).
 	if (mod.skip != null) {
 		let skipReason = ''
 		if (typeof mod.skip === 'string') {
@@ -163,17 +143,28 @@ async function main() {
 		}
 	}
 
-	const suiteWorkspace = path.resolve(workspace, spec.suite)
+	const testFn =
+		typeof mod.test === 'function'
+			? mod.test
+			: typeof mod.default === 'function'
+				? mod.default
+				: null
+	if (!testFn) {
+		throw new Error(`Suite module ${suitePath} does not export a test function or default function`)
+	}
+
+	const safeSuiteDir = String(spec.suite || 'suite').replaceAll('/', '__')
+	const suiteWorkspace = path.resolve(workspace, safeSuiteDir)
 	fs.mkdirSync(suiteWorkspace, { recursive: true })
 
-	const runOptions = adapterBundle.buildRunOptions({
+	const runOptions = producerBundle.buildRunOptions({
 		spec,
 		prepared,
 		stagedDir,
 		suiteWorkspace,
 	})
 
-	await mod.test(runOptions)
+	await testFn(runOptions)
 }
 
 try {

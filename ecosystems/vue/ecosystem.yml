@@ -8,6 +8,34 @@ producer:
     repo: vuejs/core
     ecosystem: npm
     default_branch: main
+    primary_packages:
+        - vue
+    packages_dir: packages
+    packages:
+        vue: packages/vue
+        "@vue/compat": packages/vue-compat
+        "@vue/compiler-core": packages/compiler-core
+        "@vue/compiler-dom": packages/compiler-dom
+        "@vue/compiler-sfc": packages/compiler-sfc
+        "@vue/compiler-ssr": packages/compiler-ssr
+        "@vue/reactivity": packages/reactivity
+        "@vue/runtime-core": packages/runtime-core
+        "@vue/runtime-dom": packages/runtime-dom
+        "@vue/server-renderer": packages/server-renderer
+        "@vue/shared": packages/shared
+    install_command: pnpm install --no-frozen-lockfile
+    build_commands:
+        - pnpm run build --release
+        - pnpm run build-dts
+    verify_command: pnpm run test
+    override_mode: verdaccio
+    inject_dev_dependencies: false
+    enforce_pnpm_lockfile_overrides: false
+    preview_url: https://pkg.pr.new/vuejs/core/vue@{short_sha}
+    preview_package_url: https://pkg.pr.new/{name}@{short_sha}
+    ecosystem_ci_env: vue
+    path_option: vuePath
+    version_option: vueVersion
 defaults:
     os: ubuntu-24.04
     runtime: "24"

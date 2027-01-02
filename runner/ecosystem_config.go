@@ -21,24 +21,26 @@ import (
 const ecosystemConfigFile = "ecosystem.yml"
 
 var (
-	ecosystemNameRe     = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
-	ecosystemSuiteRe    = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
-	ecosystemMemRe      = regexp.MustCompile(`^[1-9][0-9]*[mMgG]$`)
-	ecosystemEnvKeyRe   = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
-	ecosystemRuntimeRe  = regexp.MustCompile(`^[0-9]+(\.[0-9]+){0,2}$`)
-	ecosystemBrowserSet = map[string]bool{"chromium": true, "firefox": true, "webkit": true}
-	ecosystemPMSet      = map[string]bool{"npm": true, "pnpm": true, "yarn": true}
-	ecosystemAdapterSet = map[string]bool{"svelte": true, "vitest": true, "vite": true, "vue": true, "nuxt": true}
+	ecosystemNameRe        = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
+	ecosystemSuiteRe       = regexp.MustCompile(`^[a-z0-9][a-z0-9._/-]{0,127}$`)
+	ecosystemMemRe         = regexp.MustCompile(`^[1-9][0-9]*[mMgG]$`)
+	ecosystemEnvKeyRe      = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+	ecosystemRuntimeRe     = regexp.MustCompile(`^[0-9]+(\.[0-9]+){0,2}$`)
+	ecosystemBrowserSet    = map[string]bool{"chromium": true, "firefox": true, "webkit": true}
+	ecosystemPMSet         = map[string]bool{"npm": true, "pnpm": true, "yarn": true}
+	ecosystemOverrideModes = map[string]bool{"": true, "dir": true, "pack": true, "verdaccio": true, "bundler_path": true}
+	ecosystemPreviewModes  = map[string]bool{"": true, "url": true, "tarball_unpack": true}
 )
 
 // ecosystemConfig is the minimal, versioned producer manifest (ecosystem.yml).
-// For module-backed suites (tests/*.ts), the TypeScript suite files remain the
-// sole source of truth for commands, overrides, and hooks — no second catalog.
+// Original suite definitions (tests/*.ts, apps.yml, fixtures/*, helpers) remain
+// the sole source of truth for what to run — no mirrored command catalogs.
 type ecosystemConfig struct {
 	Version        int                             `yaml:"version" json:"version"`
 	Kind           string                          `yaml:"kind" json:"kind"`
 	Name           string                          `yaml:"name" json:"name"`
-	Adapter        string                          `yaml:"adapter" json:"adapter"`
+	Adapter        string                          `yaml:"adapter,omitempty" json:"adapter,omitempty"`
+	Source         *ecosystemSourceConfig          `yaml:"source,omitempty" json:"source,omitempty"`
 	SuitesDir      string                          `yaml:"suites_dir,omitempty" json:"suites_dir,omitempty"`
 	BuildsDir      string                          `yaml:"builds_dir,omitempty" json:"builds_dir,omitempty"`
 	Producer       ecosystemProducerConfig         `yaml:"producer" json:"producer"`
@@ -49,15 +51,57 @@ type ecosystemConfig struct {
 	DisabledSuites []string                        `yaml:"disabled_suites,omitempty" json:"disabled_suites,omitempty"`
 }
 
+// ecosystemSourceConfig points Commitkin at an untouched upstream ecosystem CI
+// repository (pinned by commit SHA) or local checkout directory.
+type ecosystemSourceConfig struct {
+	Repo string `yaml:"repo,omitempty" json:"repo,omitempty"`
+	SHA  string `yaml:"sha,omitempty" json:"sha,omitempty"`
+	Ref  string `yaml:"ref,omitempty" json:"ref,omitempty"`
+	Dir  string `yaml:"dir,omitempty" json:"dir,omitempty"`
+}
+
 type ecosystemProducerConfig struct {
-	Repo          string `yaml:"repo" json:"repo"`
-	Ecosystem     string `yaml:"ecosystem" json:"ecosystem"`
-	DefaultBranch string `yaml:"default_branch,omitempty" json:"default_branch,omitempty"`
+	Repo                         string            `yaml:"repo" json:"repo"`
+	Ecosystem                    string            `yaml:"ecosystem" json:"ecosystem"`
+	DefaultBranch                string            `yaml:"default_branch,omitempty" json:"default_branch,omitempty"`
+	PrimaryPackages              []string          `yaml:"primary_packages,omitempty" json:"primary_packages,omitempty"`
+	Packages                     map[string]string `yaml:"packages,omitempty" json:"packages,omitempty"`
+	OptionalPackages             map[string]string `yaml:"optional_packages,omitempty" json:"optional_packages,omitempty"`
+	PackagesDir                  string            `yaml:"packages_dir,omitempty" json:"packages_dir,omitempty"`
+	InstallCommand               string            `yaml:"install_command,omitempty" json:"install_command,omitempty"`
+	BuildCommands                []string          `yaml:"build_commands,omitempty" json:"build_commands,omitempty"`
+	VerifyCommand                string            `yaml:"verify_command,omitempty" json:"verify_command,omitempty"`
+	BuildEnv                     map[string]string `yaml:"build_env,omitempty" json:"build_env,omitempty"`
+	OverrideMode                 string            `yaml:"override_mode,omitempty" json:"override_mode,omitempty"`
+	PackForYarn                  bool              `yaml:"pack_for_yarn,omitempty" json:"pack_for_yarn,omitempty"`
+	InjectDevDependencies        *bool             `yaml:"inject_dev_dependencies,omitempty" json:"inject_dev_dependencies,omitempty"`
+	EnforcePnpmLockfileOverrides *bool             `yaml:"enforce_pnpm_lockfile_overrides,omitempty" json:"enforce_pnpm_lockfile_overrides,omitempty"`
+	PreviewURL                   string            `yaml:"preview_url,omitempty" json:"preview_url,omitempty"`
+	PreviewPackageURL            string            `yaml:"preview_package_url,omitempty" json:"preview_package_url,omitempty"`
+	PreviewMode                  string            `yaml:"preview_mode,omitempty" json:"preview_mode,omitempty"`
+	PreviewUnpackDir             string            `yaml:"preview_unpack_dir,omitempty" json:"preview_unpack_dir,omitempty"`
+	PassthroughDepsFrom          string            `yaml:"passthrough_deps_from,omitempty" json:"passthrough_deps_from,omitempty"`
+	AutoPassthroughDeps          []string          `yaml:"auto_passthrough_deps,omitempty" json:"auto_passthrough_deps,omitempty"`
+	StaticOverrides              map[string]string `yaml:"static_overrides,omitempty" json:"static_overrides,omitempty"`
+	ResolutionPins               []string          `yaml:"resolution_pins,omitempty" json:"resolution_pins,omitempty"`
+	ResolutionPinAliases         map[string]string `yaml:"resolution_pin_aliases,omitempty" json:"resolution_pin_aliases,omitempty"`
+	YarnPreapprove               []string          `yaml:"yarn_preapprove,omitempty" json:"yarn_preapprove,omitempty"`
+	EcosystemCIEnv               string            `yaml:"ecosystem_ci_env,omitempty" json:"ecosystem_ci_env,omitempty"`
+	PathOption                   string            `yaml:"path_option,omitempty" json:"path_option,omitempty"`
+	MajorOption                  string            `yaml:"major_option,omitempty" json:"major_option,omitempty"`
+	VersionOption                string            `yaml:"version_option,omitempty" json:"version_option,omitempty"`
+	AfterInstallLines            map[string]string `yaml:"after_install_lines,omitempty" json:"after_install_lines,omitempty"`
+	AfterInstallMajor            int               `yaml:"after_install_major,omitempty" json:"after_install_major,omitempty"`
+	Manifest                     string            `yaml:"manifest,omitempty" json:"manifest,omitempty"`
 }
 
 type ecosystemDefaults struct {
 	OS             string            `yaml:"os,omitempty" json:"os,omitempty"`
+	Image          string            `yaml:"image,omitempty" json:"image,omitempty"`
 	Runtime        string            `yaml:"runtime,omitempty" json:"runtime,omitempty"`
+	AptPackages    []string          `yaml:"apt_packages,omitempty" json:"apt_packages,omitempty"`
+	Command        string            `yaml:"command,omitempty" json:"command,omitempty"`
+	VerifyCommand  string            `yaml:"verify_command,omitempty" json:"verify_command,omitempty"`
 	TimeoutMinutes int               `yaml:"timeout_minutes,omitempty" json:"timeout_minutes,omitempty"`
 	Memory         string            `yaml:"memory,omitempty" json:"memory,omitempty"`
 	ShmSize        string            `yaml:"shm_size,omitempty" json:"shm_size,omitempty"`
@@ -67,22 +111,30 @@ type ecosystemDefaults struct {
 	Env            map[string]string `yaml:"env,omitempty" json:"env,omitempty"`
 }
 
-// ecosystemSuiteConfig carries ONLY workflow/scheduling/resource metadata for a
-// suite whose executable definition lives in <suites_dir>/<name>.ts.
+// ecosystemSuiteConfig carries scheduling/resource metadata for a suite.
+// Module-backed suites reference <suites_dir>/<name>.ts; command-mode suites
+// execute an original upstream helper/command in the same isolated runner.
 type ecosystemSuiteConfig struct {
-	Module                string            `yaml:"module,omitempty" json:"module,omitempty"`
-	Runtime               string            `yaml:"runtime,omitempty" json:"runtime,omitempty"`
-	TimeoutMinutes        int               `yaml:"timeout_minutes,omitempty" json:"timeout_minutes,omitempty"`
-	Memory                string            `yaml:"memory,omitempty" json:"memory,omitempty"`
-	ShmSize               string            `yaml:"shm_size,omitempty" json:"shm_size,omitempty"`
-	PidsLimit             int               `yaml:"pids_limit,omitempty" json:"pids_limit,omitempty"`
-	CPUs                  float64           `yaml:"cpus,omitempty" json:"cpus,omitempty"`
-	Bulk                  *bool             `yaml:"bulk,omitempty" json:"bulk,omitempty"`
-	Selectable            *bool             `yaml:"selectable,omitempty" json:"selectable,omitempty"`
-	Browsers              []string          `yaml:"browsers,omitempty" json:"browsers,omitempty"`
-	Env                   map[string]string `yaml:"env,omitempty" json:"env,omitempty"`
-	ExpectedFailureReason string            `yaml:"expected_failure_reason,omitempty" json:"expected_failure_reason,omitempty"`
-	Notes                 string            `yaml:"notes,omitempty" json:"notes,omitempty"`
+	Module                string                   `yaml:"module,omitempty" json:"module,omitempty"`
+	Command               string                   `yaml:"command,omitempty" json:"command,omitempty"`
+	VerifyCommand         string                   `yaml:"verify_command,omitempty" json:"verify_command,omitempty"`
+	Repo                  string                   `yaml:"repo,omitempty" json:"repo,omitempty"`
+	Revision              string                   `yaml:"revision,omitempty" json:"revision,omitempty"`
+	Image                 string                   `yaml:"image,omitempty" json:"image,omitempty"`
+	AptPackages           []string                 `yaml:"apt_packages,omitempty" json:"apt_packages,omitempty"`
+	Runtime               string                   `yaml:"runtime,omitempty" json:"runtime,omitempty"`
+	TimeoutMinutes        int                      `yaml:"timeout_minutes,omitempty" json:"timeout_minutes,omitempty"`
+	Memory                string                   `yaml:"memory,omitempty" json:"memory,omitempty"`
+	ShmSize               string                   `yaml:"shm_size,omitempty" json:"shm_size,omitempty"`
+	PidsLimit             int                      `yaml:"pids_limit,omitempty" json:"pids_limit,omitempty"`
+	CPUs                  float64                  `yaml:"cpus,omitempty" json:"cpus,omitempty"`
+	Bulk                  *bool                    `yaml:"bulk,omitempty" json:"bulk,omitempty"`
+	Selectable            *bool                    `yaml:"selectable,omitempty" json:"selectable,omitempty"`
+	Browsers              []string                 `yaml:"browsers,omitempty" json:"browsers,omitempty"`
+	Env                   map[string]string        `yaml:"env,omitempty" json:"env,omitempty"`
+	Producer              *ecosystemProducerConfig `yaml:"producer,omitempty" json:"producer,omitempty"`
+	ExpectedFailureReason string                   `yaml:"expected_failure_reason,omitempty" json:"expected_failure_reason,omitempty"`
+	Notes                 string                   `yaml:"notes,omitempty" json:"notes,omitempty"`
 }
 
 type ecosystemScheduleConfig struct {
@@ -156,21 +208,28 @@ func (v ecosystemOverrideValue) MarshalYAML() (any, error) {
 }
 
 type resolvedSuite struct {
-	Name                  string            `json:"name"`
-	Module                string            `json:"module"`
-	Runtime               string            `json:"runtime"`
-	OS                    string            `json:"os"`
-	TimeoutMinutes        int               `json:"timeout_minutes"`
-	Memory                string            `json:"memory"`
-	ShmSize               string            `json:"shm_size"`
-	PidsLimit             int               `json:"pids_limit"`
-	CPUs                  float64           `json:"cpus,omitempty"`
-	Bulk                  bool              `json:"bulk"`
-	Selectable            bool              `json:"selectable"`
-	Browsers              []string          `json:"browsers,omitempty"`
-	Env                   map[string]string `json:"env,omitempty"`
-	ExpectedFailureReason string            `json:"expected_failure_reason,omitempty"`
-	Notes                 string            `json:"notes,omitempty"`
+	Name                  string                  `json:"name"`
+	Module                string                  `json:"module,omitempty"`
+	Command               string                  `json:"command,omitempty"`
+	VerifyCommand         string                  `json:"verify_command,omitempty"`
+	Repo                  string                  `json:"repo,omitempty"`
+	Revision              string                  `json:"revision,omitempty"`
+	Image                 string                  `json:"image,omitempty"`
+	AptPackages           []string                `json:"apt_packages,omitempty"`
+	Runtime               string                  `json:"runtime"`
+	OS                    string                  `json:"os"`
+	TimeoutMinutes        int                     `json:"timeout_minutes"`
+	Memory                string                  `json:"memory"`
+	ShmSize               string                  `json:"shm_size"`
+	PidsLimit             int                     `json:"pids_limit"`
+	CPUs                  float64                 `json:"cpus,omitempty"`
+	Bulk                  bool                    `json:"bulk"`
+	Selectable            bool                    `json:"selectable"`
+	Browsers              []string                `json:"browsers,omitempty"`
+	Env                   map[string]string       `json:"env,omitempty"`
+	Producer              ecosystemProducerConfig `json:"producer"`
+	ExpectedFailureReason string                  `json:"expected_failure_reason,omitempty"`
+	Notes                 string                  `json:"notes,omitempty"`
 }
 
 type ecosystemPlan struct {
@@ -202,8 +261,19 @@ func loadEcosystemConfig(configPath string) (*ecosystemConfig, string, string, e
 	if err != nil {
 		return nil, resolvedPath, "", fmt.Errorf("%s: %w", resolvedPath, err)
 	}
-	if err := cfg.verifyModuleFilesExist(filepath.Dir(resolvedPath)); err != nil {
-		return nil, resolvedPath, "", fmt.Errorf("%s: %w", resolvedPath, err)
+	// Only verify local module files eagerly when the suite source is local.
+	if cfg.Source == nil || cfg.Source.Repo == "" {
+		baseDir := filepath.Dir(resolvedPath)
+		if cfg.Source != nil && cfg.Source.Dir != "" {
+			if filepath.IsAbs(cfg.Source.Dir) {
+				baseDir = cfg.Source.Dir
+			} else {
+				baseDir = filepath.Join(baseDir, cfg.Source.Dir)
+			}
+		}
+		if err := cfg.verifyModuleFilesExist(baseDir); err != nil {
+			return nil, resolvedPath, "", fmt.Errorf("%s: %w", resolvedPath, err)
+		}
 	}
 	return cfg, resolvedPath, digest, nil
 }
@@ -310,8 +380,19 @@ func (c *ecosystemConfig) validate() error {
 	if c.Name == "" || !ecosystemNameRe.MatchString(c.Name) {
 		addErr("name", "must match ^[a-z0-9][a-z0-9._-]{0,63}$")
 	}
-	if !ecosystemAdapterSet[c.Adapter] {
-		addErr("adapter", fmt.Sprintf("unsupported adapter %q (supported: svelte, vitest, vite, vue, nuxt)", c.Adapter))
+	if c.Adapter != "" && !ecosystemNameRe.MatchString(c.Adapter) {
+		addErr("adapter", "must match ^[a-z0-9][a-z0-9._-]{0,63}$")
+	}
+	if c.Source != nil {
+		if c.Source.Repo != "" && c.Source.Dir != "" {
+			addErr("source", "choose either source.repo or source.dir, not both")
+		}
+		if c.Source.Repo != "" && !validRepo(c.Source.Repo) {
+			addErr("source.repo", fmt.Sprintf("invalid owner/repo %q", c.Source.Repo))
+		}
+		if c.Source.SHA != "" && (len(c.Source.SHA) != 40 || !isHex(c.Source.SHA)) {
+			addErr("source.sha", "must be a 40-character commit SHA")
+		}
 	}
 	if err := validateRelativeCleanPath(c.SuitesDir); err != nil {
 		addErr("suites_dir", err.Error())
@@ -319,13 +400,12 @@ func (c *ecosystemConfig) validate() error {
 	if err := validateRelativeCleanPath(c.BuildsDir); err != nil {
 		addErr("builds_dir", err.Error())
 	}
-	if !validRepo(c.Producer.Repo) {
-		addErr("producer.repo", fmt.Sprintf("invalid owner/repo %q", c.Producer.Repo))
-	}
-	if !slices.Contains([]string{"npm", "python", "php", "go", "rust", "ruby"}, c.Producer.Ecosystem) {
-		addErr("producer.ecosystem", fmt.Sprintf("unsupported ecosystem %q", c.Producer.Ecosystem))
-	}
+	validateProducerConfig("producer", c.Producer, addErr)
 
+	if c.Defaults.Image != "" {
+		validateImageRef("defaults.image", c.Defaults.Image, addErr)
+	}
+	validateAptPackages("defaults.apt_packages", c.Defaults.AptPackages, addErr)
 	if c.Defaults.Runtime != "" && !ecosystemRuntimeRe.MatchString(c.Defaults.Runtime) {
 		addErr("defaults.runtime", fmt.Sprintf("invalid runtime version %q", c.Defaults.Runtime))
 	}
@@ -348,7 +428,7 @@ func (c *ecosystemConfig) validate() error {
 	}
 	for name, s := range c.Suites {
 		prefix := "suites." + name
-		if !ecosystemSuiteRe.MatchString(name) {
+		if !ecosystemSuiteRe.MatchString(name) || strings.HasSuffix(name, "/") || strings.Contains(name, "//") || validateRelativeCleanPath(name) != nil {
 			addErr(prefix, "invalid suite name")
 		}
 		if s.Module != "" {
@@ -356,6 +436,16 @@ func (c *ecosystemConfig) validate() error {
 				addErr(prefix+".module", err.Error())
 			}
 		}
+		if s.Repo != "" && !validRepo(s.Repo) {
+			addErr(prefix+".repo", fmt.Sprintf("invalid owner/repo %q", s.Repo))
+		}
+		if s.Revision != "" && (len(s.Revision) != 40 || !isHex(s.Revision)) {
+			addErr(prefix+".revision", "must be a 40-character commit SHA")
+		}
+		if s.Image != "" {
+			validateImageRef(prefix+".image", s.Image, addErr)
+		}
+		validateAptPackages(prefix+".apt_packages", s.AptPackages, addErr)
 		if s.Runtime != "" && !ecosystemRuntimeRe.MatchString(s.Runtime) {
 			addErr(prefix+".runtime", fmt.Sprintf("invalid runtime version %q", s.Runtime))
 		}
@@ -367,6 +457,10 @@ func (c *ecosystemConfig) validate() error {
 		}
 		if s.ShmSize != "" && !ecosystemMemRe.MatchString(s.ShmSize) {
 			addErr(prefix+".shm_size", fmt.Sprintf("invalid shm_size %q", s.ShmSize))
+		}
+		if s.Producer != nil {
+			merged := mergeProducerConfig(c.Producer, *s.Producer)
+			validateProducerConfig(prefix+".producer", merged, addErr)
 		}
 		validateEnvMap(prefix+".env", s.Env, addErr)
 		validateBrowsers(prefix+".browsers", s.Browsers, addErr)
@@ -394,10 +488,191 @@ func (c *ecosystemConfig) validate() error {
 	return nil
 }
 
+func validateProducerConfig(prefix string, p ecosystemProducerConfig, addErr func(string, string)) {
+	if !validRepo(p.Repo) {
+		addErr(prefix+".repo", fmt.Sprintf("invalid owner/repo %q", p.Repo))
+	}
+	if !slices.Contains([]string{"npm", "python", "php", "go", "rust", "ruby"}, p.Ecosystem) {
+		addErr(prefix+".ecosystem", fmt.Sprintf("unsupported ecosystem %q", p.Ecosystem))
+	}
+	if !ecosystemOverrideModes[p.OverrideMode] {
+		addErr(prefix+".override_mode", fmt.Sprintf("unsupported override_mode %q", p.OverrideMode))
+	}
+	if !ecosystemPreviewModes[p.PreviewMode] {
+		addErr(prefix+".preview_mode", fmt.Sprintf("unsupported preview_mode %q", p.PreviewMode))
+	}
+	if p.PackagesDir != "" {
+		if err := validateRelativeCleanPath(p.PackagesDir); err != nil {
+			addErr(prefix+".packages_dir", err.Error())
+		}
+	}
+	if p.PassthroughDepsFrom != "" {
+		if err := validateRelativeCleanPath(p.PassthroughDepsFrom); err != nil {
+			addErr(prefix+".passthrough_deps_from", err.Error())
+		}
+	}
+	if p.PreviewUnpackDir != "" {
+		if err := validateRelativeCleanPath(p.PreviewUnpackDir); err != nil {
+			addErr(prefix+".preview_unpack_dir", err.Error())
+		}
+	}
+	if p.Manifest != "" {
+		if err := validateRelativeCleanPath(p.Manifest); err != nil {
+			addErr(prefix+".manifest", err.Error())
+		}
+	}
+	for name, rel := range p.Packages {
+		if err := validateRelativeCleanPath(rel); err != nil {
+			addErr(prefix+".packages."+name, err.Error())
+		}
+	}
+	for name, rel := range p.OptionalPackages {
+		if err := validateRelativeCleanPath(rel); err != nil {
+			addErr(prefix+".optional_packages."+name, err.Error())
+		}
+	}
+	validateEnvMap(prefix+".build_env", p.BuildEnv, addErr)
+}
+
+func validateImageRef(prefix, ref string, addErr func(string, string)) {
+	if strings.HasPrefix(ref, "-") || strings.ContainsAny(ref, " \t\r\n\x00") {
+		addErr(prefix, fmt.Sprintf("invalid container image %q", ref))
+	}
+}
+
+func validateAptPackages(prefix string, pkgs []string, addErr func(string, string)) {
+	if len(pkgs) > 32 {
+		addErr(prefix, "expected at most 32 apt packages")
+		return
+	}
+	seen := make(map[string]bool, len(pkgs))
+	for _, pkg := range pkgs {
+		if !recipeAptPkgRe.MatchString(pkg) || seen[pkg] {
+			addErr(prefix, fmt.Sprintf("invalid or duplicate apt package %q", pkg))
+		}
+		seen[pkg] = true
+	}
+}
+
+func mergeProducerConfig(base, override ecosystemProducerConfig) ecosystemProducerConfig {
+	out := base
+	if override.Repo != "" {
+		out.Repo = override.Repo
+	}
+	if override.Ecosystem != "" {
+		out.Ecosystem = override.Ecosystem
+	}
+	if override.DefaultBranch != "" {
+		out.DefaultBranch = override.DefaultBranch
+	}
+	if len(override.PrimaryPackages) > 0 {
+		out.PrimaryPackages = slices.Clone(override.PrimaryPackages)
+	}
+	if len(override.Packages) > 0 {
+		out.Packages = maps.Clone(override.Packages)
+	}
+	if len(override.OptionalPackages) > 0 {
+		out.OptionalPackages = maps.Clone(override.OptionalPackages)
+	}
+	if override.PackagesDir != "" {
+		out.PackagesDir = override.PackagesDir
+	}
+	if override.InstallCommand != "" {
+		out.InstallCommand = override.InstallCommand
+	}
+	if len(override.BuildCommands) > 0 {
+		out.BuildCommands = slices.Clone(override.BuildCommands)
+	}
+	if override.VerifyCommand != "" {
+		out.VerifyCommand = override.VerifyCommand
+	}
+	if len(override.BuildEnv) > 0 {
+		out.BuildEnv = maps.Clone(override.BuildEnv)
+	}
+	if override.OverrideMode != "" {
+		out.OverrideMode = override.OverrideMode
+	}
+	if override.PackForYarn {
+		out.PackForYarn = true
+	}
+	if override.InjectDevDependencies != nil {
+		out.InjectDevDependencies = override.InjectDevDependencies
+	}
+	if override.EnforcePnpmLockfileOverrides != nil {
+		out.EnforcePnpmLockfileOverrides = override.EnforcePnpmLockfileOverrides
+	}
+	if override.PreviewURL != "" {
+		out.PreviewURL = override.PreviewURL
+	}
+	if override.PreviewPackageURL != "" {
+		out.PreviewPackageURL = override.PreviewPackageURL
+	}
+	if override.PreviewMode != "" {
+		out.PreviewMode = override.PreviewMode
+	}
+	if override.PreviewUnpackDir != "" {
+		out.PreviewUnpackDir = override.PreviewUnpackDir
+	}
+	if override.PassthroughDepsFrom != "" {
+		out.PassthroughDepsFrom = override.PassthroughDepsFrom
+	}
+	if len(override.AutoPassthroughDeps) > 0 {
+		out.AutoPassthroughDeps = slices.Clone(override.AutoPassthroughDeps)
+	}
+	if len(override.StaticOverrides) > 0 {
+		out.StaticOverrides = maps.Clone(override.StaticOverrides)
+	}
+	if len(override.ResolutionPins) > 0 {
+		out.ResolutionPins = slices.Clone(override.ResolutionPins)
+	}
+	if len(override.ResolutionPinAliases) > 0 {
+		out.ResolutionPinAliases = maps.Clone(override.ResolutionPinAliases)
+	}
+	if len(override.YarnPreapprove) > 0 {
+		out.YarnPreapprove = slices.Clone(override.YarnPreapprove)
+	}
+	if override.EcosystemCIEnv != "" {
+		out.EcosystemCIEnv = override.EcosystemCIEnv
+	}
+	if override.PathOption != "" {
+		out.PathOption = override.PathOption
+	}
+	if override.MajorOption != "" {
+		out.MajorOption = override.MajorOption
+	}
+	if override.VersionOption != "" {
+		out.VersionOption = override.VersionOption
+	}
+	if len(override.AfterInstallLines) > 0 {
+		out.AfterInstallLines = maps.Clone(override.AfterInstallLines)
+	}
+	if override.AfterInstallMajor > 0 {
+		out.AfterInstallMajor = override.AfterInstallMajor
+	}
+	if override.Manifest != "" {
+		out.Manifest = override.Manifest
+	}
+	return out
+}
+
+func (c *ecosystemConfig) suiteCommand(name string) string {
+	s := c.Suites[name]
+	if s.Command != "" {
+		return s.Command
+	}
+	if s.Module != "" {
+		return ""
+	}
+	return c.Defaults.Command
+}
+
 func (c *ecosystemConfig) suiteModulePath(name string) string {
 	s := c.Suites[name]
 	if s.Module != "" {
 		return s.Module
+	}
+	if c.suiteCommand(name) != "" {
+		return ""
 	}
 	return path.Join(c.SuitesDir, name+".ts")
 }
@@ -406,6 +681,9 @@ func (c *ecosystemConfig) verifyModuleFilesExist(baseDir string) error {
 	var missing []string
 	for _, name := range c.suiteNames() {
 		modRel := c.suiteModulePath(name)
+		if modRel == "" {
+			continue
+		}
 		if !fileExists(filepath.Join(baseDir, filepath.FromSlash(modRel))) {
 			missing = append(missing, modRel)
 		}
@@ -557,10 +835,35 @@ func (c *ecosystemConfig) resolveSuite(name string) (resolvedSuite, error) {
 	}
 	bulk := s.Bulk == nil || *s.Bulk
 	selectable := s.Selectable == nil || *s.Selectable
+	image := s.Image
+	if image == "" {
+		image = c.Defaults.Image
+	}
+	apt := make([]string, 0, len(c.Defaults.AptPackages)+len(s.AptPackages))
+	for _, pkg := range append(slices.Clone(c.Defaults.AptPackages), s.AptPackages...) {
+		if !slices.Contains(apt, pkg) {
+			apt = append(apt, pkg)
+		}
+	}
+	cmd := c.suiteCommand(name)
+	verifyCmd := s.VerifyCommand
+	if verifyCmd == "" {
+		verifyCmd = c.Defaults.VerifyCommand
+	}
+	producer := c.Producer
+	if s.Producer != nil {
+		producer = mergeProducerConfig(c.Producer, *s.Producer)
+	}
 
 	return resolvedSuite{
 		Name:                  name,
 		Module:                c.suiteModulePath(name),
+		Command:               cmd,
+		VerifyCommand:         verifyCmd,
+		Repo:                  s.Repo,
+		Revision:              s.Revision,
+		Image:                 image,
+		AptPackages:           apt,
 		Runtime:               rt,
 		OS:                    osName,
 		TimeoutMinutes:        timeout,
@@ -572,6 +875,7 @@ func (c *ecosystemConfig) resolveSuite(name string) (resolvedSuite, error) {
 		Selectable:            selectable,
 		Browsers:              slices.Clone(s.Browsers),
 		Env:                   env,
+		Producer:              producer,
 		ExpectedFailureReason: s.ExpectedFailureReason,
 		Notes:                 s.Notes,
 	}, nil

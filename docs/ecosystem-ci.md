@@ -1,74 +1,118 @@
 # Commitkin Ecosystem CI
 
-Commitkin Ecosystem CI runs a producer-owned matrix of downstream repositories against unreleased changes, pull requests, branches, tags, commits, or npm releases — without requiring downstream repositories to install Commitkin, create an account, or modify their CI workflows.
+Commitkin runs existing ecosystem CI definitions unchanged through **one language-independent runner** — without requiring downstream repositories to install Commitkin, create an account, or modify their CI workflows.
 
-Maintainers can retire their dedicated `*-ecosystem-ci` repository while keeping **all original `tests/*.ts` and `builds/*.ts` suite modules byte-identical** as the sole source of truth for suite commands, hooks, and overrides.
+Original suite manifests, TypeScript `runInRepo` modules, fixtures, callbacks, and helper scripts remain the sole source of truth. A project can point Commitkin directly at its existing pinned ecosystem CI repository (or local checkout) and opt in for a single suite while everything else keeps running on existing CI. The exact same configuration also works if definitions have already been moved into the producer repository (for example under `.commitkin/ecosystem/`).
 
-## Architecture: One Shared Execution Path
+## Architecture: One Language-Independent Runner
 
-1. **Minimal producer manifest (`ecosystem.yml`) + byte-identical `tests/*.ts` & `builds/*.ts`:**
-   - Each producer owns a self-contained directory (`ecosystems/<name>/`) containing:
-     - `ecosystem.yml`: adapter name (`svelte`, `vitest`, `vite`, `vue`, `nuxt`), producer repo, defaults, schedules, and minimal suite registration (runtime/timeout/bulk metadata only — zero duplicated commands).
-     - `tests/*.ts` & `builds/*.ts`: byte-identical copies of upstream suite & companion build modules.
-     - `PROVENANCE.json` & upstream `LICENSE`: pinned source repo, commit SHA, and SHA-256 digests of every vendored file.
-2. **Unified container worker (`compat/`):**
-   - A single ESM loader (`compat/loader.mjs`) and shared execution layer (`compat/utils.ts`, `compat/runtime.ts`, `compat/registry.ts`, `compat/types.mjs`) transparently resolves `../utils`, `../types`, and `../registry` for all 5 ecosystems inside an isolated disposable worker.
-   - Five small framework adapters (`compat/adapters/{svelte,vitest,vite,vue,nuxt}.ts`) supply only genuine producer-specific behavior:
-     - **Svelte:** `pkg.svelte.dev` commit tarball lookup (503 retry + source build fallback), `PUBLISH=1`, `SVELTE_PACKAGES` Yarn preapproval.
-     - **Vitest:** 14 monorepo packages (`vitest` + 13 `@vitest/*`), `pnpm pack` tarball overrides for pnpm/Yarn, Node 22 + Deno v2.
-     - **Vite:** `vite` + `@vitejs/plugin-legacy`, `pkg.pr.new`, automatic `rollup` & `vitest@<3.2.0>vite` pins, Vite dep pass-through, `--rolldown-ref` preview overrides, Git LFS.
-     - **Vue:** Dynamic public `packages/*`, `pkg.pr.new`, `--release`, `--local`, and on-demand isolated Verdaccio registry (`localhost:6173`) fallback, `patchFiles` & `overrideVueVersion`.
-     - **Nuxt:** 7 core + 5 optional packages, `pkg.pr.new` + `pnpm pack` fallback, resolution pins, `.nuxtrc` Nuxt 4 workaround, `installDirs`, gated `nitro`/`h3` companions, `export const skip` major gating across Nuxt 4 (`4.x`) and Nuxt 5 (`main`).
-3. **Cryptographic dependency substitution verification:**
-   - Every executed suite verifies installed `node_modules` / pnpm virtual store / Yarn PnP copies (and lockfile override application where applicable) against the candidate artifact's SHA-256 digests, preview URL, or exact registry version.
+1. **Declarative configuration (`ecosystem.yml`) + untouched suite source:**
+   - `source:` (or `--source <owner/repo|dir> [--source-sha <sha>]`) points at an untouched upstream ecosystem CI repository or local directory. When omitted, the directory containing `ecosystem.yml` is the source (working identically for definitions moved into a producer repo).
+   - `producer:` holds all producer-specific build, package, override, and preview settings in normal YAML configuration — no per-repo adapters or hardcoded project lists in Commitkin.
+   - Individual suites can override `producer:` (so a shared module such as `tests/rsbuild/modernjs.ts` and `tests/rspack/modernjs.ts` keeps distinct producer and suite identities and never shares candidate artifacts).
+2. **One isolated worker lifecycle (`ecosystemEngine` + `ecosystemRuntimeRunner`):**
+   - **Command-mode suites** (such as Ruby/Bundler targets from `puma/puma-ecosystem`) run inside the configured Docker image (`image: ruby:3.4-bookworm`, optional `apt_packages:`) via a small POSIX command wrapper, executing the upstream helper or test command and independent substitution verification.
+   - **TypeScript `runInRepo` module suites** run inside the Node Docker image via a single shared compatibility layer (`compat/loader.mjs`, `compat/runtime.ts`, `compat/producer.ts`, `compat/utils.ts`, `compat/registry.ts`). Path-aware module resolution preserves re-exports (`../shared/*` -> `../../utils`), sibling delegation (`./sveltekit-dev`), `export default defineTest(...)` wrappers (`../src/test` -> `./utils`), `afterInstall`, and `e2e` phases.
+3. **Cryptographic & runtime substitution verification:**
+   - Every executed suite verifies that the candidate actually reached the downstream application, workspace, CLI, runtime, or bundle (SHA-256 digests of installed `node_modules` / pnpm store copies + lockfile verification for npm/TS; loaded feature path + candidate digests for Ruby/command suites).
    - Missing verification evidence or fallback to an unmodified registry package fails explicitly as `dependency_resolution_failure`.
-   - Explicitly skipped suites (such as Nuxt's `bridge` or major-gated suites) report `verdict: "skipped"` and are never miscounted as `passed`.
-4. **Isolated execution & caching:**
-   - Local runs default to hardened **Docker** containers (`ubuntu:24.04`, Node 22/24/26, Git ≥ 2.45, Git LFS, Deno v2, Bun, Corepack, Playwright OS dependencies, `--cap-drop=ALL`, `--security-opt=no-new-privileges`, configurable memory/shm/pids limits, no Docker socket, no host secrets).
-   - Ephemeral CI runners (GitHub Actions `ubuntu-24.04`) can use `--runtime host` while keeping secrets strictly isolated from untrusted test steps.
-   - Producer builds and preview resolutions are cached content-addressed across suites.
-5. **Differential comparison & classification:**
-   - `--mode differential` (or `--base`/`--head`/`--local`) pins exact downstream and companion SHAs observed on `base` and replays `candidate` (plus optional `repeat` and `rollback` confirmation) against those exact revisions.
-   - Classifies: `passed`, `skipped`, `confirmed_regression`, `build_regression`, `existing_downstream_failure`, `fixed_downstream_failure`, `flaky`, `dependency_resolution_failure`, `timeout`, `infra_failure`, and `inconclusive`.
+4. **Isolated execution & content-addressed caching:**
+   - Local runs execute inside hardened disposable Docker containers (`--cap-drop=ALL`, `--security-opt=no-new-privileges`, configurable memory/shm/pids/timeout limits, no Docker socket, no host credentials).
+   - Producer artifacts are built once and cached content-addressed by producer identity, runtime/image, and build inputs.
+5. **Differential comparison & confirmation:**
+   - `--mode differential` (or `--base` / `--head` / `--local`) runs `base`, pins exact downstream/companion revisions observed on `base`, replays `candidate`, and confirms suspected regressions with matching `repeat` failure + passing `rollback` on `base`.
+   - Verdicts distinguish `passed`, `skipped`, `confirmed_regression`, `build_regression`, `existing_downstream_failure`, `fixed_downstream_failure`, `flaky`, `dependency_resolution_failure`, `timeout`, `infra_failure`, and `inconclusive`.
+
+## Adopting Commitkin Without Code Changes
+
+### Option 1: Point at an existing pinned ecosystem CI repository (TypeScript `runInRepo`)
+
+```yaml
+version: 1
+kind: ecosystem
+name: volar
+source:
+  repo: volarjs/ecosystem-ci
+  sha: f1ca5450a78419a1799e75c29e8f70985cec9dab
+producer:
+  repo: volarjs/volar.js
+  ecosystem: npm
+  default_branch: master
+  packages_dir: packages
+  primary_packages:
+    - "@volar/language-core"
+  install_command: pnpm install --frozen-lockfile
+  build_commands:
+    - pnpm run build
+  path_option: volarPath
+defaults:
+  runtime: "24"
+  timeout_minutes: 30
+  mode: differential
+suites:
+  vue: {}
+```
+
+Run locally with no Commitkin account or migration:
+
+```sh
+commitkin ecosystem run vue --config volar.ecosystem.yml --base master --head HEAD --mode differential
+```
+
+### Option 2: Point at an existing Ruby/Bundler suite (`puma/puma-ecosystem`)
+
+```yaml
+version: 1
+kind: ecosystem
+name: puma
+source:
+  repo: puma/puma-ecosystem
+  sha: 2c99980a5e41217c694efe54eace53553440ba61
+producer:
+  repo: puma/puma
+  ecosystem: ruby
+  default_branch: main
+  build_commands:
+    - ruby -C ext/puma_http11 extconf.rb
+    - make -C ext/puma_http11
+    - cp ext/puma_http11/puma_http11.so lib/puma/puma_http11.so
+defaults:
+  image: ruby:3.4-bookworm
+  timeout_minutes: 15
+  mode: differential
+  command: ./bin/run-app "$COMMITKIN_SUITE" --puma-path "$COMMITKIN_PRODUCER_DIR"
+suites:
+  sinatra:
+    repo: sinatra/sinatra
+    apt_packages: [libxml2-dev, libxslt-dev, libyaml-dev, pkg-config]
+  solid-queue: {}
+```
+
+### Option 3: Definitions already moved into a producer repository
+
+Place `ecosystem.yml` alongside `tests/` (and optional `builds/` or `fixtures/`) inside the producer repository (for example `.commitkin/ecosystem/ecosystem.yml`) and omit `source:`. Run the exact same CLI command with `--config .commitkin/ecosystem/ecosystem.yml --local`.
 
 ## CLI Reference
 
 ```sh
-# Export or refresh a self-contained producer snapshot (preserves local edits on refresh)
-commitkin ecosystem snapshot <owner/repo | dir> --adapter <svelte|vitest|vite|vue|nuxt> --out ecosystems/<name> [--pin SHA]
-commitkin ecosystem refresh --config ecosystems/<name>/ecosystem.yml [--to SHA]
-
 # Inspect & validate
-commitkin ecosystem list --config ecosystems/<name>/ecosystem.yml [--bulk] [--json|--human]
-commitkin ecosystem validate --config ecosystems/<name>/ecosystem.yml
-commitkin ecosystem plan [suites...] --config ecosystems/<name>/ecosystem.yml [--bulk]
+commitkin ecosystem list --config ecosystem.yml [--bulk] [--json|--human]
+commitkin ecosystem validate --config ecosystem.yml
+commitkin ecosystem plan [suites...] --config ecosystem.yml [--bulk]
 
 # Build producer artifact once (reused across suites)
-commitkin ecosystem build --config ecosystems/<name>/ecosystem.yml [--branch REF|--commit SHA|--tag TAG|--local]
+commitkin ecosystem build --config ecosystem.yml [--source <owner/repo|dir>] [--source-sha SHA] [--branch REF|--commit SHA|--tag TAG|--local]
 
 # Run suites (single-candidate or differential)
-commitkin ecosystem run [suites...] --config ecosystems/<name>/ecosystem.yml [--all|--bulk] [--mode single|differential]
-commitkin ecosystem run --config ecosystems/vite/ecosystem.yml --rolldown-ref main --bulk
-commitkin ecosystem run --config ecosystems/nuxt/ecosystem.yml --branch 4.x --all
-commitkin ecosystem run --config ecosystems/nuxt/ecosystem.yml --branch main --all
-commitkin ecosystem run --config ecosystems/svelte/ecosystem.yml --base main --head HEAD --mode differential
+commitkin ecosystem run [suites...] --config ecosystem.yml [--source <owner/repo|dir>] [--source-sha SHA] [--all|--bulk] [--mode single|differential] [--base REF --head REF|--local] [--override pkg=ref]
 
 # Bisect & report
-commitkin ecosystem bisect --good <ref> [--bad <ref>] [suites...] --config ecosystems/<name>/ecosystem.yml
+commitkin ecosystem bisect --good <ref> [--bad <ref>] [suites...] --config ecosystem.yml
 commitkin ecosystem report [run-id] [--format human|json|markdown|summary|pr-comment] [--discord]
 ```
 
-## Adding a New Downstream Suite
+## Hosted suites
 
-Adding a conventional new downstream suite requires **zero core runner changes**:
-1. Add `tests/<suite-name>.ts` calling `runInRepo(...)`.
-2. Register `<suite-name>: {}` under `suites:` in `ecosystem.yml`.
-3. Run `commitkin ecosystem validate --config ecosystem.yml`.
+Install the Commitkin compatibility workflow on the producer's default branch. For a module-backed matrix, commit the snapshot under `.commitkin/ecosystem/`, including `ecosystem.yml`, the modules, and companion builds, and import its manifest into the hosted library. For a command-based npm suite, configure a downstream repository, branch, and test command.
 
-## Producer Adoption Guides
-
-- [Svelte adoption, cutover & rollback](adoption/svelte.md)
-- [Vitest adoption, cutover & rollback](adoption/vitest.md)
-- [Vite adoption, cutover & rollback](adoption/vite.md)
-- [Vue adoption, cutover & rollback](adoption/vue.md)
-- [Nuxt adoption, cutover & rollback](adoption/nuxt.md)
+Each suite dispatches a separate job to that producer workflow. The runner obtains the snapshot at the authenticated workflow revision and downloads the producer archives for the requested commits. Docker builds and tests them on the GitHub Actions runner. The hosted service accepts results only from that workflow run.

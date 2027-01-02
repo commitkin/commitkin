@@ -26,38 +26,41 @@ var (
 )
 
 type ecosystemRunOptions struct {
-	ConfigPath    string
-	Suites        []string
-	All           bool
-	BulkOnly      bool
-	Repo          string
-	Branch        string
-	Commit        string
-	Tag           string
-	Release       string
-	Base          string
-	Head          string
-	Local         bool
-	LocalDir      string
-	SuiteBranch   string
-	PinnedRevs    map[string]string // optional repo -> sha pins
-	RolldownRef   string
-	NitroRef      string
-	H3Ref         string
-	NitroVersion  string
-	ProducerMajor int
-	Mode          string // "single" or "differential"
-	Verify        bool
-	ConfirmRetry  bool // repeat + rollback confirmation in differential mode
-	FailedOnly    bool
-	ResumeRunID   string
-	Jobs          int
-	Runtime       string // "docker" or "host"
-	CacheDir      string
-	Verbose       bool
-	NoRegistry    bool // force source build instead of prebuilt artifact providers
-	Human         bool
-	JSON          bool
+	ConfigPath     string
+	Source         string // optional owner/repo or local dir overriding cfg.Source
+	SourceSHA      string // optional pinned commit SHA for Source repo
+	Suites         []string
+	All            bool
+	BulkOnly       bool
+	Repo           string
+	Branch         string
+	Commit         string
+	Tag            string
+	Release        string
+	Base           string
+	Head           string
+	Local          bool
+	LocalDir       string
+	SuiteBranch    string
+	PinnedRevs     map[string]string // optional repo -> sha pins
+	ExtraOverrides map[string]string // optional pkg -> ref overrides
+	RolldownRef    string
+	NitroRef       string
+	H3Ref          string
+	NitroVersion   string
+	ProducerMajor  int
+	Mode           string // "single" or "differential"
+	Verify         bool
+	ConfirmRetry   bool // repeat + rollback confirmation in differential mode
+	FailedOnly     bool
+	ResumeRunID    string
+	Jobs           int
+	Runtime        string // "docker" or "host"
+	CacheDir       string
+	Verbose        bool
+	NoRegistry     bool // force source build instead of prebuilt artifact providers
+	Human          bool
+	JSON           bool
 }
 
 type ecosystemAttemptSummary struct {
@@ -153,6 +156,8 @@ type ecosystemEngine struct {
 	cfg        *ecosystemConfig
 	configPath string
 	stagedDir  string
+	sourceRepo string
+	sourceSHA  string
 	configHash string
 	opts       ecosystemRunOptions
 	client     *http.Client
@@ -226,10 +231,87 @@ type producerTarget struct {
 	Release  string
 }
 
-func (e *ecosystemEngine) resolveProducerTarget(ctx context.Context, side string) (producerTarget, error) {
+// resolveSource prepares the suite source checkout (pinned external repo or local dir)
+// while keeping the suite source revision distinct from producer and downstream revisions.
+func (e *ecosystemEngine) resolveSource(ctx context.Context) error {
+	var src ecosystemSourceConfig
+	if e.cfg.Source != nil {
+		src = *e.cfg.Source
+	}
+	if strings.TrimSpace(e.opts.Source) != "" {
+		s := strings.TrimSpace(e.opts.Source)
+		if dirExists(s) {
+			src = ecosystemSourceConfig{Dir: s}
+		} else if validRepo(s) {
+			src = ecosystemSourceConfig{Repo: s, SHA: strings.TrimSpace(e.opts.SourceSHA)}
+		} else {
+			return fmt.Errorf("invalid --source %q: expected owner/repo or existing local directory", s)
+		}
+	} else if strings.TrimSpace(e.opts.SourceSHA) != "" {
+		src.SHA = strings.TrimSpace(e.opts.SourceSHA)
+	}
+
+	if src.Dir != "" {
+		dir := src.Dir
+		if !filepath.IsAbs(dir) && e.configPath != "" {
+			dir = filepath.Join(filepath.Dir(e.configPath), dir)
+		}
+		abs, err := filepath.Abs(dir)
+		if err != nil {
+			return err
+		}
+		if !dirExists(abs) {
+			return fmt.Errorf("suite source directory not found: %s", abs)
+		}
+		e.stagedDir = abs
+		e.sourceSHA = gitHeadSHA(ctx, abs)
+		e.sourceRepo = inferSourceRepoFromDir(ctx, abs, e.cfg.Name)
+	} else if src.Repo != "" {
+		sha := src.SHA
+		if sha == "" {
+			ref := src.Ref
+			if ref == "" {
+				ref = "HEAD"
+			}
+			var err error
+			sha, err = resolveRemoteGitSHA(ctx, src.Repo, ref)
+			if err != nil {
+				return fmt.Errorf("resolve suite source %s@%s: %w", src.Repo, ref, err)
+			}
+		}
+		key := artifactCacheKey("source", src.Repo, sha)
+		mu := e.lockFor("source:" + key)
+		mu.Lock()
+		defer mu.Unlock()
+		dst := filepath.Join(e.cacheDir, "sources", key)
+		readyMarker := filepath.Join(dst, ".commitkin-ready")
+		if !fileExists(readyMarker) {
+			resolved, err := checkoutGitRepo(ctx, src.Repo, src.Ref, sha, dst, true)
+			if err != nil {
+				return fmt.Errorf("checkout suite source %s@%s: %w", src.Repo, sha, err)
+			}
+			sha = resolved
+			_ = os.WriteFile(readyMarker, []byte(sha+"\n"), 0644)
+		} else if data, err := os.ReadFile(readyMarker); err == nil && strings.TrimSpace(string(data)) != "" {
+			sha = strings.TrimSpace(string(data))
+		}
+		e.stagedDir = dst
+		e.sourceRepo = src.Repo
+		e.sourceSHA = sha
+	}
+
+	if e.stagedDir != "" {
+		if err := e.cfg.verifyModuleFilesExist(e.stagedDir); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (e *ecosystemEngine) resolveProducerTarget(ctx context.Context, side string, prod ecosystemProducerConfig) (producerTarget, error) {
 	repo := e.opts.Repo
 	if repo == "" {
-		repo = e.cfg.Producer.Repo
+		repo = prod.Repo
 	}
 	if e.opts.Release != "" && side == "candidate" {
 		return producerTarget{Repo: repo, Release: e.opts.Release}, nil
@@ -256,7 +338,7 @@ func (e *ecosystemEngine) resolveProducerTarget(ctx context.Context, side string
 		}
 		ref := e.opts.Base
 		if ref == "" {
-			ref = e.cfg.Producer.DefaultBranch
+			ref = prod.DefaultBranch
 		}
 		if ref == "" {
 			ref = "main"
@@ -302,7 +384,7 @@ func (e *ecosystemEngine) resolveProducerTarget(ctx context.Context, side string
 		ref = e.opts.Branch
 	}
 	if ref == "" {
-		ref = e.cfg.Producer.DefaultBranch
+		ref = prod.DefaultBranch
 	}
 	if ref == "" {
 		ref = "main"
@@ -322,10 +404,10 @@ func (e *ecosystemEngine) resolveProducerTarget(ctx context.Context, side string
 	return producerTarget{Repo: repo, Ref: ref, Tag: e.opts.Tag, Commit: sha}, nil
 }
 
-// prepareProducerArtifact executes the adapter's build_producer action once inside
-// an isolated container and caches the resulting artifact (or remote preview URL)
-// in the content-addressed artifact store for reuse across all suites.
-func (e *ecosystemEngine) prepareProducerArtifact(ctx context.Context, target producerTarget, nodeMajor string) (*ecosystemArtifactRecord, error) {
+// prepareProducerArtifact builds the producer once inside an isolated container
+// and caches the resulting artifact (or remote preview URL) content-addressed by
+// producer identity, runtime image, and build inputs.
+func (e *ecosystemEngine) prepareProducerArtifact(ctx context.Context, target producerTarget, prod ecosystemProducerConfig, image string, aptPackages []string, runtimeVer string) (*ecosystemArtifactRecord, error) {
 	started := time.Now()
 	if target.Release != "" {
 		return &ecosystemArtifactRecord{
@@ -340,12 +422,12 @@ func (e *ecosystemEngine) prepareProducerArtifact(ctx context.Context, target pr
 		}, nil
 	}
 
-	buildNode := nodeMajor
-	if buildNode == "" {
-		buildNode = e.cfg.Defaults.Runtime
+	buildRuntime := runtimeVer
+	if buildRuntime == "" {
+		buildRuntime = e.cfg.Defaults.Runtime
 	}
-	if buildNode == "" {
-		buildNode = "26"
+	if buildRuntime == "" {
+		buildRuntime = "26"
 	}
 
 	var identity string
@@ -369,13 +451,20 @@ func (e *ecosystemEngine) prepareProducerArtifact(ctx context.Context, target pr
 		commitSHA = target.Commit
 	}
 
+	prodJSON, _ := json.Marshal(prod)
+	extraJSON, _ := json.Marshal(e.opts.ExtraOverrides)
 	cacheKey := artifactCacheKey(
-		"producer-v2",
+		"producer-v3",
 		e.cfg.Adapter,
+		prod.Repo,
+		string(prodJSON),
 		target.Repo,
 		identity,
-		buildNode,
+		image,
+		strings.Join(aptPackages, ","),
+		buildRuntime,
 		e.opts.RolldownRef,
+		string(extraJSON),
 		fmt.Sprintf("verify=%v", e.opts.Verify),
 		fmt.Sprintf("noreg=%v", e.opts.NoRegistry),
 	)
@@ -427,7 +516,7 @@ func (e *ecosystemEngine) prepareProducerArtifact(ctx context.Context, target pr
 		} else {
 			producerHostDir = dst
 		}
-		producerRepo = e.cfg.Producer.Repo
+		producerRepo = prod.Repo
 	} else if dirExists(target.Repo) {
 		dst := filepath.Join(workDir, "workspace", "local-producer")
 		if _, err := checkoutGitRepo(ctx, target.Repo, target.Ref, target.Commit, dst, false); err != nil {
@@ -439,12 +528,17 @@ func (e *ecosystemEngine) prepareProducerArtifact(ctx context.Context, target pr
 		} else {
 			producerHostDir = dst
 		}
-		producerRepo = e.cfg.Producer.Repo
+		producerRepo = prod.Repo
 	}
+
+	buildEnv := make(map[string]string, len(e.cfg.Defaults.Env)+len(prod.BuildEnv))
+	maps.Copy(buildEnv, e.cfg.Defaults.Env)
+	maps.Copy(buildEnv, prod.BuildEnv)
 
 	spec := ecosystemWorkerSpec{
 		Action:          "build_producer",
 		Adapter:         e.cfg.Adapter,
+		Producer:        prod,
 		ProducerRepo:    producerRepo,
 		ProducerBranch:  target.Ref,
 		ProducerTag:     target.Tag,
@@ -458,27 +552,34 @@ func (e *ecosystemEngine) prepareProducerArtifact(ctx context.Context, target pr
 		NitroRef:        e.opts.NitroRef,
 		H3Ref:           e.opts.H3Ref,
 		NitroVersion:    e.opts.NitroVersion,
-		Env:             e.cfg.Defaults.Env,
+		ExtraOverrides:  e.opts.ExtraOverrides,
+		Env:             buildEnv,
 	}
 
-	logPath := filepath.Join(e.runDir, "logs", fmt.Sprintf("producer-%s-%s.log", e.cfg.Adapter, shortSHA(commitSHA)))
+	labelBase := sanitizeDockerName(prod.Repo)
+	logPath := filepath.Join(e.runDir, "logs", fmt.Sprintf("producer-%s-%s.log", labelBase, shortSHA(commitSHA)))
 	logFile, _ := os.Create(logPath)
 	if logFile != nil {
 		defer logFile.Close()
 	}
 
+	commandMode := prod.Ecosystem != "npm" || image != ""
 	res, err := e.runner.run(ctx, ecosystemExecRequest{
-		Label:       "producer-" + e.cfg.Adapter,
-		NodeMajor:   buildNode,
-		Timeout:     30 * time.Minute,
-		Memory:      e.cfg.Defaults.Memory,
-		ShmSize:     e.cfg.Defaults.ShmSize,
-		PidsLimit:   e.cfg.Defaults.PidsLimit,
-		CPUs:        e.cfg.Defaults.CPUs,
-		StagedDir:   e.stagedDir,
-		WorkHostDir: workDir,
-		Spec:        spec,
-		LogWriter:   logFile,
+		Label:         "producer-" + labelBase,
+		Image:         image,
+		AptPackages:   aptPackages,
+		NodeMajor:     buildRuntime,
+		CommandMode:   commandMode,
+		BuildCommands: prod.BuildCommands,
+		Timeout:       30 * time.Minute,
+		Memory:        e.cfg.Defaults.Memory,
+		ShmSize:       e.cfg.Defaults.ShmSize,
+		PidsLimit:     e.cfg.Defaults.PidsLimit,
+		CPUs:          e.cfg.Defaults.CPUs,
+		StagedDir:     e.stagedDir,
+		WorkHostDir:   workDir,
+		Spec:          spec,
+		LogWriter:     logFile,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("producer build execution error: %w", err)
@@ -552,7 +653,7 @@ func (e *ecosystemEngine) executeSuiteAttempt(
 		att.ProducerVersion = producer.Version
 	}
 
-	logPath := filepath.Join(e.runDir, "logs", fmt.Sprintf("%s-%s.log", suite.Name, side))
+	logPath := filepath.Join(e.runDir, "logs", fmt.Sprintf("%s-%s.log", strings.ReplaceAll(suite.Name, "/", "__"), side))
 	logFile, err := os.Create(logPath)
 	if err != nil {
 		att.Status = "infra_failure"
@@ -622,11 +723,13 @@ func (e *ecosystemEngine) executeSuiteAttempt(
 	}
 
 	spec := ecosystemWorkerSpec{
-		Action:  "run_suite",
-		Adapter: e.cfg.Adapter,
-		Suite:   suite.Name,
-		Module:  suite.Module, BuildsDir: e.cfg.BuildsDir,
-		ProducerRepo:           e.cfg.Producer.Repo,
+		Action:                 "run_suite",
+		Adapter:                e.cfg.Adapter,
+		Producer:               suite.Producer,
+		Suite:                  suite.Name,
+		Module:                 suite.Module,
+		BuildsDir:              e.cfg.BuildsDir,
+		ProducerRepo:           suite.Producer.Repo,
 		ProducerBranch:         e.opts.Branch,
 		ProducerTag:            e.opts.Tag,
 		ProducerCommit:         prodCommit,
@@ -642,23 +745,37 @@ func (e *ecosystemEngine) executeSuiteAttempt(
 		NitroRef:               e.opts.NitroRef,
 		H3Ref:                  e.opts.H3Ref,
 		NitroVersion:           e.opts.NitroVersion,
+		ExtraOverrides:         e.opts.ExtraOverrides,
 		PinnedRevisions:        mergedPins,
 		Env:                    env,
 	}
 
+	prodDigest := ""
+	if producer != nil {
+		prodDigest = producer.Digest
+	}
 	res, err := e.runner.run(ctx, ecosystemExecRequest{
-		Label:        suite.Name + "-" + side,
-		NodeMajor:    suite.Runtime,
-		Timeout:      time.Duration(suite.TimeoutMinutes) * time.Minute,
-		Memory:       suite.Memory,
-		ShmSize:      suite.ShmSize,
-		PidsLimit:    suite.PidsLimit,
-		CPUs:         suite.CPUs,
-		StagedDir:    e.stagedDir,
-		WorkHostDir:  workDir,
-		ArtifactsDir: artifactsHostDir,
-		LogWriter:    logFile,
-		Spec:         spec,
+		Label:          suite.Name + "-" + side,
+		Image:          suite.Image,
+		AptPackages:    suite.AptPackages,
+		NodeMajor:      suite.Runtime,
+		CommandMode:    suite.Command != "",
+		Command:        suite.Command,
+		VerifyCommand:  suite.VerifyCommand,
+		ProducerDigest: prodDigest,
+		SourceRepo:     e.sourceRepo,
+		SourceSHA:      e.sourceSHA,
+		DownstreamRepo: suite.Repo,
+		Timeout:        time.Duration(suite.TimeoutMinutes) * time.Minute,
+		Memory:         suite.Memory,
+		ShmSize:        suite.ShmSize,
+		PidsLimit:      suite.PidsLimit,
+		CPUs:           suite.CPUs,
+		StagedDir:      e.stagedDir,
+		WorkHostDir:    workDir,
+		ArtifactsDir:   artifactsHostDir,
+		LogWriter:      logFile,
+		Spec:           spec,
 	})
 
 	att.Status = res.Status
@@ -748,7 +865,27 @@ func (e *ecosystemEngine) runSuite(ctx context.Context, suite resolvedSuite, bas
 		ExpectedFailureReason: suite.ExpectedFailureReason,
 	}
 
-	candProducer, err := e.prepareProducerArtifact(ctx, candTarget, suite.Runtime)
+	if suite.Producer.Repo != "" && suite.Producer.Repo != e.cfg.Producer.Repo {
+		var rerr error
+		candTarget, rerr = e.resolveProducerTarget(ctx, "candidate", suite.Producer)
+		if rerr != nil {
+			sr.Verdict = "infra_failure"
+			sr.Error = fmt.Sprintf("resolve candidate producer %s: %v", suite.Producer.Repo, rerr)
+			sr.DurationMS = time.Since(started).Milliseconds()
+			return sr
+		}
+		if mode == "differential" {
+			baseTarget, rerr = e.resolveProducerTarget(ctx, "base", suite.Producer)
+			if rerr != nil {
+				sr.Verdict = "infra_failure"
+				sr.Error = fmt.Sprintf("resolve base producer %s: %v", suite.Producer.Repo, rerr)
+				sr.DurationMS = time.Since(started).Milliseconds()
+				return sr
+			}
+		}
+	}
+
+	candProducer, err := e.prepareProducerArtifact(ctx, candTarget, suite.Producer, suite.Image, suite.AptPackages, suite.Runtime)
 	if err != nil {
 		sr.Verdict = "infra_failure"
 		var failure *producerPreparationError
@@ -778,7 +915,7 @@ func (e *ecosystemEngine) runSuite(ctx context.Context, suite resolvedSuite, bas
 	}
 
 	// Differential mode: base vs candidate on the exact same pinned downstream & companion revisions.
-	baseProducer, err := e.prepareProducerArtifact(ctx, baseTarget, suite.Runtime)
+	baseProducer, err := e.prepareProducerArtifact(ctx, baseTarget, suite.Producer, suite.Image, suite.AptPackages, suite.Runtime)
 	if err != nil {
 		sr.Verdict = "infra_failure"
 		sr.Error = fmt.Sprintf("prepare base producer: %v", err)
@@ -980,6 +1117,10 @@ func (e *ecosystemEngine) runIdentity(mode string, base, cand producerTarget) (s
 func (e *ecosystemEngine) executeRun(ctx context.Context) (ecosystemRunReport, error) {
 	started := time.Now().UTC()
 
+	if err := e.resolveSource(ctx); err != nil {
+		return ecosystemRunReport{}, err
+	}
+
 	mode := e.opts.Mode
 	if mode == "" {
 		if e.opts.Base != "" || e.opts.Head != "" || e.opts.Local {
@@ -994,13 +1135,13 @@ func (e *ecosystemEngine) executeRun(ctx context.Context) (ecosystemRunReport, e
 		e.opts.ConfirmRetry = true
 	}
 
-	candTarget, err := e.resolveProducerTarget(ctx, "candidate")
+	candTarget, err := e.resolveProducerTarget(ctx, "candidate", e.cfg.Producer)
 	if err != nil {
 		return ecosystemRunReport{}, err
 	}
 	var baseTarget producerTarget
 	if mode == "differential" {
-		baseTarget, err = e.resolveProducerTarget(ctx, "base")
+		baseTarget, err = e.resolveProducerTarget(ctx, "base", e.cfg.Producer)
 		if err != nil {
 			return ecosystemRunReport{}, err
 		}
@@ -1078,11 +1219,20 @@ func (e *ecosystemEngine) executeRun(ctx context.Context) (ecosystemRunReport, e
 		return report, err
 	}
 	if len(toRun) > 0 {
-		if prodRec, err := e.prepareProducerArtifact(ctx, candTarget, e.cfg.Defaults.Runtime); err == nil {
-			report.ProducerBuild = prodRec
-			report.ProducerMajor = prodRec.Major
-			if report.CandidateSHA == "" {
-				report.CandidateSHA = prodRec.CommitSHA
+		allSameProducer := true
+		for _, s := range toRun {
+			if s.Producer.Repo != e.cfg.Producer.Repo || s.Image != toRun[0].Image || s.Runtime != toRun[0].Runtime {
+				allSameProducer = false
+				break
+			}
+		}
+		if allSameProducer {
+			if prodRec, err := e.prepareProducerArtifact(ctx, candTarget, toRun[0].Producer, toRun[0].Image, toRun[0].AptPackages, toRun[0].Runtime); err == nil {
+				report.ProducerBuild = prodRec
+				report.ProducerMajor = prodRec.Major
+				if report.CandidateSHA == "" {
+					report.CandidateSHA = prodRec.CommitSHA
+				}
 			}
 		}
 	}

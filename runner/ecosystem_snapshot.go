@@ -56,22 +56,23 @@ type snapshotResult struct {
 
 func executeEcosystemSnapshotCLI(ctx context.Context, _ *http.Client, args []string) int {
 	fs := flag.NewFlagSet("ecosystem snapshot", flag.ContinueOnError)
-	adapter := fs.String("adapter", "", "ecosystem adapter: svelte, vitest, vite, vue, nuxt")
+	adapter := fs.String("adapter", "", "optional ecosystem name/label")
+	producer := fs.String("producer", "", "producer owner/repo (inferred when omitted)")
 	pin := fs.String("pin", "", "pinned source commit SHA")
 	outDir := fs.String("out", "", "output snapshot directory (required)")
 	human := fs.Bool("human", false, "human-readable output")
 	asJSON := fs.Bool("json", false, "JSON output")
 
-	ordered, pos := splitFlagsAndPositionals(args, map[string]bool{"adapter": true, "pin": true, "out": true})
+	ordered, pos := splitFlagsAndPositionals(args, map[string]bool{"adapter": true, "producer": true, "pin": true, "out": true})
 	if err := fs.Parse(ordered); err != nil {
 		return 2
 	}
 	if len(pos) != 1 || strings.TrimSpace(*outDir) == "" {
-		fmt.Fprintln(os.Stderr, "usage: commitkin ecosystem snapshot <owner/repo | dir> --adapter <name> --out <dir> [--pin SHA]")
+		fmt.Fprintln(os.Stderr, "usage: commitkin ecosystem snapshot <owner/repo | dir> [--producer owner/repo] --out <dir> [--pin SHA]")
 		return 2
 	}
 
-	res, err := exportEcosystemSnapshot(ctx, pos[0], *adapter, *pin, *outDir, false)
+	res, err := exportEcosystemSnapshot(ctx, pos[0], *adapter, *producer, *pin, *outDir, false)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 2
@@ -119,7 +120,7 @@ func executeEcosystemRefreshCLI(ctx context.Context, _ *http.Client, args []stri
 	if source == "" {
 		source = prov.SourceRepo
 	}
-	res, err := exportEcosystemSnapshot(ctx, source, cfg.Adapter, *toRef, snapDir, true)
+	res, err := exportEcosystemSnapshot(ctx, source, cfg.Adapter, cfg.Producer.Repo, *toRef, snapDir, true)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 2
@@ -137,27 +138,28 @@ func executeEcosystemRefreshCLI(ctx context.Context, _ *http.Client, args []stri
 	return 0
 }
 
-type adapterMetadataDefaults struct {
+type snapshotMetadataDefaults struct {
 	producerRepo   string
 	defaultBranch  string
 	defaultRuntime string
 	defaultTimeout int
 }
 
-func defaultsForAdapter(adapter string) (adapterMetadataDefaults, error) {
-	switch adapter {
-	case "svelte":
-		return adapterMetadataDefaults{"sveltejs/svelte", "main", "26", 30}, nil
-	case "vitest":
-		return adapterMetadataDefaults{"vitest-dev/vitest", "main", "22", 60}, nil
-	case "vite":
-		return adapterMetadataDefaults{"vitejs/vite", "main", "26", 30}, nil
-	case "vue":
-		return adapterMetadataDefaults{"vuejs/core", "main", "24", 60}, nil
-	case "nuxt":
-		return adapterMetadataDefaults{"nuxt/nuxt", "4.x", "24", 30}, nil
-	default:
-		return adapterMetadataDefaults{}, fmt.Errorf("unknown adapter %q", adapter)
+func resolveSnapshotDefaults(name, producerRepo, sourceRepo string) snapshotMetadataDefaults {
+	if producerRepo == "" {
+		if owner, _, ok := strings.Cut(sourceRepo, "/"); ok && name != "" && owner != "unknown" {
+			producerRepo = owner + "/" + name
+		} else if name != "" {
+			producerRepo = "example/" + name
+		} else {
+			producerRepo = "example/producer"
+		}
+	}
+	return snapshotMetadataDefaults{
+		producerRepo:   producerRepo,
+		defaultBranch:  "main",
+		defaultRuntime: "24",
+		defaultTimeout: 30,
 	}
 }
 
@@ -165,8 +167,8 @@ func defaultsForAdapter(adapter string) (adapterMetadataDefaults, error) {
 // and LICENSE files from a pinned upstream *-ecosystem-ci repository into a
 // self-contained producer-owned directory with PROVENANCE.json and minimal ecosystem.yml.
 // In refresh mode, any locally modified file (whose hash differs from previous PROVENANCE.json)
-// is preserved intact rather than overwritten!
-func exportEcosystemSnapshot(ctx context.Context, source, adapter, pin, outDir string, isRefresh bool) (snapshotResult, error) {
+// is preserved intact rather than overwritten.
+func exportEcosystemSnapshot(ctx context.Context, source, name, producerRepo, pin, outDir string, isRefresh bool) (snapshotResult, error) {
 	var srcDir, resolvedSHA, sourceRepo string
 	if dirExists(source) {
 		abs, err := filepath.Abs(source)
@@ -175,7 +177,7 @@ func exportEcosystemSnapshot(ctx context.Context, source, adapter, pin, outDir s
 		}
 		srcDir = abs
 		resolvedSHA = gitHeadSHA(ctx, srcDir)
-		sourceRepo = inferSourceRepoFromDir(ctx, srcDir, adapter)
+		sourceRepo = inferSourceRepoFromDir(ctx, srcDir, name)
 	} else if validRepo(source) {
 		tmp, err := os.MkdirTemp("", "commitkin-snap-*")
 		if err != nil {
@@ -193,16 +195,16 @@ func exportEcosystemSnapshot(ctx context.Context, source, adapter, pin, outDir s
 		return snapshotResult{}, fmt.Errorf("expected local dir or owner/repo, got %q", source)
 	}
 
-	if adapter == "" {
-		adapter = inferAdapterFromSource(sourceRepo, srcDir)
+	if name == "" {
+		name = strings.ToLower(sanitizeDockerName(filepath.Base(outDir)))
 	}
-	meta, err := defaultsForAdapter(adapter)
-	if err != nil {
-		return snapshotResult{}, err
+	if !ecosystemNameRe.MatchString(name) {
+		return snapshotResult{}, fmt.Errorf("invalid ecosystem name %q", name)
 	}
+	meta := resolveSnapshotDefaults(name, producerRepo, sourceRepo)
 
-	// Derive exact active suite inventory from .github/workflows/ecosystem-ci-selected.yml!
-	selectedSuites, bulkSuites, disabledSuites, wfInfo, err := parsePinnedWorkflowInventory(srcDir, adapter)
+	// Derive exact active suite inventory from .github/workflows/ecosystem-ci-selected.yml.
+	selectedSuites, bulkSuites, disabledSuites, wfInfo, err := parsePinnedWorkflowInventory(srcDir, name)
 	if err != nil {
 		return snapshotResult{}, err
 	}
@@ -217,12 +219,18 @@ func exportEcosystemSnapshot(ctx context.Context, source, adapter, pin, outDir s
 
 	// Load prior provenance for 3-way local-edit preservation during refresh.
 	priorHashes := map[string]string{}
+	previouslyRegistered := map[string]bool{}
 	if isRefresh {
 		if data, err := os.ReadFile(filepath.Join(absOut, provenanceFileName)); err == nil {
 			var prev ecosystemProvenance
 			if json.Unmarshal(data, &prev) == nil {
+				for _, name := range prev.ActiveSuites {
+					previouslyRegistered[name] = true
+				}
 				for _, f := range prev.Files {
-					priorHashes[f.Path] = f.SHA256
+					if f.ReuseStatus != "behavior_edit" {
+						priorHashes[f.Path] = f.SHA256
+					}
 				}
 			}
 		}
@@ -278,9 +286,12 @@ func exportEcosystemSnapshot(ctx context.Context, source, adapter, pin, outDir s
 		srcSum := sha256Hex(srcBytes)
 
 		if isRefresh && fileExists(dstPath) {
-			curBytes, _ := os.ReadFile(dstPath)
+			curBytes, err := os.ReadFile(dstPath)
+			if err != nil {
+				return snapshotResult{}, err
+			}
 			curSum := sha256Hex(curBytes)
-			if prevSum, hadPrev := priorHashes[rel]; hadPrev && curSum != prevSum {
+			if prevSum, hadPrev := priorHashes[rel]; curSum != srcSum && (!hadPrev || curSum != prevSum) {
 				// Maintainer modified this file locally -> preserve local edit!
 				res.Preserved = append(res.Preserved, rel)
 				provFiles = append(provFiles, provenanceFileRecord{
@@ -348,8 +359,8 @@ func exportEcosystemSnapshot(ctx context.Context, source, adapter, pin, outDir s
 	cfg := ecosystemConfig{
 		Version:   1,
 		Kind:      "ecosystem",
-		Name:      adapter,
-		Adapter:   adapter,
+		Name:      name,
+		Adapter:   name,
 		SuitesDir: "tests",
 		BuildsDir: "builds",
 		Producer: ecosystemProducerConfig{
@@ -379,28 +390,32 @@ func exportEcosystemSnapshot(ctx context.Context, source, adapter, pin, outDir s
 		Notifications: &ecosystemNotificationsConfig{
 			Discord: &ecosystemDiscordConfig{
 				WebhookURLEnv: "DISCORD_WEBHOOK_URL",
-				Username:      fmt.Sprintf("commitkin-ecosystem-ci (%s)", adapter),
+				Username:      fmt.Sprintf("commitkin-ecosystem-ci (%s)", name),
 			},
 		},
 		Suites:         suitesCfg,
 		DisabledSuites: disabledSuites,
 	}
-	if adapter == "vue" {
-		cfg.Defaults.Env["COREPACK_ENABLE_STRICT"] = "0"
-	}
 
-	cfgBytes, err := yaml.Marshal(cfg)
-	if err != nil {
-		return snapshotResult{}, err
-	}
-	if err := os.WriteFile(filepath.Join(absOut, ecosystemConfigFile), cfgBytes, 0644); err != nil {
-		return snapshotResult{}, err
+	manifest := filepath.Join(absOut, ecosystemConfigFile)
+	if isRefresh {
+		if err := mergeSnapshotManifest(manifest, cfg, previouslyRegistered); err != nil {
+			return snapshotResult{}, err
+		}
+	} else {
+		data, err := yaml.Marshal(cfg)
+		if err != nil {
+			return snapshotResult{}, err
+		}
+		if err := os.WriteFile(manifest, data, 0644); err != nil {
+			return snapshotResult{}, err
+		}
 	}
 
 	prov := ecosystemProvenance{
 		Version:        1,
-		Ecosystem:      adapter,
-		Adapter:        adapter,
+		Ecosystem:      name,
+		Adapter:        name,
 		SourceRepo:     sourceRepo,
 		PinnedCommit:   resolvedSHA,
 		ProducerRepo:   meta.producerRepo,
@@ -562,18 +577,10 @@ func extractSchedulesFromWorkflow(doc map[string]any, adapter string) []ecosyste
 			Enabled:  true,
 			Mode:     "single",
 		}
-		if adapter == "nuxt" {
-			if strings.Contains(cron, " 7 ") {
-				sc.Name = "nuxt-5-main"
-				sc.Branch = "main"
-			} else {
-				sc.Name = "nuxt-4"
-				sc.Branch = "4.x"
-			}
-		} else {
+		if i == 0 {
 			sc.Name = "default"
-			sc.Branch = "main"
 		}
+		sc.Branch = "main"
 		out = append(out, sc)
 	}
 	return out
@@ -609,47 +616,73 @@ func parseWorkflowHintsFromText(text string, meta *parsedWorkflowMeta) {
 	}
 }
 
-func inferSourceRepoFromDir(ctx context.Context, dir, adapter string) string {
+func inferSourceRepoFromDir(ctx context.Context, dir, name string) string {
 	if out, err := git(ctx, dir, nil, "config", "--get", "remote.origin.url"); err == nil {
 		if n, _, err := remoteName(strings.TrimSpace(string(out))); err == nil {
 			return n
 		}
 	}
-	switch adapter {
-	case "svelte":
-		return "sveltejs/svelte-ecosystem-ci"
-	case "vitest":
-		return "vitest-dev/vitest-ecosystem-ci"
-	case "vite":
-		return "vitejs/vite-ecosystem-ci"
-	case "vue":
-		return "vuejs/ecosystem-ci"
-	case "nuxt":
-		return "nuxt/ecosystem-ci"
-	default:
-		return "unknown/ecosystem-ci"
+	if name != "" {
+		return "unknown/" + name + "-ecosystem-ci"
 	}
-}
-
-func inferAdapterFromSource(sourceRepo, srcDir string) string {
-	lower := strings.ToLower(sourceRepo + " " + filepath.Base(srcDir))
-	switch {
-	case strings.Contains(lower, "svelte"):
-		return "svelte"
-	case strings.Contains(lower, "vitest"):
-		return "vitest"
-	case strings.Contains(lower, "vite"):
-		return "vite"
-	case strings.Contains(lower, "vue"):
-		return "vue"
-	case strings.Contains(lower, "nuxt"):
-		return "nuxt"
-	default:
-		return ""
-	}
+	return "unknown/ecosystem-ci"
 }
 
 func sha256Hex(b []byte) string {
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:])
+}
+
+// Refresh owns the upstream inventory. Only append new registrations, leaving
+// producer settings, disabled suites and intentional removals alone.
+func mergeSnapshotManifest(manifest string, upstream ecosystemConfig, previous map[string]bool) error {
+	data, err := os.ReadFile(manifest)
+	if err != nil {
+		return err
+	}
+	current, _, err := parseEcosystemConfig(data)
+	if err != nil {
+		return fmt.Errorf("read producer configuration: %w", err)
+	}
+	if current.Adapter != upstream.Adapter {
+		return fmt.Errorf("refresh adapter differs from producer configuration")
+	}
+	var doc yaml.Node
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		return err
+	}
+	root := doc.Content[0]
+	for i := 0; i < len(root.Content); i += 2 {
+		if root.Content[i].Value != "suites" {
+			continue
+		}
+		suites := root.Content[i+1]
+		count := len(suites.Content)
+		for _, name := range upstream.suiteNames() {
+			if _, exists := current.Suites[name]; exists || previous[name] || slices.Contains(current.DisabledSuites, name) {
+				continue
+			}
+			suite := upstream.Suites[name]
+			if current.SuitesDir != upstream.SuitesDir {
+				suite.Module = upstream.suiteModulePath(name)
+			}
+			var key, value yaml.Node
+			if err := key.Encode(name); err != nil {
+				return err
+			}
+			if err := value.Encode(suite); err != nil {
+				return err
+			}
+			suites.Content = append(suites.Content, &key, &value)
+		}
+		if count == len(suites.Content) {
+			return nil
+		}
+		merged, err := yaml.Marshal(&doc)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(manifest, merged, 0644)
+	}
+	return fmt.Errorf("producer configuration has no suites")
 }

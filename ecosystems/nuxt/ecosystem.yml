@@ -8,6 +8,57 @@ producer:
     repo: nuxt/nuxt
     ecosystem: npm
     default_branch: 4.x
+    primary_packages:
+        - nuxt
+    packages:
+        nuxt: packages/nuxt
+        "@nuxt/kit": packages/kit
+        "@nuxt/nitro-server": packages/nitro-server
+        "@nuxt/schema": packages/schema
+        "@nuxt/vite-builder": packages/vite
+        "@nuxt/webpack-builder": packages/webpack
+        "@nuxt/rspack-builder": packages/rspack
+    optional_packages:
+        "@nuxt/nitro-compat": packages/nitro-compat
+        "@nuxt/nitro-v3-server": packages/nitro-v3-server
+        "@nuxt/nitropack-server": packages/nitropack-server
+        "@nuxt/rsbuild-builder": packages/rsbuild
+        "@nuxt/vite-server": packages/vite-server
+    install_command: pnpm install --frozen-lockfile
+    build_commands:
+        - pnpm run dev:prepare
+        - pnpm run build
+    verify_command: pnpm run test
+    override_mode: pack
+    pack_for_yarn: true
+    enforce_pnpm_lockfile_overrides: false
+    preview_url: https://pkg.pr.new/nuxt/nuxt/nuxt@{commit}
+    preview_package_url: https://pkg.pr.new/nuxt/nuxt/{name}@{commit}
+    resolution_pins:
+        - rollup
+        - vite
+        - "@vitejs/plugin-vue"
+        - "@vitejs/plugin-vue-jsx"
+        - "@unhead/vue"
+        - nitro
+        - nitropack
+        - vue
+    resolution_pin_aliases:
+        unhead: "@unhead/vue"
+        "@vue/compiler-sfc": vue
+        "@vue/compiler-ssr": vue
+        "@vue/runtime-dom": vue
+        "@vue/server-renderer": vue
+        "@vue/compiler-core": vue
+        "@vue/reactivity": vue
+        "@vue/shared": vue
+        "@vue/compiler-dom": vue
+        "@vue/runtime-core": vue
+    after_install_major: 4
+    after_install_lines:
+        .nuxtrc: typescript.tsConfig.compilerOptions.noUncheckedIndexedAccess=false
+    path_option: nuxtPath
+    major_option: nuxtMajor
 defaults:
     os: ubuntu-24.04
     runtime: "24"

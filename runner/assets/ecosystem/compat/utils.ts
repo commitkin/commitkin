@@ -8,7 +8,7 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { createRequire } from 'node:module'
-import { execa, parseCommandString } from 'execa'
+import { execa as runExeca, parseCommandString } from 'execa'
 import { detect, getCommand, serializeCommand } from '@antfu/ni'
 import YAML from 'yaml'
 import type {
@@ -33,6 +33,8 @@ export interface AdapterContext {
 	packOverridesForPnpm?: boolean
 	injectDevDependencies?: boolean
 	enforcePnpmLockfileOverrides?: boolean
+	mirrorAllowedVersions?: boolean
+	pathOption?: string
 	extraEnv?: ProcessEnv
 	prepareProducerOverrides(
 		dir: string,
@@ -162,6 +164,8 @@ export function setCwd(dir: string) {
 	state.cwd = path.resolve(state.cwd, dir)
 }
 
+export const cd = setCwd
+
 export function setPhase(phase: string) {
 	state.currentPhase = phase
 }
@@ -241,7 +245,7 @@ async function execCommand(cmd: string, phase: string): Promise<string> {
 		}
 	}
 
-	const subprocess = execa(file, args, {
+	const subprocess = runExeca(file, args, {
 		cwd: state.cwd,
 		env: state.env as Record<string, string>,
 		stdin: 'ignore',
@@ -288,6 +292,20 @@ export async function $$(literals: TemplateStringsArray, ...values: any[]): Prom
 	return execCommand(interpolateTemplate(literals, values), state.currentPhase)
 }
 
+export async function execaHelper(cmd: string, options?: { env?: ProcessEnv; cwd?: string }): Promise<string> {
+	const prevCwd = state.cwd
+	const prevEnv = state.env
+	if (options?.cwd) state.cwd = path.resolve(state.cwd, options.cwd)
+	if (options?.env) state.env = { ...state.env, ...options.env }
+	try {
+		return await execCommand(cmd, state.currentPhase)
+	} finally {
+		state.cwd = prevCwd
+		state.env = prevEnv
+	}
+}
+export { execaHelper as execa }
+
 export function dirnameFrom(url: string): string {
 	return path.dirname(fileURLToPath(url))
 }
@@ -306,17 +324,18 @@ export function stringifyPackageJson(pkg: Record<string, any>, original: string)
 
 export async function setupEnvironment(): Promise<EnvironmentData> {
 	const p = state.adapter?.producerPath || ''
-	return {
+	const data: Record<string, any> = {
 		root: state.root,
 		workspace: state.workspace,
 		cwd: state.cwd,
 		env: state.env,
-		sveltePath: p,
-		vitestPath: p,
-		vitePath: p,
-		vuePath: p,
-		nuxtPath: p,
+		stackPath: p,
+		projectPath: p,
 	}
+	if (state.adapter?.pathOption) {
+		data[state.adapter.pathOption] = p
+	}
+	return data as EnvironmentData
 }
 
 export async function setupRepo(options: RepoOptions): Promise<void> {
@@ -530,10 +549,12 @@ export async function runInRepo(options: RunOptions & RepoOptions): Promise<{ di
 	}
 
 	const runBeforeInstall = toCommandRunner(options.beforeInstall, agent)
+	const runAfterInstall = toCommandRunner(options.afterInstall, agent)
 	const runBeforeBuild = toCommandRunner(options.beforeBuild, agent)
 	const runBuild = toCommandRunner(options.build, agent)
 	const runBeforeTest = toCommandRunner(options.beforeTest, agent)
 	const runTest = toCommandRunner(options.test, agent)
+	const runE2E = toCommandRunner(options.e2e, agent)
 
 	await runPhaseGuarded('before_install', 'infra_failure', () => runBeforeInstall(pkg.scripts, 'before_install'))
 
@@ -600,6 +621,8 @@ export async function runInRepo(options: RunOptions & RepoOptions): Promise<{ di
 		}
 	})
 
+	await runPhaseGuarded('after_install', 'infra_failure', () => runAfterInstall(pkg.scripts, 'after_install'))
+
 	if (adapter.afterInstall && !state.inCompanionBuild) {
 		await adapter.afterInstall(dir, options)
 	}
@@ -620,6 +643,9 @@ export async function runInRepo(options: RunOptions & RepoOptions): Promise<{ di
 	if (options.test) {
 		await runPhaseGuarded('before_test', 'infra_failure', () => runBeforeTest(pkg.scripts, 'before_test'))
 		await runPhaseGuarded('test', 'test_failure', () => runTest(pkg.scripts, 'test'))
+	}
+	if (options.e2e) {
+		await runPhaseGuarded('e2e', 'test_failure', () => runE2E(pkg.scripts, 'e2e'))
 	}
 
 	// Post-test re-verification.
@@ -797,27 +823,9 @@ async function buildOverrides(
 			state.inCompanionBuild = true
 			state.buildingCompanions.add(id)
 			try {
-				const cleanRunOpts: RunOptions = {
-					root: options.root,
-					workspace: options.workspace,
-					release: options.release,
-					verify: false,
-					skipGit: options.skipGit,
-					sveltePath: options.sveltePath,
-					svelteMajor: options.svelteMajor,
-					vitePath: options.vitePath,
-					viteMajor: options.viteMajor,
-					rolldownRelease: options.rolldownRelease,
-					vitestPath: options.vitestPath,
-					vitestMajor: options.vitestMajor,
-					vuePath: options.vuePath,
-					vueVersion: options.vueVersion,
-					nuxtPath: options.nuxtPath,
-					nuxtMajor: options.nuxtMajor,
-					nuxtRepo: options.nuxtRepo,
-					prNew: options.prNew,
-					nitroRef: options.nitroRef,
-					h3Ref: options.h3Ref,
+				const cleanRunOpts: RunOptions = { ...options, verify: false }
+				for (const k of ['test', 'e2e', 'build', 'beforeInstall', 'afterInstall', 'beforeBuild', 'beforeTest', 'repo', 'branch', 'tag', 'commit', 'dir', 'overrides', 'patchFiles', 'installDirs']) {
+					delete cleanRunOpts[k]
 				}
 				const res = await mod.build(cleanRunOpts)
 				builtDir = res.dir
@@ -860,26 +868,9 @@ interface ApplyOverridesInput {
 	skipGitClean?: boolean
 }
 
-function packLocalDirToTarball(localDir: string): string {
-	const packDest = fs.mkdtempSync(path.join(os.tmpdir(), 'commitkin-pack-'))
-	const prev = state.cwd
-	setCwd(localDir)
-	try {
-		const res = execa('npm', ['pack', '--json', '--ignore-scripts', '--pack-destination', packDest], {
-			cwd: localDir,
-			env: state.env as Record<string, string>,
-		})
-		// Note: called synchronously via helper below
-		void res
-	} finally {
-		setCwd(prev)
-	}
-	return packDest
-}
-
 async function packLocalDirAsync(localDir: string): Promise<string> {
 	const packDest = fs.mkdtempSync(path.join(os.tmpdir(), 'commitkin-pack-'))
-	const res = await execa('npm', ['pack', '--json', '--ignore-scripts', '--pack-destination', packDest], {
+	const res = await runExeca('npm', ['pack', '--json', '--ignore-scripts', '--pack-destination', packDest], {
 		cwd: localDir,
 		env: state.env as Record<string, string>,
 	})
@@ -961,7 +952,7 @@ async function applyPackageOverridesUnified(input: ApplyOverridesInput) {
 		const pnpmMajor = parseMajorVersion(pnpmVersionStr || '11.0.0')
 		const wsFile = path.join(dir, 'pnpm-workspace.yaml')
 		const hasWS = fs.existsSync(wsFile)
-		const useWS = pnpmMajor >= 11 || hasWS
+		const useWS = pnpmMajor >= 11 || (pnpmMajor >= 10 && hasWS)
 
 		if (useWS) {
 			const wsData: Record<string, any> = hasWS ? (YAML.parse(fs.readFileSync(wsFile, 'utf8')) || {}) : {}
@@ -1017,8 +1008,8 @@ async function applyPackageOverridesUnified(input: ApplyOverridesInput) {
 			}
 		}
 
-		// Mirror peerDependencyRules.allowedVersions for Vue.
-		if (adapter.name === 'vue') {
+		// Mirror peerDependencyRules.allowedVersions when using an isolated registry with hashed versions.
+		if (adapter.mirrorAllowedVersions) {
 			pkg.pnpm = pkg.pnpm || {}
 			pkg.pnpm.peerDependencyRules = pkg.pnpm.peerDependencyRules || {}
 			pkg.pnpm.peerDependencyRules.allowedVersions = {

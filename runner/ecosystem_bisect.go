@@ -104,6 +104,10 @@ func executeEcosystemBisectCLI(ctx context.Context, client *http.Client, args []
 		fmt.Fprintln(os.Stderr, err)
 		return 2
 	}
+	if err := eng.resolveSource(ctx); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 2
+	}
 
 	pinnedSuites := make([]resolvedSuite, 0, len(suites))
 	for _, name := range suites {
@@ -140,7 +144,7 @@ func executeEcosystemBisectCLI(ctx context.Context, client *http.Client, args []
 		Suites:        suites,
 	}
 
-	testCurrentCommit := func(sha string) (bool, string, int64) {
+	testCurrentCommit := func(sha string) (string, string, int64) {
 		stepStart := time.Now()
 		target := producerTarget{Repo: repoDir, Commit: sha}
 		for _, rs := range pinnedSuites {
@@ -155,24 +159,24 @@ func executeEcosystemBisectCLI(ctx context.Context, client *http.Client, args []
 					}
 				}
 			}
-			if res.Verdict != "passed" && res.Verdict != "skipped" {
-				return false, res.Verdict, time.Since(stepStart).Milliseconds()
+			if outcome := bisectResult(res); outcome != "good" {
+				return outcome, res.Verdict, time.Since(stepStart).Milliseconds()
 			}
 		}
-		return true, "passed", time.Since(stepStart).Milliseconds()
+		return "good", "passed", time.Since(stepStart).Milliseconds()
 	}
 
 	headSHA := gitHeadSHA(ctx, repoDir)
-	ok, verdict, dur := testCurrentCommit(headSHA)
+	outcome, verdict, dur := testCurrentCommit(headSHA)
 	report.Steps = append(report.Steps, ecosystemBisectStep{
 		CommitSHA:  headSHA,
 		Subject:    gitCommitSubject(ctx, repoDir),
-		Result:     boolToBisectResult(ok),
+		Result:     outcome,
 		Verdict:    verdict,
 		DurationMS: dur,
 	})
-	if ok {
-		report.Error = "starting bad commit passed all selected suites; nothing to bisect"
+	if outcome != "bad" {
+		report.Error = "starting bad commit did not establish a verified test failure"
 		report.DurationMS = time.Since(started).Milliseconds()
 		outputBisectReport(report, ecosystemPreferHuman(*human, *asJSON))
 		return 2
@@ -200,8 +204,7 @@ func executeEcosystemBisectCLI(ctx context.Context, client *http.Client, args []
 			})
 			bisectCmd = "skip"
 		} else {
-			passed, v, d := testCurrentCommit(curSHA)
-			resLabel := boolToBisectResult(passed)
+			resLabel, v, d := testCurrentCommit(curSHA)
 			report.Steps = append(report.Steps, ecosystemBisectStep{
 				CommitSHA:  curSHA,
 				Subject:    subj,
@@ -216,7 +219,7 @@ func executeEcosystemBisectCLI(ctx context.Context, client *http.Client, args []
 		text := string(out)
 		if err != nil {
 			if strings.Contains(text, "only 'skip'ped commits left") {
-				report.FirstBadInfo = strings.TrimSpace(text)
+				report.Error = strings.TrimSpace(text)
 				break
 			}
 			report.Error = fmt.Sprintf("git bisect %s failed: %v (%s)", bisectCmd, err, strings.TrimSpace(text))
@@ -256,11 +259,16 @@ func gitCommitSubject(ctx context.Context, dir string) string {
 	return strings.TrimSpace(string(out))
 }
 
-func boolToBisectResult(ok bool) string {
-	if ok {
-		return "good"
+func bisectResult(res ecosystemSuiteResult) string {
+	if res.ArtifactVerified && res.Revision != "" {
+		switch res.Verdict {
+		case "passed":
+			return "good"
+		case "test_failure":
+			return "bad"
+		}
 	}
-	return "bad"
+	return "skip"
 }
 
 func outputBisectReport(r ecosystemBisectReport, human bool) {

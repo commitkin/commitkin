@@ -23,35 +23,42 @@ import (
 //go:embed assets/ecosystem/Dockerfile.ubuntu24
 var ecosystemDockerfileUbuntu24 []byte
 
-//go:embed assets/ecosystem/compat/* assets/ecosystem/compat/adapters/*
+//go:embed assets/ecosystem/command_worker.sh
+var ecosystemCommandWorkerSh []byte
+
+//go:embed assets/ecosystem/compat/*
 var ecosystemCompatFS embed.FS
 
 type ecosystemWorkerSpec struct {
-	Action                 string            `json:"action"` // "plan_suite", "build_producer", "run_suite"
-	Adapter                string            `json:"adapter"`
-	Suite                  string            `json:"suite,omitempty"`
-	StagedDir              string            `json:"staged_dir"`
-	Workspace              string            `json:"workspace"`
-	ProducerRepo           string            `json:"producer_repo,omitempty"`
-	ProducerBranch         string            `json:"producer_branch,omitempty"`
-	ProducerTag            string            `json:"producer_tag,omitempty"`
-	ProducerCommit         string            `json:"producer_commit,omitempty"`
-	ProducerMajor          int               `json:"producer_major,omitempty"`
-	ProducerVersion        string            `json:"producer_version,omitempty"`
-	ProducerHostDir        string            `json:"producer_host_dir,omitempty"`
-	PrebuiltProducerDir    string            `json:"prebuilt_producer_dir,omitempty"`
-	PrebuiltProducerSource string            `json:"prebuilt_producer_source,omitempty"`
-	Release                string            `json:"release,omitempty"`
-	PRNew                  string            `json:"pr_new,omitempty"`
-	Local                  bool              `json:"local,omitempty"`
-	Verify                 bool              `json:"verify,omitempty"`
-	NoRegistry             bool              `json:"no_registry,omitempty"`
-	RolldownRef            string            `json:"rolldown_ref,omitempty"`
-	NitroRef               string            `json:"nitro_ref,omitempty"`
-	H3Ref                  string            `json:"h3_ref,omitempty"`
-	NitroVersion           string            `json:"nitro_version,omitempty"`
-	PinnedRevisions        map[string]string `json:"pinned_revisions,omitempty"`
-	Env                    map[string]string `json:"env,omitempty"`
+	Module                 string                  `json:"module,omitempty"`
+	BuildsDir              string                  `json:"builds_dir,omitempty"`
+	Action                 string                  `json:"action"` // "plan_suite", "build_producer", "run_suite"
+	Adapter                string                  `json:"adapter,omitempty"`
+	Producer               ecosystemProducerConfig `json:"producer"`
+	Suite                  string                  `json:"suite,omitempty"`
+	StagedDir              string                  `json:"staged_dir"`
+	Workspace              string                  `json:"workspace"`
+	ProducerRepo           string                  `json:"producer_repo,omitempty"`
+	ProducerBranch         string                  `json:"producer_branch,omitempty"`
+	ProducerTag            string                  `json:"producer_tag,omitempty"`
+	ProducerCommit         string                  `json:"producer_commit,omitempty"`
+	ProducerMajor          int                     `json:"producer_major,omitempty"`
+	ProducerVersion        string                  `json:"producer_version,omitempty"`
+	ProducerHostDir        string                  `json:"producer_host_dir,omitempty"`
+	PrebuiltProducerDir    string                  `json:"prebuilt_producer_dir,omitempty"`
+	PrebuiltProducerSource string                  `json:"prebuilt_producer_source,omitempty"`
+	Release                string                  `json:"release,omitempty"`
+	PRNew                  string                  `json:"pr_new,omitempty"`
+	Local                  bool                    `json:"local,omitempty"`
+	Verify                 bool                    `json:"verify,omitempty"`
+	NoRegistry             bool                    `json:"no_registry,omitempty"`
+	RolldownRef            string                  `json:"rolldown_ref,omitempty"`
+	NitroRef               string                  `json:"nitro_ref,omitempty"`
+	H3Ref                  string                  `json:"h3_ref,omitempty"`
+	NitroVersion           string                  `json:"nitro_version,omitempty"`
+	ExtraOverrides         map[string]string       `json:"extra_overrides,omitempty"`
+	PinnedRevisions        map[string]string       `json:"pinned_revisions,omitempty"`
+	Env                    map[string]string       `json:"env,omitempty"`
 }
 
 type ecosystemPhaseResult struct {
@@ -210,18 +217,56 @@ func (r *ecosystemRuntimeRunner) ensureDockerImage(ctx context.Context, nodeMajo
 }
 
 type ecosystemExecRequest struct {
-	Label        string
-	NodeMajor    string
-	Timeout      time.Duration
-	Memory       string
-	ShmSize      string
-	PidsLimit    int
-	CPUs         float64
-	StagedDir    string // producer snapshot directory containing tests/ and builds/ (mounted :ro at /staged)
-	WorkHostDir  string // ephemeral workspace directory (mounted :rw at /work)
-	ArtifactsDir string // optional prebuilt producer artifact dir (mounted :rw at /artifacts)
-	Spec         ecosystemWorkerSpec
-	LogWriter    io.Writer
+	Label          string
+	Image          string
+	AptPackages    []string
+	NodeMajor      string
+	CommandMode    bool
+	Command        string
+	VerifyCommand  string
+	BuildCommands  []string
+	ProducerDigest string
+	SourceRepo     string
+	SourceSHA      string
+	DownstreamRepo string
+	Timeout        time.Duration
+	Memory         string
+	ShmSize        string
+	PidsLimit      int
+	CPUs           float64
+	StagedDir      string // suite source directory (mounted :ro at /staged)
+	WorkHostDir    string // ephemeral workspace directory (mounted :rw at /work)
+	ArtifactsDir   string // optional prebuilt producer artifact dir (mounted :rw at /artifacts)
+	Spec           ecosystemWorkerSpec
+	LogWriter      io.Writer
+}
+
+func (r *ecosystemRuntimeRunner) ensureCustomDockerImage(ctx context.Context, imageRef string, aptPackages []string) (string, error) {
+	cacheKey := imageRef + "|" + strings.Join(aptPackages, ",")
+	r.mu.Lock()
+	if cached, ok := r.builtImgs[cacheKey]; ok {
+		r.mu.Unlock()
+		return cached, nil
+	}
+	r.mu.Unlock()
+
+	baseID, err := resolveImage(ctx, imageRef)
+	if err != nil {
+		return "", err
+	}
+	resolved := baseID
+	if len(aptPackages) > 0 {
+		var rt runtime
+		id, _, err := rt.buildDownstreamAptImage(ctx, baseID, aptPackages, false)
+		if err != nil {
+			return "", err
+		}
+		resolved = id
+	}
+	r.mu.Lock()
+	r.builtImgs[cacheKey] = resolved
+	r.mu.Unlock()
+	return resolved, nil
 }
 
 func (r *ecosystemRuntimeRunner) ensureSharedCacheDirs() (map[string]string, error) {
@@ -230,14 +275,50 @@ func (r *ecosystemRuntimeRunner) ensureSharedCacheDirs() (map[string]string, err
 		"yarn":       filepath.Join(r.cacheDir, "pm", "yarn"),
 		"npm":        filepath.Join(r.cacheDir, "pm", "npm"),
 		"corepack":   filepath.Join(r.cacheDir, "pm", "corepack"),
+		"bundle":     filepath.Join(r.cacheDir, "pm", "bundle"),
 		"playwright": filepath.Join(r.cacheDir, "browsers", "playwright"),
 	}
 	for _, d := range dirs {
-		if err := os.MkdirAll(d, 0777); err != nil {
+		if err := os.MkdirAll(d, 0755); err != nil {
 			return nil, err
+		}
+		if r.mode == "docker" {
+			if err := os.Chmod(d, 0777); err != nil {
+				return nil, err
+			}
 		}
 	}
 	return dirs, nil
+}
+
+func (r *ecosystemRuntimeRunner) hostDependencies(ctx context.Context) (string, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	packages := []string{"yaml@^2.7.0", "execa@^9.5.2", "@antfu/ni@^24.3.0", "verdaccio@^6.0.5", "pacote@^19.0.0"}
+	dir := filepath.Join(r.cacheDir, "compat-"+artifactCacheKey(packages...))
+	deps := filepath.Join(dir, "node_modules")
+	if fileExists(filepath.Join(dir, "ready")) && dirExists(deps) {
+		return deps, nil
+	}
+	tmp, err := os.MkdirTemp(r.cacheDir, ".compat-*")
+	if err != nil {
+		return "", err
+	}
+	defer os.RemoveAll(tmp)
+	args := append([]string{"install", "--prefix", tmp, "--omit=dev", "--no-audit", "--no-fund", "--ignore-scripts"}, packages...)
+	cmd := exec.CommandContext(ctx, "npm", args...)
+	cmd.Dir = tmp
+	cmd.Env = filteredHostEnv()
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return "", fmt.Errorf("install host worker dependencies: %w: %s", err, tailString(string(out), 1000))
+	}
+	if err := os.WriteFile(filepath.Join(tmp, "ready"), nil, 0644); err != nil {
+		return "", err
+	}
+	if err := os.Rename(tmp, dir); err != nil && !fileExists(filepath.Join(dir, "ready")) {
+		return "", err
+	}
+	return deps, nil
 }
 
 func extractCompatLayer(dstDir string) error {
@@ -288,7 +369,7 @@ func (r *ecosystemRuntimeRunner) run(ctx context.Context, req ecosystemExecReque
 	compatDir := filepath.Join(ioDir, "compat")
 	inDir := filepath.Join(ioDir, "in")
 	outDir := filepath.Join(ioDir, "out")
-	if err := extractCompatLayer(compatDir); err != nil {
+	if err := os.MkdirAll(compatDir, 0755); err != nil {
 		return ecosystemWorkerResult{Status: "infra_failure", Error: err.Error()}, err
 	}
 	if err := os.MkdirAll(inDir, 0755); err != nil {
@@ -308,6 +389,32 @@ func (r *ecosystemRuntimeRunner) run(ctx context.Context, req ecosystemExecReque
 		spec.Workspace = filepath.Join(req.WorkHostDir, "workspace")
 	}
 
+	if req.CommandMode {
+		if err := os.WriteFile(filepath.Join(compatDir, "command_worker.sh"), ecosystemCommandWorkerSh, 0755); err != nil {
+			return ecosystemWorkerResult{Status: "infra_failure", Error: err.Error()}, err
+		}
+		if len(req.BuildCommands) > 0 {
+			buildBody := strings.Join(req.BuildCommands, "\n") + "\n"
+			if err := os.WriteFile(filepath.Join(inDir, "build.sh"), []byte(buildBody), 0644); err != nil {
+				return ecosystemWorkerResult{Status: "infra_failure", Error: err.Error()}, err
+			}
+		}
+		if strings.TrimSpace(req.Command) != "" {
+			if err := os.WriteFile(filepath.Join(inDir, "suite.sh"), []byte(req.Command+"\n"), 0644); err != nil {
+				return ecosystemWorkerResult{Status: "infra_failure", Error: err.Error()}, err
+			}
+		}
+		if strings.TrimSpace(req.VerifyCommand) != "" {
+			if err := os.WriteFile(filepath.Join(inDir, "verify.sh"), []byte(req.VerifyCommand+"\n"), 0644); err != nil {
+				return ecosystemWorkerResult{Status: "infra_failure", Error: err.Error()}, err
+			}
+		}
+	} else {
+		if err := extractCompatLayer(compatDir); err != nil {
+			return ecosystemWorkerResult{Status: "infra_failure", Error: err.Error()}, err
+		}
+	}
+
 	specHostPath := filepath.Join(inDir, "spec.json")
 	specBytes, err := json.MarshalIndent(spec, "", "  ")
 	if err != nil {
@@ -321,27 +428,65 @@ func (r *ecosystemRuntimeRunner) run(ctx context.Context, req ecosystemExecReque
 	var cmd *exec.Cmd
 	var containerName string
 	if r.mode == "host" {
-		loaderPath := filepath.Join(compatDir, "loader.mjs")
-		runtimePath := filepath.Join(compatDir, "runtime.ts")
-		cmd = exec.CommandContext(runCtx, "node",
-			"--experimental-strip-types",
-			"--disable-warning=ExperimentalWarning",
-			"--import", loaderPath,
-			runtimePath,
-			specHostPath,
-			resultHostPath,
-		)
-		cmd.Env = append(filteredHostEnv(),
-			"COMMITKIN_COMPAT_DIR="+compatDir,
-			"COMMITKIN_STAGED_DIR="+req.StagedDir,
-			"PNPM_STORE_DIR="+cacheDirs["pnpm"],
-			"YARN_CACHE_FOLDER="+cacheDirs["yarn"],
-			"NPM_CONFIG_CACHE="+cacheDirs["npm"],
-			"COREPACK_HOME="+cacheDirs["corepack"],
-			"PLAYWRIGHT_BROWSERS_PATH="+cacheDirs["playwright"],
-		)
+		if req.CommandMode {
+			cmd = exec.CommandContext(runCtx, "sh", filepath.Join(compatDir, "command_worker.sh"))
+			envList := append(filteredHostEnv(),
+				"COMMITKIN_ACTION="+spec.Action,
+				"COMMITKIN_SUITE="+spec.Suite,
+				"COMMITKIN_WORK_ROOT="+req.WorkHostDir,
+				"COMMITKIN_STAGED_DIR="+req.StagedDir,
+				"COMMITKIN_ARTIFACTS_DIR="+req.ArtifactsDir,
+				"COMMITKIN_IN_DIR="+inDir,
+				"COMMITKIN_OUT_DIR="+outDir,
+				"COMMITKIN_PRODUCER_REPO="+spec.ProducerRepo,
+				"COMMITKIN_PRODUCER_REF="+spec.ProducerBranch,
+				"COMMITKIN_PRODUCER_COMMIT="+spec.ProducerCommit,
+				"COMMITKIN_PRODUCER_SHA="+spec.ProducerCommit,
+				"COMMITKIN_PRODUCER_DIGEST="+req.ProducerDigest,
+				"COMMITKIN_PRODUCER_HOST_DIR="+spec.ProducerHostDir,
+				"BUNDLE_PATH="+cacheDirs["bundle"],
+				"BUNDLE_APP_CONFIG="+filepath.Join(req.WorkHostDir, ".bundle-config"),
+				"BUNDLE_USER_HOME="+filepath.Join(req.WorkHostDir, ".bundle-home"),
+				"GIT_CONFIG_COUNT=1",
+				"GIT_CONFIG_KEY_0=safe.directory",
+				"GIT_CONFIG_VALUE_0=*",
+			)
+			for k, v := range spec.Env {
+				envList = append(envList, k+"="+v)
+			}
+			cmd.Env = envList
+		} else {
+			deps, err := r.hostDependencies(runCtx)
+			if err != nil {
+				return ecosystemWorkerResult{Status: "infra_failure", Error: err.Error()}, err
+			}
+			loaderPath := filepath.Join(compatDir, "loader.mjs")
+			runtimePath := filepath.Join(compatDir, "runtime.ts")
+			cmd = exec.CommandContext(runCtx, "node",
+				"--experimental-strip-types",
+				"--disable-warning=ExperimentalWarning",
+				"--import", loaderPath,
+				runtimePath,
+				specHostPath,
+				resultHostPath,
+			)
+			cmd.Env = append(filteredHostEnv(), "COMMITKIN_COMPAT_DEPS="+deps,
+				"COMMITKIN_COMPAT_DIR="+compatDir,
+				"COMMITKIN_STAGED_DIR="+req.StagedDir,
+				"PNPM_STORE_DIR="+cacheDirs["pnpm"],
+				"YARN_CACHE_FOLDER="+cacheDirs["yarn"],
+				"NPM_CONFIG_CACHE="+cacheDirs["npm"],
+				"COREPACK_HOME="+cacheDirs["corepack"],
+				"PLAYWRIGHT_BROWSERS_PATH="+cacheDirs["playwright"],
+			)
+		}
 	} else {
-		image, err := r.ensureDockerImage(runCtx, req.NodeMajor)
+		var image string
+		if req.Image != "" {
+			image, err = r.ensureCustomDockerImage(runCtx, req.Image, req.AptPackages)
+		} else {
+			image, err = r.ensureDockerImage(runCtx, req.NodeMajor)
+		}
 		if err != nil {
 			return ecosystemWorkerResult{Status: "infra_failure", Error: err.Error(), DurationMS: time.Since(started).Milliseconds()}, err
 		}
@@ -352,6 +497,11 @@ func (r *ecosystemRuntimeRunner) run(ctx context.Context, req ecosystemExecReque
 			"--pull=never",
 			"--cap-drop=ALL",
 			"--security-opt=no-new-privileges",
+		}
+		// Running as the host user makes the staged producer writable and leaves
+		// caches and build artifacts usable across containers on Linux runners.
+		if uid := os.Getuid(); uid > 0 {
+			args = append(args, "--user", fmt.Sprintf("%d:%d", uid, os.Getgid()), "-e", "HOME=/work")
 		}
 		if req.Memory != "" {
 			args = append(args, "--memory="+req.Memory)
@@ -376,6 +526,7 @@ func (r *ecosystemRuntimeRunner) run(ctx context.Context, req ecosystemExecReque
 			"-v", cacheDirs["yarn"]+":/cache/yarn:rw",
 			"-v", cacheDirs["npm"]+":/cache/npm:rw",
 			"-v", cacheDirs["corepack"]+":/cache/corepack:rw",
+			"-v", cacheDirs["bundle"]+":/cache/bundle:rw",
 			"-v", cacheDirs["playwright"]+":/cache/playwright:rw",
 		)
 		if req.StagedDir != "" {
@@ -384,16 +535,44 @@ func (r *ecosystemRuntimeRunner) run(ctx context.Context, req ecosystemExecReque
 		if req.ArtifactsDir != "" {
 			args = append(args, "-v", req.ArtifactsDir+":/artifacts:rw")
 		}
-		args = append(args,
-			image,
-			"node",
-			"--experimental-strip-types",
-			"--disable-warning=ExperimentalWarning",
-			"--import", "/compat/loader.mjs",
-			"/compat/runtime.ts",
-			"/in/spec.json",
-			"/out/result.json",
-		)
+		if req.CommandMode {
+			args = append(args,
+				"-e", "CI=true",
+				"-e", "COMMITKIN_ACTION="+spec.Action,
+				"-e", "COMMITKIN_SUITE="+spec.Suite,
+				"-e", "COMMITKIN_WORK_ROOT=/work",
+				"-e", "COMMITKIN_ARTIFACTS_DIR=/artifacts",
+				"-e", "COMMITKIN_IN_DIR=/in",
+				"-e", "COMMITKIN_OUT_DIR=/out",
+				"-e", "COMMITKIN_PRODUCER_REPO="+spec.ProducerRepo,
+				"-e", "COMMITKIN_PRODUCER_REF="+spec.ProducerBranch,
+				"-e", "COMMITKIN_PRODUCER_COMMIT="+spec.ProducerCommit,
+				"-e", "COMMITKIN_PRODUCER_SHA="+spec.ProducerCommit,
+				"-e", "COMMITKIN_PRODUCER_DIGEST="+req.ProducerDigest,
+				"-e", "COMMITKIN_PRODUCER_HOST_DIR="+spec.ProducerHostDir,
+				"-e", "BUNDLE_PATH=/cache/bundle",
+				"-e", "BUNDLE_APP_CONFIG=/work/.bundle-config",
+				"-e", "BUNDLE_USER_HOME=/work/.bundle-home",
+				"-e", "GIT_CONFIG_COUNT=1",
+				"-e", "GIT_CONFIG_KEY_0=safe.directory",
+				"-e", "GIT_CONFIG_VALUE_0=*",
+			)
+			for k, v := range spec.Env {
+				args = append(args, "-e", k+"="+v)
+			}
+			args = append(args, image, "sh", "/compat/command_worker.sh")
+		} else {
+			args = append(args,
+				image,
+				"node",
+				"--experimental-strip-types",
+				"--disable-warning=ExperimentalWarning",
+				"--import", "/compat/loader.mjs",
+				"/compat/runtime.ts",
+				"/in/spec.json",
+				"/out/result.json",
+			)
+		}
 		cmd = exec.CommandContext(runCtx, "docker", args...)
 	}
 
@@ -415,7 +594,9 @@ func (r *ecosystemRuntimeRunner) run(ctx context.Context, req ecosystemExecReque
 	}
 
 	var res ecosystemWorkerResult
-	if data, err := os.ReadFile(resultHostPath); err == nil {
+	if req.CommandMode {
+		res = assembleCommandWorkerResult(req, outDir, logBuf.String(), runErr, time.Since(started).Milliseconds())
+	} else if data, err := os.ReadFile(resultHostPath); err == nil {
 		_ = json.Unmarshal(data, &res)
 	}
 	res.DurationMS = time.Since(started).Milliseconds()
@@ -436,7 +617,8 @@ func (r *ecosystemRuntimeRunner) run(ctx context.Context, req ecosystemExecReque
 			res.Status = "infra_failure"
 			res.Error = fmt.Sprintf("worker exited without result: %v (%s)", runErr, tailString(logBuf.String(), 2048))
 		} else {
-			res.Status = "passed"
+			res.Status = "infra_failure"
+			res.Error = "worker exited without a valid result"
 		}
 	}
 	return res, nil
@@ -485,4 +667,166 @@ func tailString(s string, maxBytes int) string {
 		return s
 	}
 	return s[len(s)-maxBytes:]
+}
+
+type commandVerifyPayload struct {
+	Verified          bool                                    `json:"verified"`
+	DownstreamRepo    string                                  `json:"downstream_repo,omitempty"`
+	ResolvedRevisions map[string]string                       `json:"resolved_revisions,omitempty"`
+	Packages          map[string]ecosystemPackageVerification `json:"packages,omitempty"`
+	Errors            []string                                `json:"errors,omitempty"`
+}
+
+func readExitCodeFile(path string) (int, bool) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return 0, false
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(string(data)))
+	if err != nil {
+		return 0, false
+	}
+	return n, true
+}
+
+func normalizeCommandRepoKey(raw string) string {
+	s := strings.TrimSpace(raw)
+	s = strings.TrimPrefix(s, "https://github.com/")
+	s = strings.TrimPrefix(s, "http://github.com/")
+	s = strings.TrimPrefix(s, "git@github.com:")
+	s = strings.TrimSuffix(s, ".git")
+	return strings.ToLower(strings.Trim(s, "/"))
+}
+
+func assembleCommandWorkerResult(req ecosystemExecRequest, outDir, rawLog string, runErr error, durationMS int64) ecosystemWorkerResult {
+	res := ecosystemWorkerResult{
+		Action:            req.Spec.Action,
+		Adapter:           req.Spec.Adapter,
+		Suite:             req.Spec.Suite,
+		DurationMS:        durationMS,
+		ResolvedRevisions: map[string]string{},
+	}
+	tail := tailString(rawLog, 8192)
+	if req.Spec.Action == "build_producer" {
+		res.ProducerSource = "source_build"
+		if prodDir, err := os.ReadFile(filepath.Join(outDir, "producer_dir")); err == nil {
+			res.ProducerDir = strings.TrimSpace(string(prodDir))
+		}
+		exitCode, hasExit := readExitCodeFile(filepath.Join(outDir, "build_exit"))
+		cmdStr := strings.Join(req.BuildCommands, " && ")
+		if cmdStr != "" {
+			res.CommandsExecuted = append(res.CommandsExecuted, cmdStr)
+		}
+		if hasExit && exitCode == 0 && runErr == nil {
+			res.Status = "passed"
+			res.Phases = []ecosystemPhaseResult{{Phase: "producer_build", Command: cmdStr, ExitCode: 0, DurationMS: durationMS}}
+		} else {
+			res.Status = "build_failure"
+			res.FailedPhase = "producer_build"
+			res.Error = fmt.Sprintf("producer build failed (exit %d)", exitCode)
+			if runErr != nil && !hasExit {
+				res.Status = "infra_failure"
+				res.Error = runErr.Error()
+			}
+			res.Phases = []ecosystemPhaseResult{{Phase: "producer_build", Command: cmdStr, ExitCode: exitCode, DurationMS: durationMS, OutputTail: tail, Error: res.Error}}
+		}
+		return res
+	}
+
+	// Action: run_suite
+	res.CommandsExecuted = append(res.CommandsExecuted, strings.TrimSpace(req.Command))
+	res.DownstreamRepo = req.DownstreamRepo
+	if req.SourceRepo != "" && req.SourceSHA != "" {
+		res.ResolvedRevisions[strings.ToLower(req.SourceRepo)] = req.SourceSHA
+	}
+	if revBytes, err := os.ReadFile(filepath.Join(outDir, "revisions.txt")); err == nil {
+		for _, line := range strings.Split(strings.TrimSpace(string(revBytes)), "\n") {
+			if line == "" {
+				continue
+			}
+			parts := strings.Split(line, "\t")
+			if len(parts) != 3 {
+				continue
+			}
+			repoDir, urlStr, sha := parts[0], parts[1], strings.TrimSpace(parts[2])
+			if strings.Contains(repoDir, "/producer") {
+				continue
+			}
+			key := normalizeCommandRepoKey(urlStr)
+			if key != "" && sha != "" {
+				res.ResolvedRevisions[key] = sha
+				if res.DownstreamRepo == "" && !strings.EqualFold(key, req.SourceRepo) {
+					res.DownstreamRepo = key
+				}
+			}
+		}
+	}
+	if res.DownstreamRepo == "" && req.SourceRepo != "" {
+		res.DownstreamRepo = req.SourceRepo
+	}
+
+	suiteExit, hasSuiteExit := readExitCodeFile(filepath.Join(outDir, "suite_exit"))
+	verifyExit, hasVerifyExit := readExitCodeFile(filepath.Join(outDir, "verify_exit"))
+
+	if vBytes, err := os.ReadFile(filepath.Join(outDir, "verify.json")); err == nil {
+		var vp commandVerifyPayload
+		if json.Unmarshal(vBytes, &vp) == nil {
+			res.Verification = ecosystemVerificationResult{
+				Checked:  true,
+				Verified: vp.Verified && (!hasVerifyExit || verifyExit == 0),
+				Packages: vp.Packages,
+				Errors:   vp.Errors,
+			}
+			if vp.DownstreamRepo != "" {
+				res.DownstreamRepo = vp.DownstreamRepo
+			}
+			for k, v := range vp.ResolvedRevisions {
+				res.ResolvedRevisions[strings.ToLower(k)] = v
+			}
+		}
+	} else if req.VerifyCommand != "" {
+		res.Verification = ecosystemVerificationResult{
+			Checked:  true,
+			Verified: false,
+			Errors:   []string{"verify_command did not produce verification proof JSON"},
+		}
+	}
+
+	phase := ecosystemPhaseResult{
+		Phase:      "test",
+		Command:    strings.TrimSpace(req.Command),
+		ExitCode:   suiteExit,
+		DurationMS: durationMS,
+	}
+	if suiteExit != 0 {
+		phase.OutputTail = tail
+		phase.Error = fmt.Sprintf("command exited with status %d", suiteExit)
+	}
+	res.Phases = []ecosystemPhaseResult{phase}
+
+	switch {
+	case !hasSuiteExit:
+		res.Status = "infra_failure"
+		res.FailedPhase = "test"
+		if runErr != nil {
+			res.Error = fmt.Sprintf("command worker failed: %v", runErr)
+		} else {
+			res.Error = "command worker exited without status"
+		}
+	case req.VerifyCommand != "" && (!res.Verification.Checked || !res.Verification.Verified || (hasVerifyExit && verifyExit != 0)):
+		res.Status = "dependency_resolution_failure"
+		res.FailedPhase = "verify_overrides"
+		if len(res.Verification.Errors) > 0 {
+			res.Error = strings.Join(res.Verification.Errors, "; ")
+		} else {
+			res.Error = fmt.Sprintf("candidate substitution verification failed (exit %d)", verifyExit)
+		}
+	case suiteExit == 0:
+		res.Status = "passed"
+	default:
+		res.Status = "test_failure"
+		res.FailedPhase = "test"
+		res.Error = phase.Error
+	}
+	return res
 }

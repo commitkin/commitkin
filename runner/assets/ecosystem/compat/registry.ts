@@ -29,8 +29,6 @@ export async function startRegistry(): Promise<any> {
 			},
 		},
 		packages: {
-			'vue': { access: '$all', publish: '$all', proxy: 'npmjs' },
-			'@vue/*': { access: '$all', publish: '$all', proxy: 'npmjs' },
 			'@*/*': { access: '$all', publish: '$all', proxy: 'npmjs' },
 			'**': { access: '$all', publish: '$all', proxy: 'npmjs' },
 		},

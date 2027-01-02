@@ -16,18 +16,18 @@ import (
 )
 
 const ecosystemUsage = `Usage:
-  commitkin ecosystem init [--write] [--name NAME] [--adapter ADAPTER]
-  commitkin ecosystem snapshot <owner/repo | dir> --adapter <name> --out <dir> [--pin SHA] [--json|--human]
+  commitkin ecosystem init [--write] [--name NAME] [--ecosystem TYPE]
+  commitkin ecosystem snapshot <owner/repo | dir> [--producer owner/repo] --out <dir> [--pin SHA] [--json|--human]
   commitkin ecosystem refresh [--config PATH] [--source <owner/repo|dir>] [--to REF] [--json|--human]
   commitkin ecosystem list [--config PATH] [--bulk] [--json|--human]
   commitkin ecosystem validate [--config PATH] [--json|--human]
   commitkin ecosystem plan [suites...] [--config PATH] [--bulk] [--json|--human]
-  commitkin ecosystem build [--config PATH] [--branch REF|--commit SHA|--tag TAG|--local] [--rolldown-ref REF] [--runtime docker|host]
-  commitkin ecosystem run [suites...] [--all|--bulk] [--config PATH] [--branch REF|--commit SHA|--tag TAG|--release VER|--base REF --head REF|--local] [--mode single|differential] [--rolldown-ref REF] [--nitro-ref REF] [--h3-ref REF] [--nitro-version VER] [--pin repo=sha,...] [--verify] [--failed] [--resume ID] [--jobs N] [--runtime docker|host]
+  commitkin ecosystem build [--config PATH] [--source <owner/repo|dir>] [--source-sha SHA] [--branch REF|--commit SHA|--tag TAG|--local] [--runtime docker|host]
+  commitkin ecosystem run [suites...] [--all|--bulk] [--config PATH] [--source <owner/repo|dir>] [--source-sha SHA] [--branch REF|--commit SHA|--tag TAG|--release VER|--base REF --head REF|--local] [--mode single|differential] [--override pkg=ref] [--pin repo=sha,...] [--verify] [--failed] [--resume ID] [--jobs N] [--runtime docker|host]
   commitkin ecosystem bisect --good REF [--bad REF] [suites...] [--config PATH]
   commitkin ecosystem report [run-id] [--format human|json|markdown|summary|pr-comment] [--discord]
 
-Run downstream ecosystem test suites locally in isolated Docker containers or on CI using the original tests/*.ts suite modules without requiring downstream repositories to install Commitkin.`
+Run existing ecosystem CI definitions unchanged in isolated Docker containers through Commitkin's unified runner.`
 
 func runEcosystem(ctx context.Context, client *http.Client, args []string) int {
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
@@ -104,15 +104,23 @@ func runEcosystemList(args []string) int {
 		return 2
 	}
 	if ecosystemPreferHuman(*human, *asJSON) {
-		fmt.Printf("Ecosystem: %s (adapter=%s, producer=%s)\nConfig:    %s\n\n", plan.Name, plan.Adapter, plan.ProducerRepo, plan.ConfigPath)
+		fmt.Printf("Ecosystem: %s (producer=%s, ecosystem=%s)\nConfig:    %s\n\n", plan.Name, plan.ProducerRepo, plan.Ecosystem, plan.ConfigPath)
 		tw := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-		fmt.Fprintln(tw, "Suite\tModule\tBulk\tRuntime\tTimeout")
+		fmt.Fprintln(tw, "Suite\tTarget\tBulk\tRuntime\tTimeout")
 		for _, s := range plan.Suites {
 			bulkLabel := "yes"
 			if !s.Bulk {
 				bulkLabel = "manual"
 			}
-			fmt.Fprintf(tw, "%s\t%s\t%s\tNode %s\t%dm\n", s.Name, s.Module, bulkLabel, s.Runtime, s.TimeoutMinutes)
+			target := s.Module
+			if target == "" {
+				target = "command"
+			}
+			rtLabel := s.Image
+			if rtLabel == "" {
+				rtLabel = "Node " + s.Runtime
+			}
+			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%dm\n", s.Name, target, bulkLabel, rtLabel, s.TimeoutMinutes)
 		}
 		_ = tw.Flush()
 		fmt.Printf("\n%d suite(s) active (%d bulk, %d disabled excluded).\n", len(plan.Suites), plan.BulkCount, len(plan.DisabledSuites))
@@ -183,16 +191,23 @@ func runEcosystemPlan(args []string) int {
 		return 2
 	}
 	if ecosystemPreferHuman(*human, *asJSON) {
-		fmt.Printf("Ecosystem Plan: %s (adapter=%s)\n", plan.Name, plan.Adapter)
-		fmt.Printf("Producer:       %s\n", plan.ProducerRepo)
+		fmt.Printf("Ecosystem Plan: %s (producer=%s)\n", plan.Name, plan.ProducerRepo)
 		fmt.Printf("Config SHA-256: %s\n\n", plan.ConfigSHA256)
 		for _, s := range plan.Suites {
 			scope := "bulk+manual"
 			if !s.Bulk {
 				scope = "manual-only"
 			}
-			fmt.Printf("• %s (%s) — %s, Node %s, timeout %dm, memory %s [%s]\n",
-				s.Name, s.Module, s.OS, s.Runtime, s.TimeoutMinutes, s.Memory, scope)
+			target := s.Module
+			if target == "" {
+				target = "command"
+			}
+			rtLabel := s.Image
+			if rtLabel == "" {
+				rtLabel = "Node " + s.Runtime
+			}
+			fmt.Printf("• %s (%s) — %s, %s, timeout %dm, memory %s [%s]\n",
+				s.Name, target, s.OS, rtLabel, s.TimeoutMinutes, s.Memory, scope)
 		}
 		return 0
 	}
@@ -203,7 +218,8 @@ func runEcosystemPlan(args []string) int {
 func runEcosystemInit(ctx context.Context, args []string) int {
 	fs := flag.NewFlagSet("ecosystem init", flag.ContinueOnError)
 	name := fs.String("name", "", "ecosystem name")
-	adapter := fs.String("adapter", "vite", "ecosystem adapter: svelte, vitest, vite, vue, nuxt")
+	ecoType := fs.String("ecosystem", "npm", "producer ecosystem: npm, python, php, go, rust, ruby")
+	adapter := fs.String("adapter", "", "optional metadata label")
 	outPath := fs.String("out", ecosystemConfigFile, "output path")
 	write := fs.Bool("write", false, "write ecosystem.yml to disk")
 	if err := fs.Parse(args); err != nil {
@@ -233,7 +249,7 @@ func runEcosystemInit(ctx context.Context, args []string) int {
 		BuildsDir: "builds",
 		Producer: ecosystemProducerConfig{
 			Repo:          repo,
-			Ecosystem:     "npm",
+			Ecosystem:     *ecoType,
 			DefaultBranch: "main",
 		},
 		Defaults: ecosystemDefaults{
@@ -274,13 +290,15 @@ func runEcosystemBuild(ctx context.Context, client *http.Client, args []string) 
 	fs := flag.NewFlagSet("ecosystem build", flag.ContinueOnError)
 	var opts ecosystemRunOptions
 	fs.StringVar(&opts.ConfigPath, "config", "", "path to ecosystem.yml")
+	fs.StringVar(&opts.Source, "source", "", "suite source owner/repo or local directory override")
+	fs.StringVar(&opts.SourceSHA, "source-sha", "", "pinned commit SHA for --source repository")
 	fs.StringVar(&opts.Repo, "repo", "", "producer repository override")
 	fs.StringVar(&opts.Branch, "branch", "", "producer branch")
 	fs.StringVar(&opts.Commit, "commit", "", "producer commit SHA")
 	fs.StringVar(&opts.Tag, "tag", "", "producer tag")
 	fs.BoolVar(&opts.Local, "local", false, "build current local working tree")
 	fs.StringVar(&opts.LocalDir, "local-dir", "", "local producer checkout directory")
-	fs.StringVar(&opts.RolldownRef, "rolldown-ref", "", "rolldown preview ref or URL (Vite)")
+	fs.StringVar(&opts.RolldownRef, "rolldown-ref", "", "rolldown preview ref or URL")
 	fs.BoolVar(&opts.Verify, "verify", false, "run producer verify tests")
 	fs.BoolVar(&opts.NoRegistry, "no-registry", false, "skip prebuilt preview providers and force source build")
 	fs.StringVar(&opts.Runtime, "runtime", "docker", "execution runtime: docker or host")
@@ -301,12 +319,16 @@ func runEcosystemBuild(ctx context.Context, client *http.Client, args []string) 
 		fmt.Fprintln(os.Stderr, err)
 		return 2
 	}
-	target, err := eng.resolveProducerTarget(ctx, "candidate")
+	if err := eng.resolveSource(ctx); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 2
+	}
+	target, err := eng.resolveProducerTarget(ctx, "candidate", cfg.Producer)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 2
 	}
-	rec, err := eng.prepareProducerArtifact(ctx, target, cfg.Defaults.Runtime)
+	rec, err := eng.prepareProducerArtifact(ctx, target, cfg.Producer, cfg.Defaults.Image, cfg.Defaults.AptPackages, cfg.Defaults.Runtime)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
@@ -328,24 +350,31 @@ func runEcosystemRun(ctx context.Context, client *http.Client, args []string) in
 	fs := flag.NewFlagSet("ecosystem run", flag.ContinueOnError)
 	var opts ecosystemRunOptions
 	var pinArg string
+	var overrideArgs []string
 	fs.StringVar(&opts.ConfigPath, "config", "", "path to ecosystem.yml")
+	fs.StringVar(&opts.Source, "source", "", "suite source owner/repo or local directory override")
+	fs.StringVar(&opts.SourceSHA, "source-sha", "", "pinned commit SHA for --source repository")
 	fs.BoolVar(&opts.All, "all", false, "run all active configured suites")
 	fs.BoolVar(&opts.BulkOnly, "bulk", false, "run only scheduled bulk suites")
 	fs.StringVar(&opts.Repo, "repo", "", "producer repository override")
 	fs.StringVar(&opts.Branch, "branch", "", "producer branch")
 	fs.StringVar(&opts.Commit, "commit", "", "producer commit SHA")
 	fs.StringVar(&opts.Tag, "tag", "", "producer tag")
-	fs.StringVar(&opts.Release, "release", "", "producer npm release version or pkg.pr.new URL")
+	fs.StringVar(&opts.Release, "release", "", "producer release version or preview URL")
 	fs.StringVar(&opts.Base, "base", "", "producer base ref for differential comparison")
 	fs.StringVar(&opts.Head, "head", "", "producer head ref for differential comparison")
 	fs.BoolVar(&opts.Local, "local", false, "test uncommitted local producer checkout")
 	fs.StringVar(&opts.LocalDir, "local-dir", "", "local producer checkout directory")
 	fs.StringVar(&opts.SuiteBranch, "suite-branch", "", "override downstream suite branch")
 	fs.StringVar(&pinArg, "pin", "", "comma-separated owner/repo=sha revision pins")
-	fs.StringVar(&opts.RolldownRef, "rolldown-ref", "", "rolldown preview ref or URL (Vite)")
-	fs.StringVar(&opts.NitroRef, "nitro-ref", "", "nitro companion ref (Nuxt)")
-	fs.StringVar(&opts.H3Ref, "h3-ref", "", "h3 companion ref (Nuxt)")
-	fs.StringVar(&opts.NitroVersion, "nitro-version", "", "nitro version mode (Nuxt: v2 nightly, v3 nightly)")
+	fs.Func("override", "additional package override pkg=ref (repeatable)", func(s string) error {
+		overrideArgs = append(overrideArgs, s)
+		return nil
+	})
+	fs.StringVar(&opts.RolldownRef, "rolldown-ref", "", "rolldown preview ref or URL")
+	fs.StringVar(&opts.NitroRef, "nitro-ref", "", "nitro companion ref")
+	fs.StringVar(&opts.H3Ref, "h3-ref", "", "h3 companion ref")
+	fs.StringVar(&opts.NitroVersion, "nitro-version", "", "nitro version mode")
 	fs.IntVar(&opts.ProducerMajor, "major", 0, "explicit producer major version override")
 	fs.StringVar(&opts.Mode, "mode", "", "execution mode: single or differential")
 	fs.BoolVar(&opts.Verify, "verify", false, "verify downstream frozen baseline before applying overrides")
@@ -361,9 +390,9 @@ func runEcosystemRun(ctx context.Context, client *http.Client, args []string) in
 	fs.BoolVar(&opts.JSON, "json", false, "JSON output")
 
 	valueFlags := map[string]bool{
-		"config": true, "repo": true, "branch": true, "commit": true, "tag": true,
+		"config": true, "source": true, "source-sha": true, "repo": true, "branch": true, "commit": true, "tag": true,
 		"release": true, "base": true, "head": true, "local-dir": true, "suite-branch": true,
-		"pin": true, "rolldown-ref": true, "nitro-ref": true, "h3-ref": true, "nitro-version": true,
+		"pin": true, "override": true, "rolldown-ref": true, "nitro-ref": true, "h3-ref": true, "nitro-version": true,
 		"major": true, "mode": true, "resume": true, "jobs": true, "runtime": true, "cache-dir": true,
 	}
 	orderedArgs, pos := splitFlagsAndPositionals(args, valueFlags)
@@ -381,6 +410,15 @@ func runEcosystemRun(ctx context.Context, client *http.Client, args []string) in
 			k, v, ok := strings.Cut(strings.TrimSpace(pair), "=")
 			if ok && k != "" && v != "" {
 				opts.PinnedRevs[strings.TrimSpace(k)] = strings.TrimSpace(v)
+			}
+		}
+	}
+	if len(overrideArgs) > 0 {
+		opts.ExtraOverrides = map[string]string{}
+		for _, pair := range overrideArgs {
+			k, v, ok := strings.Cut(strings.TrimSpace(pair), "=")
+			if ok && k != "" && v != "" {
+				opts.ExtraOverrides[strings.TrimSpace(k)] = strings.TrimSpace(v)
 			}
 		}
 	}
