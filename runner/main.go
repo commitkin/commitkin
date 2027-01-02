@@ -282,10 +282,11 @@ func (f *finding) record(e evidence, err error) {
 }
 
 const usage = `Usage:
+  commitkin init              Preview or create a producer Downstream CI .commitkin.yml (--workflow for GitHub Actions)
+  commitkin plan              Show resolved consumers, builds, substitutions, services and commands (static, zero exec)
+  commitkin check             Compare producer revisions against downstream suites in isolated Docker containers
+  commitkin replay <result>   Rerun a recorded Downstream CI comparison at its exact resolved inputs
   commitkin discover          Discover downstream consumers across registries, GitHub, and local directories
-  commitkin check <target>    Compare local changes against a public owner/repo or local dir in Docker
-  commitkin init <package>    Preview or write a consumer .commitkin.yml (--write to create)
-  commitkin verify [target]   Verify a consumer .commitkin.yml locally in Docker
   commitkin login             Sign in or check your login with commitkin login status
   commitkin logout            Revoke this device's saved login
   commitkin consumers         List connected downstream apps and setup gaps without running tests
@@ -315,14 +316,20 @@ func run(ctx context.Context, args []string, client *http.Client) int {
 		return runAutoDiscover(ctx, client, args[1:])
 	case "go-discover":
 		return runDiscover(ctx, client, args[1:])
-	case "init", "verify":
-		return runDownstream(ctx, client, args)
+	case "init":
+		return runDownstreamInit(ctx, args[1:])
+	case "plan":
+		return runDownstreamPlan(ctx, client, args[1:])
+	case "replay":
+		return runDownstreamReplay(ctx, client, args[1:])
 	case "check":
 		if isConnectedCheckArgs(args[1:]) {
 			return runConnectedCommand(ctx, client, false, args[1:])
 		}
-		if hasPositionalTarget(args[1:]) || hasFlagNamed(args[1:], "help", "h", "ecosystem", "package", "base", "head", "consumer-sha", "config", "expect-config", "allow-setup", "cache-dir", "offline-setup", "image", "release", "consumer-version", "producer-version", "json") {
-			return runDownstream(ctx, client, args)
+		if hasPositionalTarget(args[1:]) ||
+			hasFlagNamed(args[1:], "help", "h", "base", "candidate", "head", "suite", "source", "concurrency", "config", "result-out", "summary-file", "cache-dir", "pull-images", "offline-setup", "allow-setup", "test", "json", "consumer-sha", "consumer-workdir", "expect-config", "package") ||
+			hasLocalDownstreamCIConfig(".") {
+			return runDownstreamCheck(ctx, client, args[1:])
 		}
 		return runConnectedCommand(ctx, client, false, args[1:])
 	case "consumers":
@@ -394,12 +401,17 @@ func hasFlagNamed(args []string, names ...string) bool {
 	return false
 }
 
+func hasLocalDownstreamCIConfig(dir string) bool {
+	data, err := os.ReadFile(dir + "/" + downstreamFile)
+	return err == nil && isDownstreamCIConfig(data)
+}
+
 func hasPositionalTarget(args []string) bool {
 	valueFlags := map[string]bool{
-		"ecosystem": true, "package": true, "base": true, "head": true,
-		"consumer-sha": true, "config": true, "expect-config": true,
-		"cache-dir": true, "image": true, "release": true,
-		"consumer-version": true, "producer-version": true, "consumer": true,
+		"base": true, "candidate": true, "head": true, "suite": true, "source": true,
+		"concurrency": true, "config": true, "result-out": true, "summary-file": true,
+		"cache-dir": true, "test": true, "consumer": true,
+		"consumer-sha": true, "consumer-workdir": true, "expect-config": true, "package": true,
 	}
 	for i := 0; i < len(args); i++ {
 		arg := args[i]

@@ -1,0 +1,28 @@
+version: 1
+ecosystem: ruby
+sources:
+  - name: puma-downstream
+    repo: puma/puma-ecosystem
+    ref: 2c99980a5e41217c694efe54eace53553440ba61
+    kind: inventory_yaml
+    include:
+      - sinatra
+      - solid-queue
+    inventory:
+      file: apps.yml
+      entries_path: apps
+      fields:
+        name: name
+        repo: repo
+        ref: sha
+        path: fixture
+        runtime: ruby
+        apt_packages: apt
+        gemfile: gemfile
+        setup: setup
+        test: command
+        env: env
+        timeout_minutes: timeout_minutes
+      defaults:
+        image: ruby:3.4-bookworm
+        verify_mode: native_binary

@@ -1,6 +1,6 @@
 # Downstream compatibility checks
 
-[Reuse downstream tests without an account](docs/reusable-downstream.md) for npm (including TypeScript), Python, Go, Rust or Ruby. Review its `.commitkin.yml`, verify an installed release, then compare your local changes or two commits using your own Docker installation. No GitHub App or consumer runner is needed for this path.
+[Run Downstream CI without an account](docs/downstream-ci.md) for npm (including pnpm, Yarn with `node_modules`, and TypeScript monorepos) or Ruby (including compiled native C extensions). Run `commitkin init --workflow --write` to scaffold `.commitkin.yml` and `.github/workflows/downstream-ci.yml`, review `commitkin plan`, compare revisions with `commitkin check`, and reproduce results with `commitkin replay`. No GitHub App or downstream repository edits are needed for this path.
 
 Commitkin reads lockfiles in connected repositories to find apps that depend on your package. For each verified test command, it runs the same app revision against the target branch and the proposed merge, once per side by default. A passing baseline and a recognized candidate failure with verified artifacts and unchanged unrelated dependencies indicate a regression. Checks support npm packages, Python distributions, PHP Composer packages, Go modules, Rust crates and Ruby gems.
 

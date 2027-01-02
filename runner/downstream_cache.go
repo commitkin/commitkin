@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -11,51 +10,51 @@ import (
 	"path/filepath"
 )
 
-// The cache holds isolated dependency inputs only. Never cache verification,
-// wheels built from producer source, test outcomes or authorizations.
-func (run *downstreamRun) prepare(ctx context.Context, r runtime, o downstreamOptions, treeDigest string, input downstreamInput, scm string, mounts map[string]string, name string) (string, error) {
-	if o.cache == "" {
-		return r.downstreamArtifact(ctx, run.Stage, input, scm, mounts, name)
+// The cache holds isolated immutable dependency preparation inputs ONLY.
+// Never cache producer builds across revisions, verification outcomes, or test results.
+func runCachedStage(ctx context.Context, cacheDir string, offline bool, key, dstPath string, buildFn func(dst string) error) (bool, error) {
+	if cacheDir == "" {
+		if offline {
+			return false, errors.New("--offline-setup requires --cache-dir")
+		}
+		return false, buildFn(dstPath)
 	}
-	if err := os.MkdirAll(o.cache, 0700); err != nil {
-		return "", err
+	if err := os.MkdirAll(cacheDir, 0700); err != nil {
+		return false, err
 	}
-	info, err := os.Lstat(o.cache)
+	info, err := os.Lstat(cacheDir)
 	if err != nil || !info.IsDir() || info.Mode().Perm()&0077 != 0 {
-		return "", errors.New("use a private cache directory (mode 0700)")
+		return false, errors.New("use a private cache directory (mode 0700)")
 	}
-	identity, err := json.Marshal([]any{run.Stage, checksum(PythonSuite), checksum(downstreamPython), run.adapter, checksum(RustSuite), checksum(RubySuite), r.image, r.platform, treeDigest, input, scm})
-	if err != nil {
-		return "", err
-	}
-	entry := filepath.Join(o.cache, checksum(identity))
-	local := filepath.Join(r.work, name)
+	entry := filepath.Join(cacheDir, key)
 	data, err := readBoundedFile(filepath.Join(entry, "archive.sha256"), 64)
 	if err == nil {
 		digest := string(data)
 		if !digestPattern.MatchString(digest) {
-			return "", errors.New("invalid dependency cache record")
+			return false, errors.New("invalid dependency cache record")
 		}
-		if err = copyDependencyArchive(filepath.Join(entry, "archive.tar"), local, digest); err != nil {
-			return "", err
+		if err := copyDependencyArchive(filepath.Join(entry, "archive.tar"), dstPath, digest); err != nil {
+			return false, err
 		}
-		run.Reused = append(run.Reused, run.Stage)
-		return digest, nil
+		return true, nil
 	}
 	if !errors.Is(err, os.ErrNotExist) {
-		return "", err
+		return false, err
 	}
-	if o.offline {
-		return "", fmt.Errorf("no matching cached %s inputs", run.Stage)
+	if offline {
+		return false, errors.New("no matching cached dependency inputs (--offline-setup)")
 	}
-	digest, err := r.downstreamArtifact(ctx, run.Stage, input, scm, mounts, name)
+	if err := buildFn(dstPath); err != nil {
+		return false, err
+	}
+	digest, err := fileSHA256(dstPath)
 	if err != nil {
-		return "", err
+		return false, err
 	}
-	return digest, publishDependencyArchive(entry, local, digest)
+	return false, publishDependencyArchive(entry, dstPath, digest)
 }
 
-// Publish both files in one rename. Concurrent preparations can produce
+// Publish both files in one atomic rename. Concurrent preparations can produce
 // different bytes for the same inputs, so the first complete entry wins.
 func publishDependencyArchive(entry, local, digest string) error {
 	temp, err := os.MkdirTemp(filepath.Dir(entry), ".prepare-")
@@ -85,7 +84,7 @@ func copyDependencyArchive(src, dst, digest string) error {
 		return err
 	}
 	defer f.Close()
-	target, err := os.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0444)
+	target, err := os.OpenFile(dst, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0444)
 	if err != nil {
 		return err
 	}

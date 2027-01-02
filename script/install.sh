@@ -15,9 +15,14 @@ install_commitkin() (
 
   releases=https://github.com/commitkin/commitkin/releases
   fetch() { curl --proto '=https' --proto-redir '=https' --retry 3 --retry-connrefused --connect-timeout 10 --max-time 60 -fsSL "$@"; }
-  latest=$(fetch -o /dev/null -w '%{url_effective}' "$releases/latest")
-  tag=${latest#"$releases/tag/"}
-  if [ "$latest" = "$tag" ] || ! printf '%s\n' "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+  tag=${COMMITKIN_INSTALL_VERSION:-}
+  if [ -z "$tag" ]; then
+    latest=$(fetch -o /dev/null -w '%{url_effective}' "$releases/latest")
+    tag=${latest#"$releases/tag/"}
+    if [ "$latest" = "$tag" ]; then tag=; fi
+  fi
+  case "$tag" in *[!v0-9.]*) tag= ;; esac
+  if ! printf '%s\n' "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
     echo "Could not resolve a stable Commitkin release." >&2
     exit 1
   fi
@@ -36,7 +41,7 @@ install_commitkin() (
   asset=commitkin-$os-$arch
   fetch -o "$asset" "$releases/download/$tag/$asset"
   fetch -o checksums.txt "$releases/download/$tag/checksums.txt"
-  awk -v asset="$asset" 'NF == 2 && $2 == asset { print; matches++ } END { exit matches != 1 }' checksums.txt > selected.sha256
+  awk -v asset="$asset" 'NF == 2 && $2 == asset { if (length($1) != 64 || $1 !~ /^[0-9a-f]+$/) invalid = 1; print; matches++ } END { exit invalid || matches != 1 }' checksums.txt > selected.sha256
   if command -v sha256sum >/dev/null 2>&1; then
     sha256sum -c selected.sha256
   else

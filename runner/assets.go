@@ -26,3 +26,6 @@ var goSuite embed.FS
 //go:generate cp ../.agents/skills/commitkin-check/SKILL.md assets/commitkin-check.md
 //go:embed assets/commitkin-check.md
 var checkSkill []byte
+
+//go:embed assets/downstream/*
+var downstreamAssets embed.FS

@@ -548,78 +548,6 @@ func TestDiscoverLocalOfflineWorktreesMonorepoAndExclusions(t *testing.T) {
 	}
 }
 
-func TestCheckInfersConfigWithoutManifestAndRespectsAuthoritativeManifest(t *testing.T) {
-	t.Setenv("COMMITKIN_URL", "invalid")
-
-	producer := releaseCheckout(t, tree{
-		"example-gem.gemspec": regularFile([]byte("Gem::Specification.new { |s| s.name = 'example-gem' }\n")),
-		"lib/example_gem.rb":  regularFile([]byte("module ExampleGem; end\n")),
-	})
-	consumerNoCfg := releaseCheckout(t, tree{
-		"Gemfile":           regularFile([]byte("source 'https://rubygems.org'\ngem 'example-gem', '~> 1.3'\n")),
-		"Gemfile.lock":      regularFile([]byte("GEM\n  specs:\n    example-gem (1.3.0)\n\nDEPENDENCIES\n  example-gem (~> 1.3)\n")),
-		"test/unit_test.rb": regularFile([]byte("class UnitTest < Minitest::Test; end\n")),
-		".ruby-version":     regularFile([]byte("4.0.10\n")),
-	})
-	consumerBadCfg := releaseCheckout(t, tree{
-		".commitkin.yml":    regularFile([]byte("version: 99\n")),
-		"Gemfile":           regularFile([]byte("source 'https://rubygems.org'\ngem 'example-gem'\n")),
-		"Gemfile.lock":      regularFile([]byte("GEM\n  specs:\n    example-gem (1.3.0)\n\nDEPENDENCIES\n  example-gem\n")),
-		"test/unit_test.rb": regularFile([]byte("class UnitTest < Minitest::Test; end\n")),
-	})
-
-	t.Chdir(producer)
-
-	// 1. Without .commitkin.yml: check infers config, requires approval/allow-setup, and populates config + config_sha256.
-	code, out, _ := cliOutput(t, "check", consumerNoCfg)
-	var report downstreamReport
-	if code != 2 || json.Unmarshal([]byte(out), &report) != nil {
-		t.Fatalf("expected exit 2 awaiting approval, got code=%d out=%s", code, out)
-	}
-	if len(report.Targets) != 1 || report.Targets[0].Config == nil || report.Targets[0].Source != "fallback" ||
-		report.Targets[0].Manifest == "" || report.Targets[0].Config.Dependencies["example-gem"] != "bundle exec ruby -Itest test/*_test.rb" ||
-		!strings.Contains(report.Error, "--allow-setup") {
-		t.Fatalf("expected inferred config awaiting approval, got %+v", report)
-	}
-
-	// 2. Invalid maintained .commitkin.yml is NEVER silently bypassed by inference.
-	code, out, _ = cliOutput(t, "check", consumerBadCfg)
-	if code != 2 || !strings.Contains(out, "invalid .commitkin.yml") {
-		t.Fatalf("expected invalid maintained .commitkin.yml to fail hard, got code=%d out=%s", code, out)
-	}
-
-	// 3. Interactive approval prompt clearly labels inferred config and executes when approved.
-	origInteractive, origInput, origOutput := isInteractive, promptInput, promptOutput
-	origResolve, origExec := resolveDownstreamEnv, executeDownstreamRun
-	t.Cleanup(func() {
-		isInteractive, promptInput, promptOutput = origInteractive, origInput, origOutput
-		resolveDownstreamEnv, executeDownstreamRun = origResolve, origExec
-	})
-	var promptBuf bytes.Buffer
-	isInteractive = func() bool { return true }
-	promptInput = strings.NewReader("y\n")
-	promptOutput = &promptBuf
-	resolveDownstreamEnv = func(_ context.Context, _ string, _ *downstreamConfig, _ string) (environment, error) {
-		return environment{Image: "sha256:" + strings.Repeat("1", 64), Platform: "linux/amd64"}, nil
-	}
-	ran := false
-	executeDownstreamRun = func(run *downstreamRun, _ context.Context, _ downstreamOptions, target downstreamTarget, _ *downstreamProducer, _ environment) error {
-		ran = true
-		if target.Config == nil || target.Source != "fallback" {
-			return fmt.Errorf("unexpected target: %+v", target)
-		}
-		run.Attempts = []downstreamAttempt{
-			{Side: "base", Status: "pass", Passed: 3, Loaded: []string{"/tmp/target/lib/example_gem.rb"}},
-			{Side: "candidate", Status: "pass", Passed: 3, Loaded: []string{"/tmp/target/lib/example_gem.rb"}},
-		}
-		return nil
-	}
-	code, out, _ = cliOutput(t, "check", consumerNoCfg, "--json")
-	if code != 0 || !ran || !strings.Contains(promptBuf.String(), "inferred from project manifests (no .commitkin.yml)") {
-		t.Fatalf("expected interactive approval to run inferred config, code=%d ran=%v prompt=%q out=%s", code, ran, promptBuf.String(), out)
-	}
-}
-
 func localDiscovery(t *testing.T, eco, pkg, dir string, flags ...string) autoDiscoverReport {
 	t.Helper()
 	args := []string{"discover", "--json", "--ecosystem", eco, "--package", pkg, "--local", dir}
@@ -676,7 +604,7 @@ func TestDiscoverUncommittedDirectoriesAndInspectionErrors(t *testing.T) {
 			mustGit(t, dir, "init", "-q")
 		}
 		report := localDiscovery(t, "ruby", "example-gem", dir)
-		if report.Summary.Insufficient != 1 || report.Summary.Supported != 0 || len(report.Consumers[0].Gaps) == 0 || report.Consumers[0].suggestedCheck() != "" {
+		if report.Summary.Insufficient != 1 || report.Summary.Supported != 0 || len(report.Consumers[0].Gaps) == 0 || report.Consumers[0].suggestedCheck("example") != "" {
 			t.Fatalf("uncommitted checkout: %+v", report)
 		}
 	}
@@ -719,8 +647,7 @@ func TestDiscoverLocalConfigIsAuthoritative(t *testing.T) {
 	}
 }
 
-func TestDiscoverAndCheckSelectSameApplication(t *testing.T) {
-	t.Chdir(releaseCheckout(t, tree{"example-gem.gemspec": regularFile([]byte("Gem::Specification.new\n"))}))
+func TestDiscoverSelectsApplicationInMonorepo(t *testing.T) {
 	files := tree{
 		"apps/admin/spec/admin_spec.rb": regularFile(nil),
 		"sample/Gemfile":                regularFile([]byte("gem 'other-gem'\n")),
@@ -742,21 +669,9 @@ func TestDiscoverAndCheckSelectSameApplication(t *testing.T) {
 		}
 	}
 	dir := releaseCheckout(t, files)
-	check := func(flags ...string) downstreamReport {
-		t.Helper()
-		code, out, _ := cliOutput(t, append([]string{"check", dir, "--json"}, flags...)...)
-		var report downstreamReport
-		if code != 2 || json.Unmarshal([]byte(out), &report) != nil || len(report.Targets) != 1 || report.Execution != nil {
-			t.Fatalf("unexpected check result: %d %s", code, out)
-		}
-		return report
-	}
 	web := localDiscovery(t, "ruby", "example-gem", dir).Consumers[0]
-	if web.Workdir != "apps/web" || web.Status != "inferred" || !strings.Contains(web.suggestedCheck(), "--expect-config "+web.ConfigSHA256) {
+	if web.Workdir != "apps/web" || web.Status != "inferred" || !strings.Contains(web.suggestedCheck("example"), "commitkin check ") {
 		t.Fatalf("wrong recommendation: %+v", web)
-	}
-	if got := check(); got.Targets[0].Manifest != web.ConfigSHA256 || got.Targets[0].Config.Workdir != "apps/web" {
-		t.Fatalf("wrong app: %+v", got)
 	}
 	if err := rubyAppFiles().write(dir); err != nil {
 		t.Fatal(err)
@@ -765,21 +680,9 @@ func TestDiscoverAndCheckSelectSameApplication(t *testing.T) {
 	if root.Workdir != "." || root.Config.Workdir != "." || root.ConfigSource != "fallback" || root.TestCommand != "bundle exec ruby -Itest test/*_test.rb" {
 		t.Fatalf("root inherited unrelated CI job: %+v", root)
 	}
-	if got := check(); !strings.Contains(got.Error, "multiple supported applications") || got.Targets[0].Config != nil {
-		t.Fatalf("ambiguous selection: %+v", got)
-	}
-	for _, app := range []discoveredConsumer{root, web} {
-		got := check("--expect-config", app.ConfigSHA256)
-		if got.Targets[0].Config == nil || got.Targets[0].Config.Workdir != app.Workdir || got.Targets[0].Manifest != app.ConfigSHA256 {
-			t.Fatalf("wrong digest selected: %+v", got)
-		}
-	}
-	if got := check("--expect-config", strings.Repeat("0", 64)); !strings.Contains(got.Error, "stale verification") {
-		t.Fatalf("stale digest accepted: %+v", got)
-	}
 }
 
-func TestDiscoverAndCheckRequireAdapterInputs(t *testing.T) {
+func TestDiscoverRequireAdapterInputs(t *testing.T) {
 	for _, tc := range []struct{ eco, pkg, file, contents, test, missing string }{
 		{"npm", "example-lib", "package.json", `{"scripts":{"test":"node --test"},"dependencies":{"example-lib":"^1"}}`, "test/app.test.js", "package-lock.json"},
 		{"go", "example.com/lib", "go.mod", "module example.com/app\nrequire example.com/lib v1.0.0\n", "app_test.go", "go.sum"},
@@ -791,15 +694,6 @@ func TestDiscoverAndCheckRequireAdapterInputs(t *testing.T) {
 			report := localDiscovery(t, tc.eco, tc.pkg, dir)
 			if report.Summary.Supported != 0 || report.Summary.Unsupported != 1 || !strings.Contains(report.Consumers[0].Unsupported, tc.missing) {
 				t.Fatalf("missing input: %+v", report)
-			}
-			source, err := localDownstream(t.Context(), dir, "")
-			if err != nil {
-				t.Fatal(err)
-			}
-			target := downstreamTarget{downstreamSource: source}
-			err = inferCheckTargetConfig(&target, downstreamOptions{eco: tc.eco, pkg: tc.pkg})
-			if err == nil || !strings.Contains(err.Error(), tc.missing) || target.Config != nil {
-				t.Fatalf("check accepted missing input: %+v %v", target, err)
 			}
 		})
 	}
@@ -857,14 +751,14 @@ func TestDiscoverSnapshotSelectionAndCheckCommands(t *testing.T) {
 		Dependency: dependencyEvidence{Found: true, ResolvedVersion: "1.2.3"},
 		Gaps:       []string{"local only"},
 	}
-	if got := local.suggestedCheck(); got != "commitkin check "+shellQuoteArg(local.LocalPath)+" --expect-config local" {
+	if got := local.suggestedCheck("example"); got != "commitkin check "+shellQuoteArg(local.LocalPath)+" --consumer-sha "+local.Revision+" --consumer-workdir . --expect-config local --package example" {
 		t.Fatalf("quoted home path: %s", got)
 	}
 	for _, revision := range []string{local.Revision, strings.Repeat("b", 40)} {
 		public := discoveredConsumer{Repository: "example/app", Revision: revision, Sources: []string{"github"}, Workdir: ".", Status: "configured", ConfigSHA256: "public"}
 		for _, pair := range [][]discoveredConsumer{{local, public}, {public, local}} {
 			merged := mergeAndRankConsumers(pair)
-			if len(merged) != 1 || merged[0].suggestedCheck() != "commitkin check example/app --consumer-sha "+revision+" --expect-config public" ||
+			if len(merged) != 1 || merged[0].suggestedCheck("example") != "commitkin check example/app --consumer-sha "+revision+" --consumer-workdir . --expect-config public --package example" ||
 				merged[0].Dirty || merged[0].Dependency.Found || merged[0].TestFramework != "" || len(merged[0].Gaps) != 0 {
 				t.Fatalf("combined different snapshots: %+v", merged)
 			}
@@ -984,91 +878,6 @@ func TestDiscoverPublicLockfilesBeforeWorkflows(t *testing.T) {
 	}
 }
 
-func TestCheckPublicInferenceRemainsAnonymous(t *testing.T) {
-	t.Chdir(releaseCheckout(t, tree{"example-gem.gemspec": regularFile([]byte("Gem::Specification.new\n"))}))
-	t.Setenv("GH_TOKEN", "")
-	origLookup, origResolve, origExecute := lookupGHToken, resolveDownstreamEnv, executeDownstreamRun
-	t.Cleanup(func() {
-		lookupGHToken, resolveDownstreamEnv, executeDownstreamRun = origLookup, origResolve, origExecute
-	})
-	lookupGHToken = func(context.Context) string {
-		t.Fatal("public check attempted to resolve a GitHub token")
-		return ""
-	}
-	sha := strings.Repeat("d", 40)
-	apps := map[string]string{}
-	for _, app := range []string{"apps/admin", "apps/web"} {
-		for name, file := range rubyAppFiles() {
-			apps[app+"/"+name] = string(file.data)
-		}
-	}
-	archive := testTarGzArchive(t, "example/app", sha, apps)
-	var entries []map[string]string
-	for name := range apps {
-		entries = append(entries, map[string]string{"type": "blob", "path": name})
-	}
-	listing, err := json.Marshal(map[string]any{"tree": entries})
-	if err != nil {
-		t.Fatal(err)
-	}
-	client := &http.Client{Transport: transportFunc(func(req *http.Request) (*http.Response, error) {
-		if req.Header.Get("Authorization") != "" {
-			t.Fatal("public inference sent Authorization")
-		}
-		status, body := http.StatusOK, ""
-		switch path := req.URL.Host + req.URL.Path; path {
-		case "raw.githubusercontent.com/example/app/" + sha + "/.commitkin.yml":
-			status = http.StatusNotFound
-		case "api.github.com/repos/example/app":
-			body = `{"default_branch":"main"}`
-		case "api.github.com/repos/example/app/git/trees/" + sha:
-			body = string(listing)
-		case "codeload.github.com/example/app/tar.gz/" + sha:
-			body = string(archive)
-		default:
-			var ok bool
-			body, ok = apps[strings.TrimPrefix(path, "raw.githubusercontent.com/example/app/"+sha+"/")]
-			if !ok {
-				t.Fatalf("unexpected lookup: %s", req.URL)
-			}
-		}
-		return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(body))}, nil
-	})}
-	// Get the reviewed digest from the same application in local discovery.
-	files := tree{}
-	for name, content := range apps {
-		files[name] = regularFile([]byte(content))
-	}
-	discovery := localDiscovery(t, "ruby", "example-gem", releaseCheckout(t, files))
-	if len(discovery.Consumers) != 2 || discovery.Consumers[1].Workdir != "apps/web" {
-		t.Fatal(discovery)
-	}
-	digest := discovery.Consumers[1].ConfigSHA256
-	args := []string{"check", "example/app", "--consumer-sha", sha, "--expect-config", digest}
-	t.Setenv("GITHUB_TOKEN", "")
-	code, out, _ := runDownstreamWithClient(t, client, args...)
-	if code != 2 || !strings.Contains(out, "--allow-setup") || !strings.Contains(out, "apps/web") {
-		t.Fatalf("public proposal: %d %s", code, out)
-	}
-	t.Setenv("GITHUB_TOKEN", "expired-test-token")
-	resolveDownstreamEnv = func(context.Context, string, *downstreamConfig, string) (environment, error) {
-		return environment{}, nil
-	}
-	executed := false
-	executeDownstreamRun = func(run *downstreamRun, _ context.Context, _ downstreamOptions, target downstreamTarget, _ *downstreamProducer, _ environment) error {
-		executed = true
-		if target.Config.Workdir != "apps/web" || target.Manifest != digest || target.Digest == "" {
-			t.Fatalf("wrong application after archive verification: %+v", target)
-		}
-		run.Attempts = []downstreamAttempt{{Side: "base", Status: "pass", Passed: 1}, {Side: "candidate", Status: "pass", Passed: 1}}
-		return nil
-	}
-	code, out, _ = runDownstreamWithClient(t, client, append(args, "--allow-setup")...)
-	if code != 0 || !executed {
-		t.Fatalf("public recheck: %d %s", code, out)
-	}
-}
-
 func TestDiscoverPublicUnreadableMaintainedConfigBlocksInference(t *testing.T) {
 	sha := strings.Repeat("e", 40)
 	h := discoveryTestHTTP(t, func(w http.ResponseWriter, r *http.Request) {
@@ -1097,7 +906,7 @@ func TestDiscoverPublicUnreadableMaintainedConfigBlocksInference(t *testing.T) {
 		t.Fatalf("missing inspection gap: %+v %v", report, err)
 	}
 	c := report.Consumers[0]
-	if !c.Dependency.Found || c.ConfigSource != "manifest" || c.Config != nil || c.ConfigSHA256 != "" || c.suggestedCheck() != "" {
+	if !c.Dependency.Found || c.ConfigSource != "manifest" || c.Config != nil || c.ConfigSHA256 != "" || c.suggestedCheck("example") != "" {
 		t.Fatalf("inferred despite listed configuration: %+v", c)
 	}
 }

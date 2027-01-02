@@ -15,8 +15,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-
-	"github.com/BurntSushi/toml"
 )
 
 // Leave room for scientific test data while bounding memory per checkout.
@@ -77,7 +75,7 @@ func committedDownstream(ctx context.Context, dir, rev string) (downstreamSource
 	return s, nil
 }
 
-func localDownstream(ctx context.Context, dir, repo string) (downstreamSource, error) {
+func localDownstream(ctx context.Context, dir, repo string, outputs ...string) (downstreamSource, error) {
 	s := downstreamSource{Repository: repo, Local: true, links: map[string]bool{}}
 	prefix, err := git(ctx, dir, nil, "rev-parse", "--show-prefix")
 	if err != nil || len(strings.TrimSpace(string(prefix))) > 0 {
@@ -115,7 +113,7 @@ func localDownstream(ctx context.Context, dir, repo string) (downstreamSource, e
 	s.files = tree{}
 	left := int64(downstreamSourceLimit)
 	for file := range strings.SplitSeq(strings.TrimSuffix(listing.String(), "\x00"), "\x00") {
-		if file == "" || excludedSource(file) {
+		if file == "" || excludedSource(file) || slices.Contains(outputs, file) {
 			continue
 		}
 		info, err := root.Lstat(file)
@@ -276,38 +274,9 @@ type downstreamProducer struct {
 	Candidate downstreamRevision `json:"candidate"`
 }
 
-func producerBaseRevision(ctx context.Context, o downstreamOptions) (string, error) {
-	if o.head != "" && o.base == "" {
-		return "", errors.New("supply both --base and --head for a pinned comparison")
-	}
-	if o.head == "" {
-		prefix, err := git(ctx, ".", nil, "rev-parse", "--show-prefix")
-		if err != nil || len(strings.TrimSpace(string(prefix))) > 0 {
-			return "", errors.New("use the root of a local Git checkout")
-		}
-	}
-	if o.base != "" {
-		return o.base, nil
-	}
-	sha, err := git(ctx, ".", nil, "rev-parse", "HEAD")
-	if err != nil {
-		return "", errors.New("expected a committed checkout")
-	}
-	return strings.TrimSpace(string(sha)), nil
-}
-
-func producerBaseFiles(ctx context.Context, o downstreamOptions) (tree, error) {
-	base, err := producerBaseRevision(ctx, o)
-	if err != nil {
-		return nil, err
-	}
-	s, err := committedDownstream(ctx, ".", base)
-	return s.files, err
-}
-
 // Compare names against the selected base before relying on filtered tree
 // digests. Disable rename detection so both the old and new paths are checked.
-func checkProducerExclusions(ctx context.Context, base, head string) error {
+func checkProducerExclusions(ctx context.Context, root, base, head string, outputs []string) error {
 	diff := []string{"diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--no-relative", "--name-only", "-z", base}
 	if head != "" {
 		diff = append(diff, head)
@@ -318,83 +287,16 @@ func checkProducerExclusions(ctx context.Context, base, head string) error {
 	}
 	for _, args := range commands {
 		var names limitedLog
-		cmd := gitCommand(ctx, ".", nil, append([]string{"--no-replace-objects", "-c", "core.fsmonitor=false"}, args...)...)
+		cmd := gitCommand(ctx, root, nil, append([]string{"--no-replace-objects", "-c", "core.fsmonitor=false"}, args...)...)
 		cmd.Stdout = &names
 		if err := cmd.Run(); err != nil || names.overflow {
 			return errors.New("cannot verify producer changes against snapshot exclusions")
 		}
 		for name := range strings.SplitSeq(names.String(), "\x00") {
-			if excludedSource(name) {
+			if excludedSource(name) && !slices.Contains(outputs, name) {
 				return fmt.Errorf("producer change includes %q, which is excluded from the tested snapshot", name)
 			}
 		}
 	}
 	return nil
-}
-
-func producerInputs(ctx context.Context, o downstreamOptions) (downstreamProducer, string, error) {
-	var p downstreamProducer
-	base, err := producerBaseRevision(ctx, o)
-	if err != nil {
-		return p, "", err
-	}
-	o.base = base
-	pkg := o.pkg
-	if !slices.Contains(setupRecipeEcosystems, o.eco) {
-		return p, "", errors.New("supply --ecosystem npm, python, go, rust or ruby")
-	}
-	if o.eco == "python" {
-		pkg = distributionKey(o.pkg)
-	}
-	for i, revision := range []*downstreamRevision{&p.Base, &p.Candidate} {
-		side := &revision.downstreamSource
-		sha := []string{o.base, o.head}[i]
-		var err error
-		if sha == "" {
-			*side, err = localDownstream(ctx, ".", "")
-		} else {
-			*side, err = committedDownstream(ctx, ".", sha)
-		}
-		if err != nil {
-			return p, pkg, err
-		}
-		if o.eco != "python" {
-			name, err := downstreamPackage(o.eco, side.files)
-			if err != nil {
-				return p, pkg, err
-			}
-			if pkg != "" && pkg != name {
-				return p, pkg, errors.New("producer package mismatch")
-			}
-			pkg = name
-			if o.eco == "npm" {
-				if lock, ok := side.files["package-lock.json"]; ok {
-					revision.Build = []string{checksum(side.files["package.json"].data), checksum(lock.data)}
-				}
-			}
-			continue
-		}
-		var manifest struct {
-			Project struct{ Name string }
-			Build   struct{ Requires []string } `toml:"build-system"`
-		}
-		if toml.Unmarshal(side.files["pyproject.toml"].data, &manifest) != nil || !pythonPackage.MatchString(manifest.Project.Name) {
-			return p, pkg, errors.New("expected [project].name in producer pyproject.toml")
-		}
-		name := distributionKey(manifest.Project.Name)
-		if pkg != "" && name != pkg {
-			return p, pkg, errors.New("producer distribution mismatch")
-		}
-		pkg = name
-		if len(manifest.Build.Requires) == 0 {
-			manifest.Build.Requires = []string{"setuptools>=68"}
-		}
-		for _, dep := range manifest.Build.Requires {
-			if len(dep) > 512 || hasControlChars(dep) || strings.ContainsAny(dep, "@/:\\") || strings.HasPrefix(dep, "-") {
-				return p, pkg, errors.New("expected registry build requirements")
-			}
-		}
-		revision.Build = manifest.Build.Requires
-	}
-	return p, pkg, checkProducerExclusions(ctx, o.base, o.head)
 }

@@ -1,0 +1,51 @@
+# Non-active GitHub Actions example for producer repositories.
+# Copy to `.github/workflows/downstream-ci.yml` in your producer repository
+# (or generate it automatically with `commitkin init --workflow --write`).
+name: Downstream CI
+
+on:
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: Optional single suite name to run
+        required: false
+        default: ""
+      base:
+        description: Producer base Git ref
+        required: false
+        default: main
+      candidate:
+        description: Producer candidate Git ref
+        required: false
+        default: HEAD
+  # Uncomment for a weekly baseline check:
+  # schedule:
+  #   - cron: "0 6 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  downstream:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run Commitkin Downstream CI
+        uses: commitkin/commitkin/actions/downstream-ci@master
+        with:
+          base: ${{ inputs.base || 'main' }}
+          candidate: ${{ inputs.candidate || 'HEAD' }}
+          suite: ${{ inputs.suite || '' }}
+          concurrency: "2"
+          result-out: downstream-ci-result.json
+
+      - name: Upload replayable result artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: downstream-ci-result
+          path: downstream-ci-result.json
+          if-no-files-found: ignore

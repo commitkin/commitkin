@@ -1,0 +1,11 @@
+version: 1
+ecosystem: npm
+sources:
+  - name: astro-downstream
+    repo: withastro/astro-ecosystem-ci
+    ref: d6b88a4526568ee04eba438df81605aa83be4e7d
+    kind: run_in_repo
+    include:
+      - starlight
+    overrides:
+      image: node:24-bookworm
