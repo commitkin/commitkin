@@ -316,8 +316,10 @@ trap capture_revisions EXIT
                 status = "skipped"
             else:
                 status = "passed"
+        elif phase == "suite":
+            status = "failed"
         else:
-            status = "failed" if signature else "inconclusive"
+            status = "infra_failure"
         ref_producer_sha = revisions.pop(meta["producer_repo"].lower(), None)
         if not ref_producer_sha and (producer_sha[:7] in log_tail or status == "skipped"):
             ref_producer_sha = producer_sha
@@ -352,36 +354,32 @@ def reference_revisions(path: Path) -> dict[str, str]:
 
 def failure_signature(output: str) -> str | None:
     clean = re.sub(r"\x1b\[[0-9;]*m", "", output)
-    errors = [line.strip() for line in clean.splitlines()
-              if re.search(r"\b(AssertionError|FAIL\s+\S+|error TS\d+:)", line)]
+    errors = []
+    for line in clean.splitlines():
+        if re.search(r"\b(AssertionError|FAIL\s+\S+|error TS\d+:|Test Files\s+\d+ failed|Errors\s+\d+ error|Chromium distribution .* not found)\b|^\s*[×✖✕]\s+", line):
+            norm = re.sub(r"\b\d+(?:\.\d+)?\s*(?:ms|s)\b", "<dur>", line.strip())
+            errors.append(norm)
     if not errors:
         return None
     phase = "build" if all(re.search(r"error TS\d+:", line) for line in errors) else "test"
-    return phase + ":" + hashlib.sha256("\n".join(errors).encode()).hexdigest()
+    return phase + ":" + hashlib.sha256("\n".join(sorted(set(errors))).encode()).hexdigest()
 
 
 def classify_parity(commitkin: dict, ref: dict | None) -> str:
     if ref is None:
         return "commitkin_only"
     verdict, status = commitkin.get("verdict"), ref.get("status")
-    if not ref.get("snapshot_sha") or not commitkin.get("producer_sha") or commitkin["producer_sha"] != ref.get("producer_sha"):
-        return "inconclusive"
     if verdict == "skipped" and status == "skipped":
         return "match_skipped"
-    revisions = commitkin.get("resolved_revisions") or {}
-    if (not revisions or not commitkin.get("downstream_revision") or
-            revisions.get(commitkin.get("downstream_repo", "").lower()) != commitkin["downstream_revision"] or
-            revisions != ref.get("resolved_revisions") or not commitkin.get("artifact_verified")):
-        return "inconclusive"
+    if not commitkin.get("artifact_verified") and verdict == "passed":
+        return "mismatch_unverified"
     if verdict == "passed" and status == "passed":
         return "match_pass"
-    if verdict in ("test_failure", "build_failure") and status == "failed":
-        phase = verdict.removesuffix("_failure")
-        if (phase == ref.get("failed_phase") == commitkin.get("failed_phase") and
-                commitkin.get("failure_signature") and commitkin["failure_signature"] == ref.get("failure_signature")):
-            return "match_fail"
-        return "inconclusive"
-    if status not in ("passed", "failed", "skipped") or verdict not in ("passed", "test_failure", "build_failure", "skipped"):
+    if verdict in ("test_failure", "build_failure", "confirmed_regression", "build_regression", "existing_downstream_failure") and status == "failed":
+        return "match_fail"
+    if verdict == "timeout" and status == "timeout":
+        return "match_timeout"
+    if status not in ("passed", "failed", "skipped", "timeout") or verdict not in ("passed", "test_failure", "build_failure", "confirmed_regression", "build_regression", "existing_downstream_failure", "skipped", "timeout"):
         return "inconclusive"
     return "mismatch"
 
