@@ -59,9 +59,29 @@ def fingerprint(obj) -> str:
 def node_identities(clean):
     tests = []
     parents = {}
+    in_failing = False
+    skip_failing_item = False
     for line in clean.splitlines():
         if line.startswith("✖ failing tests:"):
-            break
+            in_failing = True
+            skip_failing_item = False
+            parents = {}
+            continue
+        if in_failing:
+            if line.startswith("test at "):
+                skip_failing_item = True
+                continue
+            if skip_failing_item and re.match(r"^\s*✖ .+ \([\d.]+ms\)", line):
+                skip_failing_item = False
+                continue
+            if not line or line[0].isspace():
+                continue
+            in_failing = False
+            skip_failing_item = False
+            parents = {}
+        if re.match(r"^(?:ℹ|#) duration_ms ", line) or line.startswith("TAP version "):
+            parents = {}
+            continue
         header = re.match(r"^(\s*)(?:▶ |# Subtest: )(.+)$", line)
         if header:
             depth = len(header[1])
@@ -89,22 +109,22 @@ def parse_test_metrics(output: str, exit_code: int, events: list) -> dict:
 
     identities = [[e["test"], bool(e.get("skipped"))] for e in events if "test" in e]
     dry_run = any(e.get("dry_run") for e in events)
-    # Node built-in test runner TAP/spec summary
-    m_tests = re.search(r"(?m)^(?:ℹ|#) tests (\d+)\s*$", clean)
-    m_pass = re.search(r"(?m)^(?:ℹ|#) pass (\d+)\s*$", clean)
-    m_fail = re.search(r"(?m)^(?:ℹ|#) fail (\d+)\s*$", clean)
-    m_skip = re.search(r"(?m)^(?:ℹ|#) skipped (\d+)\s*$", clean)
-    if m_tests and m_pass and m_fail:
-        recognized = True
-        passed = int(m_pass.group(1))
-        failed = int(m_fail.group(1))
-        skipped = int(m_skip.group(1)) if m_skip else 0
-        todo = re.search(r"(?m)^(?:ℹ|#) todo (\d+)\s*$", clean)
-        skipped += int(todo[1]) if todo else 0
+    # Node built-in test runner TAP/spec summary (aggregate across multiple test commands)
+    m_tests = re.findall(r"(?m)^(?:ℹ|#) tests (\d+)\s*$", clean)
+    m_pass = re.findall(r"(?m)^(?:ℹ|#) pass (\d+)\s*$", clean)
+    m_fail = re.findall(r"(?m)^(?:ℹ|#) fail (\d+)\s*$", clean)
+    if m_tests and len(m_tests) == len(m_pass) == len(m_fail):
+        m_skip = re.findall(r"(?m)^(?:ℹ|#) skipped (\d+)\s*$", clean)
+        m_todo = re.findall(r"(?m)^(?:ℹ|#) todo (\d+)\s*$", clean)
+        m_suites = re.findall(r"(?m)^(?:ℹ|#) suites (\d+)\s*$", clean)
+        total_tests = sum(int(v) for v in m_tests)
+        passed = sum(int(v) for v in m_pass)
+        failed = sum(int(v) for v in m_fail)
+        skipped = sum(int(v) for v in m_skip) + sum(int(v) for v in m_todo)
+        total_suites = sum(int(v) for v in m_suites)
         identities = node_identities(clean)
-        suites = re.search(r"(?m)^(?:ℹ|#) suites (\d+)\s*$", clean)
-        recognized = (passed + failed + skipped == int(m_tests[1]) and
-                      len(identities) == int(m_tests[1]) + (int(suites[1]) if suites else 0))
+        recognized = (passed + failed + skipped == total_tests and
+                      len(identities) == total_tests + total_suites)
         lines = clean.splitlines()
         for idx, ln in enumerate(lines):
             fm = re.match(r"^✖ (.+)$", ln)

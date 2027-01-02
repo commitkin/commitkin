@@ -585,3 +585,127 @@ func TestExternalInventoryRejectsHostPaths(t *testing.T) {
 		}
 	}
 }
+
+func TestWorkerAggregatesMultiCommandNodeSummaries(t *testing.T) {
+	py, err := exec.LookPath("python3")
+	if err != nil {
+		t.Skip("python3 not available")
+	}
+	script := `
+import json, os, sys
+sys.path.insert(0, os.path.abspath("assets/downstream"))
+os.environ["COMMITKIN_INPUT"] = "{}"
+import worker
+
+cases = []
+
+# 1. Two passing Node spec commands
+spec_two_pass = """✔ first test (0.4ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 10.1
+✔ second test (0.5ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 12.2
+"""
+m1 = worker.parse_test_metrics(spec_two_pass, 0, [])
+assert m1["recognized"] is True, m1
+assert (m1["passed"], m1["failed"], m1["skipped"]) == (2, 0, 0), m1
+assert len(m1["identities"]) == 2, m1
+
+# 2. Two Node TAP commands including skipped & todo
+tap_two = """TAP version 13
+ok 1 - tap first
+ok 2 - tap skipped # SKIP
+1..2
+# tests 2
+# suites 0
+# pass 1
+# fail 0
+# skipped 1
+# todo 0
+# duration_ms 5.0
+TAP version 13
+ok 1 - tap third
+ok 2 - tap todo # TODO
+1..2
+# tests 2
+# suites 0
+# pass 1
+# fail 0
+# skipped 0
+# todo 1
+# duration_ms 6.0
+"""
+m2 = worker.parse_test_metrics(tap_two, 0, [])
+assert m2["recognized"] is True, m2
+assert (m2["passed"], m2["failed"], m2["skipped"]) == (2, 0, 2), m2
+assert len(m2["identities"]) == 4, m2
+
+# 3. Failing spec command (with failing tests detail block) followed by a second passing spec command
+spec_fail_then_pass = """▶ outer
+  ✔ ok (0.2ms)
+  ✖ bad (0.3ms)
+✖ outer (1.0ms)
+ℹ tests 2
+ℹ suites 1
+ℹ pass 1
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 45.0
+
+✖ failing tests:
+
+test at test/a.mjs:5:3
+✖ bad (0.3ms)
+  AssertionError [ERR_ASSERTION]: 1 !== 2
+    at test/a.mjs:5:3
+
+✔ second (0.4ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 12.0
+"""
+m3 = worker.parse_test_metrics(spec_fail_then_pass, 1, [])
+assert m3["recognized"] is True, m3
+assert (m3["passed"], m3["failed"], m3["skipped"]) == (2, 1, 0), m3
+assert len(m3["identities"]) == 4, m3
+
+# 4. Inconsistent/truncated Node summary must remain unrecognized
+truncated = """✔ first test (0.4ms)
+✔ extra test (0.2ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ skipped 0
+ℹ todo 0
+"""
+m4 = worker.parse_test_metrics(truncated, 0, [])
+assert m4["recognized"] is False, m4
+print("OK")
+`
+	cmd := exec.Command(py, "-c", script)
+	out, err := cmd.CombinedOutput()
+	if err != nil || strings.TrimSpace(string(out)) != "OK" {
+		t.Fatalf("multi-command Node summary test failed: err=%v out=%s", err, out)
+	}
+}
