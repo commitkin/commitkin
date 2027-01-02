@@ -191,6 +191,54 @@ def discover_producer_packages(root: Path, explicit: list) -> list:
     return found
 
 
+def strip_jsonc(text: str) -> str:
+    no_comments = re.sub(
+        r'"(?:\\.|[^"\\])*"|//[^\n]*|/\*.*?\*/',
+        lambda m: m.group(0) if m.group(0).startswith('"') else "",
+        text,
+        flags=re.S,
+    )
+    return re.sub(r",(\s*[}\]])", r"\1", no_comments)
+
+
+def tsconfig_out_dirs(pdir: Path) -> set:
+    out_dirs = set()
+    for name in ("tsconfig.build.json", "tsconfig.json"):
+        cfg = pdir / name
+        if not cfg.is_file():
+            continue
+        try:
+            data = json.loads(strip_jsonc(cfg.read_text()))
+        except Exception:
+            continue
+        out_dir = (data.get("compilerOptions") or {}).get("outDir")
+        if not isinstance(out_dir, str) or not out_dir.strip():
+            continue
+        resolved = (pdir / out_dir).resolve()
+        try:
+            rel = resolved.relative_to(pdir.resolve()).as_posix()
+        except ValueError:
+            continue
+        if rel and rel != ".":
+            out_dirs.add(rel.rstrip("/"))
+    return out_dirs
+
+
+def is_generated_js_output(pdir: Path, rel_js: str, out_dirs: set) -> bool:
+    rel_path = Path(rel_js)
+    if rel_path.parts and rel_path.parts[0] in ("dist", "build"):
+        return True
+    for out_dir in out_dirs:
+        if rel_js == out_dir or rel_js.startswith(out_dir + "/"):
+            return True
+    sibling_exts = {
+        ".js": (".ts", ".tsx"),
+        ".mjs": (".mts", ".ts"),
+        ".cjs": (".cts", ".ts"),
+    }.get(rel_path.suffix, ())
+    return any((pdir / rel_path.with_suffix(ext)).is_file() for ext in sibling_exts)
+
+
 def has_typescript_source(pkg_dir: Path) -> bool:
     skip = {"node_modules", "test", "tests", "__tests__", "dist", "build"}
     for f in pkg_dir.rglob("*"):
@@ -388,18 +436,28 @@ def producer_build(source_dir: Path, deps_dir: Path, out_dir: Path, cfg: dict) -
                         native_bins[f.relative_to(pkg_root).as_posix()] = file_sha256(f)
 
                 if rel in before_hashes:
-                    # Ensure TS builds emitted JS outputs and didn't pack stale files unchanged
-                    js_files = [
+                    # Ensure TS builds emitted fresh JS outputs without rejecting handwritten JS files
+                    js_files = sorted(
                         f.relative_to(pkg_root).as_posix()
                         for f in pkg_root.rglob("*")
                         if f.is_file() and f.suffix in (".js", ".mjs", ".cjs")
-                    ]
+                    )
                     require(js_files, f"TypeScript package {name} produced no JavaScript outputs")
+                    out_dirs = tsconfig_out_dirs(pdir)
+                    fresh = []
+                    stale_generated = []
                     for output in js_files:
                         before = before_hashes[rel].get(output)
                         current = pdir / output
-                        require(current.is_file() and before != (current.stat().st_mtime_ns, file_sha256(pkg_root / output)),
-                                f"TypeScript package {name} packed stale JavaScript: {output}")
+                        is_fresh = current.is_file() and before != (current.stat().st_mtime_ns, file_sha256(pkg_root / output))
+                        if is_fresh:
+                            fresh.append(output)
+                        elif is_generated_js_output(pdir, output, out_dirs):
+                            stale_generated.append(output)
+                    if stale_generated:
+                        raise RuntimeError(f"TypeScript package {name} packed stale JavaScript: {stale_generated[0]}")
+                    require(fresh,
+                            f"TypeScript package {name} packed stale JavaScript: {js_files[0]}")
             finally:
                 shutil.rmtree(extract_tmp, ignore_errors=True)
 

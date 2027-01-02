@@ -709,3 +709,104 @@ print("OK")
 		t.Fatalf("multi-command Node summary test failed: err=%v out=%s", err, out)
 	}
 }
+
+func TestTypeScriptStaleCheckAllowsHandwrittenJS(t *testing.T) {
+	py, err := exec.LookPath("python3")
+	if err != nil {
+		t.Skip("python3 not available")
+	}
+	if _, err := exec.LookPath("npm"); err != nil {
+		t.Skip("npm not available")
+	}
+	script := `
+import json, os, sys, tempfile
+from pathlib import Path
+sys.path.insert(0, os.path.abspath("assets/downstream"))
+import pm_js
+
+with tempfile.TemporaryDirectory() as td:
+    root = Path(td)
+
+    # 1. Mixed handwritten index.js + freshly compiled dist/impl.js must pass
+    p1 = root / "mixed-ok"
+    (p1 / "src").mkdir(parents=True)
+    (p1 / "package.json").write_text(json.dumps({
+        "name": "mixed-ok",
+        "version": "1.0.0",
+        "main": "index.js",
+        "files": ["index.js", "dist"],
+        "scripts": {"build": "mkdir -p dist && printf 'module.exports = 42;\\n' > dist/impl.js"},
+    }))
+    (p1 / "index.js").write_text("module.exports = require('./dist/impl.js');\n")
+    (p1 / "src" / "impl.ts").write_text("export const answer: number = 42;\n")
+    manifest = pm_js.producer_build(p1, root / "deps1", root / "out1", {"revision": "abc123"})
+    assert len(manifest["packages"]) == 1, manifest
+
+    # 2. Pre-committed stale dist/impl.js alongside handwritten index.js must still fail
+    p2 = root / "mixed-stale-dist"
+    (p2 / "src").mkdir(parents=True)
+    (p2 / "dist").mkdir(parents=True)
+    (p2 / "package.json").write_text(json.dumps({
+        "name": "mixed-stale-dist",
+        "version": "1.0.0",
+        "main": "index.js",
+        "files": ["index.js", "dist"],
+        "scripts": {"build": "true"},
+    }))
+    (p2 / "index.js").write_text("module.exports = require('./dist/impl.js');\n")
+    (p2 / "src" / "impl.ts").write_text("export const answer: number = 42;\n")
+    (p2 / "dist" / "impl.js").write_text("module.exports = 0;\n")
+    try:
+        pm_js.producer_build(p2, root / "deps2", root / "out2", {"revision": "abc123"})
+        raise AssertionError("expected stale dist/impl.js to fail")
+    except RuntimeError as exc:
+        assert "packed stale JavaScript: dist/impl.js" in str(exc), exc
+
+    # 3. Custom tsconfig.json outDir (JSONC) catches stale output even when another output is fresh
+    p3 = root / "custom-outdir-stale"
+    (p3 / "src").mkdir(parents=True)
+    (p3 / "lib").mkdir(parents=True)
+    (p3 / "tsconfig.json").write_text("""{
+      // JSONC comment with https://example.com
+      "compilerOptions": {
+        "outDir": "./lib",
+      }
+    }""")
+    (p3 / "package.json").write_text(json.dumps({
+        "name": "custom-outdir-stale",
+        "version": "1.0.0",
+        "files": ["index.js", "lib"],
+        "scripts": {"build": "printf 'module.exports = 1;\\n' > lib/fresh.js"},
+    }))
+    (p3 / "index.js").write_text("module.exports = require('./lib/fresh.js');\n")
+    (p3 / "src" / "a.ts").write_text("export const a: number = 1;\n")
+    (p3 / "lib" / "stale.js").write_text("module.exports = 0;\n")
+    try:
+        pm_js.producer_build(p3, root / "deps3", root / "out3", {"revision": "abc123"})
+        raise AssertionError("expected stale lib/stale.js to fail")
+    except RuntimeError as exc:
+        assert "packed stale JavaScript: lib/stale.js" in str(exc), exc
+
+    # 4. In-place TS compilation: handwritten sibling passes; stale sibling matching .ts fails
+    p4 = root / "inplace-ok"
+    (p4 / "src").mkdir(parents=True)
+    (p4 / "package.json").write_text(json.dumps({
+        "name": "inplace-ok",
+        "version": "1.0.0",
+        "files": ["src/mod.js", "src/helper.js"],
+        "scripts": {"build": "printf 'module.exports = 2;\\n' > src/mod.js"},
+    }))
+    (p4 / "src" / "mod.ts").write_text("export const x: number = 2;\n")
+    (p4 / "src" / "mod.js").write_text("module.exports = 1;\n")
+    (p4 / "src" / "helper.js").write_text("module.exports = 'handwritten';\n")
+    manifest4 = pm_js.producer_build(p4, root / "deps4", root / "out4", {"revision": "abc123"})
+    assert len(manifest4["packages"]) == 1, manifest4
+
+print("OK")
+`
+	cmd := exec.Command(py, "-c", script)
+	out, err := cmd.CombinedOutput()
+	if err != nil || !strings.HasSuffix(strings.TrimSpace(string(out)), "\nOK") {
+		t.Fatalf("TypeScript stale-output check test failed: err=%v out=%s", err, out)
+	}
+}
