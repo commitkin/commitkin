@@ -11,27 +11,17 @@ Use the read-only tools available on the connected server. Use `search_findings`
 
 ## Commitkin CLI
 
-For an explicitly requested account-free check, `npm` (including TypeScript), `python`, `go`, `rust` and `ruby` (Minitest and RSpec) are supported. From the consumer root, `commitkin init <package...>` (with optional `--dir DIR` and `--ecosystem TYPE`) infers the ecosystem from root manifests and previews a proposal; write only when requested. For discovery from a library repository, run `commitkin discover` (auto-infers ecosystem and package; defaults to package registry + GitHub across RubyGems, crates.io, ecosyste.ms, and GitHub, or select `--registry`, `--github`, `--local DIR`, or `--ecosystem TYPE --package NAME`) and stop—never run tests during discovery and never treat an unavailable or rate-limited source as zero consumers. Identify local checkouts and reviewed overlays (`--consumer-sha SHA --config FILE`) separately from published opt-ins. Missing, changed and unsupported inputs are gaps. Never switch consumers or fall back to a connected account.
+For an explicitly requested account-free Downstream CI check, run `commitkin init` (with optional `--suite`, `--source`, `--workflow`, `--write`) in the producer repository to scaffold `.commitkin.yml` without overwriting existing files. Run `commitkin plan` to inspect selected consumers, sources, builds, package substitutions, services, commands, and assumptions statically without executing third-party code. For discovery from a library repository, run `commitkin discover` and stop—never run tests during discovery.
 
-Only run these commands after authorization and source review. Use `verify` to test the consumer’s maintained configuration against the installed release. Run `check` from the producer checkout to compare changes. Replace the placeholders with the reviewed values.
-
-For a local checkout, use a directory and omit `--consumer-sha`.
+Only run execution commands after authorization and source review. Run `check` from the producer checkout to compare revisions and `replay` to reproduce any saved result JSON at its exact resolved inputs:
 
 ```sh
-commitkin verify DIR --package NAME --release VERSION --expect-config DIGEST --allow-setup
-commitkin check DIR --expect-config DIGEST --allow-setup
+commitkin plan --base main --candidate HEAD --human
+commitkin check --base main --candidate HEAD --concurrency 2 --result-out downstream-ci-result.json --allow-setup
+commitkin replay downstream-ci-result.json --allow-setup
 ```
 
-For a public repository, pin the full consumer commit SHA. The pin selects the public source even when a local directory has the same name.
-
-```sh
-commitkin verify owner/repo --consumer-sha SHA --package NAME --release VERSION --expect-config DIGEST --allow-setup
-commitkin check owner/repo --consumer-sha SHA --expect-config DIGEST --allow-setup
-```
-
-Use `--ecosystem TYPE` to specify the ecosystem explicitly. Add `--base SHA --head SHA` to `check` for two pinned producer commits. Without a maintained `.commitkin.yml`, `check` proposes a configuration for review. An invalid maintained file blocks inference. In an interactive terminal, `commitkin check owner/repo` or `commitkin check DIR` prompts for approval. Non-interactive public checks with `--allow-setup` require the consumer SHA and either the reviewed digest or a reviewed `--config FILE` overlay. Use `--json` for structured output on a terminal.
-
-Networked preparation can execute dependency and checkout code in Docker. Use only reviewed inputs without secrets. Report observed loading or linkage, actual test counts, skips, versions and attempt evidence. A regression requires the same candidate test failure twice and passing base and rollback with matching tests and other dependencies. See docs/reusable-downstream.md and docs/reusable-python.md.
+Networked preparation can execute dependency and checkout code in Docker. Use only reviewed inputs without secrets. Report observed loading or compiled binary provenance, actual test counts, skips, versions and attempt evidence. A regression requires the same candidate failure twice between passing base controls with matching unrelated dependencies and comparable test selection. See docs/downstream-ci.md.
 
 For connected commands, use the saved Commitkin login. If authentication is missing, ask the user to run `commitkin login` and approve their device. Never request tokens or device codes in chat.
 

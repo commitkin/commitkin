@@ -1,0 +1,509 @@
+package main
+
+import (
+	"bytes"
+	"compress/gzip"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+)
+
+func TestDownstreamFixRequiresFourComparableAttempts(t *testing.T) {
+	base := suiteAttemptRecord{Status: "fail", CheckKind: "test", FailedPhase: "test", FailureSignature: "assertion", ManifestSHA256: "a", InstalledSHA256: "1", DependenciesSHA256: "same", TestsSHA256: "ids"}
+	candidate := suiteAttemptRecord{Status: "pass", CheckKind: "test", ManifestSHA256: "b", InstalledSHA256: "2", DependenciesSHA256: "same", TestsSHA256: "ids"}
+	for _, idx := range []int{2, 3} {
+		for _, field := range []string{"tests", "manifest", "dependencies", "runtime"} {
+			attempts := []suiteAttemptRecord{base, candidate, candidate, base}
+			switch field {
+			case "tests":
+				attempts[idx].TestsSHA256 = "other"
+			case "manifest":
+				attempts[idx].ManifestSHA256 = "other"
+			case "dependencies":
+				attempts[idx].DependenciesSHA256 = "other"
+			case "runtime":
+				attempts[idx].RuntimeABI = "other"
+			}
+			if v, _, _, _, _ := classifySuiteVerdict(attempts); v == "fixed" {
+				t.Errorf("accepted changed %s on attempt %d", field, idx+1)
+			}
+		}
+	}
+}
+
+func TestDownstreamPlannerBoundaries(t *testing.T) {
+	for _, eco := range []string{"python", "go", "rust", "php"} {
+		if _, err := parseDownstreamCIConfig([]byte("version: 1\necosystem: " + eco + "\nsuites:\n  app:\n    repo: owner/app\n")); err == nil {
+			t.Errorf("accepted %s", eco)
+		}
+		if _, _, _, err := inferProducerEcosystemAndPackages(nil, eco, []producerPackageSpec{{Name: "pkg"}}); err == nil {
+			t.Errorf("inferred %s", eco)
+		}
+	}
+	app := releaseCheckout(t, tree{"package.json": regularFile([]byte(`{"name":"app"}`))})
+	producer := releaseCheckout(t, tree{
+		"package.json":   regularFile([]byte(`{"name":"lib"}`)),
+		"data/auth.json": regularFile([]byte("original")),
+		".commitkin.yml": regularFile([]byte(`version: 1
+producer:
+  workdir: tools
+  build: my-build
+suites:
+  app:
+    path: ` + app + `
+    workdir: web
+    setup: my-setup
+    before_build: my-first
+    build: my-second
+    before_test: my-third
+    test:
+      - cmd: my-test
+        workdir: nested
+    after_test: my-last
+`)),
+	})
+	t.Chdir(producer)
+	if code, out, _ := cliOutput(t, "init", "--suite", "alpha/app@main", "--suite", "bravo/app@main", "--json"); code != 2 || !strings.Contains(out, "duplicate generated suite") {
+		t.Fatal(code, out)
+	}
+	code, out, stderr := cliOutput(t, "plan", "--human")
+	if code != 0 {
+		t.Fatal(code, out, stderr)
+	}
+	for _, needle := range []string{"(cwd tools): my-build", "my-setup", "my-first", "my-second", "my-third", "(cwd web/nested): my-test", "my-last"} {
+		if !strings.Contains(out, needle) {
+			t.Errorf("missing %s in %s", needle, out)
+		}
+	}
+	if err := os.WriteFile("data/auth.json", []byte("changed"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, candidate := range []string{"WORKTREE", "HEAD"} {
+		base := "HEAD"
+		if candidate == "HEAD" {
+			runGit(t, producer, "commit", "-am", "edit excluded file")
+			base = "HEAD^"
+		}
+		code, out, _ = cliOutput(t, "plan", "--json", "--base", base, "--candidate", candidate)
+		if code != 2 || !strings.Contains(out, "data/auth.json") || !strings.Contains(out, "excluded") {
+			t.Fatal(code, out)
+		}
+	}
+	if code, out, _ := cliOutput(t, "replay", "missing", "--json", "--offline-setup", "--allow-setup"); code != 2 || !strings.Contains(out, "requires --cache-dir") {
+		t.Fatal(code, out)
+	}
+	if _, err := runCachedStage(t.Context(), "", true, "", "", func(string) error { t.Fatal("offline stage started"); return nil }); err == nil {
+		t.Fatal("accepted offline setup without a cache")
+	}
+}
+
+func TestDownstreamEvidenceBoundaries(t *testing.T) {
+	if !hasLocalDockerImage(t, "node:24-bookworm") {
+		t.Skip("requires node:24-bookworm")
+	}
+	app := releaseCheckout(t, tree{
+		"package.json":     regularFile([]byte(`{"name":"app"}`)),
+		"lib/package.json": regularFile([]byte(`{"name":"lib","version":"1.0.0"}`)),
+		"lib/index.js":     regularFile([]byte("module.exports='vendored'")),
+		"test.js": regularFile([]byte(`const test=require('node:test');
+const fs=require('node:fs');
+const mode=process.env.CASE;
+if(!fs.existsSync('generated')) throw Error('setup output lost');
+if(mode==='resolution') require.resolve('lib');
+else if(mode!=='phase') {
+  if(mode==='temporary') {
+    const file=require.resolve('lib'), orig=fs.readFileSync(file);
+    fs.writeFileSync(file,'module.exports=42'); require('lib'); fs.writeFileSync(file,orig);
+  } else require('lib');
+}
+const name=mode==='selection'?require('lib'):'executes';
+test(name,{skip:mode==='skipped'},()=>{});
+if(mode==='different-skip')test.skip(require('lib'),()=>{});
+`)),
+		"esm.mjs": regularFile([]byte(`import test from 'node:test';import lib from 'lib/entry.mjs'; test('consumer',()=>{if(!lib)throw Error()})`)),
+	})
+	expected := map[string]string{"control": "pass", "resolution": "inconclusive", "phase": "inconclusive", "temporary": "inconclusive", "skipped": "skipped", "selection": "inconclusive", "different-skip": "inconclusive", "unrecognized": "unsupported", "replaced": "setup_error", "esm": "pass", "timeout": "timeout", "unrelated": "setup_error"}
+	var config strings.Builder
+	config.WriteString("version: 1\nsuites:\n")
+	for name := range expected {
+		fmt.Fprintf(&config, "  %s:\n    path: %s\n    env:\n      CASE: %q\n", name, app, name)
+		if name == "timeout" {
+			config.WriteString("    setup:\n      - cmd: sleep 30\n        timeout: 1s\n")
+		} else {
+			config.WriteString("    setup: mkdir node_modules && cp -R lib node_modules/lib && touch generated\n")
+		}
+		switch name {
+		case "replaced":
+			config.WriteString("    before_test: cp lib/index.js node_modules/lib/index.js\n")
+		case "phase":
+			config.WriteString("    build: node -e \"require('lib')\"\n    after_test: node -e \"require('lib')\"\n")
+		case "unrelated":
+			config.WriteString("    after_test: mkdir node_modules/extra && cp package.json node_modules/extra\n")
+		}
+		switch name {
+		case "unrecognized":
+			config.WriteString("    test: node -e \"require('lib')\"\n")
+		case "esm":
+			config.WriteString("    test: node --test esm.mjs\n")
+		default:
+			config.WriteString("    test: node --test --test-reporter=tap test.js\n")
+		}
+	}
+	producer := releaseCheckout(t, tree{
+		"package.json":                 regularFile([]byte(`{"private":true,"workspaces":["packages/*"]}`)),
+		"packages/lib/package.json":    regularFile([]byte(`{"name":"lib","version":"1.0.0"}`)),
+		"packages/lib/entry.mjs":       regularFile([]byte("export default true")),
+		"packages/lib/index.js":        regularFile([]byte("module.exports='first'")),
+		"packages/unused/package.json": regularFile([]byte(`{"name":"unused","version":"1.0.0"}`)),
+		".commitkin.yml":               regularFile([]byte(config.String())),
+	})
+	t.Chdir(producer)
+	if err := os.WriteFile("packages/lib/index.js", []byte("module.exports='second'"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	code, out, stderr := cliOutput(t, "check", "--allow-setup", "--json", "--concurrency", "3")
+	var report downstreamCheckReport
+	if code != 2 || json.Unmarshal([]byte(out), &report) != nil || len(report.Suites) != len(expected) {
+		t.Fatal(code, report.Error, stderr)
+	}
+	for _, suite := range report.Suites {
+		if suite.ElapsedMs <= 0 || suite.Verdict != expected[suite.Name] {
+			t.Errorf("%s: want %s, got %s, reason %s, attempts %+v", suite.Name, expected[suite.Name], suite.Verdict, suite.Reason, suite.Attempts)
+		}
+	}
+}
+
+func TestDownstreamProducerFailures(t *testing.T) {
+	if !hasLocalDockerImage(t, "node:24-bookworm") {
+		t.Skip("requires node:24-bookworm")
+	}
+	app := releaseCheckout(t, tree{
+		"package.json":     regularFile([]byte(`{"name":"app"}`)),
+		"lib/package.json": regularFile([]byte(`{"name":"lib","version":"1.0.0"}`)),
+		"test.js":          regularFile([]byte(`require("lib");require("node:test")("loaded",()=>{});`)),
+	})
+	producer := releaseCheckout(t, tree{
+		"package.json":   regularFile([]byte(`{"name":"lib","version":"1.0.0","files":["index.js"]}`)),
+		"index.js":       regularFile([]byte("module.exports=true")),
+		".commitkin.yml": regularFile([]byte("version: 1\nsuites:\n  app:\n    path: " + app + "\n    setup: mkdir node_modules && cp -R lib node_modules/lib\n    test: node --test test.js\n")),
+	})
+	t.Chdir(producer)
+	for _, tc := range []struct {
+		name, file, contents, verdict string
+		offline                       bool
+	}{
+		{"stale", "src.ts", "export const ok=false", "setup_error", false},
+		{"offline", "package-lock.json", "{}", "setup_error", true},
+		{"malformed", "package.json", "{", "setup_error", false},
+		{"dependency", "package.json", `{"name":"lib","version":"1.0.0","dependencies":{"new-dependency":"1.0.0"}}`, "unsupported", false},
+		{"compile", "package.json", `{"name":"lib","version":"1.0.0","scripts":{"build":"echo compilation-failed && exit 1"}}`, "build_regression", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := os.WriteFile(tc.file, []byte(tc.contents), 0644); err != nil {
+				t.Fatal(err)
+			}
+			args := []string{"check", "--allow-setup", "--json", "--cache-dir", filepath.Join(t.TempDir(), "cache")}
+			if tc.offline {
+				args = append(args, "--offline-setup")
+			}
+			code, out, _ := cliOutput(t, args...)
+			var r downstreamCheckReport
+			if json.Unmarshal([]byte(out), &r) != nil || r.Verdict != tc.verdict || (code == 1) != (tc.verdict == "build_regression") {
+				t.Fatal(code, out)
+			}
+			if code == 1 && len(r.ProducerBuilds) != 4 {
+				t.Fatal("missing confirmation", out)
+			}
+			if tc.file == "package.json" {
+				runGit(t, producer, "restore", "--", tc.file)
+			} else if err := os.Remove(tc.file); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestDownstreamDiscoveryPreview(t *testing.T) {
+	files := tree{}
+	for file, data := range rubyAppFiles() {
+		files["apps/web/"+file] = data
+	}
+	dir := releaseCheckout(t, files)
+	web := localDiscovery(t, "ruby", "example-gem", dir).Consumers[0]
+	producer := releaseCheckout(t, tree{"example-gem.gemspec": regularFile([]byte("Gem::Specification.new {}"))})
+	t.Chdir(producer)
+	args := []string{"check", dir, "--consumer-sha", web.Revision, "--consumer-workdir", web.Workdir, "--expect-config", web.ConfigSHA256, "--package", "example-gem", "--json"}
+	code, out, _ := cliOutput(t, args...)
+	var plan downstreamPlanReport
+	if code != 0 || json.Unmarshal([]byte(out), &plan) != nil || len(plan.Suites) != 1 || plan.Suites[0].Workdir != "apps/web" || plan.Suites[0].Test[0].Shell != web.TestCommand {
+		t.Fatal(code, out)
+	}
+	if err := os.WriteFile(filepath.Join(dir, downstreamFile), []byte("version: 2\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if code, out, _ := cliOutput(t, append(args, "--allow-setup")...); code != 2 || !strings.Contains(out, "changed or is unavailable") {
+		t.Fatal(code, out)
+	}
+}
+
+func TestDownstreamBridgeReplay(t *testing.T) {
+	if !hasLocalDockerImage(t, "node:24-bookworm") {
+		t.Skip("requires node:24-bookworm")
+	}
+	ctx := localOutput(t.Context(), false)
+	srcSHA, appSHA := strings.Repeat("a", 40), strings.Repeat("b", 40)
+	app := map[string]string{
+		"package.json":        `{"name":"app","scripts":{"build":"test -f before-build && touch built","test:framework":"node --test test.js"}}`,
+		"vendor/package.json": `{"name":"lib","version":"1.0.0"}`,
+		"test.js":             `const fs=require('node:fs');const test=require('node:test');const lib=require('lib');test("uses callbacks",()=>{if(!lib || !fs.existsSync("before-test") || !fs.existsSync("patched"))throw Error('missing callback')})`,
+	}
+	src := map[string]string{
+		"utils.ts": `export async function runInRepo(opts: any) { return opts; }`,
+		"tests/_shared.ts": `import { runInRepo } from '../utils.ts';
+import fs from 'node:fs';
+export async function test(options: any) {
+  await runInRepo({...options, repo:'demo/app',branch:'main',
+    beforeInstall(){fs.writeFileSync('installed','yes')},
+    beforeBuild(){fs.writeFileSync('before-build','yes')},
+    build:'build', patchFiles:{patched:'yes'},
+    beforeTest(){if(!fs.existsSync('built'))throw Error('missing build');fs.writeFileSync('before-test','yes')},
+    test:'test:framework'});
+}`,
+		"tests/one/demo.ts": `export { test } from '../_shared.ts';`,
+		"tests/two/demo.ts": `export { test } from '../_shared.ts';`,
+		"tests/multiple.ts": `import { runInRepo } from '../utils.ts';export async function test(){await runInRepo({repo:'demo/app'});await runInRepo({repo:'demo/other'})}`,
+		"tests/helper.ts":   `import { runInRepo, cd } from '../utils.ts';export async function test(){await runInRepo({repo:'demo/app',branch:'main',beforeInstall(){cd('dir')},test:'test'})}`,
+	}
+	archive := func(prefix string, files map[string]string) []byte {
+		tar, err := os.ReadFile(prefixedArchive(t, prefix+"/", files))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var buf bytes.Buffer
+		gz := gzip.NewWriter(&buf)
+		if _, err = gz.Write(tar); err != nil {
+			t.Fatal(err)
+		}
+		if err = gz.Close(); err != nil {
+			t.Fatal(err)
+		}
+		return buf.Bytes()
+	}
+	archives := map[string][]byte{
+		"/demo/suites/tar.gz/" + srcSHA: archive("suites-"+srcSHA, src),
+		"/demo/app/tar.gz/" + appSHA:    archive("app-"+appSHA, app),
+	}
+	var replaying atomic.Bool
+	client := &http.Client{Transport: transportFunc(func(req *http.Request) (*http.Response, error) {
+		data, ok := archives[req.URL.Path]
+		if !ok {
+			if req.URL.Path != "/repos/demo/app/commits/main" || replaying.Load() {
+				return nil, fmt.Errorf("unexpected mutable request %s", req.URL.Path)
+			}
+			data = []byte(`{"sha":"` + appSHA + `"}`)
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(bytes.NewReader(data))}, nil
+	})}
+	producer := releaseCheckout(t, tree{
+		"package.json": regularFile([]byte(`{"name":"lib","version":"1.0.0"}`)),
+		"index.js":     regularFile([]byte("module.exports=true")),
+		downstreamFile: regularFile([]byte(`version: 1
+producer:
+  env:
+    MODE: verified
+  build: test "$MODE" = verified
+sources:
+  - name: shared
+    repo: demo/suites
+    ref: ` + srcSHA + `
+    overrides:
+      setup: test -f installed && mkdir node_modules && cp -R vendor node_modules/lib
+`)),
+	})
+	t.Chdir(producer)
+	o := checkOptions{concurrency: 2, cacheDir: filepath.Join(t.TempDir(), "cache")}
+	plan, _, err := buildStaticPlan(ctx, client, o.planOptions)
+	if err != nil || len(plan.Suites) != 4 {
+		t.Fatal(err, plan)
+	}
+	var rep downstreamCheckReport
+	rep.Producer, rep.Sources = plan.Producer, plan.Sources
+	if err := executeDownstreamPlan(ctx, client, o, plan, &rep); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range rep.Suites {
+		want := "pass"
+		if s.Name == "shared:tests/multiple" || s.Name == "shared:tests/helper" {
+			want = "unsupported"
+		}
+		if s.Verdict != want {
+			t.Fatalf("%s want %s, got %s: %s (%+v)", s.Name, want, s.Verdict, s.Reason, s.Attempts)
+		}
+	}
+	raw, err := json.Marshal(rep)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var saved downstreamCheckReport
+	if err = json.Unmarshal(raw, &saved); err != nil {
+		t.Fatal(err)
+	}
+	replaying.Store(true)
+	saved.Producer.Image = "example:unavailable"
+	issues, pinned := validateReplayInputs(ctx, client, saved, []string{"shared:tests/two/demo"})
+	if len(issues) != 0 || len(pinned.Suites) != 1 || pinned.Suites[0].Ref != appSHA {
+		t.Fatal(issues, pinned)
+	}
+	o.offline = true
+	var replay downstreamCheckReport
+	if err := executeDownstreamPlan(ctx, client, o, pinned, &replay); err != nil || replay.Suites[0].Verdict != "pass" {
+		t.Fatal(err, replay.Suites)
+	}
+	src["tests/_shared.ts"] += "\n// changed"
+	archives["/demo/suites/tar.gz/"+srcSHA] = archive("suites-"+srcSHA, src)
+	if issues, _ := validateReplayInputs(ctx, client, saved, nil); len(issues) == 0 || issues[0].Scope != "source:shared" {
+		t.Fatal(issues)
+	}
+}
+
+func TestDownstreamWorktreeReplay(t *testing.T) {
+	if !hasLocalDockerImage(t, "node:24-bookworm") || !hasLocalDockerImage(t, "redis:7") {
+		t.Skip("requires Node and Redis images")
+	}
+	source := releaseCheckout(t, tree{
+		"targets.yml":                       regularFile([]byte("targets:\n  - name: cart\n    path: fixtures/cart\n    test: node --test test.js\n    services: [redis:7]\n")),
+		"fixtures/cart/package.json":        regularFile([]byte(`{"name":"cart"}`)),
+		"fixtures/cart/vendor/package.json": regularFile([]byte(`{"name":"lib","version":"1.0.0"}`)),
+		"fixtures/cart/test.js":             regularFile([]byte(`require('lib'); require('node:test')('has cache',()=>{if(!process.env.REDIS_URL)throw Error('missing service')});`)),
+	})
+	producer := releaseCheckout(t, tree{
+		"package.json": regularFile([]byte(`{"name":"lib","version":"1.0.0"}`)),
+		"index.js":     regularFile([]byte("module.exports=true")),
+		downstreamFile: regularFile([]byte(`version: 1
+sources:
+  - name: inventory
+    path: ` + source + `
+    inventory:
+      file: targets.yml
+      entries_path: targets
+      defaults:
+        setup: mkdir node_modules && cp -R vendor node_modules/lib
+`)),
+	})
+	t.Chdir(producer)
+	cache := filepath.Join(t.TempDir(), "cache")
+	code, out, _ := cliOutput(t, "check", "--allow-setup", "--json", "--cache-dir", cache, "--result-out", "result.json", "--summary-file", "summary.md")
+	if code != 0 {
+		t.Fatal(code, out)
+	}
+	code, out, _ = cliOutput(t, "replay", "result.json", "--allow-setup", "--json", "--cache-dir", cache, "--offline-setup", "--result-out", "rerun.json")
+	var replay replayReport
+	if code != 0 || json.Unmarshal([]byte(out), &replay) != nil || replay.VerdictComparison["inventory:cart"] != "matched" {
+		t.Fatal(code, out)
+	}
+	if code, out, _ := cliOutput(t, "replay", "rerun.json", "--json"); code != 2 || !strings.Contains(out, "all recorded inputs verified") {
+		t.Fatal(code, out)
+	}
+	if err := os.WriteFile("new-file", []byte("changed"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if code, out, _ := cliOutput(t, "replay", "result.json", "--allow-setup", "--json"); code != 2 || !strings.Contains(out, "working tree content changed") {
+		t.Fatal(code, out)
+	}
+}
+
+func TestDownstreamRSpecProof(t *testing.T) {
+	rspec, err := exec.LookPath("rspec")
+	if err != nil {
+		t.Skip("requires RSpec")
+	}
+	hook, err := filepath.Abs("assets/downstream/verify_ruby_load.rb")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	spec := `RSpec.describe("example") { it("executes") { raise "dry run must skip" if ENV["DRY"] } }`
+	if err = os.WriteFile(filepath.Join(dir, "demo_spec.rb"), []byte(spec), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, mode := range []string{"normal", "flag", "config"} {
+		args := []string{"demo_spec.rb"}
+		proof := filepath.Join(dir, mode+".jsonl")
+		if mode == "flag" {
+			args = append(args, "--dry-run")
+		}
+		if mode == "config" {
+			if err = os.WriteFile(filepath.Join(dir, ".rspec"), []byte("--dry-run\n"), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		cmd := exec.CommandContext(t.Context(), rspec, args...)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "RUBYOPT=-r"+hook, "COMMITKIN_LOAD_PROOF="+proof)
+		if mode != "normal" {
+			cmd.Env = append(cmd.Env, "DRY=1")
+		}
+		output, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatal(err, string(output))
+		}
+		events, err := os.ReadFile(proof)
+		if err != nil || !strings.Contains(string(events), "example executes") || strings.Contains(string(events), `"dry_run":true`) != (mode != "normal") {
+			t.Fatal(mode, err, string(events))
+		}
+	}
+}
+
+func TestDownstreamMaintainedRequirements(t *testing.T) {
+	files := tree{downstreamFile: regularFile([]byte(`version: 1
+ecosystem: npm
+runtime: "22"
+services: [postgres:18]
+apt_packages: [libpq-dev]
+setup: [npm ci]
+dependencies:
+  example: node --test
+`))}
+	s := resolvedSuite{Workdir: ".", Ecosystem: "npm", producerPackages: []string{"example", "unrelated"}}
+	inferConsumerDefaultsFromTree(&s, files)
+	if s.Image != "node:22-bookworm" || len(s.Services) != 1 || len(s.AptPackages) != 1 || len(s.Packages) > 0 || len(s.Test) != 1 || s.Test[0].Shell != "node --test" {
+		t.Fatal(s)
+	}
+	for _, path := range []string{"lib.gemspec", "packages/app/package.json", "vendor/lib/index.js"} {
+		base := tree{path: regularFile([]byte("before"))}
+		candidate := tree{path: regularFile([]byte("after"))}
+		if producerPrepareCacheKey("", "", "", base.digest(), nil) == producerPrepareCacheKey("", "", "", candidate.digest(), nil) {
+			t.Fatal("producer cache ignored", path)
+		}
+	}
+}
+
+func TestDownstreamProducerTimeouts(t *testing.T) {
+	if !hasLocalDockerImage(t, "node:24-bookworm") {
+		t.Skip("requires node:24-bookworm")
+	}
+	app := releaseCheckout(t, tree{"package.json": regularFile([]byte(`{"name":"app"}`))})
+	producer := releaseCheckout(t, tree{
+		"package.json": regularFile([]byte(`{"name":"lib","version":"1.0.0"}`)),
+		"index.js":     regularFile([]byte("module.exports=true")),
+	})
+	t.Chdir(producer)
+	for _, spec := range []string{"timeout: 1s\n  build: sleep 30", "build:\n    - cmd: sleep 30\n      timeout: 200ms"} {
+		cfg := "version: 1\nproducer:\n  " + spec + "\nsuites:\n  app:\n    path: " + app + "\n    test: node --test\n"
+		if err := os.WriteFile(downstreamFile, []byte(cfg), 0600); err != nil {
+			t.Fatal(err)
+		}
+		code, out, _ := cliOutput(t, "check", "--allow-setup", "--json")
+		var r downstreamCheckReport
+		if code != 2 || json.Unmarshal([]byte(out), &r) != nil || r.Verdict != "timeout" || r.ElapsedMs >= 20000 {
+			t.Fatal(code, out)
+		}
+	}
+}

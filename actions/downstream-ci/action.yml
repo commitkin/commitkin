@@ -1,0 +1,139 @@
+name: Commitkin Downstream CI
+description: Compare producer revisions against downstream test suites in isolated Docker containers and publish a GitHub Actions Step Summary with replayable evidence.
+
+inputs:
+  base:
+    description: Producer base Git ref (e.g. main or commit SHA)
+    required: false
+    default: main
+  candidate:
+    description: Producer candidate Git ref (e.g. HEAD or commit SHA)
+    required: false
+    default: HEAD
+  config:
+    description: Optional path to Downstream CI config file (defaults to .commitkin.yml)
+    required: false
+    default: ""
+  suite:
+    description: Optional single suite name or comma-separated suite filter
+    required: false
+    default: ""
+  concurrency:
+    description: Maximum number of suites to run concurrently (1-16)
+    required: false
+    default: "2"
+  cache-dir:
+    description: Optional private local cache directory for immutable dependency preparation inputs
+    required: false
+    default: ""
+  result-out:
+    description: Path to write the replayable machine-readable JSON result
+    required: false
+    default: downstream-ci-result.json
+  pull-images:
+    description: Pull missing Docker runtime/service images before pinning their immutable sha256 digest
+    required: false
+    default: "true"
+  commitkin-bin:
+    description: Optional path to a pre-installed commitkin CLI binary
+    required: false
+    default: ""
+  commitkin-version:
+    description: Commitkin CLI release tag (e.g. v0.2.0) or "source" to build from this action checkout
+    required: false
+    default: "source"
+
+outputs:
+  verdict:
+    description: Overall Downstream CI verdict (pass, regression, build_regression, fixed, base_failed, flaky, inconclusive, timeout, setup_error)
+    value: ${{ steps.run.outputs.verdict }}
+  result-file:
+    description: Path to the written replayable JSON result file
+    value: ${{ steps.run.outputs.result-file }}
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve Commitkin CLI
+      id: resolve-cli
+      shell: bash
+      env:
+        INPUT_COMMITKIN_BIN: ${{ inputs.commitkin-bin }}
+        INPUT_COMMITKIN_VERSION: ${{ inputs.commitkin-version }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        set -euo pipefail
+        if [ -n "$INPUT_COMMITKIN_BIN" ]; then
+          if [ ! -x "$INPUT_COMMITKIN_BIN" ]; then
+            echo "commitkin-bin is not executable: $INPUT_COMMITKIN_BIN" >&2
+            exit 1
+          fi
+          echo "bin=$INPUT_COMMITKIN_BIN" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        BIN_PATH="${RUNNER_TEMP:-/tmp}/commitkin"
+        if [ "$INPUT_COMMITKIN_VERSION" = "source" ]; then
+          go -C "$ACTION_PATH/../../runner" build -o "$BIN_PATH" .
+          chmod +x "$BIN_PATH"
+          echo "bin=$BIN_PATH" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        COMMITKIN_INSTALL_VERSION="$INPUT_COMMITKIN_VERSION" \
+          COMMITKIN_INSTALL_DIR="${RUNNER_TEMP:-/tmp}" \
+          sh "$ACTION_PATH/../../script/install.sh"
+        echo "bin=$BIN_PATH" >> "$GITHUB_OUTPUT"
+
+    - name: Run Commitkin Downstream CI
+      id: run
+      shell: bash
+      env:
+        COMMITKIN_BIN: ${{ steps.resolve-cli.outputs.bin }}
+        INPUT_BASE: ${{ inputs.base }}
+        INPUT_CANDIDATE: ${{ inputs.candidate }}
+        INPUT_CONFIG: ${{ inputs.config }}
+        INPUT_SUITE: ${{ inputs.suite }}
+        INPUT_CONCURRENCY: ${{ inputs.concurrency }}
+        INPUT_CACHE_DIR: ${{ inputs.cache-dir }}
+        INPUT_RESULT_OUT: ${{ inputs.result-out }}
+        INPUT_PULL_IMAGES: ${{ inputs.pull-images }}
+      run: |
+        set -euo pipefail
+        ARGS=(
+          check
+          --base "$INPUT_BASE"
+          --candidate "$INPUT_CANDIDATE"
+          --concurrency "$INPUT_CONCURRENCY"
+          --result-out "$INPUT_RESULT_OUT"
+          --allow-setup
+          --human
+        )
+        if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+          ARGS+=(--summary-file "$GITHUB_STEP_SUMMARY")
+        fi
+        if [ -n "$INPUT_CONFIG" ]; then
+          ARGS+=(--config "$INPUT_CONFIG")
+        fi
+        if [ -n "$INPUT_SUITE" ]; then
+          ARGS+=(--suite "$INPUT_SUITE")
+        fi
+        if [ -n "$INPUT_CACHE_DIR" ]; then
+          mkdir -p "$INPUT_CACHE_DIR"
+          chmod 700 "$INPUT_CACHE_DIR"
+          ARGS+=(--cache-dir "$INPUT_CACHE_DIR")
+        fi
+        if [ "$INPUT_PULL_IMAGES" = "true" ]; then
+          ARGS+=(--pull-images)
+        fi
+
+        set +e
+        "$COMMITKIN_BIN" "${ARGS[@]}"
+        CODE=$?
+        set -e
+
+        VERDICT="incomplete"
+        if [ -f "$INPUT_RESULT_OUT" ] && command -v python3 >/dev/null 2>&1; then
+          VERDICT="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("verdict","incomplete"))' "$INPUT_RESULT_OUT" || echo incomplete)"
+        fi
+        echo "verdict=$VERDICT" >> "$GITHUB_OUTPUT"
+        echo "result-file=$INPUT_RESULT_OUT" >> "$GITHUB_OUTPUT"
+        exit "$CODE"

@@ -1,0 +1,9 @@
+version: 1
+ecosystem: ruby
+suites:
+  my-ruby-consumer:
+    repo: owner/my-ruby-consumer
+    ref: main
+    image: ruby:3.4-bookworm
+    verify_mode: native_binary
+    test: bundle exec rspec

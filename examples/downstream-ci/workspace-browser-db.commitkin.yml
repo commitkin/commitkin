@@ -1,0 +1,23 @@
+version: 1
+ecosystem: npm
+suites:
+  monorepo-consumer:
+    repo: owner/monorepo-consumer
+    ref: main
+    package_manager: pnpm
+    image: node:24-bookworm
+    build: pnpm build
+    test: pnpm test
+  browser-and-db-app:
+    repo: owner/browser-and-db-app
+    ref: main
+    image: node:24-bookworm
+    apt_packages:
+      - chromium
+      - postgresql-client
+    services:
+      - postgres:18
+      - redis:7
+    shm_size: 512m
+    pids_limit: 2048
+    test: npm test

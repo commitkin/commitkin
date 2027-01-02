@@ -44,7 +44,7 @@ while [ "$#" -gt 1 ]; do
 done
 base=https://github.com/commitkin/commitkin/releases
 case "$1" in
-  "$base/latest") printf '%s/tag/%s' "$base" "$TEST_TAG" ;;
+  "$base/latest") [ -z "${COMMITKIN_INSTALL_VERSION:-}" ] || exit 1; printf '%s/tag/%s' "$base" "$TEST_TAG" ;;
   "$base/download/$TEST_TAG/"*) cp "$TEST_ASSETS/${1##*/}" "$out" ;;
   *) exit 1 ;;
 esac
@@ -70,6 +70,14 @@ esac
                 result = self.install(system, machine)
                 self.assertEqual(0, result.returncode, result.stderr)
                 self.assertEqual(self.binary.read_bytes(), (self.assets / f"commitkin-{asset}").read_bytes())
+
+    def test_pinned_release(self):
+        self.env["COMMITKIN_INSTALL_VERSION"] = self.env["TEST_TAG"]
+        result = self.install("Linux", "amd64")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual((self.assets / "commitkin-linux-amd64").read_bytes(), self.binary.read_bytes())
+        (self.assets / "checksums.txt").write_text("bad  commitkin-linux-amd64\n")
+        self.assertNotEqual(0, self.install("Linux", "amd64").returncode)
 
     def test_native_binary(self):
         result = self.install()

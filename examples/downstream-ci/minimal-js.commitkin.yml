@@ -1,0 +1,6 @@
+version: 1
+suites:
+  invoice-app:
+    repo: owner/invoice-app
+    ref: main
+    test: npm test

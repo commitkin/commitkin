@@ -194,7 +194,7 @@ func (r autoDiscoverReport) printHuman() {
 	fmt.Println(r.Note)
 
 	for _, c := range r.Consumers {
-		if cmd := c.suggestedCheck(); cmd != "" {
+		if cmd := c.suggestedCheck(r.Package); supportedWorkerEcosystem(r.Ecosystem) && cmd != "" {
 			fmt.Printf("\nNext:\n  %s\n", cmd)
 			break
 		}
@@ -204,19 +204,18 @@ func (r autoDiscoverReport) printHuman() {
 	}
 }
 
-func (c discoveredConsumer) suggestedCheck() string {
+func (c discoveredConsumer) suggestedCheck(pkg string) string {
 	if (c.Status != "configured" && c.Status != "inferred") || c.Revision == "" || c.ConfigSHA256 == "" {
 		return ""
 	}
-	var target string
-	if c.LocalPath != "" {
-		target = shellQuoteArg(c.LocalPath)
-	} else if c.Repository != "" {
-		target = shellQuoteArg(c.Repository) + " --consumer-sha " + shellQuoteArg(c.Revision)
-	} else {
+	target := c.LocalPath
+	if target == "" {
+		target = c.Repository
+	}
+	if target == "" {
 		return ""
 	}
-	return "commitkin check " + target + " --expect-config " + shellQuoteArg(c.ConfigSHA256)
+	return "commitkin check " + shellQuoteArg(target) + " --consumer-sha " + shellQuoteArg(c.Revision) + " --consumer-workdir " + shellQuoteArg(c.Workdir) + " --expect-config " + shellQuoteArg(c.ConfigSHA256) + " --package " + shellQuoteArg(pkg)
 }
 
 func shortenHomePath(p string) string {
