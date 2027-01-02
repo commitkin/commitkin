@@ -15,7 +15,7 @@ gem "octokit"
 gem "toml-rb", ">= 6.0"
 # JWT helper for GitHub App authentication
 gem "jwt"
-gem "mcp", "~> 1.14.0"
+gem "mcp", "~> 1.15.0"
 gem "doorkeeper", "~> 5.9.10"
 # Use the Puma web server [https://github.com/puma/puma]
 gem "puma", ">= 5.0"
