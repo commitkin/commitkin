@@ -200,7 +200,13 @@ func (s *producerBuildStore) runProducerBuild(
 
 func needsProducerPrepare(eco string, files tree, buildCmds commandList) bool {
 	if eco == "npm" {
-		var pkg struct{ PackageManager string }
+		var pkg struct {
+			PackageManager       string            `json:"packageManager"`
+			Scripts              map[string]string `json:"scripts"`
+			Dependencies         map[string]string `json:"dependencies"`
+			DevDependencies      map[string]string `json:"devDependencies"`
+			OptionalDependencies map[string]string `json:"optionalDependencies"`
+		}
 		_ = json.Unmarshal(files["package.json"].data, &pkg)
 		if strings.HasPrefix(pkg.PackageManager, "pnpm@") || strings.HasPrefix(pkg.PackageManager, "yarn@") {
 			return true
@@ -215,6 +221,33 @@ func needsProducerPrepare(eco string, files tree, buildCmds commandList) bool {
 			return true
 		}
 		if _, ok := files["yarn.lock"]; ok {
+			return true
+		}
+		hasBuild := len(buildCmds) > 0 || strings.TrimSpace(pkg.Scripts["build"]) != ""
+		hasDeps := len(pkg.Dependencies) > 0 || len(pkg.DevDependencies) > 0 || len(pkg.OptionalDependencies) > 0
+		if !hasBuild || !hasDeps {
+			for name, f := range files {
+				if name == "package.json" || !strings.HasSuffix(name, "/package.json") || strings.Contains(name, "node_modules/") {
+					continue
+				}
+				var sub struct {
+					Scripts              map[string]string `json:"scripts"`
+					Dependencies         map[string]string `json:"dependencies"`
+					DevDependencies      map[string]string `json:"devDependencies"`
+					OptionalDependencies map[string]string `json:"optionalDependencies"`
+				}
+				if json.Unmarshal(f.data, &sub) != nil {
+					continue
+				}
+				if strings.TrimSpace(sub.Scripts["build"]) != "" {
+					hasBuild = true
+				}
+				if len(sub.Dependencies) > 0 || len(sub.DevDependencies) > 0 || len(sub.OptionalDependencies) > 0 {
+					hasDeps = true
+				}
+			}
+		}
+		if hasBuild && hasDeps {
 			return true
 		}
 	}

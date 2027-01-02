@@ -810,3 +810,118 @@ print("OK")
 		t.Fatalf("TypeScript stale-output check test failed: err=%v out=%s", err, out)
 	}
 }
+
+func TestLockfileFreeNpmProducerPrepare(t *testing.T) {
+	cases := []struct {
+		name      string
+		files     tree
+		buildCmds commandList
+		want      bool
+	}{
+		{
+			name:  "devDependencies with scripts.build",
+			files: tree{"package.json": regularFile([]byte(`{"name":"ts-lib","scripts":{"build":"tsc"},"devDependencies":{"typescript":"^5.0.0"}}`))},
+			want:  true,
+		},
+		{
+			name:      "dependencies with explicit producer.build",
+			files:     tree{"package.json": regularFile([]byte(`{"name":"lib","dependencies":{"esbuild":"^0.24.0"}}`))},
+			buildCmds: commandList{{Shell: "esbuild src/index.ts --outfile=dist/index.js"}},
+			want:      true,
+		},
+		{
+			name: "workspace package with devDependencies and build script",
+			files: tree{
+				"package.json":              regularFile([]byte(`{"name":"mono","private":true,"workspaces":["packages/*"]}`)),
+				"packages/lib/package.json": regularFile([]byte(`{"name":"@mono/lib","scripts":{"build":"tsc"},"devDependencies":{"typescript":"^5.0.0"}}`)),
+			},
+			want: true,
+		},
+		{
+			name:  "dependencies without build step",
+			files: tree{"package.json": regularFile([]byte(`{"name":"plain-lib","dependencies":{"foo":"1.0.0"}}`))},
+			want:  false,
+		},
+		{
+			name:  "build script without dependencies",
+			files: tree{"package.json": regularFile([]byte(`{"name":"zero-dep-lib","scripts":{"build":"node build.js"}}`))},
+			want:  false,
+		},
+	}
+	for _, tc := range cases {
+		if got := needsProducerPrepare("npm", tc.files, tc.buildCmds); got != tc.want {
+			t.Fatalf("%s: needsProducerPrepare=%v, want %v", tc.name, got, tc.want)
+		}
+	}
+
+	py, err := exec.LookPath("python3")
+	if err != nil {
+		t.Skip("python3 not available")
+	}
+	script := `
+import json, os, sys, tempfile
+from pathlib import Path
+sys.path.insert(0, os.path.abspath("assets/downstream"))
+import pm_js
+
+calls = []
+def fake_run_cmd(args, cwd=None, env=None, capture=False):
+    calls.append(args)
+    if args[:2] in (["npm", "install"], ["pnpm", "install"], ["yarn", "install"]):
+        (Path(cwd) / "node_modules" / ".bin").mkdir(parents=True, exist_ok=True)
+        (Path(cwd) / "node_modules" / ".bin" / "tsc").write_text("#!/bin/sh\n")
+    return "1.22.22"
+
+pm_js.run_cmd = fake_run_cmd
+pm_js.prepare_manager = lambda pm, root, deps_dir, env: (deps_dir / "manager-version").write_text("1.22.22") if pm in ("pnpm", "yarn") else None
+
+with tempfile.TemporaryDirectory() as td:
+    root = Path(td)
+
+    # 1. Lockfile-free npm producer with devDependencies + scripts.build installs and preserves node_modules
+    s1 = root / "npm-nolock"
+    s1.mkdir()
+    (s1 / "package.json").write_text(json.dumps({
+        "name": "ts-lib",
+        "scripts": {"build": "tsc"},
+        "devDependencies": {"typescript": "^5.0.0"},
+    }))
+    d1 = root / "deps1"
+    pm_js.producer_prepare(s1, d1, {})
+    assert calls[-1] == ["npm", "install", "--include=dev", "--ignore-scripts", "--no-package-lock"], calls
+    assert (d1 / "node_modules" / ".bin" / "tsc").is_file()
+
+    # 2. Lockfile-free pnpm producer installs with pnpm install --ignore-scripts
+    calls.clear()
+    s2 = root / "pnpm-nolock"
+    s2.mkdir()
+    (s2 / "package.json").write_text(json.dumps({
+        "name": "ts-pnpm",
+        "packageManager": "pnpm@9.0.0",
+        "devDependencies": {"typescript": "^5.0.0"},
+    }))
+    d2 = root / "deps2"
+    pm_js.producer_prepare(s2, d2, {"producer_build": [{"shell": "tsc"}]})
+    assert calls[-1] == ["pnpm", "install", "--ignore-scripts"], calls
+    assert (d2 / "node_modules" / ".bin" / "tsc").is_file()
+
+    # 3. Lockfile-free npm producer without build step skips install
+    calls.clear()
+    s3 = root / "npm-nobuild"
+    s3.mkdir()
+    (s3 / "package.json").write_text(json.dumps({
+        "name": "plain-lib",
+        "dependencies": {"foo": "1.0.0"},
+    }))
+    d3 = root / "deps3"
+    pm_js.producer_prepare(s3, d3, {})
+    assert calls == [], calls
+
+print("OK")
+`
+	cmd := exec.Command(py, "-c", script)
+	out, err := cmd.CombinedOutput()
+	if err != nil || strings.TrimSpace(string(out)) != "OK" {
+		t.Fatalf("lockfile-free producer_prepare test failed: err=%v out=%s", err, out)
+	}
+}

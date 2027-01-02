@@ -315,6 +315,25 @@ def verify_manager(pm, root, deps_dir, env):
         require(saved.read_text() == actual, f"{pm} version changed since preparation")
 
 
+def producer_needs_install(source_dir: Path, cfg: dict) -> bool:
+    has_build = bool(cfg.get("producer_build"))
+    has_deps = False
+    for pkg_file in [source_dir / "package.json", *sorted(source_dir.rglob("package.json"))]:
+        if not pkg_file.is_file() or "node_modules" in pkg_file.relative_to(source_dir).parts:
+            continue
+        try:
+            data = json.loads(pkg_file.read_text())
+        except Exception:
+            continue
+        if (data.get("scripts") or {}).get("build"):
+            has_build = True
+        if any(data.get(k) for k in ("dependencies", "devDependencies", "optionalDependencies")):
+            has_deps = True
+        if has_build and has_deps:
+            return True
+    return False
+
+
 def producer_prepare(source_dir: Path, deps_dir: Path, cfg: dict):
     deps_dir.mkdir(parents=True, exist_ok=True)
     pm = detect_pm(source_dir, cfg.get("package_manager", ""))
@@ -327,6 +346,13 @@ def producer_prepare(source_dir: Path, deps_dir: Path, cfg: dict):
         install_yarn(source_dir, deps_dir, env)
     elif (source_dir / "package-lock.json").is_file():
         run_cmd(["npm", "ci", "--include=dev", "--ignore-scripts"], cwd=source_dir, env=env)
+    elif producer_needs_install(source_dir, cfg):
+        if pm == "pnpm":
+            run_cmd(["pnpm", "install", "--ignore-scripts"], cwd=source_dir, env=env)
+        elif pm == "yarn":
+            install_yarn(source_dir, deps_dir, env)
+        else:
+            run_cmd(["npm", "install", "--include=dev", "--ignore-scripts", "--no-package-lock"], cwd=source_dir, env=env)
     else:
         return
     if (source_dir / "node_modules").exists():
