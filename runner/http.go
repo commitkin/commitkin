@@ -174,6 +174,7 @@ func (s ciSession) execute(ctx context.Context) (e evidence, err error) {
 	var in struct {
 		inputs
 		Base, Candidate, Consumer string
+		EcosystemRun              *hostedEcosystemRun `json:"ecosystem_run,omitempty"`
 	}
 	if err = s.api(ctx, "inputs", struct{}{}, &in); err != nil {
 		return
@@ -183,6 +184,9 @@ func (s ciSession) execute(ctx context.Context) (e evidence, err error) {
 		return
 	}
 	defer os.RemoveAll(work)
+	if in.EcosystemRun != nil {
+		return in.EcosystemRun.execute(ctx, s.client, work, in.packageFields)
+	}
 	src := sources{filepath.Join(work, "base.tar"), filepath.Join(work, "candidate.tar"), filepath.Join(work, "consumer.tar")}
 	for _, item := range [][2]string{{in.Base, src.Base}, {in.Candidate, src.Candidate}, {in.Consumer, src.Consumer}} {
 		if err = downloadArchive(ctx, s.client, item[0], item[1]); err != nil {

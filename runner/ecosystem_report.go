@@ -124,7 +124,7 @@ func verdictEmoji(verdict string) string {
 		return ":white_check_mark:"
 	case "skipped":
 		return ":fast_forward:"
-	case "confirmed_regression", "build_regression", "existing_downstream_failure", "dependency_resolution_failure":
+	case "test_failure", "build_failure", "confirmed_regression", "build_regression", "existing_downstream_failure", "dependency_resolution_failure":
 		return ":x:"
 	case "timeout":
 		return ":hourglass:"
@@ -258,7 +258,7 @@ func sendEcosystemDiscordReport(ctx context.Context, client *http.Client, webhoo
 		switch s.Verdict {
 		case "passed", "fixed_downstream_failure":
 			color = 0x57ab5a
-		case "confirmed_regression", "build_regression", "existing_downstream_failure", "dependency_resolution_failure":
+		case "test_failure", "build_failure", "confirmed_regression", "build_regression", "existing_downstream_failure", "dependency_resolution_failure":
 			color = 0xe5534b
 			if s.ExpectedFailureReason != "" {
 				color = 0xc69026

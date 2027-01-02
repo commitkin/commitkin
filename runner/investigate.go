@@ -38,6 +38,7 @@ type investigation struct {
 }
 
 type investigationEntry struct {
+	Suite         string         `json:"suite,omitempty"`
 	Execution     string         `json:"execution"`
 	Repository    string         `json:"repository"`
 	Revision      string         `json:"revision,omitempty"`
@@ -243,6 +244,9 @@ func (d investigation) print() {
 		label := ""
 		if a.Advisory {
 			label = " (advisory)"
+		}
+		if a.Suite != "" {
+			label += " · " + a.Suite
 		}
 		fmt.Printf("\n%s%s %s · %s\nExecution %s\n", a.Repository, label, a.Revision, a.Verdict, a.Execution)
 		if len(a.Command) > 0 {

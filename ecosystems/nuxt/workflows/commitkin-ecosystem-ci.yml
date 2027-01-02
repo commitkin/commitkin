@@ -131,14 +131,16 @@ jobs:
           else
             SUITES=$(jq -cn --arg s "$INPUT_SUITE" '[$s]')
           fi
-          echo "suites=$SUITES" >> "$GITHUB_OUTPUT"
-          echo "ref_type=$INPUT_REF_TYPE" >> "$GITHUB_OUTPUT"
-          echo "ref=$INPUT_REF" >> "$GITHUB_OUTPUT"
-          echo "repo=$INPUT_REPO" >> "$GITHUB_OUTPUT"
-          echo "mode=$INPUT_MODE" >> "$GITHUB_OUTPUT"
-          echo "nitro_ref=$INPUT_NITRO_REF" >> "$GITHUB_OUTPUT"
-          echo "h3_ref=$INPUT_H3_REF" >> "$GITHUB_OUTPUT"
-          echo "nitro_version=$INPUT_NITRO_VER" >> "$GITHUB_OUTPUT"
+          {
+            echo "suites=$SUITES"
+            echo "ref_type=$INPUT_REF_TYPE"
+            echo "ref=$INPUT_REF"
+            echo "repo=$INPUT_REPO"
+            echo "mode=$INPUT_MODE"
+            echo "nitro_ref=$INPUT_NITRO_REF"
+            echo "h3_ref=$INPUT_H3_REF"
+            echo "nitro_version=$INPUT_NITRO_VER"
+          } >> "$GITHUB_OUTPUT"
 
   build-producer:
     needs: plan

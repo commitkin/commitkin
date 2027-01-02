@@ -82,36 +82,44 @@ func resolveRemoteGitSHA(ctx context.Context, repo, ref string) (string, error) 
 		ref = "HEAD"
 	}
 	url := repoCloneURL(repo)
-	cmd := exec.CommandContext(ctx, "git", "ls-remote", url, ref, "refs/heads/"+ref, "refs/tags/"+ref, "refs/tags/"+ref+"^{}")
-	out, err := cmd.CombinedOutput()
+	names := []string{ref}
+	if !strings.HasPrefix(ref, "refs/") && ref != "HEAD" {
+		names = []string{"refs/heads/" + ref, "refs/tags/" + ref}
+	}
+	args := []string{"ls-remote", "--", url}
+	for _, name := range names {
+		args = append(args, name)
+		if strings.HasPrefix(name, "refs/tags/") {
+			args = append(args, name+"^{}")
+		}
+	}
+	out, err := exec.CommandContext(ctx, "git", args...).CombinedOutput()
 	if err != nil {
 		return "", fmt.Errorf("git ls-remote %s %s: %w (%s)", repo, ref, err, strings.TrimSpace(string(out)))
 	}
-	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
-	var peeled, direct, fallback string
-	for _, line := range lines {
+	resolved := map[string]string{}
+	for _, line := range strings.Split(string(out), "\n") {
 		fields := strings.Fields(line)
-		if len(fields) < 2 || len(fields[0]) != 40 || !isHex(fields[0]) {
-			continue
-		}
-		sha, rname := strings.ToLower(fields[0]), fields[1]
-		switch rname {
-		case "refs/tags/" + ref + "^{}":
-			peeled = sha
-		case "refs/heads/" + ref, "refs/tags/" + ref, ref:
-			if direct == "" {
-				direct = sha
-			}
-		default:
-			if fallback == "" {
-				fallback = sha
-			}
+		if len(fields) == 2 && len(fields[0]) == 40 && isHex(fields[0]) {
+			resolved[fields[1]] = strings.ToLower(fields[0])
 		}
 	}
-	for _, cand := range []string{peeled, direct, fallback} {
-		if cand != "" {
-			return cand, nil
+	found := ""
+	for _, name := range names {
+		sha := resolved[name]
+		if peeled := resolved[name+"^{}"]; peeled != "" {
+			sha = peeled
 		}
+		if sha == "" {
+			continue
+		}
+		if found != "" {
+			return "", fmt.Errorf("ambiguous ref %q in %s, specify refs/heads/ or refs/tags/", ref, repo)
+		}
+		found = sha
+	}
+	if found != "" {
+		return found, nil
 	}
 	return "", fmt.Errorf("could not resolve ref %q in %s", ref, repo)
 }

@@ -24,7 +24,7 @@ class Comparison < ApplicationRecord
   end
 
   def self.current_for(producer)
-    joins(library: :repository).merge(Repository.with_full_name(producer)).where.not(status: :superseded)
+    trigger_pull_request.joins(library: :repository).merge(Repository.with_full_name(producer)).where.not(status: :superseded)
   end
 
   # Brings the PR's comparisons up to date and returns the one for its current revision, if any.
@@ -37,7 +37,7 @@ class Comparison < ApplicationRecord
       repo.github_installation.with_rest_client do |api|
         pr = PullRequest.new(api.pull_request(repo.full_name, number), repo)
         consumers = library.eligible_consumers(fork: pr.fork?)
-        comparisons = library.comparisons.where(number:)
+        comparisons = library.comparisons.trigger_pull_request.where(number:)
         current = comparisons.find_or_initialize_by(base_sha: pr.base_sha, head_sha: pr.head_sha) if pr.eligible? && (consumers.any? || !pr.fork?)
         comparisons.where.not(status: :superseded).each { it.supersede! unless it == current }
         current&.advance(pr, consumers, api, approver: (approver if approval == current))
@@ -51,22 +51,34 @@ class Comparison < ApplicationRecord
     return {} if comparisons.empty?
 
     running = comparisons.select(&:running?)
-    statuses = running.any? ? Execution.internal.where(comparison: running).distinct.pluck(:comparison_id, :status).group_by(&:first) : {}
+    statuses = running.any? ? Execution.internal.latest_attempts.where(comparison: running).distinct.pluck(:comparison_id, :status).group_by(&:first) : {}
     comparisons.index_with { it.verdict(statuses.fetch(it.id, []).map(&:last)) }
   end
 
-  def retry_failed!
-    retried = []
-    with_lock do
-      latest_failed = executions.where(status: %w[regression baseline_failure flaky incomplete]).to_a
-      return retried if latest_failed.empty?
+  def retryable_executions
+    return executions.none unless completed? && !trigger_pull_request?
 
-      update!(status: :running, conclusion: nil, completed_at: nil) if completed?
-      latest_failed.each do |exec|
-        retried << exec.retry!
+    executions.latest_attempts.where(ecosystem_suite: library.ecosystem_suites.enabled)
+      .where(status: %w[regression observed_failure baseline_failure flaky incomplete])
+  end
+
+  def retry_failed!(execution_id: nil)
+    with_lock do
+      failed = retryable_executions
+      failed = failed.where(id: execution_id) if execution_id
+      attempts = failed.to_a
+      return [] if attempts.empty?
+
+      update!(status: :running, conclusion: nil, completed_at: nil)
+      PublishCheckJob.perform_later(self)
+      attempts.map do |previous|
+        attributes = previous.attributes.slice("ecosystem_suite_id", "configuration_key", "command", "locked_version",
+          "base_sha", "candidate_sha", "execution_mode")
+        execution = executions.create!(attributes.merge(kind: :comparison, attempt: previous.attempt + 1))
+        DispatchJob.perform_later(execution)
+        execution
       end
     end
-    retried
   end
 
   def approve_fork!(user)
@@ -97,9 +109,9 @@ class Comparison < ApplicationRecord
     return conclusion if completed?
     return "in_progress" unless running?
 
-    results ||= executions.internal.distinct.pluck(:status)
+    results ||= executions.internal.latest_attempts.distinct.pluck(:status)
     return "in_progress" if results.include?("pending")
-    return "failure" if results.include?("regression")
+    return "failure" if results.intersect?(%w[regression observed_failure])
     results.present? && results.all?("pass") ? "success" : "neutral"
   end
 
@@ -116,7 +128,7 @@ class Comparison < ApplicationRecord
       repository.github_installation.with_rest_client do |api|
         unless fork?
           result = verdict
-          publish_check(api, CHECK_NAME, :check_run_id, result, output.github_summary(result))
+          publish_check(api, trigger_pull_request? ? CHECK_NAME : "Commitkin / ecosystem CI", :check_run_id, result, output.github_summary(result))
         end
         if advisory?
           state = executions.advisory.pending.exists? ? "in_progress" : "neutral"
@@ -160,7 +172,7 @@ class Comparison < ApplicationRecord
     if executions.where.not(status: %w[pending incomplete]).exists?
       library.count_first_check!
     end
-    NotifyComparisonJob.perform_later(self) if library.notification_channels.enabled.exists?
+    library.notification_channels.enabled.find_each { NotifyComparisonJob.perform_later(self, it) }
   end
 
   def publish_check(api, name, column, conclusion, description)
@@ -200,6 +212,7 @@ end
 #  mode                  :string           default("differential"), not null
 #  number                :integer
 #  ref                   :string
+#  rolldown_ref          :string
 #  status                :enum             default("awaiting_merge"), not null
 #  trigger               :enum             default("pull_request"), not null
 #  triggered_by_login    :string
@@ -215,9 +228,10 @@ end
 #
 # Indexes
 #
+#  index_comparisons_on_comment                    (library_id,trigger_comment_id) UNIQUE WHERE (trigger = 'comment'::comparison_trigger)
 #  index_comparisons_on_ecosystem_schedule_id      (ecosystem_schedule_id)
 #  index_comparisons_on_library_id_and_created_at  (library_id,created_at)
-#  index_comparisons_on_revision                   (library_id,number,base_sha,head_sha) UNIQUE WHERE (number IS NOT NULL)
+#  index_comparisons_on_pull_request_revision      (library_id,number,base_sha,head_sha) UNIQUE WHERE ((number IS NOT NULL) AND (trigger = 'pull_request'::comparison_trigger))
 #
 # Foreign Keys
 #

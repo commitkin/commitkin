@@ -55,43 +55,63 @@ class Library < ApplicationRecord
     save
   end
 
+  class InvalidEcosystemRun < StandardError; end
+
   def trigger_ecosystem_run!(trigger: :manual, ref: nil, number: nil, base_sha: nil, head_sha: nil, mode: "single", suite_names: nil, schedule: nil, triggered_by_login: nil, trigger_comment_id: nil)
-    resolved_ref = ref.presence || repository.default_branch
-    resolved_head = head_sha.presence || resolved_ref
-    resolved_base = base_sha.presence || resolved_head
-    suites = ecosystem_suites.enabled.ordered
-    suites = suites.where(name: suite_names) if suite_names.present?
+    raise InvalidEcosystemRun unless EcosystemSchedule::MODES.include?(mode)
+    raise InvalidEcosystemRun if trigger.to_s == "comment" && trigger_comment_id.blank?
 
-    comparison = comparisons.create!(
-      number:,
-      trigger:,
-      ref: resolved_ref,
-      mode:,
-      base_sha: resolved_base,
-      head_sha: resolved_head,
-      merge_sha: resolved_head,
-      fork: false,
-      status: :running,
-      ecosystem_schedule: schedule,
-      triggered_by_login:,
-      trigger_comment_id:
-    )
+    with_lock do
+      if trigger_comment_id
+        existing = comparisons.trigger_comment.find_by(trigger_comment_id:)
+        return existing if existing
+      end
 
-    suites.each do |suite|
-      comparison.executions.create!(
-        kind: :comparison,
-        ecosystem_suite: suite,
-        configuration_key: SecureRandom.uuid,
-        command: suite.test_commands.join(" && ").presence || "test",
-        locked_version: resolved_ref,
-        base_sha: resolved_base,
-        candidate_sha: resolved_head,
-        execution_mode: mode,
-        attempt: 1
+      suites = ecosystem_suites.enabled.ordered
+      if suite_names.present?
+        suites = suites.where(name: suite_names).to_a
+        raise InvalidEcosystemRun if (suite_names - suites.map(&:name)).any?
+      else
+        suites = suites.reject { it.config["bulk"] == false }
+      end
+      raise InvalidEcosystemRun if suites.empty?
+
+      ref = ref.presence || repository.default_branch
+      raise InvalidEcosystemRun if ref.blank? && head_sha.blank?
+      if head_sha.blank? || (mode == "differential" && base_sha.blank?)
+        commit = repository.github_installation.with_rest_client { it.commit(repository.full_name, head_sha.presence || ref) }
+        head_sha = commit.sha
+        base_sha ||= commit.parents.first&.sha if mode == "differential"
+      end
+      base_sha ||= head_sha if mode == "single"
+      raise InvalidEcosystemRun unless [ base_sha, head_sha ].all? { it.to_s.match?(/\A[0-9a-f]{40}\z/) }
+      raise InvalidEcosystemRun if mode == "differential" && head_sha == base_sha
+
+      comparison = comparisons.create!(
+        number:, trigger:, ref:, mode:, base_sha:, head_sha:, merge_sha: head_sha,
+        fork: false, status: :running, ecosystem_schedule: schedule, rolldown_ref: schedule&.rolldown_ref,
+        triggered_by_login:, trigger_comment_id:
       )
+      suites.each do |suite|
+        command = suite.test_commands.join(" && ").presence || "test"
+        if suite.config["adapter"]
+          args = [ "commitkin", "ecosystem", "run", suite.name, "--config", ".commitkin/ecosystem/ecosystem.yml", "--mode", mode, "--commit", head_sha ]
+          args.push("--base", base_sha) if mode == "differential"
+          args.push("--rolldown-ref", comparison.rolldown_ref) if comparison.rolldown_ref
+          command = Shellwords.join(args)
+        end
+        execution = comparison.executions.create!(
+          kind: :comparison, ecosystem_suite: suite, configuration_key: suite.configuration_key,
+          command:,
+          locked_version: head_sha, base_sha:, candidate_sha: head_sha, execution_mode: mode, attempt: 1
+        )
+        DispatchJob.perform_later(execution)
+      end
+      PublishCheckJob.perform_later(comparison)
+      comparison
     end
-
-    comparison
+  rescue Octokit::NotFound, Octokit::UnprocessableEntity
+    raise InvalidEcosystemRun
   end
 
   def count_first_check!

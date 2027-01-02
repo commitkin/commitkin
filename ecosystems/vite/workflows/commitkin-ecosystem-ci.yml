@@ -3,6 +3,15 @@
 name: Commitkin Ecosystem CI
 
 on:
+  workflow_call:
+    inputs:
+      refType: { type: string, default: branch }
+      ref: { type: string, default: main }
+      repo: { type: string, default: vitejs/vite }
+      rolldownRef: { type: string }
+      suite: { type: string, default: "-" }
+      mode: { type: string, default: single }
+      sendDiscordReport: { type: boolean, default: false }
   schedule:
     - cron: "0 5 * * 1,3,5"
   workflow_dispatch:
@@ -81,7 +90,7 @@ on:
     types: [ecosystem-ci]
 
 concurrency:
-  group: commitkin-ecosystem-vite-${{ github.event_name }}-${{ inputs.suite || github.event.client_payload.suite || 'bulk' }}-${{ inputs.ref || github.event.client_payload.ref || github.ref_name }}
+  group: commitkin-ecosystem-vite-${{ inputs.rolldownRef || 'standard' }}-${{ github.event_name }}-${{ inputs.suite || github.event.client_payload.suite || 'bulk' }}-${{ inputs.ref || github.event.client_payload.ref || github.ref_name }}
   cancel-in-progress: ${{ github.event_name != 'schedule' }}
 
 permissions: {}
@@ -115,12 +124,14 @@ jobs:
           else
             SUITES=$(jq -cn --arg s "$INPUT_SUITE" '[$s]')
           fi
-          echo "suites=$SUITES" >> "$GITHUB_OUTPUT"
-          echo "ref_type=$INPUT_REF_TYPE" >> "$GITHUB_OUTPUT"
-          echo "ref=$INPUT_REF" >> "$GITHUB_OUTPUT"
-          echo "repo=$INPUT_REPO" >> "$GITHUB_OUTPUT"
-          echo "mode=$INPUT_MODE" >> "$GITHUB_OUTPUT"
-          echo "rolldown_ref=$INPUT_ROLLDOWN" >> "$GITHUB_OUTPUT"
+          {
+            echo "suites=$SUITES"
+            echo "ref_type=$INPUT_REF_TYPE"
+            echo "ref=$INPUT_REF"
+            echo "repo=$INPUT_REPO"
+            echo "mode=$INPUT_MODE"
+            echo "rolldown_ref=$INPUT_ROLLDOWN"
+          } >> "$GITHUB_OUTPUT"
 
   build-producer:
     needs: plan

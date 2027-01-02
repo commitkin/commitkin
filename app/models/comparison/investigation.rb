@@ -38,7 +38,7 @@ class Comparison::Investigation
   end
 
   def summary_page(page:, per_page:)
-    candidates = internal_visible? ? visible_executions.internal : @comparison.executions.none
+    candidates = internal_visible? ? visible_executions.latest_attempts.internal : @comparison.executions.none
     counts = {}
     if advisory_visible?
       enrolled = Consumer.authorized.where.not(enrollment_id: nil)
@@ -82,14 +82,14 @@ class Comparison::Investigation
   private
 
   def metadata(counts)
-    pr = "https://github.com/#{@producer.full_name}/pull/#{@comparison.number}"
+    pr = "https://github.com/#{@producer.full_name}/pull/#{@comparison.number}" if @comparison.number
     {
       run: @comparison.id, status: @comparison.status,
       url: Rails.configuration.x.compatibility_origin + Rails.application.routes.url_helpers.comparison_path(@comparison),
       producer: @producer.full_name, **@comparison.library.runner_package,
       pr:, base: @comparison.base_sha, head: @comparison.head_sha, candidate: @comparison.merge_sha,
       conclusion: (@comparison.verdict if internal_visible?),
-      check: ("#{pr}/checks?check_run_id=#{@comparison.check_run_id}" if @comparison.check_run_id? && @producer_visible),
+      check: ("#{pr}/checks?check_run_id=#{@comparison.check_run_id}" if pr && @comparison.check_run_id? && @producer_visible),
       advisory_check: ("#{pr}/checks?check_run_id=#{@comparison.advisory_check_run_id}" if @comparison.advisory_check_run_id?),
       private_counts: counts
     }.compact
@@ -104,14 +104,15 @@ class Comparison::Investigation
   end
 
   def visible_executions
-    @comparison.executions.where(consumer: Consumer.authorized.where(repository: @visible))
-      .preload(consumer: { repository: { github_installation: :account } })
+    rows = @comparison.executions.where(consumer: Consumer.authorized.where(repository: @visible))
+    rows = rows.or(@comparison.executions.where(ecosystem_suite: @comparison.library.ecosystem_suites)) if internal_visible?
+    rows.preload(:ecosystem_suite, consumer: { repository: { github_installation: :account } })
   end
 
   def internal_entries
     return [] unless internal_visible?
 
-    visible_executions.internal.order(:id).map { |execution| entry(execution) }
+    visible_executions.latest_attempts.internal.order(:id).map { |execution| entry(execution) }
   end
 
   def advisory_entries(advisory)
@@ -132,11 +133,12 @@ class Comparison::Investigation
 
   def summary_entries(ids)
     rows = @comparison.executions.where(id: ids).order(:advisory, :id)
-      .select(:id, :consumer_id, :advisory, :consumer_sha, :workflow_run_id, :status, :reason, :configuration_key, :command, SUMMARY_EVIDENCE)
-      .preload(consumer: { repository: { github_installation: :account } }).to_a
+      .select(:id, :ecosystem_suite_id, :consumer_id, :advisory, :consumer_sha, :workflow_run_id, :status, :reason, :configuration_key, :command, SUMMARY_EVIDENCE)
+      .preload(:ecosystem_suite, consumer: { repository: { github_installation: :account } }).to_a
     app_ids = rows.select(&:advisory?).map { it.consumer.repository_id }
     visible_ids = @visible.where(id: app_ids).ids.to_set
     rows.filter_map do |execution|
+      next entry(execution, summary: true) if execution.ecosystem_suite
       app = execution.consumer.repository
       public_only = execution.advisory? && !visible_ids.include?(app.id)
       next if public_only && (!@producer_visible || app.private?)
@@ -147,6 +149,16 @@ class Comparison::Investigation
   end
 
   def entry(execution, public_only: false, summary: false)
+    if (suite = execution.ecosystem_suite)
+      evidence = summary ? execution.summary_evidence : execution.evidence
+      return {
+        execution: execution.id, suite: suite.name, repository: evidence.dig("inputs", "repository") || suite.repository_full_name,
+        revision: evidence.dig("inputs", "revision"), verdict: execution.status, reason: execution.reason,
+        base: evidence["base"], candidate: evidence["candidate"], advisory: false, detail: evidence["detail"],
+        log: ("https://github.com/#{@producer.full_name}/actions/runs/#{execution.workflow_run_id}" if execution.workflow_run_id?)
+      }.compact
+    end
+
     consumer = execution.consumer
     repo = consumer.repository.full_name
     evidence = summary ? execution.summary_evidence : execution.evidence

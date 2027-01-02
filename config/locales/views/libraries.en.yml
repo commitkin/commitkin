@@ -151,6 +151,7 @@ en:
     ecosystem_runs:
       create:
         queued: Ecosystem run queued.
+        invalid: Choose enabled suites and a valid revision. Differential runs need a parent commit.
     setup_recipes:
       heading: Shared setup recipes
       description: Verified offline consumer recipes in the shared registry that already cover %{package}.

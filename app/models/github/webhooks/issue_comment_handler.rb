@@ -36,10 +36,10 @@ module GitHub
             return
           end
 
-          react_safely(api, repository.full_name, comment_id, "+1")
           pr = api.pull_request(repository.full_name, pr_number)
           pushed_at = parse_time(pr.dig(:head, :repo, :pushed_at) || pr.dig("head", "repo", "pushed_at"))
           if pushed_at && comment_created_at && pushed_at > comment_created_at
+            react_safely(api, repository.full_name, comment_id, "+1")
             api.add_comment(repository.full_name, pr_number,
               "Security warning: PR was updated after the trigger comment was posted. Review the latest commit and re-run.")
             return
@@ -56,6 +56,9 @@ module GitHub
             triggered_by_login: login,
             trigger_comment_id: comment_id
           )
+          react_safely(api, repository.full_name, comment_id, "+1")
+        rescue Library::InvalidEcosystemRun
+          react_safely(api, repository.full_name, comment_id, "confused")
         end
       end
 
@@ -70,7 +73,8 @@ module GitHub
 
         perms = level.dig(:user, :permissions)
         Boolean(perms && (perms[:triage] || perms[:push] || perms[:maintain] || perms[:admin]))
-      rescue Octokit::Error
+      rescue Octokit::NotFound, Octokit::Forbidden => error
+        raise if Octokit::RATE_LIMITED_ERRORS.any? { error.is_a?(it) }
         false
       end
 

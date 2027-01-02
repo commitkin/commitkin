@@ -12,5 +12,7 @@ class Libraries::EcosystemRunsController < ApplicationController
       triggered_by_login: Current.user.login
     )
     redirect_to comparison, notice: t(".queued")
+  rescue Library::InvalidEcosystemRun
+    redirect_to library, alert: t(".invalid")
   end
 end

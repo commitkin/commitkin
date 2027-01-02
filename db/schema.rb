@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2027_01_01_170000) do
+ActiveRecord::Schema[8.1].define(version: 2027_01_01_180000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -21,7 +21,7 @@ ActiveRecord::Schema[8.1].define(version: 2027_01_01_170000) do
   create_enum "comparison_trigger", ["pull_request", "schedule", "manual", "comment"]
   create_enum "consumer_state", ["discovered", "verifying", "enabled", "setup_failed"]
   create_enum "execution_kind", ["verification", "comparison"]
-  create_enum "execution_status", ["pending", "pass", "regression", "baseline_failure", "flaky", "incomplete"]
+  create_enum "execution_status", ["pending", "pass", "regression", "baseline_failure", "flaky", "incomplete", "observed_failure"]
   create_enum "github_account_kind", ["user", "organization"]
   create_enum "repository_visibility", ["public", "private"]
   create_enum "webhook_event", ["installation", "installation_repositories", "installation_target", "repository", "push", "pull_request", "workflow_run", "github_app_authorization", "issue_comment"]
@@ -83,9 +83,11 @@ ActiveRecord::Schema[8.1].define(version: 2027_01_01_170000) do
     t.string "triggered_by_login"
     t.bigint "trigger_comment_id"
     t.bigint "summary_comment_id"
+    t.string "rolldown_ref"
     t.index ["ecosystem_schedule_id"], name: "index_comparisons_on_ecosystem_schedule_id"
     t.index ["library_id", "created_at"], name: "index_comparisons_on_library_id_and_created_at"
-    t.index ["library_id", "number", "base_sha", "head_sha"], name: "index_comparisons_on_revision", unique: true, where: "(number IS NOT NULL)"
+    t.index ["library_id", "number", "base_sha", "head_sha"], name: "index_comparisons_on_pull_request_revision", unique: true, where: "((number IS NOT NULL) AND (trigger = 'pull_request'::comparison_trigger))"
+    t.index ["library_id", "trigger_comment_id"], name: "index_comparisons_on_comment", unique: true, where: "(trigger = 'comment'::comparison_trigger)"
     t.check_constraint "(status = 'completed'::comparison_status) = (completed_at IS NOT NULL)", name: "comparisons_completed_at_matches_status"
     t.check_constraint "fork OR fork_approved_at IS NULL", name: "comparisons_approval_requires_fork"
   end
@@ -124,6 +126,7 @@ ActiveRecord::Schema[8.1].define(version: 2027_01_01_170000) do
     t.datetime "last_run_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "rolldown_ref"
     t.index ["enabled", "next_run_at"], name: "index_ecosystem_schedules_on_enabled_and_next_run_at"
     t.index ["library_id", "name"], name: "index_ecosystem_schedules_on_library_id_and_name", unique: true
     t.index ["library_id"], name: "index_ecosystem_schedules_on_library_id"

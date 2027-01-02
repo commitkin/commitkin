@@ -43,7 +43,7 @@ class NotificationChannel < ApplicationRecord
   def subscribes_to?(comparison)
     list = Array(events).map(&:to_s)
     return true if list.include?("completed")
-    return true if list.include?("regression") && comparison.conclusion_failure?
+    return true if list.include?("regression") && comparison.conclusion_failure? && comparison.executions.latest_attempts.regression.exists?
     return true if list.include?("scheduled") && comparison.trigger_schedule?
 
     false

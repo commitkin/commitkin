@@ -18,6 +18,13 @@ class EcosystemSuite < ApplicationRecord
   validates :timeout_minutes, numericality: { only_integer: true, greater_than: 0, less_than_or_equal_to: 240 }
   validate :browsers_are_supported
 
+  delegate :repository, to: :library
+
+  def configuration_key
+    settings = attributes.slice("name", "repository_full_name", "branch", "runtime", "package_manager", "timeout_minutes", "browsers", "config")
+    Digest::UUID.uuid_v5(Digest::UUID::URL_NAMESPACE, settings.to_json)
+  end
+
   def record_outcome!(status)
     now = Time.current
     case status.to_s
@@ -25,7 +32,7 @@ class EcosystemSuite < ApplicationRecord
       update!(last_status: "pass", consecutive_failures: 0, last_run_at: now)
     when "flaky"
       update!(last_status: "flaky", flaky_count: flaky_count + 1, last_run_at: now)
-    when "regression", "baseline_failure"
+    when "regression", "baseline_failure", "observed_failure"
       update!(last_status: status.to_s, consecutive_failures: consecutive_failures + 1, last_run_at: now)
     else
       update!(last_status: status.to_s, last_run_at: now)

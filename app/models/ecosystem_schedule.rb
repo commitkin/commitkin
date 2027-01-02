@@ -19,9 +19,18 @@ class EcosystemSchedule < ApplicationRecord
 
   def self.dispatch_due!(now: Time.current)
     dispatched = 0
-    due(now).lock("FOR UPDATE SKIP LOCKED").find_each do |schedule|
-      schedule.trigger!(now:)
-      dispatched += 1
+    due(now).find_each do |schedule|
+      schedule.with_lock do
+        next unless schedule.enabled? && schedule.next_run_at && schedule.next_run_at <= now
+
+        begin
+          schedule.trigger!(now:)
+          dispatched += 1
+        rescue Library::InvalidEcosystemRun => error
+          Rails.error.report(error, handled: true, context: { schedule_id: schedule.id })
+          schedule.update!(next_run_at: schedule.parsed_cron.next_time(now).to_t)
+        end
+      end
     end
     dispatched
   end
@@ -59,18 +68,19 @@ end
 # Table name: ecosystem_schedules
 # Database name: primary
 #
-#  id          :uuid             not null, primary key
-#  cron        :string           not null
-#  enabled     :boolean          default(TRUE), not null
-#  last_run_at :datetime
-#  mode        :string           default("single"), not null
-#  name        :string           not null
-#  next_run_at :datetime
-#  ref         :string           default("main"), not null
-#  suite_names :jsonb            not null
-#  created_at  :datetime         not null
-#  updated_at  :datetime         not null
-#  library_id  :uuid             not null
+#  id           :uuid             not null, primary key
+#  cron         :string           not null
+#  enabled      :boolean          default(TRUE), not null
+#  last_run_at  :datetime
+#  mode         :string           default("single"), not null
+#  name         :string           not null
+#  next_run_at  :datetime
+#  ref          :string           default("main"), not null
+#  rolldown_ref :string
+#  suite_names  :jsonb            not null
+#  created_at   :datetime         not null
+#  updated_at   :datetime         not null
+#  library_id   :uuid             not null
 #
 # Indexes
 #

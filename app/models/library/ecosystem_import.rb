@@ -53,6 +53,9 @@ class Library::EcosystemImport
         )
         if adapter.present?
           suite_config["adapter"] = adapter.to_s
+          suite_config["builds_dir"] = parsed["builds_dir"].presence || "builds"
+          suite_config["defaults"] = defaults
+          suite_config.merge!(spec.slice("memory", "shm_size", "pids_limit", "cpus"))
           suite_config["module"] ||= "#{suites_dir}/#{suite_name}.ts"
         end
 
@@ -79,6 +82,7 @@ class Library::EcosystemImport
         sched.assign_attributes(
           cron: schedule["cron"].to_s,
           ref: schedule["branch"].presence || schedule["ref"].presence || default_branch,
+          rolldown_ref: schedule["rolldown_ref"].presence,
           mode: schedule["mode"].presence || "single",
           suite_names: Array(schedule["suites"]).map(&:to_s),
           enabled: schedule.fetch("enabled", true)
@@ -89,7 +93,7 @@ class Library::EcosystemImport
     end
 
     { suites: imported_suites, schedule: imported_schedules.first, schedules: imported_schedules }
-  rescue Psych::SyntaxError, KeyError, ArgumentError, TypeError, ActiveRecord::RecordInvalid => error
+  rescue Psych::SyntaxError, Psych::AliasesNotEnabled, Psych::DisallowedClass, KeyError, ArgumentError, TypeError, ActiveRecord::RecordInvalid => error
     raise InvalidConfig, error.message
   end
 end

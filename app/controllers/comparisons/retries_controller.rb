@@ -5,11 +5,10 @@ class Comparisons::RetriesController < ApplicationController
       .find(params.expect(:comparison_id))
     access.require_admin!(comparison.repository.github_installation)
 
-    retried = if params[:execution_id].present?
-      [ comparison.executions.find(params.expect(:execution_id)).retry! ]
-    else
-      comparison.retry_failed!
-    end
+    execution_id = params.expect(:execution_id) if params.key?(:execution_id)
+    retried = comparison.retry_failed!(execution_id:)
+    return redirect_to comparison, alert: t(".unavailable") if retried.empty?
+
     redirect_to comparison, notice: t(".queued", count: retried.size)
   end
 end

@@ -140,15 +140,16 @@ func (p *preparedComparison) note() string {
 }
 
 type evidence struct {
-	Retries     map[string]string `json:"retries,omitempty"`
-	Environment *environment      `json:"environment,omitempty"`
-	StaticRisk  *goStaticRisk     `json:"static_risk,omitempty"`
-	Patched     []attempt         `json:"patched,omitempty"`
-	Base        []attempt         `json:"base"`
-	Candidate   []attempt         `json:"candidate"`
-	Seconds     int               `json:"seconds,omitempty"`
-	Error       string            `json:"error,omitempty"`
-	Detail      string            `json:"detail,omitempty"`
+	EcosystemResult *hostedEcosystemResult `json:"ecosystem_result,omitempty"`
+	Retries         map[string]string      `json:"retries,omitempty"`
+	Environment     *environment           `json:"environment,omitempty"`
+	StaticRisk      *goStaticRisk          `json:"static_risk,omitempty"`
+	Patched         []attempt              `json:"patched,omitempty"`
+	Base            []attempt              `json:"base"`
+	Candidate       []attempt              `json:"candidate"`
+	Seconds         int                    `json:"seconds,omitempty"`
+	Error           string                 `json:"error,omitempty"`
+	Detail          string                 `json:"detail,omitempty"`
 }
 
 var (

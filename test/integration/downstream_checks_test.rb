@@ -289,6 +289,49 @@ class DownstreamChecksTest < ActionDispatch::IntegrationTest
     assert_empty execution.evidence
   end
 
+  test "producer suite dispatch provides pinned source and handles a single failed retry" do
+    library = create(:library, repository: @producer, ecosystem: "npm", manifest_path: "package.json")
+    library.ecosystem_suites.create!(name: "app", repository_full_name: "example/app", config: { "adapter" => "vite", "module" => "tests/app.ts" })
+    get_api(@producer, "branches/main", @branch)
+    run = library.trigger_ecosystem_run!(head_sha: @head)
+    execution = run.executions.sole
+    dispatch(execution, 778)
+    [ @revision, @head ].each do |sha|
+      location = "https://codeload.github.com/#{@producer.full_name}/legacy.tar.gz/#{sha}"
+      stub_request(:head, api(@producer, "tarball/#{sha}")).to_return(status: 302, headers: { "Location" => location })
+    end
+    GitHubActionsIdentity.stub(:verify, identity(execution)) do
+      post "/runner/#{execution.id}/inputs", headers: RUNNER_AUTH, as: :json
+      assert_response :success
+      input = response.parsed_body.fetch("ecosystem_run")
+      assert_equal "app", input["suite"]
+      assert input["candidate"].end_with?(@head)
+      assert input["snapshot"].end_with?(@revision)
+      assert_nil input["base"]
+    end
+
+    report(execution, ecosystem_result: { suite: "app", repository: "example/app", revision: "e" * 40, verdict: "test_failure",
+      attempts: [ { side: "candidate", status: "test_failure", producer: @head, digest: "snapshot", packages: [ "vite" ], revisions: "a" * 64 } ] })
+    assert execution.reload.observed_failure?
+    assert_equal "failure", run.verdict
+    run.update!(status: :completed, conclusion: :failure, completed_at: Time.current)
+    get comparison_path(run)
+    assert_response :success
+    assert_select "form[action=?]", comparison_retry_path(run)
+    assert_select "body", /Failed without a confirmed regression/
+    assert_select "a[href=?]", "https://github.com/#{@producer.full_name}/actions/runs/778"
+    assert_enqueued_jobs 1, only: DispatchJob do
+      post comparison_retry_path(run), params: { execution_id: execution.id }
+    end
+    assert_redirected_to comparison_path(run)
+    assert run.reload.running?
+    assert_nil run.conclusion
+    assert_nil run.completed_at
+    assert_no_difference("Execution.count") { post comparison_retry_path(run), params: { execution_id: execution.id } }
+    get comparison_path(run)
+    assert_select "form[action=?]", comparison_retry_path(run), count: 0
+  end
+
   private
 
   def api(repo, path)
@@ -300,7 +343,7 @@ class DownstreamChecksTest < ActionDispatch::IntegrationTest
   end
 
   def dispatch(execution, id)
-    repo = execution.consumer.repository
+    repo = execution.consumer ? execution.consumer.repository : execution.ecosystem_suite.repository
     stub_request(:post, api(repo, "actions/workflows/#{Execution::WORKFLOW}/dispatches"))
       .with(headers: { "X-GitHub-Api-Version" => "2026-03-10" }, body: { ref: "main", inputs: { execution: execution.id } })
       .to_return_json(body: { workflow_run_id: id })
@@ -309,7 +352,7 @@ class DownstreamChecksTest < ActionDispatch::IntegrationTest
   end
 
   def identity(execution)
-    repo = execution.consumer.repository
+    repo = execution.consumer ? execution.consumer.repository : execution.ecosystem_suite.repository
     { "repository_id" => repo.github_id.to_s, "run_id" => execution.workflow_run_id.to_s, "run_attempt" => "1",
       "event_name" => "workflow_dispatch", "workflow_sha" => @revision,
       "workflow_ref" => "#{repo.full_name}/.github/workflows/#{Execution::WORKFLOW}@refs/heads/main" }

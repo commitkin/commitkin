@@ -49,6 +49,8 @@ en:
       php_selected: "Composer selected the packaged library at %{version}."
       go_selected: "Go selected %{version} for this comparison."
       rust_selected: "Cargo selected crate version %{version}."
+      suite_execution_meta_html: Producer commit %{revision} · %{command}
+      workflow_run: View workflow run
       go_execution_meta_html: Required module %{version} · %{command}
       execution_meta_html: Locked package %{version} · %{command}
     approvals:
@@ -56,6 +58,7 @@ en:
         approved: Revision approved. Opted-in apps that allow forks are running.
     retries:
       create:
+        unavailable: Only the latest failed attempt of an enabled suite can be retried after the run finishes.
         queued:
           one: Queued 1 retry execution.
           other: "Queued %{count} retry executions."

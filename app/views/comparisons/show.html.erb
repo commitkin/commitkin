@@ -33,10 +33,12 @@
   <% if @summary %>
     <section class="stack">
       <p><%= @summary %></p>
-      <details class="disclosure">
-        <summary><%= t(".legend.summary") %></summary>
-        <%= render "check_legend", list_class: "summary-list" %>
-      </details>
+      <% if @comparison.trigger_pull_request? %>
+        <details class="disclosure">
+          <summary><%= t(".legend.summary") %></summary>
+          <%= render "check_legend", list_class: "summary-list" %>
+        </details>
+      <% end %>
     </section>
   <% end %>
 
@@ -97,7 +99,14 @@
               </div>
               <%= execution_badge(execution.status) %>
             </div>
-            <p class="meta"><%= t(@comparison.library.requires_minimum_version? ? ".go_execution_meta_html" : ".execution_meta_html", version: execution.locked_version, command: tag.code(execution.command)) %></p>
+            <% if suite %>
+              <p class="meta"><%= t(".suite_execution_meta_html", revision: execution.candidate_sha.first(10), command: tag.code(execution.command)) %></p>
+              <% if execution.workflow_run_id? %>
+                <%= link_to t(".workflow_run"), "https://github.com/#{repository.full_name}/actions/runs/#{execution.workflow_run_id}", class: "text-link" %>
+              <% end %>
+            <% else %>
+              <p class="meta"><%= t(@comparison.library.requires_minimum_version? ? ".go_execution_meta_html" : ".execution_meta_html", version: execution.locked_version, command: tag.code(execution.command)) %></p>
+            <% end %>
             <% if execution.substitution_evidence.present? %>
               <p class="meta"><%= t(".substitution_verified", packages: execution.substitution_evidence.keys.join(", ")) %></p>
             <% end %>

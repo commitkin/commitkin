@@ -8,6 +8,7 @@ class Comparison::CheckOutput
   end
 
   def summary(conclusion = @comparison.verdict)
+    return I18n.t("checks.ecosystem.#{conclusion}") unless @comparison.trigger_pull_request?
     return I18n.t("checks.conflict") if @comparison.conflict?
     return I18n.t("checks.no_coverage") if conclusion == "neutral" && !@comparison.executions.internal.exists?
 

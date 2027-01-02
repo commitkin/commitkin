@@ -86,6 +86,12 @@ en:
     pass: Passed
     fail: Failed
   checks:
+    ecosystem:
+      in_progress: Ecosystem suites are running.
+      success: All selected suites passed.
+      failure: At least one selected suite failed. See the run for comparison and confirmation evidence.
+      neutral: One or more suites could not establish a result.
+      cancelled: This run was cancelled.
     investigate:
       guide: "Read the evidence with the [Commitkin CLI](%{cli}#investigate). Access depends on your repository permissions."
     conclusions:
@@ -130,6 +136,7 @@ en:
     incomplete: Incomplete
     flaky: Flaky
     baseline_failure: Parent already failed
+    observed_failure: Failed without a confirmed regression
   reasons:
     setup_error: The build, dependency setup, or test command could not be verified. Inspect the workflow logs.
     workflow_unavailable: Check that the reviewed workflow exists on the default branch and Actions is enabled.

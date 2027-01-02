@@ -7,17 +7,27 @@ class Execution < ApplicationRecord
   belongs_to :ecosystem_suite, optional: true
 
   enum :kind, %w[verification comparison].index_by(&:itself), validate: true
-  enum :status, %w[pending pass regression baseline_failure flaky incomplete].index_by(&:itself), validate: true
+  enum :status, %w[pending pass regression observed_failure baseline_failure flaky incomplete].index_by(&:itself), validate: true
 
   after_update_commit -> { comparison.broadcast_refresh_later }, if: :comparison
 
   scope :internal, -> { where(advisory: false) }
   scope :advisory, -> { where(advisory: true) }
 
+  scope :latest_attempts, -> {
+    where(<<~SQL)
+      NOT EXISTS (
+        SELECT 1 FROM executions newer WHERE newer.comparison_id = executions.comparison_id
+          AND newer.attempt > executions.attempt
+          AND (newer.ecosystem_suite_id = executions.ecosystem_suite_id OR newer.consumer_id = executions.consumer_id)
+      )
+    SQL
+  }
+
   def self.erase_detached_details!
-    records = where(consumer: nil).where(<<~SQL)
+    records = where(consumer: nil, ecosystem_suite: nil).where(<<~SQL)
       kind = 'verification' OR status = 'pending' OR command <> '' OR locked_version <> ''
-      OR evidence <> '{}' OR consumer_sha IS NOT NULL OR workflow_run_id IS NOT NULL
+      OR evidence <> '{}' OR substitution_evidence <> '{}' OR verdict_detail IS NOT NULL OR consumer_sha IS NOT NULL OR workflow_run_id IS NOT NULL
       OR runner_version IS NOT NULL OR runner_seconds IS NOT NULL
     SQL
     erase_consumer_details!(records)
@@ -28,7 +38,7 @@ class Execution < ApplicationRecord
     history = records.comparison
     history.pending.update_all(status: "incomplete", reason: "coverage_changed", finished_at: Time.current)
     history.update_all(command: "", locked_version: "", consumer_sha: nil, workflow_run_id: nil,
-      runner_version: nil, runner_seconds: nil, evidence: {}, configuration_key: Arel.sql("gen_random_uuid()"))
+      runner_version: nil, runner_seconds: nil, evidence: {}, substitution_evidence: {}, verdict_detail: nil, configuration_key: Arel.sql("gen_random_uuid()"))
   end
 
   # Settles executions whose runner cannot report anymore.
@@ -57,6 +67,12 @@ class Execution < ApplicationRecord
   end
 
   def available?
+    if ecosystem_suite
+      repo = ecosystem_suite.repository
+      return pending? && ecosystem_suite.enabled? && comparison.running? && comparison.library_id == ecosystem_suite.library_id &&
+        configuration_key == ecosystem_suite.configuration_key && repo.github_installation.active? && !repo.archived?
+    end
+
     pending? && consumer && configuration_key == consumer.configuration_key &&
       consumer.authorized? && (!comparison&.fork? || (comparison.fork_approved_at? && consumer.enrollment&.allow_forks?)) &&
       consumer.repository.github_installation.active? && !consumer.repository.archived? &&
@@ -64,7 +80,7 @@ class Execution < ApplicationRecord
   end
 
   def with_authenticated_workflow(claims)
-    with_consumer_lock do |owner|
+    with_owner_lock do |owner|
       return false unless available? && workflow_run_id && claims["run_id"] == workflow_run_id.to_s &&
         claims["repository_id"] == owner.repository.github_id.to_s && claims["event_name"] == "workflow_dispatch" &&
         claims["run_attempt"] == "1" && claims["workflow_sha"] == consumer_sha &&
@@ -81,10 +97,10 @@ class Execution < ApplicationRecord
   end
 
   def dispatch!
-    with_consumer_lock do
+    with_owner_lock do |owner|
       return unless pending? && !workflow_run_id
       return finish!("incomplete", "coverage_changed") unless available? && repository_access?
-      repo = consumer.repository
+      repo = owner.repository
       repo.github_installation.with_rest_client do |api|
         revision = api.branch(repo.full_name, repo.default_branch).commit.sha
         response = api.post("repos/#{repo.full_name}/actions/workflows/#{WORKFLOW}/dispatches",
@@ -99,6 +115,8 @@ class Execution < ApplicationRecord
   end
 
   def inputs
+    return ecosystem_inputs if ecosystem_suite
+
     repo = consumer.repository
     library = consumer.library
     base, candidate = library.repository.github_installation.with_rest_client do |api|
@@ -115,12 +133,16 @@ class Execution < ApplicationRecord
   end
 
   def finish!(result, cause = nil, evidence: {}, require_access: false)
-    with_consumer_lock do |owner|
+    with_owner_lock do |owner|
       return unless pending?
       if require_access && !(available? && repository_access?)
         result, cause, evidence = "incomplete", "coverage_changed", {}
-      elsif require_access && comparison
+      elsif require_access && comparison && consumer
         evidence["inputs"] = owner.library.runner_package.merge(framework: owner.framework, lockfile: owner.lockfile)
+      end
+      if ecosystem_suite
+        self.verdict_detail = evidence["verdict"]
+        self.substitution_evidence = evidence.fetch("packages", {})
       end
       update!(status: result, reason: cause, evidence: evidence, finished_at: Time.current, runner_seconds: evidence["seconds"])
       ecosystem_suite&.record_outcome!(result)
@@ -131,32 +153,6 @@ class Execution < ApplicationRecord
         owner.touch(:verified_at) if result == "pass"
       end
     end
-  end
-
-  def retry!
-    raise ArgumentError, "Only comparison executions can be retried" unless comparison
-
-    next_attempt = if ecosystem_suite_id
-      comparison.executions.where(ecosystem_suite_id:).maximum(:attempt).to_i + 1
-    else
-      comparison.executions.where(consumer_id:).maximum(:attempt).to_i + 1
-    end
-
-    retried = comparison.executions.create!(
-      kind: :comparison,
-      consumer_id:,
-      ecosystem_suite_id:,
-      advisory:,
-      configuration_key:,
-      command:,
-      locked_version:,
-      base_sha:,
-      candidate_sha:,
-      execution_mode:,
-      attempt: next_attempt
-    )
-    DispatchJob.perform_later(retried) if consumer_id
-    retried
   end
 
   def start!(runner_version)
@@ -171,17 +167,34 @@ class Execution < ApplicationRecord
   end
 
   def report!(payload)
-    report = CompatibilityEvidence.new(payload)
+    report = ecosystem_suite ? EcosystemEvidence.new(self, payload) : CompatibilityEvidence.new(payload)
     result, reason = report.verdict
     finish!(result, reason, evidence: report.to_h, require_access: true)
   end
 
   private
 
-  # Verification and revocation lock the consumer before its execution.
-  def with_consumer_lock
+  def ecosystem_inputs
+    suite = ecosystem_suite
+    repo = suite.repository
+    run = {
+      suite: suite.name, repo: repo.full_name, mode: execution_mode,
+      candidate_sha:, base_sha:, rolldown_ref: comparison.rolldown_ref,
+      runtime: suite.runtime, timeout_minutes: suite.timeout_minutes, browsers: suite.browsers,
+      downstream: suite.repository_full_name, branch: suite.branch, agent: suite.package_manager, config: suite.config
+    }
+    repo.github_installation.with_rest_client do |api|
+      run[:snapshot] = api.archive_link(repo.full_name, ref: consumer_sha) if suite.config["adapter"]
+      run[:candidate] = api.archive_link(repo.full_name, ref: candidate_sha)
+      run[:base] = api.archive_link(repo.full_name, ref: base_sha) if execution_mode == "differential"
+    end
+    { **suite.library.runner_package, ecosystem_run: run }
+  end
+
+  # Verification and revocation lock the owner before its execution.
+  def with_owner_lock
     transaction do
-      owner = Consumer.lock.find_by(id: consumer_id)
+      owner = ecosystem_suite_id ? EcosystemSuite.lock.find_by(id: ecosystem_suite_id) : Consumer.lock.find_by(id: consumer_id)
       lock!
       yield owner
     end

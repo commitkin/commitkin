@@ -1,7 +1,7 @@
 module BadgesHelper
   CHECK_TONES = { "success" => "pass", "failure" => "fail", "neutral" => "caution", "cancelled" => "muted", "in_progress" => "pending" }.freeze
   CONSUMER_TONES = { "discovered" => "muted", "verifying" => "pending", "enabled" => "pass", "setup_failed" => "fail" }.freeze
-  EXECUTION_TONES = { "pending" => "pending", "pass" => "pass", "regression" => "fail", "baseline_failure" => "caution",
+  EXECUTION_TONES = { "pending" => "pending", "pass" => "pass", "regression" => "fail", "observed_failure" => "fail", "baseline_failure" => "caution",
     "flaky" => "caution", "incomplete" => "caution" }.freeze
   INVESTIGATION_TONES = { "verified_local" => "pass", "review_required" => "caution", "provenance_changed" => "caution" }.freeze
   TEST_TONES = { "pass" => "pass", "fail" => "fail" }.freeze
